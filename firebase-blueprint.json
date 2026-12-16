@@ -1,0 +1,324 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated Google user profile and active save slot pointer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified Google email address (owner-only private PII)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Google account display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Google account avatar URL."
+        },
+        "activeSlotId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Most recently played cloud save slot ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "activeSlotId", "createdAt", "updatedAt"]
+    },
+    "GameSave": {
+      "title": "GameSave",
+      "description": "A named cloud adventure save slot belonging to an authenticated player.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slotName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "score": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "xp": {
+          "type": "integer"
+        },
+        "regionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "carrots": {
+          "type": "integer"
+        },
+        "goldenCarrots": {
+          "type": "integer"
+        },
+        "clovers": {
+          "type": "integer"
+        },
+        "berries": {
+          "type": "integer"
+        },
+        "mushrooms": {
+          "type": "integer"
+        },
+        "ordersCompleted": {
+          "type": "integer"
+        },
+        "trialsCompleted": {
+          "type": "integer"
+        },
+        "playerPos": {
+          "type": "object"
+        },
+        "playerYaw": {
+          "type": "number"
+        },
+        "cameraYaw": {
+          "type": "number"
+        },
+        "appearance": {
+          "type": "object"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "collectedIds": {
+          "type": "array"
+        },
+        "discoveredLandmarks": {
+          "type": "array"
+        },
+        "completedQuests": {
+          "type": "array"
+        },
+        "befriendedNpcs": {
+          "type": "array",
+          "description": "Optional list of befriended villager NPC IDs (max 30)."
+        },
+        "rescuedBabies": {
+          "type": "array",
+          "description": "Optional list of rescued lost baby bunny IDs (max 30)."
+        },
+        "unlockedCostumes": {
+          "type": "array",
+          "description": "Optional list of unlocked hidden costume bubble IDs (max 30)."
+        },
+        "brigadeBestScore": {
+          "type": "integer",
+          "description": "Optional personal best score in the Bunny Brigade mini-game."
+        },
+        "builtProjects": {
+          "type": "array",
+          "description": "Optional list of built 3D Cloverfield Village project IDs (max 20)."
+        },
+        "brigadeUpgrades": {
+          "type": "object",
+          "description": "Optional permanent Bunny Brigade upgrade levels (volley, power, recruits)."
+        },
+        "hideAndSeekWins": {
+          "type": "integer",
+          "description": "Optional number of Baby Bunny Hide-and-Seek rounds completed."
+        },
+        "eventsCompleted": {
+          "type": "integer",
+          "description": "Optional number of rotating valley world events completed."
+        },
+        "garden": {
+          "type": "object",
+          "description": "Optional Burrow Garden state including 12 real-time crop patches, seed pouch, and harvest totals."
+        },
+        "bouncedMushrooms": {
+          "type": "array"
+        },
+        "exploredCells": {
+          "type": "array"
+        },
+        "trailPoints": {
+          "type": "array"
+        },
+        "activeOrder": {
+          "type": "object"
+        },
+        "bestTrialTimes": {
+          "type": "object"
+        },
+        "trackedGoalId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "slotName",
+        "score",
+        "level",
+        "xp",
+        "regionName",
+        "carrots",
+        "goldenCarrots",
+        "clovers",
+        "berries",
+        "mushrooms",
+        "ordersCompleted",
+        "trialsCompleted",
+        "playerPos",
+        "playerYaw",
+        "cameraYaw",
+        "appearance",
+        "settings",
+        "collectedIds",
+        "discoveredLandmarks",
+        "completedQuests",
+        "bouncedMushrooms",
+        "exploredCells",
+        "trailPoints",
+        "activeOrder",
+        "bestTrialTimes",
+        "trackedGoalId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public live scoreboard entry per Google-authenticated player (no raw email PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "accountHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "levelTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "totalClovers": {
+          "type": "integer"
+        },
+        "questsCompleted": {
+          "type": "integer"
+        },
+        "trialsCompleted": {
+          "type": "integer"
+        },
+        "furColor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "activeSlotName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "accountHandle",
+        "photoURL",
+        "isPublic",
+        "score",
+        "level",
+        "levelTitle",
+        "totalClovers",
+        "questsCompleted",
+        "trialsCompleted",
+        "furColor",
+        "activeSlotName",
+        "isOnline",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private Google user profile and active save slot metadata."
+    },
+    "/users/{userId}/saves/{saveId}": {
+      "schema": { "$ref": "#/entities/GameSave" },
+      "description": "Named cloud save slots for jumping back into different adventures."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Live public scoreboard showing Google display names, handles, scores, and ranks."
+    }
+  }
+}

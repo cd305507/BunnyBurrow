@@ -1,0 +1,6 @@
+{
+  "name": "Bunnyburrow",
+  "description": "A whimsical, colorful 3D open-world countryside adventure game where you play as a customizable bunny exploring five lush regions—Cloverfield Village, Buttercup Meadows, Whispering Woods, Blossom Orchard, and Starlight Ridge—with Google cloud saves and a live valley scoreboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

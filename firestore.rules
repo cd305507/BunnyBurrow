@@ -1,0 +1,287 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'activeSlotId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'activeSlotId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isBoundedString(data.email, 3, 254)
+        && isBoundedString(data.displayName, 1, 60)
+        && (!('photoURL' in data) || isBoundedString(data.photoURL, 0, 500))
+        && data.activeSlotId is string && data.activeSlotId.size() <= 64 && data.activeSlotId.matches('^[a-zA-Z0-9_\\-]*$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameSave(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'slotName', 'score', 'level', 'xp', 'regionName',
+          'carrots', 'goldenCarrots', 'clovers', 'berries', 'mushrooms',
+          'ordersCompleted', 'trialsCompleted', 'playerPos', 'playerYaw', 'cameraYaw',
+          'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
+          'completedQuests', 'bouncedMushrooms', 'exploredCells', 'trailPoints',
+          'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'slotName', 'score', 'level', 'xp', 'regionName',
+          'carrots', 'goldenCarrots', 'clovers', 'berries', 'mushrooms',
+          'ordersCompleted', 'trialsCompleted', 'playerPos', 'playerYaw', 'cameraYaw',
+          'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
+          'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
+          'builtProjects', 'brigadeUpgrades', 'hideAndSeekWins', 'eventsCompleted', 'garden',
+          'bouncedMushrooms', 'exploredCells', 'trailPoints',
+          'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.slotName, 1, 40)
+        && data.score is number && data.score >= 0 && data.score <= 100000000
+        && data.level is number && data.level >= 1 && data.level <= 99
+        && data.xp is number && data.xp >= 0 && data.xp <= 100000000
+        && isBoundedString(data.regionName, 1, 48)
+        && data.carrots is number && data.carrots >= 0 && data.carrots <= 1000000
+        && data.goldenCarrots is number && data.goldenCarrots >= 0 && data.goldenCarrots <= 1000000
+        && data.clovers is number && data.clovers >= 0 && data.clovers <= 1000000
+        && data.berries is number && data.berries >= 0 && data.berries <= 1000000
+        && data.mushrooms is number && data.mushrooms >= 0 && data.mushrooms <= 1000000
+        && data.ordersCompleted is number && data.ordersCompleted >= 0 && data.ordersCompleted <= 1000000
+        && data.trialsCompleted is number && data.trialsCompleted >= 0 && data.trialsCompleted <= 1000000
+        && data.playerPos is map
+        && data.playerPos.keys().hasAll(['x', 'y', 'z'])
+        && data.playerPos.keys().hasOnly(['x', 'y', 'z'])
+        && data.playerPos.x is number && data.playerPos.y is number && data.playerPos.z is number
+        && data.playerYaw is number
+        && data.cameraYaw is number
+        && data.appearance is map && data.appearance.keys().size() <= 12
+        && data.settings is map && data.settings.keys().size() <= 12
+        && isValidStringList(data.collectedIds, 800)
+        && isValidStringList(data.discoveredLandmarks, 50)
+        && isValidStringList(data.completedQuests, 60)
+        && (!('befriendedNpcs' in data) || isValidStringList(data.befriendedNpcs, 30))
+        && (!('rescuedBabies' in data) || isValidStringList(data.rescuedBabies, 30))
+        && (!('unlockedCostumes' in data) || isValidStringList(data.unlockedCostumes, 30))
+        && (!('brigadeBestScore' in data) || (data.brigadeBestScore is number && data.brigadeBestScore >= 0 && data.brigadeBestScore <= 1000000))
+        && (!('builtProjects' in data) || isValidStringList(data.builtProjects, 20))
+        && (!('brigadeUpgrades' in data) || (data.brigadeUpgrades is map && data.brigadeUpgrades.keys().size() <= 8))
+        && (!('hideAndSeekWins' in data) || (data.hideAndSeekWins is number && data.hideAndSeekWins >= 0 && data.hideAndSeekWins <= 100000))
+        && (!('eventsCompleted' in data) || (data.eventsCompleted is number && data.eventsCompleted >= 0 && data.eventsCompleted <= 100000))
+        && (!('garden' in data) || (data.garden is map && data.garden.keys().size() <= 10))
+        && isValidStringList(data.bouncedMushrooms, 80)
+        && isValidStringList(data.exploredCells, 1000)
+        && data.trailPoints is list && data.trailPoints.size() <= 90 && (data.trailPoints.size() == 0 || data.trailPoints[0] is map)
+        && data.activeOrder is map && data.activeOrder.keys().size() <= 16
+        && data.bestTrialTimes is map && data.bestTrialTimes.keys().size() <= 20
+        && isBoundedString(data.trackedGoalId, 0, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'accountHandle', 'photoURL', 'isPublic',
+          'score', 'level', 'levelTitle', 'totalClovers', 'questsCompleted',
+          'trialsCompleted', 'furColor', 'activeSlotName', 'isOnline',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'accountHandle', 'photoURL', 'isPublic',
+          'score', 'level', 'levelTitle', 'totalClovers', 'questsCompleted',
+          'trialsCompleted', 'furColor', 'activeSlotName', 'isOnline',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isBoundedString(data.displayName, 1, 60)
+        && isBoundedString(data.accountHandle, 1, 60)
+        && isBoundedString(data.photoURL, 0, 500)
+        && data.isPublic is bool && data.isPublic == true
+        && data.score is int && data.score >= 0 && data.score <= 100000000
+        && data.level is int && data.level >= 1 && data.level <= 99
+        && isBoundedString(data.levelTitle, 1, 40)
+        && data.totalClovers is int && data.totalClovers >= 0 && data.totalClovers <= 1000000
+        && data.questsCompleted is int && data.questsCompleted >= 0 && data.questsCompleted <= 1000
+        && data.trialsCompleted is int && data.trialsCompleted >= 0 && data.trialsCompleted <= 1000000
+        && isBoundedString(data.furColor, 1, 24)
+        && isBoundedString(data.activeSlotName, 1, 40)
+        && data.isOnline is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Profile (Owner-only PII isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeSlotId', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'activeSlotId', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // 2. Multi-Slot Cloud Game Saves (Master Gate verifies parent /users/{userId} exists & matches)
+      match /saves/{saveId} {
+        allow get: if isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && isValidGameSave(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && isValidGameSave(incoming(), userId)
+          && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
+          && (('createdAt' in existing() && existing().createdAt is timestamp) ? incoming().createdAt == existing().createdAt : incoming().createdAt == request.time)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['slotName', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'slotName', 'score', 'level', 'xp', 'regionName',
+              'carrots', 'goldenCarrots', 'clovers', 'berries', 'mushrooms',
+              'ordersCompleted', 'trialsCompleted', 'playerPos', 'playerYaw', 'cameraYaw',
+              'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
+              'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
+              'builtProjects', 'brigadeUpgrades', 'hideAndSeekWins', 'eventsCompleted', 'garden',
+              'bouncedMushrooms', 'exploredCells', 'trailPoints',
+              'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'updatedAt'
+            ]) ||
+            (
+              incoming().diff(existing()).addedKeys().hasOnly([
+                'ownerId', 'slotName', 'score', 'level', 'xp', 'regionName',
+                'carrots', 'goldenCarrots', 'clovers', 'berries', 'mushrooms',
+                'ordersCompleted', 'trialsCompleted', 'playerPos', 'playerYaw', 'cameraYaw',
+                'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
+                'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
+                'builtProjects', 'brigadeUpgrades', 'hideAndSeekWins', 'eventsCompleted', 'garden',
+                'bouncedMushrooms', 'exploredCells', 'trailPoints',
+                'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'createdAt', 'updatedAt'
+              ]) &&
+              incoming().diff(existing()).changedKeys().hasOnly([
+                'slotName', 'score', 'level', 'xp', 'regionName',
+                'carrots', 'goldenCarrots', 'clovers', 'berries', 'mushrooms',
+                'ordersCompleted', 'trialsCompleted', 'playerPos', 'playerYaw', 'cameraYaw',
+                'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
+                'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
+                'builtProjects', 'brigadeUpgrades', 'hideAndSeekWins', 'eventsCompleted', 'garden',
+                'bouncedMushrooms', 'exploredCells', 'trailPoints',
+                'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'createdAt', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(saveId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // 3. Public Live Scoreboard (Signed-in read, owner-only write, no email PII)
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (isOwner(userId) || (resource != null && existing().isPublic == true));
+
+      allow list: if isSignedIn()
+        && resource.data.isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'accountHandle', 'photoURL',
+            'score', 'level', 'levelTitle', 'totalClovers', 'questsCompleted',
+            'trialsCompleted', 'furColor', 'activeSlotName', 'isOnline', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+    }
+  }
+}
