@@ -8,9 +8,24 @@ import {
   RegionId,
   TrialCourseDef,
 } from './types';
+import {
+  getRiverDepthAt,
+  getRiverQuery,
+  isPointInRiverOrLake,
+  PINECREST_LAKE_CENTER,
+  PINECREST_LAKE_RADIUS,
+  PINECREST_TOWN_POS,
+  RIVER_BRIDGES,
+  RIVER_DOCKS,
+  RIVER_ISLAND_POS,
+  RIVER_ISLAND_RADIUS,
+  RIVER_WATER_Y,
+  TOAD_TACKLE_POS,
+  WATERFALL_START_POS,
+} from './riverData';
 
-export const WORLD_PLAYABLE_RADIUS = 138;
-export const WORLD_MESH_SIZE = 340;
+export const WORLD_PLAYABLE_RADIUS = 185;
+export const WORLD_MESH_SIZE = 460;
 
 export interface StaticCollider {
   x: number;
@@ -80,17 +95,18 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-// Smooth stream centerline X as a function of Z
+// Smooth stream centerline X (kept aligned with Bramble River waterfront through Cloverfield)
 export function getStreamCenterX(z: number): number {
-  return 26 + Math.sin(z * 0.045) * 9 + Math.cos(z * 0.02) * 4;
+  const q = getRiverQuery(28, z);
+  return q.centerX;
 }
 
-// Main bridge at z = -4 and northern orchard bridge at z = -46
+// Main Stone Village Bridge at z = -4 and Northern Blossom Orchard Bridge at z = -46
 export const BRIDGE_Z = -4;
-export const BRIDGE_X = getStreamCenterX(BRIDGE_Z);
+export const BRIDGE_X = 29.5;
 
 export const NORTH_BRIDGE_Z = -46;
-export const NORTH_BRIDGE_X = getStreamCenterX(NORTH_BRIDGE_Z);
+export const NORTH_BRIDGE_X = 25.0;
 
 function distToSegment(
   px: number,
@@ -112,37 +128,55 @@ function distToSegment(
 export function getPathFactor(x: number, z: number): number {
   const dVillage = Math.hypot(x - 0, z - -7);
   const pathToSquare =
-    Math.abs(x) < 3.4 && z >= -14 && z <= 15 ? Math.max(0, 1 - Math.abs(x) / 3.4) : 0;
+    Math.abs(x) < 3.6 && z >= -24 && z <= 21 ? Math.max(0, 1 - Math.abs(x) / 3.6) : 0;
 
-  const meadowSplineZ = -5 + Math.sin(x * 0.08) * 3.5;
+  const meadowSplineZ = -5 + Math.sin(x * 0.08) * 3.2;
   const distToEastWestPath =
-    x >= -19 && x <= 84 ? Math.abs(z - meadowSplineZ) : 999;
-  const pathEastWest = Math.max(0, 1 - distToEastWestPath / 3.0);
+    x >= -26 && x <= 84 ? Math.abs(z - meadowSplineZ) : 999;
+  const pathEastWest = Math.max(0, 1 - distToEastWestPath / 3.2);
+
+  // Cozy village radial spurs to Brigade Arena (-21.5, 11.5), Workshop (11.5, 16.5), and Hazel's Bakery (9.5, -34.0)
+  const dBrigadeSpur = distToSegment(x, z, -6, 1, -21.5, 11.5);
+  const pathBrigade = Math.max(0, 1 - dBrigadeSpur / 2.6);
+  const dWorkshopSpur = distToSegment(x, z, 2, 6, 11.5, 16.5);
+  const pathWorkshop = Math.max(0, 1 - dWorkshopSpur / 2.6);
+  const dBakerySpur = distToSegment(x, z, 5, -14, 9.5, -31.5);
+  const pathBakery = Math.max(0, 1 - dBakerySpur / 2.5);
 
   const dx = -34;
   const dz = -44;
   const lenSq = dx * dx + dz * dz;
-  const t = Math.max(0, Math.min(1, ((x - -4) * dx + (z - -10) * dz) / lenSq));
-  const px = -4 + dx * t + Math.sin(t * Math.PI * 2) * 2.5;
-  const pz = -10 + dz * t;
+  const t = Math.max(0, Math.min(1, ((x - -6) * dx + (z - -12) * dz) / lenSq));
+  const px = -6 + dx * t + Math.sin(t * Math.PI * 2) * 2.5;
+  const pz = -12 + dz * t;
   const distWoodsPath = Math.hypot(x - px, z - pz);
   const pathWoods = Math.max(0, 1 - distWoodsPath / 2.7);
 
   // Path 4: Northeast path across North Bridge into Blossom Orchard & Windmill
-  const dOrchard1 = distToSegment(x, z, 11, -12, NORTH_BRIDGE_X, NORTH_BRIDGE_Z);
+  const dOrchard1 = distToSegment(x, z, 11, -16, NORTH_BRIDGE_X, NORTH_BRIDGE_Z);
   const dOrchard2 = distToSegment(x, z, NORTH_BRIDGE_X, NORTH_BRIDGE_Z, 80, -44);
   const pathOrchard = Math.max(0, 1 - Math.min(dOrchard1, dOrchard2) / 2.7);
 
   // Path 5: Southwest path from village toward Starlight Ridge & Observatory
-  const dRidge = distToSegment(x, z, -9, 6, -54, 62);
+  const dRidge = distToSegment(x, z, -12, 11, -54, 62);
   const pathRidge = Math.max(0, 1 - dRidge / 2.7);
 
-  // Spacious open Cloverfield Square cobblestone plaza around the Stone Well (0, -7)
-  const villagePlaza = Math.max(0, 1 - Math.max(0, dVillage - 9.2) / 3.6);
+  // Wide, airy Cloverfield Square cobblestone plaza around the Stone Well (0, -7)
+  const villagePlaza = Math.max(0, 1 - Math.max(0, dVillage - 13.8) / 4.2);
 
   return Math.min(
     1,
-    Math.max(pathToSquare, pathEastWest, pathWoods, pathOrchard, pathRidge, villagePlaza),
+    Math.max(
+      pathToSquare,
+      pathEastWest,
+      pathBrigade,
+      pathWorkshop,
+      pathBakery,
+      pathWoods,
+      pathOrchard,
+      pathRidge,
+      villagePlaza,
+    ),
   );
 }
 
@@ -169,7 +203,7 @@ export const HOP_ROCKS: Array<{ x: number; z: number; radius: number; height: nu
 ];
 
 export const BABY_HIDING_BUSHES: Array<{ x: number; z: number; scale: number; hasBerries: boolean }> = [
-  { x: -6.8, z: 9.2, scale: 1.35, hasBerries: true },
+  { x: -7.8, z: 16.5, scale: 1.35, hasBerries: true },
   { x: 38.0, z: 26.0, scale: 1.4, hasBerries: true },
   { x: -31.0, z: -56.0, scale: 1.4, hasBerries: false },
   { x: 57.0, z: -31.5, scale: 1.38, hasBerries: true },
@@ -194,13 +228,13 @@ export const WATERFALLS: WaterfallDef[] = [
     id: 'brook_falls',
     name: 'Brook Falls',
     region: 'meadows',
-    x: 40.5,
-    z: 36.0,
+    x: 56.5,
+    z: 25.0,
     rotation: -Math.PI * 0.65,
-    alcoveX: 40.5 - Math.sin(-Math.PI * 0.65) * 0.4,
-    alcoveZ: 36.0 - Math.cos(-Math.PI * 0.65) * 0.4,
-    poolX: 40.5 + Math.sin(-Math.PI * 0.65) * 3.1,
-    poolZ: 36.0 + Math.cos(-Math.PI * 0.65) * 3.1,
+    alcoveX: 56.5 - Math.sin(-Math.PI * 0.65) * 0.4,
+    alcoveZ: 25.0 - Math.cos(-Math.PI * 0.65) * 0.4,
+    poolX: 56.5 + Math.sin(-Math.PI * 0.65) * 3.1,
+    poolZ: 25.0 + Math.cos(-Math.PI * 0.65) * 3.1,
   },
   {
     id: 'starlight_falls',
@@ -234,9 +268,9 @@ export interface RooftopPadDef {
 }
 
 export const ROOFTOP_PADS: RooftopPadDef[] = [
-  { id: 'roof_burrow', buildingId: 'player_burrow', x: 0, z: 17.6, radius: 3.1, roofHeight: 3.85 },
-  { id: 'roof_poppy', buildingId: 'poppy_cottage', x: -21, z: -1, radius: 2.75, roofHeight: 6.25 },
-  { id: 'roof_hazel', buildingId: 'hazel_bakery', x: 19.5, z: -16.5, radius: 2.9, roofHeight: 6.55 },
+  { id: 'roof_burrow', buildingId: 'player_burrow', x: 0, z: 23.6, radius: 3.1, roofHeight: 3.85 },
+  { id: 'roof_poppy', buildingId: 'poppy_cottage', x: -34.5, z: -3.5, radius: 2.75, roofHeight: 6.25 },
+  { id: 'roof_hazel', buildingId: 'hazel_bakery', x: 9.5, z: -34.0, radius: 2.9, roofHeight: 6.55 },
   { id: 'roof_millhouse', buildingId: 'millhouse_loft', x: 78, z: -42, radius: 2.9, roofHeight: 6.55 },
   {
     id: 'roof_observatory',
@@ -259,11 +293,11 @@ export interface BreakablePropDef {
 
 export const BREAKABLE_CRATES: BreakablePropDef[] = [
   // Cloverfield Village (spaced neatly along cottage/stall edges)
-  { id: 'crate_v1', kind: 'crate', x: 14.0, z: 3.4, rotY: 0.35, carrots: 3 },
-  { id: 'barrel_v2', kind: 'barrel', x: 14.9, z: 2.0, rotY: 0.1, carrots: 2 },
-  { id: 'crate_v3', kind: 'crate', x: -14.8, z: -18.0, rotY: 0.65, carrots: 3 },
-  { id: 'barrel_v4', kind: 'barrel', x: 22.8, z: -12.8, rotY: 0.2, carrots: 3 },
-  { id: 'crate_v5', kind: 'crate', x: -14.5, z: 7.4, rotY: -0.4, carrots: 2 },
+  { id: 'crate_v1', kind: 'crate', x: -16.5, z: -17.5, rotY: 0.35, carrots: 3 },
+  { id: 'barrel_v2', kind: 'barrel', x: -15.2, z: -16.8, rotY: 0.1, carrots: 2 },
+  { id: 'crate_v3', kind: 'crate', x: -26.5, z: -25.5, rotY: 0.65, carrots: 3 },
+  { id: 'barrel_v4', kind: 'barrel', x: 14.5, z: -30.5, rotY: 0.2, carrots: 3 },
+  { id: 'crate_v5', kind: 'crate', x: -29.0, z: 3.5, rotY: -0.4, carrots: 2 },
   // Buttercup Meadows (inner + outer farmstead)
   { id: 'crate_m1', kind: 'crate', x: 35.5, z: -2.0, rotY: 0.25, carrots: 3 },
   { id: 'barrel_m2', kind: 'barrel', x: 42.5, z: 12.0, rotY: 0.5, carrots: 3 },
@@ -298,11 +332,7 @@ export const BREAKABLE_CRATES: BreakablePropDef[] = [
 ];
 
 export function getStreamDepth(x: number, z: number): number {
-  const cx = getStreamCenterX(z);
-  const dist = Math.abs(x - cx);
-  if (dist > 4.6) return 0;
-  const norm = 1 - dist / 4.6;
-  return norm * norm * 1.15;
+  return getRiverDepthAt(x, z);
 }
 
 export function getPondOffset(x: number, z: number): number {
@@ -320,7 +350,7 @@ export function getPondOffset(x: number, z: number): number {
 // Base smooth countryside height without pond carve (used to anchor flat pond water surface)
 function getBaseTerrainHeight(x: number, z: number): number {
   const distOrigin = Math.hypot(x, z);
-  const villageFlatten = Math.min(1, Math.max(0, (distOrigin - 15) / 18));
+  const villageFlatten = Math.min(1, Math.max(0, (distOrigin - 26) / 20));
 
   const rolling =
     Math.sin(x * 0.042) * Math.cos(z * 0.042) * 2.1 +
@@ -350,8 +380,17 @@ function getBaseTerrainHeight(x: number, z: number): number {
   const windmillCrest = Math.max(0, 1 - windmillCrestDist / 12.5);
   const windmillCrestBump = windmillCrest * windmillCrest * 3.85;
 
+  // Northern Alpine Highlands framing Pinecrest Lake & Highland Waterfall
+  const alpineDist = Math.hypot(x - -58, z - -158);
+  const alpineHill = Math.max(0, 1 - alpineDist / 38);
+  const alpineBump = alpineHill * alpineHill * 8.5;
+
+  const pinePeakDist = Math.hypot(x - -152, z - -138);
+  const pinePeak = Math.max(0, 1 - pinePeakDist / 42);
+  const pinePeakBump = pinePeak * pinePeak * 7.8;
+
   // Outer valley rim rising gently outside playable radius
-  const rimStart = WORLD_PLAYABLE_RADIUS - 6;
+  const rimStart = WORLD_PLAYABLE_RADIUS - 8;
   const rimDist = Math.max(0, distOrigin - rimStart);
   const rimHeight = Math.pow(rimDist * 0.14, 1.55) * 1.8;
 
@@ -362,21 +401,28 @@ function getBaseTerrainHeight(x: number, z: number): number {
     ridgeBump +
     orchardBump +
     windmillCrestBump +
+    alpineBump +
+    pinePeakBump +
     rimHeight
   );
 }
 
 export function getPondWaterY(): number {
-  return getBaseTerrainHeight(POND_CENTER.x, POND_CENTER.z) + POND_WATER_DROP;
+  return RIVER_WATER_Y;
 }
 
-// Smooth level grassy plateaus under hillside houses, windmill, barn, burrow garden, and hollow log glade
+// Smooth level grassy plateaus under hillside houses, windmill, barn, burrow garden, tackle shop, and Pinecrest town
 const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: number }> = [
-  { x: 0, z: 17, innerR: 5.5, outerR: 11.0 }, // Home Burrow
-  { x: -10.8, z: 17.5, innerR: 6.2, outerR: 11.5 }, // Your Burrow Garden
-  { x: -21, z: -1, innerR: 5.2, outerR: 10.5 }, // Poppy's Garden Cottage
-  { x: 19.5, z: -16.5, innerR: 5.2, outerR: 10.5 }, // Hazel's Bakery
-  { x: -21, z: -20, innerR: 5.2, outerR: 10.5 }, // Oliver's Den
+  { x: 0, z: 23, innerR: 6.0, outerR: 12.0 }, // Home Burrow
+  { x: -13.5, z: 24.5, innerR: 6.4, outerR: 12.0 }, // Your Burrow Garden
+  { x: -34.5, z: -3.5, innerR: 5.5, outerR: 11.5 }, // Poppy's Garden Cottage
+  { x: 9.5, z: -34.0, innerR: 5.5, outerR: 11.5 }, // Hazel's Bakery
+  { x: -32.0, z: -29.0, innerR: 5.5, outerR: 11.5 }, // Oliver's Den
+  { x: -21.5, z: 11.5, innerR: 5.5, outerR: 10.5 }, // Bunny Brigade Rally Arena
+  { x: 11.5, z: 16.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
+  { x: 15.5, z: -12.0, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
+  { x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, innerR: 4.5, outerR: 9.2 }, // Toad's Tackle Shop
+  { x: PINECREST_TOWN_POS.x, z: PINECREST_TOWN_POS.z, innerR: 15.0, outerR: 26.0 }, // Pinecrest Mountain Town
   { x: 78, z: -42, innerR: 6.0, outerR: 13.0 }, // Windmill Millhouse
   { x: -54, z: 62, innerR: 6.5, outerR: 14.5 }, // Barnaby's Observatory & front terrace
   { x: 92, z: -52, innerR: 5.2, outerR: 12.0 }, // Distant Windmill
@@ -388,12 +434,12 @@ const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: n
 export function getTerrainHeight(x: number, z: number): number {
   let h = getBaseTerrainHeight(x, z);
 
-  // Smoothly level hillside pads beneath cottages, observatory, windmill, barn & hollow log
+  // Smoothly level hillside pads beneath cottages, observatory, windmill, barn & Pinecrest town
   for (let i = 0; i < BUILDING_TERRACES.length; i++) {
     const pad = BUILDING_TERRACES[i];
     const d = Math.hypot(x - pad.x, z - pad.z);
     if (d < pad.outerR) {
-      const padH = getBaseTerrainHeight(pad.x, pad.z);
+      const padH = pad.x === PINECREST_TOWN_POS.x ? RIVER_WATER_Y + 1.05 : getBaseTerrainHeight(pad.x, pad.z);
       if (d <= pad.innerR) {
         h = padH;
       } else {
@@ -404,16 +450,48 @@ export function getTerrainHeight(x: number, z: number): number {
     }
   }
 
-  // Flatten pond basin slightly toward POND_CENTER terrain reference before applying pond carve
+  // Blend Starlight Pond cleanly to shared RIVER_WATER_Y so boats can enter via the side channel!
   const dPond = Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z);
-  if (dPond < POND_RADIUS + 2.5) {
-    const pondBase = getBaseTerrainHeight(POND_CENTER.x, POND_CENTER.z);
-    const blend = Math.max(0, 1 - Math.max(0, dPond - POND_RADIUS) / 2.5);
-    h = h * (1 - blend) + pondBase * blend + getPondOffset(x, z);
+  if (dPond < POND_RADIUS + 3.5) {
+    const pondBankH = RIVER_WATER_Y + 0.55;
+    const blend = Math.max(0, 1 - Math.max(0, dPond - POND_RADIUS) / 3.5);
+    const smooth = blend * blend * (3 - 2 * blend);
+    h = h * (1 - smooth) + pondBankH * smooth + getPondOffset(x, z);
   }
 
-  const stream = getStreamDepth(x, z);
-  h -= stream;
+  // Smooth Bramble River + Pinecrest Lake + Side Channel corridor leveling & carving
+  const rq = getRiverQuery(x, z);
+  const bankOuter = rq.halfWidth + 7.2;
+  let corridorBlend = 0;
+  if (rq.dist < bankOuter) {
+    const t = Math.max(0, 1 - Math.max(0, rq.dist - rq.halfWidth) / 7.2);
+    corridorBlend = Math.max(corridorBlend, t * t * (3 - 2 * t));
+  }
+  const dLake = Math.hypot(x - PINECREST_LAKE_CENTER.x, z - PINECREST_LAKE_CENTER.z);
+  if (dLake < PINECREST_LAKE_RADIUS + 8.5) {
+    const t = Math.max(0, 1 - Math.max(0, dLake - PINECREST_LAKE_RADIUS) / 8.5);
+    corridorBlend = Math.max(corridorBlend, t * t * (3 - 2 * t));
+  }
+  if (rq.inSideChannel || rq.bedDepth > 0) {
+    corridorBlend = Math.max(corridorBlend, Math.min(1, rq.bedDepth * 1.1));
+  }
+
+  if (corridorBlend > 0.001) {
+    const bankTargetY = RIVER_WATER_Y + 0.52;
+    h = h * (1 - corridorBlend) + bankTargetY * corridorBlend;
+    if (rq.bedDepth > 0) {
+      h = Math.min(h, RIVER_WATER_Y + 0.35 - rq.bedDepth);
+    }
+  }
+
+  // Lift grassy River Island gently out of the Meadow River Basin (boat-only rescue island!)
+  const dIsland = Math.hypot(x - RIVER_ISLAND_POS.x, z - RIVER_ISLAND_POS.z);
+  if (dIsland < RIVER_ISLAND_RADIUS + 2.5) {
+    const t = Math.max(0, 1 - dIsland / (RIVER_ISLAND_RADIUS + 2.5));
+    const smooth = t * t * (3 - 2 * t);
+    const islandTop = RIVER_WATER_Y + 1.08;
+    h = h * (1 - smooth) + islandTop * smooth;
+  }
 
   return h;
 }
@@ -422,23 +500,52 @@ export function getRockPillarTopY(): number {
   return getTerrainHeight(ROCK_PILLAR.x, ROCK_PILLAR.z) + ROCK_PILLAR.extraHeight;
 }
 
-// Effective walkable ground height (includes bridges, pond stepping stones, hop rocks, bounce pillar, and rooftops when above eaves)
+// Effective walkable ground height (includes all 6 river bridges, wooden docks, pond stepping stones, hop rocks, bounce pillar, and rooftops)
 export function getWalkableHeight(x: number, z: number, actorY?: number): number {
   let h = getTerrainHeight(x, z);
 
-  // Main Village-Meadows Footbridge
-  if (Math.abs(z - BRIDGE_Z) < 2.2 && Math.abs(x - BRIDGE_X) < 5.6) {
-    const t = Math.abs(x - BRIDGE_X) / 5.6;
-    const arch = Math.cos(t * Math.PI * 0.5) * 0.65;
-    const bridgeDeckY = getTerrainHeight(BRIDGE_X - 5.6, BRIDGE_Z) + 0.15 + arch;
-    h = Math.max(h, bridgeDeckY);
+  // All 6 Bramble River walkable bridges (only elevate actor if above boat-clearance height or static prop query)
+  for (let i = 0; i < RIVER_BRIDGES.length; i++) {
+    const br = RIVER_BRIDGES[i];
+    const dx = x - br.x;
+    const dz = z - br.z;
+    const cosY = Math.cos(br.yaw);
+    const sinY = Math.sin(br.yaw);
+    // Rotate world offset into bridge local space (+X across span, +Z along bridge width)
+    const lx = dx * cosY - dz * sinY;
+    const lz = dx * sinY + dz * cosY;
+    if (Math.abs(lx) <= br.span + 1.4 && Math.abs(lz) <= br.halfWidth + 0.25) {
+      const normX = Math.min(1, Math.abs(lx) / (br.span + 1.4));
+      const arch = Math.cos(normX * Math.PI * 0.5);
+      const bankY = RIVER_WATER_Y + 0.52;
+      const centerDeckY = RIVER_WATER_Y + br.deckHeightAboveWater;
+      const deckY = bankY + (centerDeckY - bankY) * Math.pow(arch, 0.72);
+      // Let boats glide right underneath when actorY is near water level; let bunnies walk smoothly up from either bank!
+      if (actorY === undefined || actorY >= deckY - 1.35 || normX > 0.72) {
+        h = Math.max(h, deckY);
+      }
+    }
   }
-  // North Blossom Orchard Footbridge
-  if (Math.abs(z - NORTH_BRIDGE_Z) < 2.2 && Math.abs(x - NORTH_BRIDGE_X) < 5.6) {
-    const t = Math.abs(x - NORTH_BRIDGE_X) / 5.6;
-    const arch = Math.cos(t * Math.PI * 0.5) * 0.65;
-    const bridgeDeckY = getTerrainHeight(NORTH_BRIDGE_X - 5.6, NORTH_BRIDGE_Z) + 0.15 + arch;
-    h = Math.max(h, bridgeDeckY);
+
+  // Wooden Boat Docks walkable decks & smooth bank entry ramps
+  for (let i = 0; i < RIVER_DOCKS.length; i++) {
+    const dk = RIVER_DOCKS[i];
+    if (dk.isBeach) continue;
+    const dx = x - dk.x;
+    const dz = z - dk.z;
+    // Exact inverse of Three.js Y-rotation by dk.dockYaw so +lz points straight out along the pier over the water
+    const cosD = Math.cos(dk.dockYaw);
+    const sinD = Math.sin(dk.dockYaw);
+    const lx = dx * cosD - dz * sinD;
+    const lz = dx * sinD + dz * cosD;
+    if (Math.abs(lx) <= 2.38 && lz >= -3.85 && lz <= 4.4) {
+      if (lz < -1.8) {
+        const rampT = Math.max(0, Math.min(1, (lz - -3.85) / 2.05));
+        h = Math.max(h, RIVER_WATER_Y + 0.48 + rampT * 0.2);
+      } else {
+        h = Math.max(h, RIVER_WATER_Y + 0.68);
+      }
+    }
   }
 
   // Pond Stepping Stones
@@ -463,7 +570,7 @@ export function getWalkableHeight(x: number, z: number, actorY?: number): number
     h = Math.max(h, getRockPillarTopY());
   }
 
-  // Walkable Cottage & Burrow Rooftop Pads (only active when actor is near/above rooftop level or placing static props)
+  // Walkable Cottage & Burrow Rooftop Pads
   for (const pad of ROOFTOP_PADS) {
     const d = Math.hypot(x - pad.x, z - pad.z);
     if (d <= pad.radius) {
@@ -478,25 +585,28 @@ export function getWalkableHeight(x: number, z: number, actorY?: number): number
 }
 
 export function getRegionAt(x: number, z: number): { id: RegionId; name: string } {
-  if (x < -14 && z < -22) {
+  if ((x < -64 && z < -82) || Math.hypot(x - PINECREST_LAKE_CENTER.x, z - PINECREST_LAKE_CENTER.z) < 42) {
+    return { id: 'mountain', name: 'Pinecrest Mountain Town' };
+  }
+  if (x < -19 && z < -28) {
     return { id: 'woods', name: 'Whispering Woods' };
   }
-  if (x > 20 && z < -22) {
+  if (x > 22 && z < -24) {
     return { id: 'orchard', name: 'Blossom Orchard' };
   }
-  if (x < -10 && z > 28) {
+  if (x < -18 && z > 30) {
     return { id: 'ridge', name: 'Starlight Ridge' };
   }
-  if (x > 19 || (z > 24 && x >= -10)) {
+  if (x > 26 || (z > 30 && x >= -18)) {
     return { id: 'meadows', name: 'Buttercup Meadows' };
   }
   return { id: 'village', name: 'Cloverfield Village' };
 }
 
-export const ORDER_BOARD_POS = { x: 11.5, z: -12.5 };
-export const REGROW_BELL_POS = { x: -11.5, z: -13.0 };
-export const BRIGADE_POST_POS = { x: -11.0, z: 4.5 };
-export const CELEBRATION_CAKE_POS = { x: 0.0, z: -1.2 };
+export const ORDER_BOARD_POS = { x: 15.5, z: -12.0 };
+export const REGROW_BELL_POS = { x: -8.5, z: 3.5 };
+export const BRIGADE_POST_POS = { x: -21.5, z: 11.5 };
+export const CELEBRATION_CAKE_POS = { x: 5.5, z: -17.5 };
 export const RIDGE_CRYSTAL_ARCH_POS = { x: -62, z: 74 };
 export const MEADOW_BARN_POS = { x: 84, z: 36 };
 
@@ -506,8 +616,8 @@ export const LANDMARKS: LandmarkDef[] = [
     name: 'Your Home Burrow',
     region: 'village',
     x: 0,
-    z: 15,
-    radius: 9.0,
+    z: 21,
+    radius: 9.5,
     xpReward: 75,
     description: 'Home sweet burrow, nestled into a mossy clover hill with a warm lantern, mailbox, and your very own garden.',
     interactHint: 'Step onto the mat to enter your cozy burrow',
@@ -518,9 +628,9 @@ export const LANDMARKS: LandmarkDef[] = [
     region: 'village',
     x: 0,
     z: -7,
-    radius: 12,
+    radius: 15,
     xpReward: 50,
-    description: 'The spacious sunlit heart of Cloverfield Village with a stone well, order board, and market stall.',
+    description: 'The spacious sunlit heart of Cloverfield Village framed by the Delivery Market, Carpenter Workshop, and Brigade Arena.',
   },
   {
     id: 'brook_bridge',
@@ -602,6 +712,66 @@ export const LANDMARKS: LandmarkDef[] = [
     xpReward: 100,
     description: 'High atop Starlight Ridge stands Barnaby’s cozy stargazing cottage.',
   },
+  {
+    id: 'toads_tackle',
+    name: "Toad's Tackle & Boat Shop",
+    region: 'village',
+    x: TOAD_TACKLE_POS.x,
+    z: TOAD_TACKLE_POS.z,
+    radius: 10,
+    xpReward: 75,
+    description: 'Cloverfield’s waterfront boathouse for boat paints, flags, decorations, and upcoming fishing gear!',
+  },
+  {
+    id: 'apple_orchard',
+    name: 'Sunny Apple Orchard',
+    region: 'orchard',
+    x: 68,
+    z: -67,
+    radius: 14,
+    xpReward: 80,
+    description: 'Rows of crisp red apple trees brimming with harvestable wooden apple baskets.',
+  },
+  {
+    id: 'pinecrest_town',
+    name: 'Pinecrest Mountain Town',
+    region: 'mountain',
+    x: PINECREST_TOWN_POS.x,
+    z: PINECREST_TOWN_POS.z,
+    radius: 22,
+    xpReward: 120,
+    description: 'A chill alpine lakeside village nestled by Pinecrest Lake with cozy cabins and boardwalk docks.',
+  },
+  {
+    id: 'highland_waterfall',
+    name: 'Highland Waterfall',
+    region: 'mountain',
+    x: WATERFALL_START_POS.x,
+    z: WATERFALL_START_POS.z,
+    radius: 14,
+    xpReward: 95,
+    description: 'Where the Bramble River tumbles out of the northern peaks — starting gate of the River Race!',
+  },
+  {
+    id: 'mushroom_tunnel',
+    name: 'Glowing Mushroom Tunnel',
+    region: 'woods',
+    x: -32,
+    z: -74,
+    radius: 14,
+    xpReward: 95,
+    description: 'A luminous mossy river cavern glittering with glowing mushrooms and hidden golden rings.',
+  },
+  {
+    id: 'river_island',
+    name: 'Bramble River Island',
+    region: 'meadows',
+    x: RIVER_ISLAND_POS.x,
+    z: RIVER_ISLAND_POS.z,
+    radius: 10,
+    xpReward: 110,
+    description: 'A peaceful grassy islet surrounded by deep water — reachable by boat!',
+  },
 ];
 
 export const BUILDINGS: BuildingPlacement[] = [
@@ -609,7 +779,7 @@ export const BUILDINGS: BuildingPlacement[] = [
     id: 'player_burrow',
     kind: 'burrow',
     x: 0,
-    z: 17,
+    z: 23,
     rotation: Math.PI,
     scale: 1.05,
     label: 'Home Burrow',
@@ -617,8 +787,8 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'poppy_cottage',
     kind: 'cottage',
-    x: -21,
-    z: -1,
+    x: -34.5,
+    z: -3.5,
     rotation: Math.PI * 0.42,
     scale: 1,
     roofColor: '#c96f4b',
@@ -627,9 +797,9 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'hazel_bakery',
     kind: 'cottage',
-    x: 19.5,
-    z: -16.5,
-    rotation: -Math.PI * 0.35,
+    x: 9.5,
+    z: -34.0,
+    rotation: -Math.PI * 0.14,
     scale: 1.05,
     roofColor: '#b55650',
     label: "Hazel's Bakery",
@@ -637,9 +807,9 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'oliver_cottage',
     kind: 'cottage',
-    x: -21,
-    z: -20,
-    rotation: Math.PI * 0.18,
+    x: -32.0,
+    z: -29.0,
+    rotation: Math.PI * 0.22,
     scale: 0.95,
     roofColor: '#568c69',
     label: "Oliver's Den",
@@ -667,9 +837,9 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'market_stall',
     kind: 'stall',
-    x: 11.5,
-    z: 2.0,
-    rotation: -Math.PI * 0.62,
+    x: -18.5,
+    z: -14.5,
+    rotation: Math.PI * 0.35,
     scale: 1,
   },
   {
@@ -683,9 +853,9 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'village_signpost',
     kind: 'signpost',
-    x: 6.2,
-    z: -7.2,
-    rotation: -0.35,
+    x: -7.5,
+    z: -13.5,
+    rotation: 0.35,
     scale: 1,
   },
   {
@@ -693,7 +863,7 @@ export const BUILDINGS: BuildingPlacement[] = [
     kind: 'order_board',
     x: ORDER_BOARD_POS.x,
     z: ORDER_BOARD_POS.z,
-    rotation: -0.45,
+    rotation: -Math.PI * 0.44,
     scale: 1,
   },
   {
@@ -701,7 +871,7 @@ export const BUILDINGS: BuildingPlacement[] = [
     kind: 'regrow_bell',
     x: REGROW_BELL_POS.x,
     z: REGROW_BELL_POS.z,
-    rotation: 0.35,
+    rotation: 0.45,
     scale: 1,
   },
   {
@@ -709,7 +879,7 @@ export const BUILDINGS: BuildingPlacement[] = [
     kind: 'brigade_post',
     x: BRIGADE_POST_POS.x,
     z: BRIGADE_POST_POS.z,
-    rotation: 0.45,
+    rotation: Math.PI * 0.34,
     scale: 1,
   },
   {
@@ -1212,10 +1382,10 @@ export const NPCS: NpcDef[] = [
       eyeColor: 'emerald',
     },
     waypoints: [
-      { x: -14.5, z: 2.5 },
-      { x: -12.5, z: -3.5 },
-      { x: -15.0, z: -7.5 },
-      { x: -15.5, z: -1.0 },
+      { x: -20.5, z: 1.5 },
+      { x: -17.5, z: -5.5 },
+      { x: -21.0, z: -10.5 },
+      { x: -22.5, z: -2.0 },
     ],
     gift: { clovers: 2 },
     giftLabel: '+2 Lucky Clovers',
@@ -1242,10 +1412,10 @@ export const NPCS: NpcDef[] = [
       eyeColor: 'amber',
     },
     waypoints: [
-      { x: 14.5, z: -12.5 },
-      { x: 14.8, z: -8.0 },
-      { x: 10.5, z: -7.2 },
-      { x: 13.8, z: -10.5 },
+      { x: 8.5, z: -21.0 },
+      { x: 10.5, z: -14.5 },
+      { x: 6.5, z: -12.5 },
+      { x: 11.5, z: -19.5 },
     ],
     gift: { carrots: 3 },
     giftLabel: '+3 Crisp Carrots',
@@ -1391,7 +1561,7 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     difficulty: 'easy',
     spotHint: 'Behind your Home Burrow',
     x: 2.2,
-    z: 22.8,
+    z: 29.0,
     furColor: 'cinnamon',
     scarfColor: 'clover',
   },
@@ -1403,8 +1573,8 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     region: 'village',
     difficulty: 'easy',
     spotHint: "Behind Poppy's Garden Cottage",
-    x: -25.4,
-    z: -2.5,
+    x: -39.5,
+    z: -4.0,
     furColor: 'snowdrop',
     scarfColor: 'berry',
   },
@@ -1416,8 +1586,8 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     region: 'village',
     difficulty: 'easy',
     spotHint: "Behind Hazel's Bakery",
-    x: 24.0,
-    z: -18.0,
+    x: 9.5,
+    z: -39.5,
     furColor: 'honey',
     scarfColor: 'sunflower',
   },
@@ -1429,8 +1599,8 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     region: 'village',
     difficulty: 'medium',
     spotHint: 'Inside a south village berry bush',
-    x: -8.5,
-    z: 14.5,
+    x: -7.8,
+    z: 16.5,
     furColor: 'lilac',
     scarfColor: 'sky',
   },
@@ -1443,9 +1613,9 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     thankYouLine: 'Thank you! I liked the brook song, though I missed playing by the stone well!',
     region: 'meadows',
     difficulty: 'medium',
-    spotHint: 'Under Babbling Brook Bridge',
-    x: BRIDGE_X - 2.5,
-    z: BRIDGE_Z + 2.35,
+    spotHint: 'Beside Cloverfield Stone Bridge bank',
+    x: BRIDGE_X - 7.8,
+    z: BRIDGE_Z + 2.8,
     furColor: 'pebble',
     scarfColor: 'coral',
   },
@@ -1706,6 +1876,19 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     furColor: 'lilac',
     scarfColor: 'sky',
   },
+  {
+    id: 'baby_splash',
+    name: 'Splash',
+    personality: 'Splash, marooned on River Island waiting for a boat rescue!',
+    thankYouLine: 'Ahoy!! Thank you for sailing out to River Island to bring me home!',
+    region: 'meadows',
+    difficulty: 'hard',
+    spotHint: 'Marooned on Bramble River Island — sail there by boat!',
+    x: RIVER_ISLAND_POS.x,
+    z: RIVER_ISLAND_POS.z,
+    furColor: 'cream',
+    scarfColor: 'sky',
+  },
 ];
 
 export function formatQuestCost(cost: QuestCost): string {
@@ -1716,6 +1899,7 @@ export function formatQuestCost(cost: QuestCost): string {
   if (cost.berries) parts.push(`${cost.berries} Wild Berries`);
   if (cost.clovers) parts.push(`${cost.clovers} Lucky Clovers`);
   if (cost.mushrooms) parts.push(`${cost.mushrooms} Forest Mushrooms`);
+  if (cost.apples) parts.push(`${cost.apples} Orchard Apples`);
   return parts.join(' + ');
 }
 
@@ -1764,14 +1948,25 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       colliders.push({ x: b.x, z: b.z, radius: 1.9 });
     } else if (b.kind === 'windmill') {
       colliders.push({ x: b.x, z: b.z, radius: 2.8 * s });
-    } else if (
-      b.kind === 'order_board' ||
-      b.kind === 'regrow_bell' ||
-      b.kind === 'brigade_post'
-    ) {
+    } else if (b.kind === 'order_board') {
+      colliders.push({ x: b.x, z: b.z, radius: 2.05 });
+    } else if (b.kind === 'brigade_post') {
+      colliders.push({ x: b.x, z: b.z, radius: 1.45 });
+    } else if (b.kind === 'regrow_bell') {
       colliders.push({ x: b.x, z: b.z, radius: 0.95 });
     }
   }
+
+  // Carpenter's Village Workshop Pavilion collider (11.5, 16.5)
+  colliders.push({ x: 11.5, z: 16.5, radius: 2.0 });
+
+  // Toad's Tackle & Boat Shop collider
+  colliders.push({ x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, radius: 2.3 });
+
+  // Pinecrest Mountain Town alpine cabins colliders
+  colliders.push({ x: PINECREST_TOWN_POS.x - 4, z: PINECREST_TOWN_POS.z - 6, radius: 3.4 });
+  colliders.push({ x: PINECREST_TOWN_POS.x + 2, z: PINECREST_TOWN_POS.z + 9, radius: 3.2 });
+  colliders.push({ x: PINECREST_TOWN_POS.x - 10, z: PINECREST_TOWN_POS.z + 6, radius: 3.0 });
 
   // Buttercup Meadows Red Barn & Silo colliders
   colliders.push({ x: MEADOW_BARN_POS.x, z: MEADOW_BARN_POS.z, radius: 4.5 });
@@ -1795,12 +1990,15 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
 
   // Note: HOP_ROCKS and ROCK_PILLAR use 3D height-aware collision in engine.ts so bunnies can hop onto their tops!
 
-  const isNearBuilding = (x: number, z: number, minPad = 6.5) => {
+  const isNearBuilding = (x: number, z: number, minPad = 9.0) => {
     for (const b of BUILDINGS) {
       if (Math.hypot(x - b.x, z - b.z) < minPad) return true;
     }
     if (Math.hypot(x - MEADOW_BARN_POS.x, z - MEADOW_BARN_POS.z) < minPad + 3.5) return true;
-    if (Math.hypot(x - -10.8, z - 17.5) < minPad + 2.5) return true;
+    if (Math.hypot(x - -13.5, z - 24.5) < minPad + 2.8) return true;
+    if (Math.hypot(x - 11.5, z - 16.5) < minPad + 2.2) return true;
+    if (Math.hypot(x - TOAD_TACKLE_POS.x, z - TOAD_TACKLE_POS.z) < minPad + 2.2) return true;
+    if (Math.hypot(x - PINECREST_TOWN_POS.x, z - PINECREST_TOWN_POS.z) < minPad + 12.0) return true;
     return false;
   };
 
@@ -1812,6 +2010,13 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
 
   const isNearScenicSpot = (x: number, z: number, pad = 6.2) => {
     if (Math.hypot(x - HOLLOW_LOG.x, z - HOLLOW_LOG.z) < pad + 1.5) return true;
+    if (isPointInRiverOrLake(x, z, 2.5)) return true;
+    for (let i = 0; i < RIVER_DOCKS.length; i++) {
+      if (Math.hypot(x - RIVER_DOCKS[i].x, z - RIVER_DOCKS[i].z) < 11.0) return true;
+    }
+    for (let i = 0; i < RIVER_BRIDGES.length; i++) {
+      if (Math.hypot(x - RIVER_BRIDGES[i].x, z - RIVER_BRIDGES[i].z) < 8.0) return true;
+    }
     for (const wf of WATERFALLS) {
       if (Math.hypot(x - wf.x, z - wf.z) < pad + 1.5) return true;
       if (Math.hypot(x - wf.poolX, z - wf.poolZ) < pad) return true;
@@ -2006,6 +2211,45 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     });
   });
 
+  // Harvestable Wooden Apple Baskets (16 in the Sunny Apple Orchard + 8 scattered across Village, Meadows & Pinecrest!)
+  const appleBasketSpots: Array<[number, number]> = [
+    // Sunny Apple Orchard Grove (right beside the apple-laden trees!)
+    [55.6, -54.2],
+    [64.6, -54.4],
+    [73.5, -54.2],
+    [82.4, -54.6],
+    [55.4, -65.2],
+    [64.5, -65.5],
+    [73.6, -65.2],
+    [82.6, -65.4],
+    [55.6, -76.2],
+    [64.4, -76.4],
+    [73.5, -76.2],
+    [82.5, -76.4],
+    [49.8, -34.6],
+    [63.8, -46.5],
+    [87.6, -40.5],
+    [97.5, -66.5],
+    // Scattered Village, Meadow, Woods & Pinecrest Mountain Town apple baskets
+    [16.5, -23.0], // Outside Hazel's Bakery
+    [16.8, 3.5], // Beside Market Stall
+    [43.5, 13.5], // Sunny Carrot Gardens edge
+    [64.0, 27.5], // Buttercup Hill picnic
+    [79.0, 32.0], // Meadow Barn yard
+    [-22.0, -3.5], // Near Poppy's Cottage
+    [-128.0, -112.0], // Pinecrest Mountain Town boardwalk
+    [-134.0, -104.0], // Pinecrest alpine cabin porch
+  ];
+  appleBasketSpots.forEach(([ax, az], i) => {
+    collectibles.push({
+      id: `apple_basket_${i}`,
+      type: 'apple',
+      x: ax,
+      z: az,
+      region: getRegionAt(ax, az).id,
+    });
+  });
+
   // Rich themed indoor collectibles inside all 6 enterable houses (4–5 per house, regrows over time!)
   HOUSE_DOORS.forEach((door) => {
     const addIndoor = (id: string, type: CollectibleDef['type'], lx: number, lz: number) => {
@@ -2110,9 +2354,10 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (isInPondZone(x, z, 2.2)) continue;
     if (isNearBabySpot(x, z, 3.6)) continue;
     if (isNearScenicSpot(x, z, 5.8)) continue;
+    if (Math.hypot(x, z + 3) < 26) continue; // Keep Cloverfield Square open with clear sightlines to signs!
     if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 8) continue;
     if (getPathFactor(x, z) > 0.35) continue;
-    if (isNearBuilding(x, z, 7.8)) continue;
+    if (isNearBuilding(x, z, 9.5)) continue;
     if (isNearCollectible(x, z, 2.4)) continue;
     if (Math.hypot(x - BRIDGE_X, z - BRIDGE_Z) < 8) continue;
     if (Math.hypot(x - NORTH_BRIDGE_X, z - NORTH_BRIDGE_Z) < 8) continue;
@@ -2130,9 +2375,10 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (isInPondZone(x, z, 1.8)) continue;
     if (isNearBabySpot(x, z, 3.2)) continue;
     if (isNearScenicSpot(x, z, 5.2)) continue;
+    if (Math.hypot(x, z + 3) < 24) continue;
     if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 7) continue;
     if (getPathFactor(x, z) > 0.3) continue;
-    if (isNearBuilding(x, z, 6.8)) continue;
+    if (isNearBuilding(x, z, 8.5)) continue;
     if (isNearCollectible(x, z, 2.4)) continue;
     if (Math.hypot(x - BRIDGE_X, z - BRIDGE_Z) < 7) continue;
     if (Math.hypot(x - NORTH_BRIDGE_X, z - NORTH_BRIDGE_Z) < 7) continue;
@@ -2152,8 +2398,9 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (getStreamDepth(x, z) > 0.08) continue;
     if (isInPondZone(x, z, 1.5)) continue;
     if (isNearBabySpot(x, z, 2.4)) continue;
+    if (isNearScenicSpot(x, z, 5.5)) continue;
     if (getPathFactor(x, z) > 0.25) continue;
-    if (isNearBuilding(x, z, 6.2)) continue;
+    if (isNearBuilding(x, z, 7.8)) continue;
     if (isNearCollectible(x, z, 2.2)) continue;
     if (Math.hypot(x - BRIDGE_X, z - BRIDGE_Z) < 6.5) continue;
     if (Math.hypot(x - NORTH_BRIDGE_X, z - NORTH_BRIDGE_Z) < 6.5) continue;
@@ -2169,23 +2416,23 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   }
 
   const starterBouncers: Array<{ id?: string; x: number; z: number; scale: number; color: 'red' | 'amber' | 'cream' }> = [
-    { x: -11, z: -24, scale: 1.7, color: 'red' },
-    { x: 22, z: -18, scale: 1.75, color: 'amber' },
+    { x: -11, z: -26, scale: 1.7, color: 'red' },
+    { x: 14, z: -42, scale: 1.75, color: 'amber' },
     { x: 52, z: 20, scale: 1.8, color: 'red' },
     { x: -34, z: 42, scale: 1.8, color: 'amber' },
     { x: 64, z: -38, scale: 1.75, color: 'red' },
     { id: 'bouncer_pillar_woods', x: ROCK_PILLAR.x + 4.4, z: ROCK_PILLAR.z, scale: 1.85, color: 'red' },
     // Rooftop & deep-grove helper bouncy toadstools for hidden costume bubbles
     { id: 'bouncer_roof_burrow', x: -4.4, z: 16.4, scale: 1.55, color: 'red' },
-    { id: 'bouncer_roof_poppy', x: -20.6, z: 4.1, scale: 1.75, color: 'amber' },
-    { id: 'bouncer_roof_hazel', x: 22.8, z: -11.5, scale: 1.75, color: 'red' },
+    { id: 'bouncer_roof_poppy', x: -27.2, z: 2.5, scale: 1.75, color: 'amber' },
+    { id: 'bouncer_roof_hazel', x: 15.5, z: -28.0, scale: 1.75, color: 'red' },
     { id: 'bouncer_roof_millhouse', x: 74.2, z: -37.2, scale: 1.75, color: 'amber' },
     { id: 'bouncer_roof_observatory', x: -49.5, z: 58.0, scale: 1.75, color: 'red' },
     { id: 'bouncer_grove_costume', x: -56, z: -54, scale: 1.85, color: 'red' },
     // Outer-region bouncy toadstools for joyful traversal!
     { id: 'bouncer_outer_m1', x: 96, z: 48, scale: 1.85, color: 'amber' },
     { id: 'bouncer_outer_m2', x: 64, z: 86, scale: 1.8, color: 'red' },
-    { id: 'bouncer_outer_w1', x: -84, z: -78, scale: 1.9, color: 'red' },
+    { id: 'bouncer_outer_w1', x: -72, z: -88, scale: 1.9, color: 'red' },
     { id: 'bouncer_outer_o1', x: 92, z: -76, scale: 1.8, color: 'amber' },
     { id: 'bouncer_outer_o2', x: 52, z: -92, scale: 1.8, color: 'red' },
     { id: 'bouncer_outer_r1', x: -82, z: 74, scale: 1.85, color: 'amber' },
@@ -2206,6 +2453,8 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     const z = -26 - rand() * 62;
     if (getPathFactor(x, z) > 0.45) continue;
     if (isNearBabySpot(x, z, 3.0)) continue;
+    if (isNearScenicSpot(x, z, 5.5)) continue;
+    if (isNearBuilding(x, z, 8.2)) continue;
     if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 6.8) continue;
     if (isNearCollectible(x, z, 3.0)) continue;
     if (mushrooms.some((m) => Math.hypot(m.x - x, m.z - z) < 3.6)) continue;

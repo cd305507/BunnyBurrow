@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import { ProceduralMaterialSet } from './materials';
 import {
   GARDEN_MAX_PATCHES,
@@ -10,8 +11,8 @@ import {
 } from './types';
 import { getTerrainHeight } from './worldData';
 
-export const GARDEN_CENTER = { x: -10.8, z: 17.5 };
-export const SEED_STALL_POS = { x: 11.5, z: 2.0 };
+export const GARDEN_CENTER = { x: -13.5, z: 24.5 };
+export const SEED_STALL_POS = { x: 19.0, z: 5.0 };
 
 // 3 columns x 4 rows of raised garden patches arranged cleanly inside the fenced plot
 // Front 6 patches (0..5) start unlocked; row 3 (6..8) and row 4 (9..11) unlock for 150 carrots each.
@@ -418,12 +419,22 @@ export function createBurrowGardenSystem(
     );
     scHead.position.y = 1.88;
     scHead.castShadow = true;
-    // Cute burlap bunny ears poking from the straw hat!
-    const earGeo = trackGeo(new THREE.CapsuleGeometry(0.065, 0.24, 6, 10));
-    [-0.12, 0.12].forEach((ex, i) => {
-      const ear = new THREE.Mesh(earGeo, burlapMat);
-      ear.position.set(ex, 2.32, 0);
-      ear.rotation.z = i === 0 ? 0.16 : -0.16;
+    // Cute curved burlap bunny ears poking from the straw hat!
+    ([-1, 1] as const).forEach((side) => {
+      const scEar = createCurvedBunnyEarGeometries({
+        side,
+        length: 0.44,
+        maxWidth: 0.088,
+        maxDepth: 0.058,
+        heightSegs: 10,
+        radialSegs: 10,
+        curveStrength: 0.95,
+      });
+      trackGeo(scEar.outerGeo);
+      scEar.innerGeo.dispose();
+      const ear = new THREE.Mesh(scEar.outerGeo, burlapMat);
+      ear.position.set(side * 0.115, 2.15, 0);
+      ear.rotation.z = -side * 0.12;
       scarecrowGroup.add(ear);
     });
     const hatBrim = new THREE.Mesh(

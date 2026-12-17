@@ -15,7 +15,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { OperationType, db, handleFirestoreError } from '../firebase';
-import { normalizeGardenState, normalizeSaveData } from './storage';
+import { normalizeBoatingState, normalizeGardenState, normalizeSaveData } from './storage';
 import {
   CloudSaveSlotMeta,
   FurColorId,
@@ -51,8 +51,9 @@ export async function ensureUserProfile(user: User): Promise<string> {
   const ref = doc(db, 'users', user.uid);
   try {
     const snap = await getDoc(ref);
-    const displayName = (user.displayName || 'Bunny Explorer').slice(0, 60);
-    const email = (user.email || 'player@bunnyburrow.app').slice(0, 254);
+    const displayName = (user.displayName || '').trim().slice(0, 60) || 'Bunny Explorer';
+    const rawEmail = (user.email || '').trim().slice(0, 254);
+    const email = rawEmail.length >= 3 ? rawEmail : 'player@bunnyburrow.app';
     const photoURL = (user.photoURL || '').slice(0, 500);
 
     if (!snap.exists()) {
@@ -69,7 +70,10 @@ export async function ensureUserProfile(user: User): Promise<string> {
     }
 
     const data = snap.data();
-    const activeSlotId = typeof data.activeSlotId === 'string' && data.activeSlotId ? data.activeSlotId : 'slot_1';
+    const activeSlotId =
+      typeof data.activeSlotId === 'string' && data.activeSlotId.trim()
+        ? sanitizeId(data.activeSlotId)
+        : 'slot_1';
     await updateDoc(ref, {
       displayName,
       photoURL,
@@ -120,6 +124,7 @@ export async function listCloudSaveSlots(uid: string): Promise<CloudSaveSlotMeta
         clovers: typeof d.clovers === 'number' ? d.clovers : 0,
         berries: typeof d.berries === 'number' ? d.berries : 0,
         mushrooms: typeof d.mushrooms === 'number' ? d.mushrooms : 0,
+        apples: typeof d.apples === 'number' ? d.apples : 0,
         ordersCompleted: typeof d.ordersCompleted === 'number' ? d.ordersCompleted : 0,
         trialsCompleted: typeof d.trialsCompleted === 'number' ? d.trialsCompleted : 0,
         playerPos: d.playerPos,
@@ -142,6 +147,7 @@ export async function listCloudSaveSlots(uid: string): Promise<CloudSaveSlotMeta
         hideAndSeekWins: typeof d.hideAndSeekWins === 'number' ? d.hideAndSeekWins : 0,
         eventsCompleted: typeof d.eventsCompleted === 'number' ? d.eventsCompleted : 0,
         garden: normalizeGardenState(d.garden),
+        boating: normalizeBoatingState(d.boating),
         bouncedMushrooms: Array.isArray(d.bouncedMushrooms) ? d.bouncedMushrooms : [],
         exploredCells: Array.isArray(d.exploredCells) ? d.exploredCells : ['0,0'],
         trailPoints: Array.isArray(d.trailPoints) ? d.trailPoints : [],
@@ -197,6 +203,7 @@ export async function saveSlotToCloud(
       : [];
 
   const cleanGarden = normalizeGardenState(save.garden);
+  const cleanBoating = normalizeBoatingState(save.boating);
 
   const cleanAppearance = {
     furColor: String(save.appearance?.furColor ?? 'cream').slice(0, 24),
@@ -272,7 +279,7 @@ export async function saveSlotToCloud(
   const updateFields = {
     slotName: (save.slotName || 'Meadow Adventure').trim().slice(0, 40) || 'Meadow Adventure',
     score: safeInt(save.score, 0, 100000000),
-    level: safeInt(save.level, 1, 99, 1),
+    level: safeInt(save.level, 1, 100, 1),
     xp: safeInt(save.xp, 0, 100000000),
     regionName: (regionName || 'Cloverfield Village').trim().slice(0, 48) || 'Cloverfield Village',
     carrots: safeInt(save.carrots, 0, 1000000),
@@ -280,6 +287,7 @@ export async function saveSlotToCloud(
     clovers: safeInt(save.clovers, 0, 1000000),
     berries: safeInt(save.berries, 0, 1000000),
     mushrooms: safeInt(save.mushrooms, 0, 1000000),
+    apples: safeInt(save.apples, 0, 1000000),
     ordersCompleted: safeInt(save.ordersCompleted, 0, 1000000),
     trialsCompleted: safeInt(save.trialsCompleted, 0, 1000000),
     playerPos: {
@@ -307,6 +315,7 @@ export async function saveSlotToCloud(
     hideAndSeekWins: safeInt(save.hideAndSeekWins, 0, 100000),
     eventsCompleted: safeInt(save.eventsCompleted, 0, 100000),
     garden: cleanGarden,
+    boating: cleanBoating,
     bouncedMushrooms: safeStrArr(save.bouncedMushrooms, 80),
     exploredCells: safeStrArr(save.exploredCells, 1000),
     trailPoints: cleanTrailPoints,
@@ -318,11 +327,11 @@ export async function saveSlotToCloud(
 
   const ALLOWED_SAVE_KEYS = new Set([
     'ownerId', 'slotName', 'score', 'level', 'xp', 'regionName',
-    'carrots', 'goldenCarrots', 'clovers', 'berries', 'mushrooms',
+    'carrots', 'goldenCarrots', 'clovers', 'berries', 'mushrooms', 'apples',
     'ordersCompleted', 'trialsCompleted', 'playerPos', 'playerYaw', 'cameraYaw',
     'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
     'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
-    'builtProjects', 'brigadeUpgrades', 'hideAndSeekWins', 'eventsCompleted', 'garden',
+    'builtProjects', 'brigadeUpgrades', 'hideAndSeekWins', 'eventsCompleted', 'garden', 'boating',
     'bouncedMushrooms', 'exploredCells', 'trailPoints',
     'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'createdAt', 'updatedAt',
   ]);
@@ -364,14 +373,9 @@ export async function saveSlotToCloud(
         await updateDoc(docRef, updateFields);
       }
     } catch (err) {
-      console.warn('Cloud save update diagnostic:', {
-        needsSchemaRepair,
-        hasValidOwner,
-        hasValidCreatedAt,
-        unknownKeys,
-        existingKeyCount: Object.keys(existingData).length,
-      });
-      handleFirestoreError(err, OperationType.UPDATE, path);
+      const baseMsg = err instanceof Error ? err.message : String(err);
+      const diag = `[repair=${needsSchemaRepair},owner=${hasValidOwner},ts=${hasValidCreatedAt},unk=${unknownKeys.length},keys=${Object.keys(existingData).length}]`;
+      handleFirestoreError(new Error(`${baseMsg} ${diag}`), OperationType.UPDATE, path);
     }
   }
 }
@@ -390,26 +394,41 @@ export async function syncLeaderboardEntry(
   user: User,
   save: SaveData,
   isOnline = true,
+  overrideBestScore?: number,
 ): Promise<void> {
   const path = `leaderboard/${user.uid}`;
   const docRef = doc(db, 'leaderboard', user.uid);
-  const lvlInfo = getLevelInfo(save.xp, save.rescuedBabies.length);
+  const safeInt = (val: unknown, min: number, max: number, fallback = min): number => {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+    return Math.max(min, Math.min(max, Math.round(val)));
+  };
+  const rescuedCount = Array.isArray(save.rescuedBabies) ? save.rescuedBabies.length : 0;
+  const lvlInfo = getLevelInfo(safeInt(save.xp, 0, 100000000), rescuedCount);
+  const candidateScore = safeInt(
+    typeof overrideBestScore === 'number' ? Math.max(save.score, overrideBestScore) : save.score,
+    0,
+    100000000,
+  );
 
   const payloadBase = {
     uid: user.uid,
-    displayName: (user.displayName || 'Bunny Explorer').slice(0, 60),
-    accountHandle: makeAccountHandle(user).slice(0, 60),
+    displayName: (user.displayName || '').trim().slice(0, 60) || 'Bunny Explorer',
+    accountHandle: makeAccountHandle(user).trim().slice(0, 60) || '@bunny',
     photoURL: (user.photoURL || '').slice(0, 500),
     isPublic: true,
-    score: Math.max(0, Math.round(save.score)),
-    level: Math.max(1, Math.min(99, lvlInfo.level)),
-    levelTitle: lvlInfo.title.slice(0, 40),
-    totalClovers: Math.max(0, Math.round(save.clovers)),
-    questsCompleted: Math.max(0, save.completedQuests.length),
-    trialsCompleted: Math.max(0, Math.round(save.trialsCompleted)),
-    furColor: (save.appearance.furColor || 'cream').slice(0, 24),
-    activeSlotName: (save.slotName || 'Meadow Adventure').slice(0, 40),
-    isOnline,
+    score: candidateScore,
+    level: safeInt(lvlInfo.level, 1, 100, 1),
+    levelTitle: (lvlInfo.title || 'Little Sprout').trim().slice(0, 40) || 'Little Sprout',
+    totalClovers: safeInt(save.clovers, 0, 1000000),
+    questsCompleted: safeInt(
+      Array.isArray(save.completedQuests) ? save.completedQuests.length : 0,
+      0,
+      1000,
+    ),
+    trialsCompleted: safeInt(save.trialsCompleted, 0, 1000000),
+    furColor: (save.appearance?.furColor || 'cream').trim().slice(0, 24) || 'cream',
+    activeSlotName: (save.slotName || 'Meadow Adventure').trim().slice(0, 40) || 'Meadow Adventure',
+    isOnline: Boolean(isOnline),
     updatedAt: serverTimestamp(),
   };
 
@@ -421,16 +440,74 @@ export async function syncLeaderboardEntry(
         createdAt: serverTimestamp(),
       });
     } else {
-      // Keep the player's highest score across save slots on the live scoreboard, or update if higher/equal
-      const prevScore = typeof existingSnap.data().score === 'number' ? existingSnap.data().score : 0;
+      const existingData = existingSnap.data();
+      const prevScore =
+        typeof existingData.score === 'number' && Number.isFinite(existingData.score)
+          ? safeInt(existingData.score, 0, 100000000)
+          : 0;
       const bestScore = Math.max(prevScore, payloadBase.score);
-      await updateDoc(docRef, {
-        ...payloadBase,
-        score: bestScore,
-      });
+      const hasValidCreatedAt = existingData.createdAt instanceof Timestamp;
+      const hasValidUid = existingData.uid === user.uid;
+
+      if (!hasValidCreatedAt || !hasValidUid) {
+        await setDoc(docRef, {
+          ...payloadBase,
+          score: bestScore,
+          createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
+        });
+      } else {
+        const { uid: _uid, ...mutableFields } = payloadBase;
+        void _uid;
+        await updateDoc(docRef, {
+          ...mutableFields,
+          score: bestScore,
+        });
+      }
     }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+function mapLeaderboardSnapshot(
+  snap: { forEach: (cb: (docSnap: { id: string; data: () => Record<string, unknown> }) => void) => void },
+): LeaderboardEntry[] {
+  const list: LeaderboardEntry[] = [];
+  snap.forEach((docSnap) => {
+    const d = docSnap.data();
+    list.push({
+      uid: docSnap.id,
+      displayName: typeof d.displayName === 'string' ? d.displayName : 'Bunny Explorer',
+      accountHandle: typeof d.accountHandle === 'string' ? d.accountHandle : '@bunny',
+      photoURL: typeof d.photoURL === 'string' ? d.photoURL : '',
+      score: typeof d.score === 'number' ? d.score : 0,
+      level: typeof d.level === 'number' ? d.level : 1,
+      levelTitle: typeof d.levelTitle === 'string' ? d.levelTitle : 'Little Sprout',
+      totalClovers: typeof d.totalClovers === 'number' ? d.totalClovers : 0,
+      questsCompleted: typeof d.questsCompleted === 'number' ? d.questsCompleted : 0,
+      trialsCompleted: typeof d.trialsCompleted === 'number' ? d.trialsCompleted : 0,
+      furColor: typeof d.furColor === 'string' ? d.furColor : 'cream',
+      activeSlotName: typeof d.activeSlotName === 'string' ? d.activeSlotName : 'Adventure',
+      isOnline: Boolean(d.isOnline),
+      updatedAtMs: toMs(d.updatedAt),
+    });
+  });
+  list.sort((a, b) => b.score - a.score);
+  return list.slice(0, 50);
+}
+
+export async function fetchLeaderboardOnce(): Promise<LeaderboardEntry[]> {
+  const path = 'leaderboard';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isPublic', '==', true),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    return mapLeaderboardSnapshot(snap);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
   }
 }
 
@@ -448,28 +525,7 @@ export function subscribeLeaderboard(
   return onSnapshot(
     q,
     (snap) => {
-      const list: LeaderboardEntry[] = [];
-      snap.forEach((docSnap) => {
-        const d = docSnap.data();
-        list.push({
-          uid: docSnap.id,
-          displayName: typeof d.displayName === 'string' ? d.displayName : 'Bunny Explorer',
-          accountHandle: typeof d.accountHandle === 'string' ? d.accountHandle : '@bunny',
-          photoURL: typeof d.photoURL === 'string' ? d.photoURL : '',
-          score: typeof d.score === 'number' ? d.score : 0,
-          level: typeof d.level === 'number' ? d.level : 1,
-          levelTitle: typeof d.levelTitle === 'string' ? d.levelTitle : 'Little Sprout',
-          totalClovers: typeof d.totalClovers === 'number' ? d.totalClovers : 0,
-          questsCompleted: typeof d.questsCompleted === 'number' ? d.questsCompleted : 0,
-          trialsCompleted: typeof d.trialsCompleted === 'number' ? d.trialsCompleted : 0,
-          furColor: typeof d.furColor === 'string' ? d.furColor : 'cream',
-          activeSlotName: typeof d.activeSlotName === 'string' ? d.activeSlotName : 'Adventure',
-          isOnline: Boolean(d.isOnline),
-          updatedAtMs: toMs(d.updatedAt),
-        });
-      });
-      list.sort((a, b) => b.score - a.score);
-      onData(list.slice(0, 50));
+      onData(mapLeaderboardSnapshot(snap));
     },
     (error) => {
       if (onError) onError(error);

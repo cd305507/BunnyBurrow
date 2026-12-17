@@ -7,6 +7,7 @@ import {
   LogIn,
   LogOut,
   Plus,
+  RefreshCw,
   Sparkles,
   Trash2,
   Trophy,
@@ -26,6 +27,7 @@ import {
 interface ScoreboardSavesModalProps {
   user: User | null;
   authLoading: boolean;
+  syncStatus?: 'idle' | 'syncing' | 'synced' | 'error';
   initialTab?: 'leaderboard' | 'saves';
   activeSlotId: string;
   cloudSlots: CloudSaveSlotMeta[];
@@ -34,6 +36,7 @@ interface ScoreboardSavesModalProps {
   hud: HudSnapshot;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onSyncNow?: () => Promise<void>;
   onSwitchSlot: (slotId: string) => Promise<void>;
   onCreateSlot: (slotName: string) => Promise<void>;
   onRenameSlot: (slotId: string, newName: string) => Promise<void>;
@@ -44,6 +47,7 @@ interface ScoreboardSavesModalProps {
 export function ScoreboardSavesModal({
   user,
   authLoading,
+  syncStatus = 'synced',
   initialTab = 'leaderboard',
   activeSlotId,
   cloudSlots,
@@ -52,6 +56,7 @@ export function ScoreboardSavesModal({
   hud,
   onSignIn,
   onSignOut,
+  onSyncNow,
   onSwitchSlot,
   onCreateSlot,
   onRenameSlot,
@@ -166,8 +171,20 @@ export function ScoreboardSavesModal({
                     <span className="truncate text-sm font-extrabold text-[#1d3526]">
                       {user.displayName ?? 'Bunny Explorer'}
                     </span>
-                    <span className="rounded-full bg-[#dff7e7] px-2 py-0.5 text-[10px] font-extrabold text-[#187d3e]">
-                      Cloud Synced
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        syncStatus === 'error'
+                          ? 'bg-[#fee2e2] text-[#b91c1c]'
+                          : syncStatus === 'syncing'
+                            ? 'bg-[#fef3c7] text-[#b45309]'
+                            : 'bg-[#dff7e7] text-[#187d3e]'
+                      }`}
+                    >
+                      {syncStatus === 'error'
+                        ? 'Sync Needs Retry'
+                        : syncStatus === 'syncing'
+                          ? 'Syncing…'
+                          : 'Cloud Synced'}
                     </span>
                   </div>
                   <p className="truncate text-xs font-medium text-[#4e6f5b]">
@@ -176,15 +193,37 @@ export function ScoreboardSavesModal({
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void onSignOut()}
-                className="flex items-center gap-1.5 rounded-xl border border-[#d7e6dd] bg-white px-3 py-1.5 text-xs font-extrabold text-[#476855] transition-colors hover:bg-[#fff1f2] hover:text-[#be123c]"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Sign Out</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {onSyncNow && (
+                  <button
+                    type="button"
+                    disabled={busyAction || syncStatus === 'syncing'}
+                    onClick={async () => {
+                      setBusyAction(true);
+                      try {
+                        await onSyncNow();
+                      } finally {
+                        setBusyAction(false);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 rounded-xl border border-[#b6dfc5] bg-white px-3 py-1.5 text-xs font-extrabold text-[#187d3e] transition-colors hover:bg-[#edfff2] disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                    />
+                    <span>Sync Now</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  onClick={() => void onSignOut()}
+                  className="flex items-center gap-1.5 rounded-xl border border-[#d7e6dd] bg-white px-3 py-1.5 text-xs font-extrabold text-[#476855] transition-colors hover:bg-[#fff1f2] hover:text-[#be123c]"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">

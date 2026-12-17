@@ -36,10 +36,39 @@ import {
   normalizeSaveData,
   saveGameData,
 } from './storage';
+import { createBoatsSystem } from './boats';
+import { createRiverWorldSystem } from './riverWorld';
+import {
+  BOAT_CATALOG,
+  BOAT_DECORS,
+  BOAT_FLAGS,
+  BOAT_PAINTS,
+  MEADOW_PICNIC_DOCK,
+  RIVER_BRIDGES,
+  RIVER_DOCKS,
+  RIVER_QUESTS,
+  RIVER_RACE_BRONZE_SEC,
+  RIVER_RACE_CHECKPOINTS,
+  RIVER_RACE_GOLD_SEC,
+  RIVER_RACE_SILVER_SEC,
+  RIVER_RING_TRAILS,
+  RIVER_WATER_Y,
+  SUNKEN_CHESTS,
+  TOAD_TACKLE_POS,
+  VILLAGE_HOME_DOCK,
+  WATERFALL_DOCK,
+  getRiverQuery,
+} from './riverData';
 import {
   ActiveNpcChat,
+  ActivePieFerryState,
+  ActiveRiverRaceState,
   ActiveTrialState,
   BabyBunnyDef,
+  BoatDecorId,
+  BoatFlagId,
+  BoatPaintId,
+  BoatTypeId,
   BrigadeUpgrades,
   BunnyAppearance,
   CollectibleDef,
@@ -56,12 +85,14 @@ import {
   HudToast,
   NpcDef,
   QuestCost,
+  RiverRaceGhostSample,
   SaveData,
   TrackedGoalInfo,
   TrialCourseDef,
   VillageProjectId,
   WorldEventKind,
   getGardenLevelInfo,
+  LEVEL_MILESTONES,
   getLevelInfo,
 } from './types';
 import {
@@ -116,7 +147,8 @@ export type EngineShortcutAction =
   | 'projects'
   | 'merchant'
   | 'garden'
-  | 'seed_shop';
+  | 'seed_shop'
+  | 'tackle_shop';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -135,6 +167,7 @@ export interface BunnyburrowEngine {
   setAppearance: (appearance: BunnyAppearance) => void;
   setSettings: (settings: GameSettings) => void;
   setVirtualMove: (x: number, y: number, sprint?: boolean) => void;
+  setTouchBoost: (active: boolean) => void;
   setTrackedGoal: (goalId: string | null) => void;
   triggerJump: () => void;
   triggerInteract: () => void;
@@ -150,6 +183,14 @@ export interface BunnyburrowEngine {
   harvestGardenPatch: (patchId: number) => boolean;
   buyGardenSeed: (seedId: GardenSeedId, qty?: number) => boolean;
   unlockGardenPatches: () => boolean;
+  unlockBoat: (boatId: BoatTypeId) => boolean;
+  selectFavoriteBoat: (boatId: BoatTypeId) => void;
+  setBoatPaint: (paintId: BoatPaintId) => boolean;
+  setBoatFlag: (flagId: BoatFlagId) => boolean;
+  setBoatDecor: (decorId: BoatDecorId) => boolean;
+  spawnFavoriteBoatNearby: () => boolean;
+  startPieFerry: () => boolean;
+  startRiverRace: () => boolean;
   startHideAndSeek: () => boolean;
   cancelHideAndSeek: () => void;
   triggerWorldEvent: (kind?: WorldEventKind) => void;
@@ -170,6 +211,7 @@ const _desiredCamPos = new THREE.Vector3();
 const _moveDir = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
+const _boatSeatPos = new THREE.Vector3();
 
 function normalizeAngle(angle: number): number {
   let diff = angle;
@@ -279,7 +321,7 @@ export function mountBunnyburrowEngine(
   const initW = container.clientWidth || window.innerWidth;
   const initH = Math.max(1, container.clientHeight || window.innerHeight);
   const aspect = initW / initH;
-  const camera = new THREE.PerspectiveCamera(54, aspect, 0.15, 320);
+  const camera = new THREE.PerspectiveCamera(54, aspect, 0.15, 460);
 
   // ---------------------------------------------------------------------------
   // 4. World, Materials, Interiors, Bunny Rig & Collectibles
@@ -330,6 +372,14 @@ export function mountBunnyburrowEngine(
   const burrowGarden = createBurrowGardenSystem(materials);
   burrowGarden.syncState(saveState.garden, Date.now());
   scene.add(burrowGarden.group);
+
+  const riverWorld = createRiverWorldSystem(materials);
+  riverWorld.syncState(saveState.boating.completedRingTrails, saveState.boating.openedChests);
+  scene.add(riverWorld.group);
+
+  const boatsSystem = createBoatsSystem(saveState.boating);
+  boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+  scene.add(boatsSystem.group);
 
   let wishingWellCooldown = 0;
 
@@ -512,6 +562,7 @@ export function mountBunnyburrowEngine(
   let cameraPitch = currentInterior ? 0.32 : 0.24;
   let cameraDistance = 7.4;
   let currentSpringDist = 7.4;
+  let bridgeCamBlend = 0;
 
   // Solid building/mound/rock cylinders for camera sightline spring-arm
   const cameraOccluders: Array<{ x: number; z: number; radius: number; topY: number }> = [];
@@ -565,6 +616,21 @@ export function mountBunnyburrowEngine(
     ringsCollected: number;
   } | null = null;
 
+  // Bramble River boating, swimming, race & pie ferry runtime state
+  let isSwimming = false;
+  let virtualBoost = false;
+  let bigAirSlowMoTimer = 0;
+  let activeRiverRaceRuntime: {
+    elapsed: number;
+    nextCheckpointIdx: number;
+    ghostTimer: number;
+    recording: RiverRaceGhostSample[];
+  } | null = null;
+  let activePieFerryRuntime: {
+    timeLeft: number;
+    maxTime: number;
+  } | null = null;
+
   const keys = new Set<string>();
   let virtualMoveX = 0;
   let virtualMoveY = 0;
@@ -612,11 +678,39 @@ export function mountBunnyburrowEngine(
     saveState.level = nextInfo.level;
     if (nextInfo.level > prevLevel) {
       bunnyAudio.playLevelUp();
-      if (!suppressLevelToast) {
+      const crossedMilestones = LEVEL_MILESTONES.filter(
+        (m) => m.level > prevLevel && m.level <= nextInfo.level,
+      );
+      if (crossedMilestones.length > 0) {
+        for (const m of crossedMilestones) {
+          saveState.carrots += m.carrots;
+          saveState.goldenCarrots += m.goldenCarrots;
+          if (m.clovers) saveState.clovers += m.clovers;
+          if (m.goldenSeeds) {
+            saveState.garden.seeds.golden_carrot =
+              (saveState.garden.seeds.golden_carrot ?? 0) + m.goldenSeeds;
+          }
+          awardScore(m.bonusScore);
+        }
+        const topMilestone = crossedMilestones[crossedMilestones.length - 1];
+        emitToast({
+          kind: 'level',
+          title: `Level ${topMilestone.level} Milestone · ${topMilestone.title}!`,
+          subtitle: topMilestone.rewardLabel,
+        });
+      } else if (!suppressLevelToast) {
         emitToast({
           kind: 'level',
           title: `Level ${nextInfo.level}!`,
           subtitle: nextInfo.title,
+        });
+      }
+      if (nextInfo.level >= 6 && !saveState.boating.unlockedBoats.includes('carrot_speedboat')) {
+        saveState.boating.unlockedBoats.push('carrot_speedboat');
+        emitToast({
+          kind: 'quest',
+          title: 'Unlocked Carrot Speedboat!',
+          subtitle: 'Level 6 Reward! Visit Toad’s Tackle Shop or any dock to take it for a turbo spin!',
         });
       }
       return true;
@@ -689,8 +783,51 @@ export function mountBunnyburrowEngine(
       const rx = Math.cos(cameraYaw);
       const rz = -Math.sin(cameraYaw);
       const angleDiffRad = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
-      return { id, title, subtitle, x: gx, z: gz, distance, angleDiffRad, readyToComplete };
+      let finalSubtitle = subtitle;
+      if (!currentInterior && !boatsSystem.getActiveBoat() && distance > 58) {
+        let bestDock: (typeof RIVER_DOCKS)[number] | null = null;
+        let bestDockDist = 34;
+        for (const dock of RIVER_DOCKS) {
+          const dd = Math.hypot(dock.x - refX, dock.z - refZ);
+          if (dd < bestDockDist) {
+            bestDockDist = dd;
+            bestDock = dock;
+          }
+        }
+        if (bestDock && bestDockDist < distance * 0.55) {
+          finalSubtitle = `${subtitle} · Fast route: Boat at ${bestDock.name}`;
+        }
+      }
+      return { id, title, subtitle: finalSubtitle, x: gx, z: gz, distance, angleDiffRad, readyToComplete };
     };
+
+    if (activeRiverRaceRuntime) {
+      const cp =
+        RIVER_RACE_CHECKPOINTS[
+          Math.min(activeRiverRaceRuntime.nextCheckpointIdx, RIVER_RACE_CHECKPOINTS.length - 1)
+        ];
+      if (cp) {
+        return computeNav(
+          'active_river_race',
+          `Bramble River Race (${activeRiverRaceRuntime.nextCheckpointIdx}/${RIVER_RACE_CHECKPOINTS.length})`,
+          `Steer through Gate ${activeRiverRaceRuntime.nextCheckpointIdx + 1}!`,
+          cp.x,
+          cp.z,
+          true,
+        );
+      }
+    }
+
+    if (activePieFerryRuntime) {
+      return computeNav(
+        'active_pie_ferry',
+        "Hazel's Pie Ferry!",
+        `Boat pies to Meadow Picnic Dock (${Math.ceil(activePieFerryRuntime.timeLeft)}s left!)`,
+        MEADOW_PICNIC_DOCK.waterX,
+        MEADOW_PICNIC_DOCK.waterZ,
+        true,
+      );
+    }
 
     if (activeTrialRuntime) {
       const { course, collectedMask } = activeTrialRuntime;
@@ -1077,6 +1214,12 @@ export function mountBunnyburrowEngine(
       bunnyAudio.playMushroomCollect();
       awardXp(20);
       emitToast({ kind: 'mushroom', title: '+1 Forest Mushroom', subtitle: '+20 XP · +35 pts' });
+    } else if (def.type === 'apple') {
+      saveState.apples += 1;
+      awardScore(25);
+      bunnyAudio.playBerryCollect();
+      awardXp(15);
+      emitToast({ kind: 'apple', title: '+1 Orchard Apple Basket', subtitle: '+15 XP · +25 pts' });
     } else {
       saveState.clovers += 1;
       awardScore(30);
@@ -1085,6 +1228,143 @@ export function mountBunnyburrowEngine(
       emitToast({ kind: 'clover', title: 'Lucky Clover!', subtitle: '+15 XP · +30 pts' });
     }
     persistProgress(false);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Bramble River Quests, Boat Customization, Sunken Chests, Pie Ferry & Race
+  // ---------------------------------------------------------------------------
+  const completeRiverQuest = (questId: string) => {
+    if (saveState.boating.completedRiverQuests.includes(questId)) return;
+    const q = RIVER_QUESTS.find((item) => item.id === questId);
+    if (!q) return;
+    saveState.boating.completedRiverQuests.push(questId);
+    saveState.carrots += q.carrotReward;
+    if (q.unlockPaint && !saveState.boating.unlockedPaints.includes(q.unlockPaint)) {
+      saveState.boating.unlockedPaints.push(q.unlockPaint);
+    }
+    if (q.unlockFlag && !saveState.boating.unlockedFlags.includes(q.unlockFlag)) {
+      saveState.boating.unlockedFlags.push(q.unlockFlag);
+    }
+    if (q.unlockDecor && !saveState.boating.unlockedDecors.includes(q.unlockDecor)) {
+      saveState.boating.unlockedDecors.push(q.unlockDecor);
+    }
+    awardScore(q.scoreReward);
+    awardXp(q.xpReward, true);
+    bunnyAudio.playQuestComplete();
+    emitToast({
+      kind: 'quest',
+      title: `River Quest Complete: ${q.title}!`,
+      subtitle: `${q.unlockRewardLabel} · +${q.xpReward} XP · +${q.carrotReward} Carrots`,
+    });
+    persistProgress(true);
+    pushHudSnapshot(false);
+  };
+
+  const findNearbySunkenChest = (maxDist = 4.9) => {
+    for (const c of SUNKEN_CHESTS) {
+      if (saveState.boating.openedChests.includes(c.id)) continue;
+      const d = Math.hypot(playerPos.x - c.x, playerPos.z - c.z);
+      if (d <= maxDist) return c;
+    }
+    return null;
+  };
+
+  const fishUpSunkenChest = (chest: (typeof SUNKEN_CHESTS)[number]) => {
+    if (saveState.boating.openedChests.includes(chest.id)) return;
+    saveState.boating.openedChests.push(chest.id);
+    riverWorld.openChestVisual(chest.id);
+    saveState.carrots += chest.carrots;
+    saveState.goldenCarrots += chest.goldenCarrots;
+    awardScore(chest.xpReward * 3);
+    awardXp(chest.xpReward, true);
+    bunnyAudio.playGoldenCollect();
+    collectibles.spawnEffectBurst(chest.x, RIVER_WATER_Y + 0.8, chest.z, 'golden_carrot', 22);
+    reactiveWorld.spawnWaterRipple(chest.x, RIVER_WATER_Y + 0.05, chest.z, 1.8);
+    emitToast({
+      kind: 'golden',
+      title: `Fished Up ${chest.name}!`,
+      subtitle: `+${chest.carrots} Carrots · +${chest.goldenCarrots} Golden Carrot · +${chest.xpReward} XP`,
+    });
+    persistProgress(true);
+    pushHudSnapshot(false);
+  };
+
+  const startPieFerry = (): boolean => {
+    if (currentInterior) return false;
+    activePieFerryRuntime = { timeLeft: 75, maxTime: 75 };
+    riverWorld.setPieFerryBeacon(true);
+    bunnyAudio.playInteract();
+    emitToast({
+      kind: 'quest',
+      title: "Hazel's Pie Ferry Started!",
+      subtitle: 'Hop in a boat & zoom downstream to Meadow Picnic Dock before the pies cool (75s)!',
+    });
+    pushHudSnapshot(false);
+    return true;
+  };
+
+  const startRiverRace = (): boolean => {
+    if (currentInterior) return false;
+    const startGate = RIVER_RACE_CHECKPOINTS[0];
+    if (!startGate) return false;
+
+    let active = boatsSystem.getActiveBoat();
+    if (!active) {
+      const spawned = boatsSystem.spawnFavoriteAtNearestDock(
+        startGate.x,
+        startGate.z,
+        saveState.boating,
+        saveState.rescuedBabies.length,
+      );
+      boatsSystem.enterBoat(spawned.boat, saveState.boating, saveState.rescuedBabies.length);
+      active = spawned.boat;
+    }
+    boatsSystem.teleportActiveBoatTo(startGate.x, startGate.z, startGate.yaw);
+    bunny.setWearingLifeVest(true);
+    bunny.contactShadow.visible = false;
+    isSwimming = false;
+    completeRiverQuest('river_first_ride');
+
+    activeRiverRaceRuntime = {
+      elapsed: 0,
+      nextCheckpointIdx: 1,
+      ghostTimer: 0,
+      recording: [{ t: 0, x: startGate.x, z: startGate.z, yaw: startGate.yaw }],
+    };
+    riverWorld.setRaceVisuals(true, 1, saveState.boating.bestRiverRaceGhost[0] ?? null);
+    targetCameraYaw = startGate.yaw + Math.PI;
+    cameraYaw = startGate.yaw + Math.PI;
+    bunnyAudio.playBell();
+    emitToast({
+      kind: 'trial',
+      title: 'Bramble River Race — GO!',
+      subtitle: `Gold: ${RIVER_RACE_GOLD_SEC}s · Silver: ${RIVER_RACE_SILVER_SEC}s · Bronze: ${RIVER_RACE_BRONZE_SEC}s!`,
+    });
+    pushHudSnapshot(false);
+    return true;
+  };
+
+  const sampleRaceGhostAt = (t: number): RiverRaceGhostSample | null => {
+    const ghost = saveState.boating.bestRiverRaceGhost;
+    if (!ghost || ghost.length === 0) return null;
+    if (t <= ghost[0].t) return ghost[0];
+    const last = ghost[ghost.length - 1];
+    if (t >= last.t) return last;
+    for (let i = 0; i < ghost.length - 1; i++) {
+      const a = ghost[i];
+      const b = ghost[i + 1];
+      if (t >= a.t && t <= b.t) {
+        const span = Math.max(0.001, b.t - a.t);
+        const f = (t - a.t) / span;
+        return {
+          t,
+          x: a.x + (b.x - a.x) * f,
+          z: a.z + (b.z - a.z) * f,
+          yaw: a.yaw + normalizeAngle(b.yaw - a.yaw) * f,
+        };
+      }
+    }
+    return last;
   };
 
   const triggerSqueak = () => {
@@ -1103,14 +1383,59 @@ export function mountBunnyburrowEngine(
     dt = 0.016,
     snapSpring = false,
   ) => {
-    const baseDist = currentInterior ? Math.min(cameraDistance, 6.2) : cameraDistance;
-    outTarget.set(playerPos.x, playerPos.y + 1.15, playerPos.z);
+    const boatHud = boatsSystem.getHudState();
+    const boatPullback = boatHud ? 2.1 + Math.min(2.6, boatHud.speedKmh * 0.055) : 0;
 
-    let targetSpringDist = baseDist;
-    const cosP = Math.max(0.2, Math.cos(cameraPitch));
-    const sinP = Math.sin(cameraPitch);
+    // Only gently lower the camera pitch when directly underneath a bridge span or inside the tunnel
+    // while ALWAYS keeping the bunny & boat cleanly centered in full third-person view!
+    let targetBridgeBlend = 0;
+    let bridgeCeilingY = Infinity;
+    if (!currentInterior && playerPos.y < RIVER_WATER_Y + 1.55) {
+      const rq = getRiverQuery(playerPos.x, playerPos.z);
+      if (rq.inTunnel) {
+        targetBridgeBlend = 1;
+        bridgeCeilingY = RIVER_WATER_Y + 3.2;
+      }
+      for (let i = 0; i < RIVER_BRIDGES.length; i++) {
+        const br = RIVER_BRIDGES[i];
+        const dx = playerPos.x - br.x;
+        const dz = playerPos.z - br.z;
+        const cosY = Math.cos(br.yaw);
+        const sinY = Math.sin(br.yaw);
+        const lx = dx * cosY - dz * sinY;
+        const lz = dx * sinY + dz * cosY;
+        // Trigger strictly while passing under/immediately approaching the bridge deck
+        if (Math.abs(lx) <= br.span + 1.5 && Math.abs(lz) <= br.halfWidth + 5.5) {
+          const prox = THREE.MathUtils.clamp(1 - Math.max(0, Math.abs(lz) - br.halfWidth) / 5.5, 0, 1);
+          if (prox > targetBridgeBlend) targetBridgeBlend = prox;
+          const underDeckY = RIVER_WATER_Y + br.deckHeightAboveWater - 0.28;
+          if (underDeckY < bridgeCeilingY) bridgeCeilingY = underDeckY;
+        }
+      }
+    }
+    if (snapSpring) {
+      bridgeCamBlend = targetBridgeBlend;
+    } else {
+      const blendLambda = targetBridgeBlend > bridgeCamBlend ? 8.5 : 5.5;
+      bridgeCamBlend = THREE.MathUtils.damp(bridgeCamBlend, targetBridgeBlend, blendLambda, dt);
+    }
+
+    const baseDist = currentInterior
+      ? Math.min(cameraDistance, 6.2)
+      : cameraDistance + boatPullback;
+
+    // ALWAYS keep target right on the bunny so you always see your bunny clearly!
+    outTarget.set(playerPos.x, playerPos.y + (boatHud ? 1.45 : 1.15), playerPos.z);
+
+    const effectivePitch = currentInterior
+      ? cameraPitch
+      : THREE.MathUtils.lerp(cameraPitch, Math.min(cameraPitch, 0.15), bridgeCamBlend);
+    const cosP = Math.max(0.2, Math.cos(effectivePitch));
+    const sinP = Math.sin(effectivePitch);
     const hx = Math.sin(cameraYaw);
     const hz = Math.cos(cameraYaw);
+
+    let targetSpringDist = baseDist;
 
     if (!currentInterior) {
       const maxHoriz = baseDist * cosP;
@@ -1169,19 +1494,28 @@ export function mountBunnyburrowEngine(
       );
       outPos.y = THREE.MathUtils.clamp(outPos.y, 1.9, 5.1);
     } else {
-      let minCamY = getWalkableHeight(outPos.x, outPos.z) + 0.65;
+      // Pass playerPos.y so being in the river underneath a bridge NEVER yanks the camera up onto the bridge deck!
+      const actorSampleY = playerPos.y;
+      let minCamY = getWalkableHeight(outPos.x, outPos.z, actorSampleY) + 0.65;
       for (let step = 1; step <= 4; step++) {
         const f = step / 4;
         const sx = THREE.MathUtils.lerp(outTarget.x, outPos.x, f);
         const sz = THREE.MathUtils.lerp(outTarget.z, outPos.z, f);
         const sy = THREE.MathUtils.lerp(outTarget.y, outPos.y, f);
-        const groundAtSample = getWalkableHeight(sx, sz) + 0.55;
+        const groundAtSample = getWalkableHeight(sx, sz, actorSampleY) + 0.55;
         if (groundAtSample > sy) {
           minCamY = Math.max(minCamY, outTarget.y + (groundAtSample - outTarget.y) / f);
         }
       }
       if (outPos.y < minCamY) {
         outPos.y = minCamY;
+      }
+      // Keep camera smoothly underneath bridge arch / tunnel ceiling while staying cleanly above the water surface
+      if (bridgeCamBlend > 0.04 && bridgeCeilingY < Infinity) {
+        const cappedY = Math.max(RIVER_WATER_Y + 0.92, bridgeCeilingY);
+        if (outPos.y > cappedY) {
+          outPos.y = THREE.MathUtils.lerp(outPos.y, cappedY, bridgeCamBlend);
+        }
       }
     }
   };
@@ -1944,6 +2278,10 @@ export function mountBunnyburrowEngine(
     if (!rescued) return;
 
     saveState.rescuedBabies.push(def.id);
+    if (def.id === 'baby_splash') {
+      saveState.boating.islandBabyRescued = true;
+    }
+    boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
     const totalRescued = saveState.rescuedBabies.length;
 
     bunny.triggerActionAnim('wish');
@@ -1978,24 +2316,24 @@ export function mountBunnyburrowEngine(
       });
     }
 
-    // Milestone Rewards: 6 (Scarf), 12 (Hat), 18 (Hazel's Cake Quest), 24 (Golden Carrot + Burrow Guardian)
+    // Milestone Rewards
     if (totalRescued === 6) {
       emitToast({
         kind: 'level',
         title: 'Milestone Unlocked: Sunbeam Ribbon Scarf!',
-        subtitle: '6 / 24 babies rescued · Equip it in Customize Bunny!',
+        subtitle: `6 / ${BABY_BUNNIES.length} babies rescued · Equip it in Customize Bunny!`,
       });
     } else if (totalRescued === 12) {
       emitToast({
         kind: 'level',
         title: 'Milestone Unlocked: Acorn Explorer Cap!',
-        subtitle: '12 / 24 babies rescued · Equip your new hat in Customize Bunny!',
+        subtitle: `12 / ${BABY_BUNNIES.length} babies rescued · Equip your new hat in Customize Bunny!`,
       });
     } else if (totalRescued === 18) {
       emitToast({
         kind: 'quest',
         title: "Milestone Quest Unlocked: Hazel's Celebration Cake!",
-        subtitle: '18 / 24 rescued · Visit Cloverfield Square with 5 Carrots & 4 Berries!',
+        subtitle: `18 / ${BABY_BUNNIES.length} rescued · Visit Cloverfield Square with 5 Carrots & 4 Berries!`,
       });
     } else if (totalRescued === BABY_BUNNIES.length) {
       saveState.goldenCarrots += 1;
@@ -2005,7 +2343,7 @@ export function mountBunnyburrowEngine(
       emitToast({
         kind: 'level',
         title: 'Title Earned: Burrow Guardian!',
-        subtitle: 'All 24 babies rescued! +1 Golden Carrot · +150 XP · +500 pts',
+        subtitle: `All ${BABY_BUNNIES.length} babies rescued! +1 Golden Carrot · +150 XP · +500 pts`,
       });
     }
 
@@ -2270,6 +2608,43 @@ export function mountBunnyburrowEngine(
 
   const handleInteract = () => {
     if (!currentInterior) {
+      const currentBoat = boatsSystem.getActiveBoat();
+      if (currentBoat) {
+        // Check Sunken Chest first when boat is slowed/stopped over a glint!
+        const nearbyChest = findNearbySunkenChest(5.2);
+        const boatSpd = Math.hypot(currentBoat.vx, currentBoat.vz);
+        if (nearbyChest && boatSpd < 7.5) {
+          fishUpSunkenChest(nearbyChest);
+          return;
+        }
+        // Check if near a dock, bank, or island to hop out
+        const exitInfo = boatsSystem.canHopOutHere(currentBoat);
+        if (exitInfo.canExit) {
+          const landed = boatsSystem.exitBoat();
+          if (landed) {
+            playerPos.set(landed.x, getWalkableHeight(landed.x, landed.z), landed.z);
+            verticalVel = 0;
+            isGrounded = true;
+            isSwimming = false;
+            bunny.setWearingLifeVest(false);
+            bunny.contactShadow.visible = true;
+            bunnyAudio.playHop(false);
+            if (activeRiverRaceRuntime) {
+              activeRiverRaceRuntime = null;
+              riverWorld.setRaceVisuals(false, 0, null);
+            }
+            pushHudSnapshot(false);
+          }
+        } else {
+          emitToast({
+            kind: 'info',
+            title: 'Steer Closer to a Bank or Dock!',
+            subtitle: 'Pull near any shore, island, or dock to hop out safely.',
+          });
+        }
+        return;
+      }
+
       const nearbyBubble = costumeBubbles.getNearestUncollected(
         playerPos.x,
         playerPos.y,
@@ -2285,6 +2660,73 @@ export function mountBunnyburrowEngine(
       const nearbyLostBaby = babyBunnies.findNearbyLostBaby(playerPos, 3.25);
       if (nearbyLostBaby) {
         rescueBabyBunny(nearbyLostBaby.def);
+        return;
+      }
+
+      const nearbyChest = findNearbySunkenChest(4.4);
+      if (nearbyChest) {
+        fishUpSunkenChest(nearbyChest);
+        return;
+      }
+
+      // Toad's Tackle & Boat Shop
+      if (Math.hypot(playerPos.x - TOAD_TACKLE_POS.x, playerPos.z - TOAD_TACKLE_POS.z) <= 5.4) {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('tackle_shop');
+        return;
+      }
+
+      // Start Bramble River Race at Highland Waterfall Dock
+      if (
+        !activeRiverRaceRuntime &&
+        Math.hypot(playerPos.x - WATERFALL_DOCK.x, playerPos.z - WATERFALL_DOCK.z) <= 5.2
+      ) {
+        startRiverRace();
+        return;
+      }
+
+      // Hop into nearby moored or abandoned shore boat
+      const nearBoat = boatsSystem.getNearestBoat(playerPos.x, playerPos.z, 7.4);
+      if (nearBoat) {
+        const spec = BOAT_CATALOG[nearBoat.boat.type];
+        const canBoardFreely =
+          nearBoat.boat.type !== 'carrot_speedboat' ||
+          saveState.boating.unlockedBoats.includes('carrot_speedboat') ||
+          saveState.level >= 6;
+        if (!canBoardFreely) {
+          emitToast({
+            kind: 'info',
+            title: `${spec.name} Locked`,
+            subtitle: `Unlock it at Toad's Tackle Shop (${spec.unlockCostCarrots} Carrots or Lv ${spec.unlockLevel ?? 6})!`,
+          });
+          return;
+        }
+        if (
+          nearBoat.boat.type === 'carrot_speedboat' &&
+          saveState.level >= 6 &&
+          !saveState.boating.unlockedBoats.includes('carrot_speedboat')
+        ) {
+          saveState.boating.unlockedBoats.push('carrot_speedboat');
+        }
+        boatsSystem.enterBoat(nearBoat.boat, saveState.boating, saveState.rescuedBabies.length);
+        bunny.setWearingLifeVest(true);
+        bunny.contactShadow.visible = false;
+        isSwimming = false;
+        bunnyAudio.playSplash();
+        completeRiverQuest('river_first_ride');
+        pushHudSnapshot(false);
+        return;
+      }
+
+      // Start Hazel's Pie Ferry at Cloverfield Home Dock
+      if (
+        !activePieFerryRuntime &&
+        Math.hypot(playerPos.x - VILLAGE_HOME_DOCK.x, playerPos.z - VILLAGE_HOME_DOCK.z) <= 5.6
+      ) {
+        startPieFerry();
         return;
       }
     }
@@ -2321,7 +2763,7 @@ export function mountBunnyburrowEngine(
     }
 
     if (
-      Math.hypot(playerPos.x - PROJECTS_STAND_POS.x, playerPos.z - PROJECTS_STAND_POS.z) <= 3.6
+      Math.hypot(playerPos.x - PROJECTS_STAND_POS.x, playerPos.z - PROJECTS_STAND_POS.z) <= 4.5
     ) {
       bunnyAudio.playInteract();
       if (document.pointerLockElement === renderer.domElement) {
@@ -2362,7 +2804,7 @@ export function mountBunnyburrowEngine(
     }
 
     if (
-      Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z) <= 3.4
+      Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z) <= 4.6
     ) {
       bunnyAudio.playInteract();
       if (document.pointerLockElement === renderer.domElement) {
@@ -2372,7 +2814,7 @@ export function mountBunnyburrowEngine(
       return;
     }
 
-    if (Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z) <= 3.85) {
+    if (Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z) <= 4.8) {
       openOrderBoard();
       return;
     }
@@ -2672,14 +3114,14 @@ export function mountBunnyburrowEngine(
       2,
     );
 
-    // 4. Bunny Brigade Post, Village Order Board, & Regrowth Bell
+    // 4. Bunny Brigade Arena, Cloverfield Delivery Market, Carpenter's Workshop, & Regrowth Bell
     consider(
       BRIGADE_POST_POS.x,
-      getWalkableHeight(BRIGADE_POST_POS.x, BRIGADE_POST_POS.z) + 1.25,
+      getWalkableHeight(BRIGADE_POST_POS.x, BRIGADE_POST_POS.z) + 1.6,
       BRIGADE_POST_POS.z,
-      1.75,
-      5.8,
-      'Bunny Brigade Post',
+      2.65,
+      7.4,
+      'Bunny Brigade Arena',
       () => {
         bunnyAudio.playInteract();
         if (document.pointerLockElement === renderer.domElement) {
@@ -2692,12 +3134,46 @@ export function mountBunnyburrowEngine(
 
     consider(
       ORDER_BOARD_POS.x,
-      getWalkableHeight(ORDER_BOARD_POS.x, ORDER_BOARD_POS.z) + 1.45,
+      getWalkableHeight(ORDER_BOARD_POS.x, ORDER_BOARD_POS.z) + 1.65,
       ORDER_BOARD_POS.z,
-      2.15,
-      6.0,
-      'Village Order Board',
+      2.85,
+      7.8,
+      'Cloverfield Delivery Market',
       () => openOrderBoard(),
+      2,
+    );
+
+    consider(
+      PROJECTS_STAND_POS.x,
+      getWalkableHeight(PROJECTS_STAND_POS.x, PROJECTS_STAND_POS.z) + 1.65,
+      PROJECTS_STAND_POS.z,
+      2.75,
+      7.6,
+      "Carpenter's Workshop",
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('projects');
+      },
+      2,
+    );
+
+    consider(
+      TOAD_TACKLE_POS.x,
+      getWalkableHeight(TOAD_TACKLE_POS.x, TOAD_TACKLE_POS.z) + 1.5,
+      TOAD_TACKLE_POS.z,
+      2.6,
+      7.2,
+      "Toad's Tackle & Boat Shop",
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('tackle_shop');
+      },
       2,
     );
 
@@ -2988,6 +3464,10 @@ export function mountBunnyburrowEngine(
     const boardChoices = createOrderBoardChoices(saveState.ordersCompleted);
     const readyOrderCount = boardChoices.filter((o) => canAffordCost(o.cost)).length;
     worldEnv.setOrderBoardReady(readyOrderCount > 0);
+    const canBuildAnyProject = VILLAGE_PROJECTS.some(
+      (p) => !saveState.builtProjects.includes(p.id) && canAffordCost(p.cost),
+    );
+    villageProjects.setCanBuild(canBuildAnyProject);
 
     let nearbyInteractable: HudSnapshot['nearbyInteractable'] = null;
 
@@ -2999,8 +3479,39 @@ export function mountBunnyburrowEngine(
       ? babyBunnies.findNearbyLostBaby(playerPos, 3.25)
       : null;
 
+    const activeBoatNow = !currentInterior ? boatsSystem.getActiveBoat() : null;
+    const nearbyChestNow = !currentInterior
+      ? findNearbySunkenChest(activeBoatNow ? 5.2 : 4.4)
+      : null;
+    const nearBoatNow =
+      !currentInterior && !activeBoatNow
+        ? boatsSystem.getNearestBoat(playerPos.x, playerPos.z, 7.4)
+        : null;
+
     const quest = findNearbyQuest();
-    if (nearbyBubble) {
+    if (activeBoatNow) {
+      const boatSpd = Math.hypot(activeBoatNow.vx, activeBoatNow.vz);
+      const exitInfo = boatsSystem.canHopOutHere(activeBoatNow);
+      if (nearbyChestNow && boatSpd < 7.5) {
+        nearbyInteractable = {
+          id: nearbyChestNow.id,
+          kind: 'sunken_chest',
+          label: `Sunken Treasure: ${nearbyChestNow.name}!`,
+          actionShort: 'Fish it up',
+          description: 'Glinting treasure chest below your boat!',
+          canAct: true,
+        };
+      } else if (exitInfo.canExit) {
+        nearbyInteractable = {
+          id: activeBoatNow.id,
+          kind: 'boat_exit',
+          label: `Hop out of ${BOAT_CATALOG[activeBoatNow.type].name}`,
+          actionShort: 'Hop Out',
+          description: 'Press E or tap to step ashore',
+          canAct: true,
+        };
+      }
+    } else if (nearbyBubble) {
       nearbyInteractable = {
         id: nearbyBubble.id,
         kind: 'costume_bubble',
@@ -3016,6 +3527,71 @@ export function mountBunnyburrowEngine(
         label: `Rescue ${nearbyLostBaby.def.name} (+40 XP)`,
         actionShort: `Rescue ${nearbyLostBaby.def.name}`,
         description: nearbyLostBaby.def.personality,
+        canAct: true,
+      };
+    } else if (nearbyChestNow) {
+      nearbyInteractable = {
+        id: nearbyChestNow.id,
+        kind: 'sunken_chest',
+        label: `Sunken Treasure: ${nearbyChestNow.name}!`,
+        actionShort: 'Fish it up',
+        description: 'Pull up hidden river treasure!',
+        canAct: true,
+      };
+    } else if (
+      !currentInterior &&
+      Math.hypot(playerPos.x - TOAD_TACKLE_POS.x, playerPos.z - TOAD_TACKLE_POS.z) <= 5.4
+    ) {
+      nearbyInteractable = {
+        id: 'toad_tackle_shop',
+        kind: 'tackle_shop',
+        label: "Toad's Tackle & Boat Shop",
+        actionShort: 'Boat Shop',
+        description: 'Unlock boats, paints, flags, decorations & river quests',
+        canAct: true,
+      };
+    } else if (
+      !currentInterior &&
+      !activeRiverRaceRuntime &&
+      Math.hypot(playerPos.x - WATERFALL_DOCK.x, playerPos.z - WATERFALL_DOCK.z) <= 5.2
+    ) {
+      nearbyInteractable = {
+        id: 'river_race_start',
+        kind: 'river_race',
+        label: `Bramble River Race (Gold: ${RIVER_RACE_GOLD_SEC}s)`,
+        actionShort: 'Start Race',
+        description: 'Race downstream to Village Dock for the Captain Hat!',
+        canAct: true,
+      };
+    } else if (nearBoatNow) {
+      const bSpec = BOAT_CATALOG[nearBoatNow.boat.type];
+      const unlocked =
+        nearBoatNow.boat.type !== 'carrot_speedboat' ||
+        saveState.boating.unlockedBoats.includes('carrot_speedboat') ||
+        saveState.level >= 6;
+      nearbyInteractable = {
+        id: nearBoatNow.boat.id,
+        kind: 'boat_enter',
+        label: unlocked
+          ? `Hop in ${bSpec.name}!`
+          : `${bSpec.name} (Unlock at Toad's Tackle Shop)`,
+        actionShort: unlocked ? 'Hop In' : 'Locked',
+        description: nearBoatNow.boat.isAbandoned
+          ? `Abandoned shore boat — hop right in and go!`
+          : bSpec.tagline,
+        canAct: unlocked,
+      };
+    } else if (
+      !currentInterior &&
+      !activePieFerryRuntime &&
+      Math.hypot(playerPos.x - VILLAGE_HOME_DOCK.x, playerPos.z - VILLAGE_HOME_DOCK.z) <= 5.6
+    ) {
+      nearbyInteractable = {
+        id: 'hazel_pie_ferry',
+        kind: 'pie_ferry',
+        label: "Hazel's Pie Ferry (75s Delivery)",
+        actionShort: 'Ferry Pies',
+        description: 'Deliver warm pies downstream to Meadow Picnic Dock!',
         canAct: true,
       };
     } else if (quest) {
@@ -3068,12 +3644,12 @@ export function mountBunnyburrowEngine(
         canAct: true,
       };
     } else if (
-      Math.hypot(playerPos.x - PROJECTS_STAND_POS.x, playerPos.z - PROJECTS_STAND_POS.z) <= 3.6
+      Math.hypot(playerPos.x - PROJECTS_STAND_POS.x, playerPos.z - PROJECTS_STAND_POS.z) <= 4.5
     ) {
       nearbyInteractable = {
         id: 'projects_stand',
         kind: 'projects_stand',
-        label: `Village Builder (${saveState.builtProjects.length}/${VILLAGE_PROJECTS.length} Built)`,
+        label: `Carpenter's Workshop (${saveState.builtProjects.length}/${VILLAGE_PROJECTS.length} Built)`,
         actionShort: 'Village Builder',
         description: 'Build 3D village upgrades, Hide & Seek & Valley Events',
         canAct: true,
@@ -3094,7 +3670,7 @@ export function mountBunnyburrowEngine(
         canAct: wishingWellCooldown <= 0,
       };
     } else if (
-      Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z) <= 3.4
+      Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z) <= 4.6
     ) {
       const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
       const squadSize =
@@ -3105,7 +3681,7 @@ export function mountBunnyburrowEngine(
       nearbyInteractable = {
         id: 'brigade_post',
         kind: 'brigade_post',
-        label: `Play Bunny Brigade (Squad: ${squadSize} bunnies)`,
+        label: `Bunny Brigade Arena (Squad: ${squadSize} bunnies)`,
         actionShort: 'Play Bunny Brigade',
         description: sunBonus
           ? `Lead your herd (+1 Sunflower Garden Bonus!)`
@@ -3113,20 +3689,20 @@ export function mountBunnyburrowEngine(
         canAct: true,
       };
     } else if (
-      Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z) <= 3.85
+      Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z) <= 4.8
     ) {
       nearbyInteractable = {
         id: 'order_board',
         kind: 'order_board',
         label:
           readyOrderCount > 0
-            ? `Village Order Board (${readyOrderCount} Ready to Deliver!)`
-            : 'Village Order Board (3 Pinned Requests)',
-        actionShort: readyOrderCount > 0 ? 'Deliver Order' : 'View Order Board',
+            ? `Cloverfield Delivery Market (${readyOrderCount} Ready!)`
+            : 'Cloverfield Delivery Market (3 Requests)',
+        actionShort: readyOrderCount > 0 ? 'Deliver Order' : 'View Orders',
         description:
           readyOrderCount > 0
-            ? 'Open board to exchange harvest goods'
-            : 'Check what neighbors need',
+            ? 'Exchange harvest goods across the counter!'
+            : 'Check what villagers are requesting',
         canAct: true,
       };
     } else if (burrowGarden.getNearestPatch(playerPos.x, playerPos.z, 1.85)) {
@@ -3323,6 +3899,7 @@ export function mountBunnyburrowEngine(
       clovers: saveState.clovers,
       berries: saveState.berries,
       mushrooms: saveState.mushrooms,
+      apples: saveState.apples,
       ordersCompleted: saveState.ordersCompleted,
       trialsCompleted: saveState.trialsCompleted,
       collectedIds: [...saveState.collectedIds],
@@ -3347,6 +3924,25 @@ export function mountBunnyburrowEngine(
       builtProjects: [...saveState.builtProjects],
       brigadeUpgrades: { ...saveState.brigadeUpgrades },
       garden: structuredClone(saveState.garden),
+      boating: structuredClone(saveState.boating),
+      activeBoat: currentInterior ? null : boatsSystem.getHudState(),
+      activeRiverRace: activeRiverRaceRuntime
+        ? {
+            elapsed: activeRiverRaceRuntime.elapsed,
+            checkpointsPassed: activeRiverRaceRuntime.nextCheckpointIdx,
+            totalCheckpoints: RIVER_RACE_CHECKPOINTS.length,
+            bestTime: saveState.boating.bestRiverRaceTime,
+          }
+        : null,
+      activePieFerry: activePieFerryRuntime
+        ? {
+            timeLeft: activePieFerryRuntime.timeLeft,
+            maxTime: activePieFerryRuntime.maxTime,
+            targetX: MEADOW_PICNIC_DOCK.waterX,
+            targetZ: MEADOW_PICNIC_DOCK.waterZ,
+          }
+        : null,
+      isSwimming,
       sunflowerBrigadeBonus: isFullSunflowerGarden(saveState.garden, Date.now()),
       hideAndSeekWins: saveState.hideAndSeekWins,
       eventsCompleted: saveState.eventsCompleted,
@@ -3430,9 +4026,26 @@ export function mountBunnyburrowEngine(
       const isTurboZoomie = keySprint && keys.has('KeyZ') && analogMag > 0.12;
       isSprinting = (keySprint || virtualSprint || isTurboZoomie) && analogMag > 0.12;
 
+      const activeBoat = !currentInterior ? boatsSystem.getActiveBoat() : null;
+      const boatBoostActive = Boolean(activeBoat && (keySprint || virtualSprint || virtualBoost));
+      if (bigAirSlowMoTimer > 0) {
+        bigAirSlowMoTimer = Math.max(0, bigAirSlowMoTimer - dt);
+      }
+      const simDt = activeBoat && bigAirSlowMoTimer > 0 ? dt * 0.54 : dt;
+
       const isBackOnly = moveForward < -0.25 && Math.abs(moveRight) < 0.2;
       let desiredChaseVel = 0;
-      if (manualLookCooldown <= 0 && !isDragging && !pendingDoorAction && analogMag > 0.12) {
+      if (activeBoat) {
+        // Smooth follow camera behind boat direction while boating
+        if (manualLookCooldown <= 0 && !isDragging) {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 5.5, dt);
+          const behindYaw = activeBoat.yaw + Math.PI;
+          const diff = normalizeAngle(behindYaw - targetCameraYaw);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 3.1, -3.2, 3.2) * chaseStrength;
+        } else {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
+        }
+      } else if (manualLookCooldown <= 0 && !isDragging && !pendingDoorAction && analogMag > 0.12) {
         if (isBackOnly) {
           backWalkTimer += dt;
         } else {
@@ -3456,60 +4069,212 @@ export function mountBunnyburrowEngine(
       targetCameraYaw += autoCamVel * dt;
       cameraYaw = dampAngle(cameraYaw, targetCameraYaw, 11.5, dt);
 
-      _forward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
-      _right.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
-      _moveDir.set(0, 0, 0);
-      _moveDir.addScaledVector(_forward, moveForward);
-      _moveDir.addScaledVector(_right, moveRight);
-
       let horizSpeed = 0;
-      if (_moveDir.lengthSq() > 0.002) {
-        _moveDir.normalize();
-        const inVillagePromenade =
-          !currentInterior &&
-          saveState.builtProjects.includes('lantern_promenade') &&
-          getRegionAt(playerPos.x, playerPos.z).id === 'village';
-        const buffMult = (speedBuffTimer > 0 ? 1.24 : 1.0) * (inVillagePromenade ? 1.12 : 1.0);
-        const maxSpeed = (isTurboZoomie ? 22.8 : isSprinting ? 12.2 : 7.6) * buffMult;
-        const speedScale =
-          Math.abs(virtualMoveX) > 0.05 || Math.abs(virtualMoveY) > 0.05
-            ? Math.max(0.38, analogMag)
-            : 1;
-        const targetSpeed = maxSpeed * speedScale;
-        horizSpeed = targetSpeed;
+      let boatSeatRoll = 0;
 
-        playerPos.x += _moveDir.x * targetSpeed * dt;
-        playerPos.z += _moveDir.z * targetSpeed * dt;
+      if (activeBoat) {
+        isSwimming = false;
+        isGrounded = !activeBoat.isAirborne;
 
-        const targetYaw = Math.atan2(_moveDir.x, _moveDir.z);
-        playerYaw = dampAngle(playerYaw, targetYaw, isTurboZoomie ? 14 : 9.5, dt);
-
-        if (isGrounded) {
-          hopSoundCooldown -= dt;
-          if (hopSoundCooldown <= 0) {
-            const surf = getSurfaceAt(playerPos.x, playerPos.y, playerPos.z);
-            bunnyAudio.playFootstep(surf);
-            hopSoundCooldown = isTurboZoomie ? 0.14 : isSprinting ? 0.24 : 0.34;
+        // Intuitive camera-relative touch joystick steering on mobile; crisp direct steering on keyboard WASD
+        let boatForward = moveForward;
+        let boatTurn = -moveRight;
+        const usingTouchStick = Math.abs(virtualMoveX) > 0.06 || Math.abs(virtualMoveY) > 0.06;
+        if (usingTouchStick) {
+          const camFwdX = -Math.sin(cameraYaw);
+          const camFwdZ = -Math.cos(cameraYaw);
+          const camRightX = Math.cos(cameraYaw);
+          const camRightZ = -Math.sin(cameraYaw);
+          const wx = camFwdX * virtualMoveY + camRightX * virtualMoveX;
+          const wz = camFwdZ * virtualMoveY + camRightZ * virtualMoveX;
+          const desiredYaw = Math.atan2(wx, wz);
+          const steerErr = normalizeAngle(desiredYaw - activeBoat.yaw);
+          if (Math.abs(steerErr) > 2.45 && virtualMoveY < -0.5) {
+            boatForward = -analogMag * 0.85;
+            boatTurn = THREE.MathUtils.clamp(-normalizeAngle(steerErr - Math.PI) * 1.1, -0.7, 0.7);
+          } else {
+            boatTurn = THREE.MathUtils.clamp(steerErr * 2.0, -1, 1);
+            boatForward = THREE.MathUtils.clamp(
+              analogMag * (Math.abs(steerErr) < 1.35 ? 1.0 : 0.42),
+              0,
+              1,
+            );
           }
-          if (
+        }
+
+        boatsSystem.update(
+          elapsed,
+          simDt,
+          {
+            forward: boatForward,
+            turn: boatTurn,
+            boost: boatBoostActive,
+          },
+          playerPos,
+          saveState.boating,
+          saveState.rescuedBabies.length,
+          {
+            onSplash: (sx, sy, sz, big) => {
+              bunnyAudio.playSplash();
+              reactiveWorld.spawnWaterRipple(sx, sy + 0.04, sz, big ? 2.2 : 1.15);
+            },
+            onBankBump: () => {
+              bunnyAudio.playSplash();
+            },
+            onBigAir: (rampName, isWaterfall, xpGain) => {
+              bigAirSlowMoTimer = 0.46;
+              awardScore(xpGain * 3);
+              awardXp(xpGain, true);
+              bunnyAudio.playMushroomBounce();
+              emitToast({
+                kind: 'trial',
+                title: `Big Air! +${xpGain} XP`,
+                subtitle: `${rampName} launch!`,
+              });
+              if (isWaterfall) {
+                completeRiverQuest('river_waterfall_air');
+              }
+            },
+            onRapidsClearedClean: () => {
+              completeRiverQuest('river_rapids_clean');
+            },
+          },
+        );
+        const seat = boatsSystem.getSeatWorldTransform(_boatSeatPos);
+        if (seat) {
+          playerPos.copy(_boatSeatPos);
+          playerYaw = seat.yaw;
+          horizSpeed = seat.speed;
+          boatSeatRoll = seat.roll;
+        }
+      } else {
+        // Keep moored/parked boats gently bobbing & ticking respawn timers while on foot
+        if (!currentInterior) {
+          boatsSystem.update(
+            elapsed,
+            dt,
+            { forward: 0, turn: 0, boost: false },
+            playerPos,
+            saveState.boating,
+            saveState.rescuedBabies.length,
+            {
+              onSplash: () => {},
+              onBankBump: () => {},
+              onBigAir: () => {},
+              onRapidsClearedClean: () => {},
+            },
+          );
+        }
+
+        _forward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+        _right.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+        _moveDir.set(0, 0, 0);
+        _moveDir.addScaledVector(_forward, moveForward);
+        _moveDir.addScaledVector(_right, moveRight);
+
+        // Check if bunny is in deep water (River, Pinecrest Lake, Side Channel, or Starlight Pond)
+        const rqFoot = !currentInterior ? getRiverQuery(playerPos.x, playerPos.z) : null;
+        const groundCheckY = getGroundY(playerPos.x, playerPos.z, playerPos.y);
+        const inDeepPond =
+          !currentInterior &&
+          getPondOffset(playerPos.x, playerPos.z) < -0.52 &&
+          groundCheckY < RIVER_WATER_Y + 0.12 &&
+          playerPos.y <= RIVER_WATER_Y + 0.28;
+        const inDeepWater = Boolean(
+          inDeepPond ||
+            (rqFoot &&
+              rqFoot.isDeep &&
+              groundCheckY < RIVER_WATER_Y + 0.25 &&
+              playerPos.y <= RIVER_WATER_Y + 0.28),
+        );
+        isSwimming = inDeepWater;
+
+        if (_moveDir.lengthSq() > 0.002) {
+          _moveDir.normalize();
+          const inVillagePromenade =
             !currentInterior &&
-            (isSprinting || isTurboZoomie) &&
-            petalCooldown <= 0 &&
-            getStreamDepth(playerPos.x, playerPos.z) < 0.05
-          ) {
-            if (isTurboZoomie) {
-              petalCooldown = 0.14;
-              reactiveWorld.spawnDustPuff(playerPos.x, playerPos.y, playerPos.z, 0.72);
-            } else if (getPathFactor(playerPos.x, playerPos.z) < 0.25) {
-              petalCooldown = 0.45;
-              collectibles.spawnEffectBurst(playerPos.x, playerPos.y, playerPos.z, 'petal', 4);
+            saveState.builtProjects.includes('lantern_promenade') &&
+            getRegionAt(playerPos.x, playerPos.z).id === 'village';
+          const buffMult = (speedBuffTimer > 0 ? 1.24 : 1.0) * (inVillagePromenade ? 1.12 : 1.0);
+          const baseMaxSpeed = isSwimming
+            ? isSprinting
+              ? 12.8
+              : 8.8
+            : isTurboZoomie
+              ? 24.5
+              : isSprinting
+                ? 14.5
+                : 9.4;
+          const maxSpeed = baseMaxSpeed * buffMult;
+          const speedScale =
+            Math.abs(virtualMoveX) > 0.05 || Math.abs(virtualMoveY) > 0.05
+              ? Math.max(0.38, analogMag)
+              : 1;
+          const targetSpeed = maxSpeed * speedScale;
+          horizSpeed = targetSpeed;
+
+          playerPos.x += _moveDir.x * targetSpeed * dt;
+          playerPos.z += _moveDir.z * targetSpeed * dt;
+
+          const targetYaw = Math.atan2(_moveDir.x, _moveDir.z);
+          playerYaw = dampAngle(
+            playerYaw,
+            targetYaw,
+            isTurboZoomie ? 14 : isSwimming ? 13.5 : 9.5,
+            dt,
+          );
+
+          if (isGrounded && !isSwimming) {
+            hopSoundCooldown -= dt;
+            if (hopSoundCooldown <= 0) {
+              const surf = getSurfaceAt(playerPos.x, playerPos.y, playerPos.z);
+              bunnyAudio.playFootstep(surf);
+              hopSoundCooldown = isTurboZoomie ? 0.14 : isSprinting ? 0.22 : 0.31;
+            }
+            if (
+              !currentInterior &&
+              (isSprinting || isTurboZoomie) &&
+              petalCooldown <= 0 &&
+              getStreamDepth(playerPos.x, playerPos.z) < 0.05
+            ) {
+              if (isTurboZoomie) {
+                petalCooldown = 0.14;
+                reactiveWorld.spawnDustPuff(playerPos.x, playerPos.y, playerPos.z, 0.72);
+              } else if (getPathFactor(playerPos.x, playerPos.z) < 0.25) {
+                petalCooldown = 0.45;
+                collectibles.spawnEffectBurst(playerPos.x, playerPos.y, playerPos.z, 'petal', 4);
+              }
             }
           }
+        }
+        if (isSwimming && rqFoot) {
+          // Very light downstream drift so swimming feels fast and low-resistance in all directions!
+          playerPos.x += rqFoot.tx * rqFoot.currentSpeed * 0.09 * dt;
+          playerPos.z += rqFoot.tz * rqFoot.currentSpeed * 0.09 * dt;
         }
       }
 
       const bunnyRadius = 0.45;
-      if (currentInterior) {
+      if (activeBoat) {
+        // Track exploration cells & trail points even while zipping along Bramble River
+        const cellKey = `${Math.round(playerPos.x / 10)},${Math.round(playerPos.z / 10)}`;
+        if (!saveState.exploredCells.includes(cellKey)) {
+          saveState.exploredCells.push(cellKey);
+        }
+        const lastTrail = saveState.trailPoints[saveState.trailPoints.length - 1];
+        if (
+          !lastTrail ||
+          Math.hypot(playerPos.x - lastTrail.x, playerPos.z - lastTrail.z) >= 5.5
+        ) {
+          saveState.trailPoints.push({
+            x: Number(playerPos.x.toFixed(1)),
+            z: Number(playerPos.z.toFixed(1)),
+          });
+          if (saveState.trailPoints.length > 85) {
+            saveState.trailPoints.shift();
+          }
+        }
+      } else if (currentInterior) {
         const roomHalf = interiors.getRoomHalfSize();
         playerPos.x = THREE.MathUtils.clamp(
           playerPos.x,
@@ -3656,117 +4421,118 @@ export function mountBunnyburrowEngine(
         }
       }
 
-      // Vertical hop / gravity + Bouncy Giant Mushrooms + Breakable Crates
-      const groundY = getGroundY(playerPos.x, playerPos.z, playerPos.y);
-      if (isGrounded) {
-        coyoteTimer = 0.12;
-      } else {
-        coyoteTimer = Math.max(0, coyoteTimer - dt);
-      }
-      if (jumpBufferTimer > 0) {
-        jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
-      }
-
-      if (jumpBufferTimer > 0 && coyoteTimer > 0 && !pendingDoorAction) {
-        verticalVel = 10.8;
-        isGrounded = false;
-        coyoteTimer = 0;
-        jumpBufferTimer = 0;
-        bunnyAudio.playHop(true);
-      }
-
-      if (!isGrounded) {
-        verticalVel -= 24.5 * dt;
-        playerPos.y += verticalVel * dt;
-
-        // Hopping onto crates/barrels bursts them into carrots!
-        if (!currentInterior && verticalVel <= 2.5) {
-          reactiveWorld.checkCrateStomp(
-            playerPos.x,
-            playerPos.y,
-            playerPos.z,
-            verticalVel,
-            isGrounded,
-            (def) => {
-              bunnyAudio.playCrateSmash();
-              bunny.triggerLandSquash(0.24);
-              verticalVel = 7.4;
-              emitToast({
-                kind: 'carrot',
-                title: `${def.kind === 'barrel' ? 'Barrel' : 'Crate'} Smashed!`,
-                subtitle: `${def.carrots} fresh carrots popped out!`,
-              });
-            },
-          );
+      // Vertical hop / gravity + Buoyant Swimming Float + Bouncy Giant Mushrooms + Breakable Crates
+      const rawGroundY = getGroundY(playerPos.x, playerPos.z, playerPos.y);
+      const swimFloatY = RIVER_WATER_Y - 0.05 + Math.sin(elapsed * 4.4) * 0.045;
+      const groundY = isSwimming ? Math.max(rawGroundY, swimFloatY) : rawGroundY;
+      if (!activeBoat) {
+        if (isGrounded || isSwimming) {
+          coyoteTimer = 0.12;
+        } else {
+          coyoteTimer = Math.max(0, coyoteTimer - dt);
+        }
+        if (jumpBufferTimer > 0) {
+          jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
         }
 
-        if (!currentInterior && verticalVel <= 4.5) {
-          for (let idx = 0; idx < WORLD_LAYOUT.mushrooms.length; idx++) {
-            const m = WORLD_LAYOUT.mushrooms[idx];
-            const distM = Math.hypot(playerPos.x - m.x, playerPos.z - m.z);
-            const capRadius = 1.2 * m.scale;
-            const capTop = getTerrainHeight(m.x, m.z) + 1.15 * m.scale;
-            if (
-              distM < capRadius &&
-              playerPos.y <= capTop + 0.65 &&
-              playerPos.y >= capTop - 1.35 * m.scale
-            ) {
-              playerPos.y = capTop + 0.1;
-              verticalVel = 18.2;
-              isGrounded = false;
-              worldEnv.triggerMushroomBounce(idx);
-              bunnyAudio.playMushroomBounce();
-              collectibles.spawnEffectBurst(m.x, capTop, m.z, 'mushroom', 14);
-              if (!saveState.bouncedMushrooms.includes(m.id)) {
-                saveState.bouncedMushrooms.push(m.id);
-                awardScore(25);
-                awardXp(15);
+        if (jumpBufferTimer > 0 && coyoteTimer > 0 && !pendingDoorAction) {
+          verticalVel = 10.8;
+          isGrounded = false;
+          isSwimming = false;
+          coyoteTimer = 0;
+          jumpBufferTimer = 0;
+          bunnyAudio.playHop(true);
+        }
+
+        if (!isGrounded) {
+          verticalVel -= 24.5 * dt;
+          playerPos.y += verticalVel * dt;
+
+          // Hopping onto crates/barrels bursts them into carrots!
+          if (!currentInterior && verticalVel <= 2.5) {
+            reactiveWorld.checkCrateStomp(
+              playerPos.x,
+              playerPos.y,
+              playerPos.z,
+              verticalVel,
+              isGrounded,
+              (def) => {
+                bunnyAudio.playCrateSmash();
+                bunny.triggerLandSquash(0.24);
+                verticalVel = 7.4;
                 emitToast({
-                  kind: 'xp',
-                  title: 'Toadstool Trampoline!',
-                  subtitle: 'Sproing! +15 XP · +25 pts',
+                  kind: 'carrot',
+                  title: `${def.kind === 'barrel' ? 'Barrel' : 'Crate'} Smashed!`,
+                  subtitle: `${def.carrots} fresh carrots popped out!`,
                 });
-              }
-              break;
-            }
+              },
+            );
           }
-        }
 
-        if (playerPos.y <= groundY) {
-          const impactVel = verticalVel;
-          playerPos.y = groundY;
-          if (impactVel < -3.5) {
-            const surf = getSurfaceAt(playerPos.x, playerPos.y, playerPos.z);
-            const isBigJumpLand = impactVel < -10.5;
-            bunnyAudio.playLand(surf, isBigJumpLand);
-            bunny.triggerLandSquash(isBigJumpLand ? 0.36 : 0.14);
-            if (!currentInterior) {
-              reactiveWorld.triggerPebbleSkitter(
-                playerPos.x,
-                playerPos.z,
-                isBigJumpLand ? 1.45 : 0.65,
-              );
-              if (surf === 'water') {
-                const waterY =
-                  getPondOffset(playerPos.x, playerPos.z) < -0.3
-                    ? getPondWaterY()
-                    : getTerrainHeight(playerPos.x, playerPos.z) + 0.22;
-                reactiveWorld.spawnWaterRipple(
-                  playerPos.x,
-                  waterY,
-                  playerPos.z,
-                  isBigJumpLand ? 1.55 : 1.0,
-                );
-              } else if (isBigJumpLand) {
-                reactiveWorld.spawnDustPuff(playerPos.x, groundY, playerPos.z, 1.35);
+          if (!currentInterior && verticalVel <= 4.5) {
+            for (let idx = 0; idx < WORLD_LAYOUT.mushrooms.length; idx++) {
+              const m = WORLD_LAYOUT.mushrooms[idx];
+              const distM = Math.hypot(playerPos.x - m.x, playerPos.z - m.z);
+              const capRadius = 1.2 * m.scale;
+              const capTop = getTerrainHeight(m.x, m.z) + 1.15 * m.scale;
+              if (
+                distM < capRadius &&
+                playerPos.y <= capTop + 0.65 &&
+                playerPos.y >= capTop - 1.35 * m.scale
+              ) {
+                playerPos.y = capTop + 0.1;
+                verticalVel = 18.2;
+                isGrounded = false;
+                worldEnv.triggerMushroomBounce(idx);
+                bunnyAudio.playMushroomBounce();
+                collectibles.spawnEffectBurst(m.x, capTop, m.z, 'mushroom', 14);
+                if (!saveState.bouncedMushrooms.includes(m.id)) {
+                  saveState.bouncedMushrooms.push(m.id);
+                  awardScore(25);
+                  awardXp(15);
+                  emitToast({
+                    kind: 'xp',
+                    title: 'Toadstool Trampoline!',
+                    subtitle: 'Sproing! +15 XP · +25 pts',
+                  });
+                }
+                break;
               }
             }
           }
-          verticalVel = 0;
-          isGrounded = true;
+
+          if (playerPos.y <= groundY) {
+            const impactVel = verticalVel;
+            playerPos.y = groundY;
+            if (impactVel < -3.5) {
+              const surf = getSurfaceAt(playerPos.x, playerPos.y, playerPos.z);
+              const isBigJumpLand = impactVel < -10.5;
+              bunnyAudio.playLand(surf, isBigJumpLand);
+              bunny.triggerLandSquash(isBigJumpLand ? 0.36 : 0.14);
+              if (!currentInterior) {
+                reactiveWorld.triggerPebbleSkitter(
+                  playerPos.x,
+                  playerPos.z,
+                  isBigJumpLand ? 1.45 : 0.65,
+                );
+                if (surf === 'water') {
+                  reactiveWorld.spawnWaterRipple(
+                    playerPos.x,
+                    RIVER_WATER_Y + 0.04,
+                    playerPos.z,
+                    isBigJumpLand ? 1.55 : 1.0,
+                  );
+                } else if (isBigJumpLand) {
+                  reactiveWorld.spawnDustPuff(playerPos.x, groundY, playerPos.z, 1.35);
+                }
+              }
+            }
+            verticalVel = 0;
+            isGrounded = true;
+          }
+        } else {
+          playerPos.y = THREE.MathUtils.damp(playerPos.y, groundY, isSwimming ? 10 : 22, dt);
         }
-      } else {
-        playerPos.y = THREE.MathUtils.damp(playerPos.y, groundY, 22, dt);
       }
 
       // Active Hop Dash Ring Trial loop
@@ -3831,31 +4597,160 @@ export function mountBunnyburrowEngine(
         }
       }
 
+      // Active Bramble River Race & Hazel's Pie Ferry runtime loops
+      if (activeRiverRaceRuntime && !currentInterior) {
+        activeRiverRaceRuntime.elapsed += dt;
+        activeRiverRaceRuntime.ghostTimer += dt;
+        if (activeRiverRaceRuntime.ghostTimer >= 0.75 && activeRiverRaceRuntime.recording.length < 75) {
+          activeRiverRaceRuntime.ghostTimer = 0;
+          activeRiverRaceRuntime.recording.push({
+            t: Number(activeRiverRaceRuntime.elapsed.toFixed(2)),
+            x: Number(playerPos.x.toFixed(1)),
+            z: Number(playerPos.z.toFixed(1)),
+            yaw: Number(playerYaw.toFixed(2)),
+          });
+        }
+        const ghostSample = sampleRaceGhostAt(activeRiverRaceRuntime.elapsed);
+        riverWorld.setRaceVisuals(true, activeRiverRaceRuntime.nextCheckpointIdx, ghostSample);
+
+        const cp = RIVER_RACE_CHECKPOINTS[activeRiverRaceRuntime.nextCheckpointIdx];
+        if (cp && Math.hypot(playerPos.x - cp.x, playerPos.z - cp.z) <= cp.radius + 2.2) {
+          activeRiverRaceRuntime.nextCheckpointIdx += 1;
+          bunnyAudio.playCloverCollect();
+          collectibles.spawnEffectBurst(cp.x, RIVER_WATER_Y + 2.2, cp.z, 'golden_carrot', 14);
+          if (activeRiverRaceRuntime.nextCheckpointIdx >= RIVER_RACE_CHECKPOINTS.length) {
+            const finishSec = Number(activeRiverRaceRuntime.elapsed.toFixed(2));
+            const prevBest = saveState.boating.bestRiverRaceTime;
+            const isNewBest = prevBest === null || finishSec < prevBest;
+            if (isNewBest) {
+              saveState.boating.bestRiverRaceTime = finishSec;
+              saveState.boating.bestRiverRaceGhost = [
+                ...activeRiverRaceRuntime.recording,
+                {
+                  t: finishSec,
+                  x: Number(playerPos.x.toFixed(1)),
+                  z: Number(playerPos.z.toFixed(1)),
+                  yaw: Number(playerYaw.toFixed(2)),
+                },
+              ];
+            }
+            const medal =
+              finishSec <= RIVER_RACE_GOLD_SEC
+                ? 'Gold'
+                : finishSec <= RIVER_RACE_SILVER_SEC
+                  ? 'Silver'
+                  : finishSec <= RIVER_RACE_BRONZE_SEC
+                    ? 'Bronze'
+                    : 'Finished';
+            const xpPts = medal === 'Gold' ? 180 : medal === 'Silver' ? 110 : medal === 'Bronze' ? 70 : 35;
+            const scorePts = xpPts * 3;
+            awardScore(scorePts);
+            awardXp(xpPts, true);
+            bunnyAudio.playQuestComplete();
+            activeRiverRaceRuntime = null;
+            riverWorld.setRaceVisuals(false, 0, null);
+
+            if (medal === 'Gold') {
+              if (!saveState.unlockedCostumes.includes('hat:captain_hat')) {
+                saveState.unlockedCostumes.push('hat:captain_hat');
+              }
+              completeRiverQuest('river_race_gold');
+              emitToast({
+                kind: 'level',
+                title: `GOLD MEDAL River Race: ${finishSec}s!`,
+                subtitle: 'Unlocked River Captain Hat, Golden Regatta Paint & Checkered Flag!',
+              });
+            } else {
+              emitToast({
+                kind: 'trial',
+                title: `River Race ${medal}! (${finishSec}s)`,
+                subtitle: `${isNewBest ? 'New Best Ghost Saved! · ' : ''}+${xpPts} XP · Beat ${RIVER_RACE_GOLD_SEC}s for Gold!`,
+              });
+            }
+            persistProgress(true);
+            pushHudSnapshot(false);
+          } else {
+            pushHudSnapshot(isSprinting);
+          }
+        }
+      }
+
+      if (activePieFerryRuntime && !currentInterior) {
+        activePieFerryRuntime.timeLeft = Math.max(0, activePieFerryRuntime.timeLeft - dt);
+        const distPicnic = Math.hypot(
+          playerPos.x - MEADOW_PICNIC_DOCK.waterX,
+          playerPos.z - MEADOW_PICNIC_DOCK.waterZ,
+        );
+        if (distPicnic <= 12.5) {
+          const leftSec = Math.ceil(activePieFerryRuntime.timeLeft);
+          activePieFerryRuntime = null;
+          riverWorld.setPieFerryBeacon(false);
+          saveState.carrots += 35;
+          awardScore(320);
+          awardXp(110, true);
+          bunnyAudio.playOrderDelivered();
+          collectibles.spawnEffectBurst(
+            MEADOW_PICNIC_DOCK.x,
+            RIVER_WATER_Y + 1.8,
+            MEADOW_PICNIC_DOCK.z,
+            'golden_carrot',
+            22,
+          );
+          completeRiverQuest('river_hazel_pies');
+          emitToast({
+            kind: 'quest',
+            title: `Warm Pies Delivered! (${leftSec}s to spare!)`,
+            subtitle: 'Meadow picnic cheers! +35 Carrots · +110 XP · +320 pts',
+          });
+          persistProgress(true);
+          pushHudSnapshot(false);
+        } else if (activePieFerryRuntime.timeLeft <= 0) {
+          activePieFerryRuntime = null;
+          riverWorld.setPieFerryBeacon(false);
+          emitToast({
+            kind: 'info',
+            title: "Hazel's Pies Cooled Down!",
+            subtitle: 'Return to Cloverfield Home Dock or Toad’s Tackle Shop to try again!',
+          });
+          pushHudSnapshot(false);
+        }
+      }
+
       if (!currentInterior) {
         if (waterRippleCooldown > 0) waterRippleCooldown = Math.max(0, waterRippleCooldown - dt);
         const inStream =
           getStreamDepth(playerPos.x, playerPos.z) > 0.25 &&
-          playerPos.y <= getTerrainHeight(playerPos.x, playerPos.z) + 0.24;
+          playerPos.y <= RIVER_WATER_Y + 0.35;
         const inPond =
           getPondOffset(playerPos.x, playerPos.z) < -0.35 &&
-          playerPos.y <= getPondWaterY() + 0.14;
-        const inWater = inStream || inPond;
+          playerPos.y <= getPondWaterY() + 0.18;
+        const inWater = !activeBoat && (inStream || inPond || isSwimming);
         if (inWater) {
-          const waterSurfaceY = inPond
-            ? getPondWaterY()
-            : getTerrainHeight(playerPos.x, playerPos.z) + 0.2;
+          const waterSurfaceY = RIVER_WATER_Y + 0.06;
           if (!wasInWater) {
             bunnyAudio.playSplash();
-            reactiveWorld.spawnWaterRipple(playerPos.x, waterSurfaceY, playerPos.z, 1.35);
-            waterRippleCooldown = 0.24;
-          } else if (horizSpeed > 0.5 && waterRippleCooldown <= 0) {
+            reactiveWorld.spawnWaterRipple(playerPos.x, waterSurfaceY, playerPos.z, 1.55);
+            waterRippleCooldown = 0.16;
+          } else if ((horizSpeed > 0.4 || isSwimming) && waterRippleCooldown <= 0) {
             reactiveWorld.spawnWaterRipple(
               playerPos.x,
               waterSurfaceY,
               playerPos.z,
-              isSprinting ? 1.15 : 0.85,
+              isSwimming ? (horizSpeed > 1 ? 1.45 : 1.15) : isSprinting ? 1.15 : 0.9,
             );
-            waterRippleCooldown = isSprinting ? 0.2 : 0.3;
+            if (isSwimming && horizSpeed > 1.2) {
+              // Extra trailing swim wake ring behind paddling paws!
+              const backX = playerPos.x - Math.sin(playerYaw) * 0.65;
+              const backZ = playerPos.z - Math.cos(playerYaw) * 0.65;
+              reactiveWorld.spawnWaterRipple(backX, waterSurfaceY, backZ, 1.15);
+            }
+            waterRippleCooldown = isSwimming
+              ? horizSpeed > 1.2
+                ? 0.13
+                : 0.24
+              : isSprinting
+                ? 0.18
+                : 0.28;
           }
         }
         wasInWater = inWater;
@@ -3867,6 +4762,7 @@ export function mountBunnyburrowEngine(
 
       bunny.root.position.copy(playerPos);
       bunny.root.rotation.y = playerYaw;
+      bunny.contactShadow.visible = !activeBoat && !isSwimming;
       bunny.contactShadow.position.y = Math.max(0.02, groundY - playerPos.y + 0.02);
       const heightAboveGround = Math.max(0, playerPos.y - groundY);
       bunny.contactShadow.scale.setScalar(Math.max(0.45, 1 - heightAboveGround * 0.18));
@@ -3874,10 +4770,13 @@ export function mountBunnyburrowEngine(
         time: elapsed,
         dt,
         speed: horizSpeed,
-        isSprinting,
+        isSprinting: isSprinting || boatBoostActive,
         isGrounded,
         verticalVelocity: verticalVel,
         squeakTimer,
+        isSwimming,
+        isBoating: Boolean(activeBoat),
+        boatTilt: boatSeatRoll,
       });
 
       if (!currentInterior) {
@@ -3926,12 +4825,12 @@ export function mountBunnyburrowEngine(
 
       // Build polite keep-out zones around Order Board, Garden, Villagers, & Doors so village babies step clear
       const keepOutZones: BabyKeepOutZone[] = [
-        { x: ORDER_BOARD_POS.x, z: ORDER_BOARD_POS.z, radius: 3.35 },
-        { x: BRIGADE_POST_POS.x, z: BRIGADE_POST_POS.z, radius: 2.5 },
+        { x: ORDER_BOARD_POS.x, z: ORDER_BOARD_POS.z, radius: 4.15 },
+        { x: BRIGADE_POST_POS.x, z: BRIGADE_POST_POS.z, radius: 3.6 },
         { x: REGROW_BELL_POS.x, z: REGROW_BELL_POS.z, radius: 2.4 },
-        { x: PROJECTS_STAND_POS.x, z: PROJECTS_STAND_POS.z, radius: 2.5 },
+        { x: PROJECTS_STAND_POS.x, z: PROJECTS_STAND_POS.z, radius: 3.6 },
         { x: GARDEN_CENTER.x, z: GARDEN_CENTER.z, radius: 5.5 },
-        { x: SEED_STALL_POS.x, z: SEED_STALL_POS.z, radius: 2.3 },
+        { x: SEED_STALL_POS.x, z: SEED_STALL_POS.z, radius: 2.4 },
       ];
       for (const npc of NPCS) {
         const nPos = npcs.getNpcPosition(npc.id);
@@ -3968,6 +4867,62 @@ export function mountBunnyburrowEngine(
           }
         }
       }
+      riverWorld.group.visible = !currentInterior;
+      boatsSystem.group.visible = !currentInterior;
+      if (!currentInterior) {
+        riverWorld.update(
+          elapsed,
+          dt,
+          playerPos,
+          Boolean(activeBoat),
+          (ev) => {
+            if (ev.kind === 'carrot') {
+              saveState.carrots += 2;
+              awardScore(18);
+              awardXp(8);
+              bunnyAudio.playCarrotCollect();
+              collectibles.spawnEffectBurst(ev.x, ev.y, ev.z, 'carrot', 10);
+              emitToast({ kind: 'carrot', title: 'Bubble Carrot! +2', subtitle: '+8 XP · +18 pts' });
+            } else {
+              saveState.berries += 1;
+              awardScore(24);
+              awardXp(12);
+              bunnyAudio.playBerryCollect();
+              collectibles.spawnEffectBurst(ev.x, ev.y, ev.z, 'berry', 10);
+              emitToast({ kind: 'berry', title: 'Bubble Berry! +1', subtitle: '+12 XP · +24 pts' });
+            }
+          },
+          (trailId, _ringIdx, trailComplete) => {
+            bunnyAudio.playCloverCollect();
+            collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 1.0, playerPos.z, 'golden_carrot', 14);
+            if (trailComplete) {
+              const trailDef = RIVER_RING_TRAILS.find((t) => t.id === trailId);
+              if (!saveState.boating.completedRingTrails.includes(trailId)) {
+                saveState.boating.completedRingTrails.push(trailId);
+                if (trailDef) {
+                  saveState.carrots += trailDef.carrotReward;
+                  awardScore(trailDef.scoreReward);
+                  awardXp(trailDef.xpReward, true);
+                  bunnyAudio.playQuestComplete();
+                  emitToast({
+                    kind: 'golden',
+                    title: `${trailDef.name} Cleared!`,
+                    subtitle: `+${trailDef.carrotReward} Carrots · +${trailDef.xpReward} XP · +${trailDef.scoreReward} pts`,
+                  });
+                }
+                if (saveState.boating.completedRingTrails.length >= RIVER_RING_TRAILS.length) {
+                  completeRiverQuest('river_all_rings');
+                }
+                persistProgress(true);
+              }
+            }
+          },
+          (fx, fy, fz) => {
+            reactiveWorld.spawnWaterRipple(fx, fy, fz, 0.75);
+          },
+        );
+      }
+
       materials.setTime(elapsed);
       worldEnv.update(elapsed, dt, horizSpeed, (bx, by, bz) => {
         if (!currentInterior) {
@@ -3976,7 +4931,15 @@ export function mountBunnyburrowEngine(
       });
       interiors.update(elapsed, saveState.completedQuests);
 
-      const targetFov = isTurboZoomie ? 67 : isSprinting ? 60 : 54;
+      const targetFov = activeBoat
+        ? boatBoostActive
+          ? 69
+          : 58 + Math.min(6, horizSpeed * 0.25)
+        : isTurboZoomie
+          ? 67
+          : isSprinting
+            ? 60
+            : 54;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, dt);
         camera.updateProjectionMatrix();
@@ -4071,6 +5034,22 @@ export function mountBunnyburrowEngine(
     verticalVel = 0;
     isGrounded = true;
 
+    if (boatsSystem.getActiveBoat()) {
+      boatsSystem.exitBoat();
+    }
+    bunny.setWearingLifeVest(false);
+    bunny.contactShadow.visible = true;
+    isSwimming = false;
+    activeRiverRaceRuntime = null;
+    activePieFerryRuntime = null;
+    riverWorld.setRaceVisuals(false, 0, null);
+    riverWorld.setPieFerryBeacon(false);
+    if (saveState.level >= 6 && !saveState.boating.unlockedBoats.includes('carrot_speedboat')) {
+      saveState.boating.unlockedBoats.push('carrot_speedboat');
+    }
+    riverWorld.syncState(saveState.boating.completedRingTrails, saveState.boating.openedChests);
+    boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+
     collectibles.markCollected(saveState.collectedIds);
     babyBunnies.syncRescued(saveState.rescuedBabies);
     costumeBubbles.syncUnlocked(new Set(saveState.unlockedCostumes));
@@ -4096,6 +5075,7 @@ export function mountBunnyburrowEngine(
         virtualMoveX = 0;
         virtualMoveY = 0;
         virtualSprint = false;
+        virtualBoost = false;
         isDragging = false;
         lookTouchId = null;
       }
@@ -4114,6 +5094,9 @@ export function mountBunnyburrowEngine(
       virtualMoveX = THREE.MathUtils.clamp(x, -1, 1);
       virtualMoveY = THREE.MathUtils.clamp(y, -1, 1);
       virtualSprint = sprint;
+    },
+    setTouchBoost: (active: boolean) => {
+      virtualBoost = active;
     },
     setTrackedGoal: (goalId: string | null) => {
       saveState.trackedGoalId = goalId;
@@ -4192,6 +5175,7 @@ export function mountBunnyburrowEngine(
       spendCost(def.cost);
       saveState.builtProjects = [...saveState.builtProjects, projectId];
       villageProjects.syncBuilt(saveState.builtProjects);
+      villageProjects.playBuildCelebration(projectId);
       bunnyAudio.playRescueChime();
       if (!currentInterior) {
         collectibles.spawnEffectBurst(
@@ -4200,6 +5184,13 @@ export function mountBunnyburrowEngine(
           def.z,
           'golden_carrot',
           24,
+        );
+        collectibles.spawnEffectBurst(
+          PROJECTS_STAND_POS.x,
+          getTerrainHeight(PROJECTS_STAND_POS.x, PROJECTS_STAND_POS.z) + 2.2,
+          PROJECTS_STAND_POS.z,
+          'golden_carrot',
+          14,
         );
       }
       awardScore(def.scoreReward);
@@ -4220,6 +5211,105 @@ export function mountBunnyburrowEngine(
     harvestGardenPatch,
     buyGardenSeed,
     unlockGardenPatches,
+    unlockBoat: (boatId: BoatTypeId) => {
+      if (saveState.boating.unlockedBoats.includes(boatId)) return true;
+      const spec = BOAT_CATALOG[boatId];
+      if (!spec) return false;
+      const freeByLevel = spec.unlockLevel !== undefined && saveState.level >= spec.unlockLevel;
+      if (!freeByLevel) {
+        if (saveState.carrots < spec.unlockCostCarrots) return false;
+        saveState.carrots -= spec.unlockCostCarrots;
+      }
+      saveState.boating.unlockedBoats.push(boatId);
+      saveState.boating.favoriteBoat = boatId;
+      boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+      bunnyAudio.playUnlock();
+      emitToast({
+        kind: 'quest',
+        title: `Unlocked ${spec.name}!`,
+        subtitle: 'Set as your Home Dock favorite boat!',
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    selectFavoriteBoat: (boatId: BoatTypeId) => {
+      if (!saveState.boating.unlockedBoats.includes(boatId)) return;
+      saveState.boating.favoriteBoat = boatId;
+      boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+      bunnyAudio.playInteract();
+      emitToast({
+        kind: 'info',
+        title: `${BOAT_CATALOG[boatId].name} Moored at Home Dock!`,
+        subtitle: 'Your favorite boat now waits for you at Cloverfield Home Dock.',
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+    },
+    setBoatPaint: (paintId: BoatPaintId) => {
+      const def = BOAT_PAINTS[paintId];
+      if (!def) return false;
+      if (!saveState.boating.unlockedPaints.includes(paintId)) {
+        if (saveState.carrots < def.costCarrots) return false;
+        saveState.carrots -= def.costCarrots;
+        saveState.boating.unlockedPaints.push(paintId);
+      }
+      saveState.boating.paintColor = paintId;
+      boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+      bunnyAudio.playInteract();
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    setBoatFlag: (flagId: BoatFlagId) => {
+      const def = BOAT_FLAGS[flagId];
+      if (!def) return false;
+      if (!saveState.boating.unlockedFlags.includes(flagId)) {
+        if (saveState.carrots < def.costCarrots) return false;
+        saveState.carrots -= def.costCarrots;
+        saveState.boating.unlockedFlags.push(flagId);
+      }
+      saveState.boating.flagStyle = flagId;
+      boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+      bunnyAudio.playInteract();
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    setBoatDecor: (decorId: BoatDecorId) => {
+      const def = BOAT_DECORS[decorId];
+      if (!def) return false;
+      if (!saveState.boating.unlockedDecors.includes(decorId)) {
+        if (saveState.carrots < def.costCarrots) return false;
+        saveState.carrots -= def.costCarrots;
+        saveState.boating.unlockedDecors.push(decorId);
+      }
+      saveState.boating.decorStyle = decorId;
+      boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+      bunnyAudio.playInteract();
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    spawnFavoriteBoatNearby: () => {
+      if (currentInterior) return false;
+      const spawned = boatsSystem.spawnFavoriteAtNearestDock(
+        playerPos.x,
+        playerPos.z,
+        saveState.boating,
+        saveState.rescuedBabies.length,
+      );
+      bunnyAudio.playSplash();
+      emitToast({
+        kind: 'info',
+        title: `${BOAT_CATALOG[saveState.boating.favoriteBoat].name} Ready!`,
+        subtitle: `Waiting for you at ${spawned.dockName}.`,
+      });
+      pushHudSnapshot(false);
+      return true;
+    },
+    startPieFerry,
+    startRiverRace,
     startHideAndSeek: () => {
       const started = worldEvents.startHideAndSeek(saveState.rescuedBabies);
       if (!started) return false;
@@ -4328,6 +5418,8 @@ export function mountBunnyburrowEngine(
       reactiveWorld.dispose();
       villageProjects.dispose();
       burrowGarden.dispose();
+      boatsSystem.dispose();
+      riverWorld.dispose();
       worldEvents.dispose();
       collectibles.dispose();
       interiors.dispose();

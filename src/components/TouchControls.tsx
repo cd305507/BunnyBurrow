@@ -1,8 +1,10 @@
 import {
+  Anchor,
   ArrowUp,
   DoorOpen,
   Droplets,
   Flag,
+  Flame,
   Gift,
   Hand,
   Heart,
@@ -11,6 +13,7 @@ import {
   ShoppingBag,
   Sprout,
   Users,
+  Waves,
   Zap,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -20,6 +23,7 @@ interface TouchControlsProps {
   hud: HudSnapshot;
   onMove: (x: number, y: number, sprint: boolean) => void;
   onJump: () => void;
+  onBoostChange: (active: boolean) => void;
   onInteract: () => void;
 }
 
@@ -42,6 +46,7 @@ export function TouchControls({
   hud,
   onMove,
   onJump,
+  onBoostChange,
   onInteract,
 }: TouchControlsProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
@@ -114,9 +119,18 @@ export function TouchControls({
     resetStick();
   };
 
+  const isBoating = Boolean(hud.activeBoat);
   const nearby = hud.nearbyInteractable;
   const isBabyAction =
     nearby && (nearby.kind === 'baby_rescue' || nearby.kind === 'village_baby');
+  const isBoatAction =
+    nearby &&
+    (nearby.kind === 'boat_enter' ||
+      nearby.kind === 'boat_exit' ||
+      nearby.kind === 'tackle_shop' ||
+      nearby.kind === 'sunken_chest' ||
+      nearby.kind === 'river_race' ||
+      nearby.kind === 'pie_ferry');
   const isGardenAction =
     nearby && (nearby.kind === 'garden_patch' || nearby.kind === 'seed_shop');
   const isWaterAction = nearby?.kind === 'garden_patch' && nearby.actionShort === 'Water';
@@ -199,17 +213,27 @@ export function TouchControls({
                 className={`flex h-16 w-16 items-center justify-center rounded-full border-[3px] border-white text-white shadow-xl transition-transform active:scale-95 ${
                   isBabyAction
                     ? 'bg-[#e64072]'
-                    : isWaterAction
-                      ? 'bg-[#0284c7]'
-                      : isGardenAction
-                        ? 'bg-[#22a055]'
-                        : isSpecialReady
-                          ? 'bg-[#7c4dff]'
-                          : 'bg-[#ff8c24]'
+                    : isBoatAction
+                      ? 'bg-[#1995ad]'
+                      : isWaterAction
+                        ? 'bg-[#0284c7]'
+                        : isGardenAction
+                          ? 'bg-[#22a055]'
+                          : isSpecialReady
+                            ? 'bg-[#7c4dff]'
+                            : 'bg-[#ff8c24]'
                 }`}
               >
                 {nearby.kind === 'enter_house' || nearby.kind === 'exit_house' ? (
                   <DoorOpen className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'boat_enter' || nearby.kind === 'boat_exit' ? (
+                  <Waves className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'tackle_shop' ? (
+                  <Anchor className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'sunken_chest' ? (
+                  <Gift className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'river_race' || nearby.kind === 'pie_ferry' ? (
+                  <Flag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'baby_rescue' || nearby.kind === 'village_baby' ? (
                   <Heart className="h-7 w-7 fill-current stroke-[2.2]" />
                 ) : isWaterAction ? (
@@ -239,20 +263,46 @@ export function TouchControls({
           )}
 
           <div className="flex flex-col items-center gap-1">
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onJump();
-              }}
-              aria-label="Hop or jump"
-              className="flex h-[68px] w-[68px] items-center justify-center rounded-full border-[3px] border-white bg-[#34c268] text-white shadow-xl active:scale-95"
-            >
-              <ArrowUp className="h-8 w-8 stroke-[2.75]" />
-            </button>
+            {isBoating ? (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onBoostChange(true);
+                }}
+                onPointerUp={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onBoostChange(false);
+                }}
+                onPointerCancel={() => onBoostChange(false)}
+                onPointerLeave={() => onBoostChange(false)}
+                aria-label="Boat turbo boost"
+                className={`flex h-[68px] w-[68px] items-center justify-center rounded-full border-[3px] border-white text-white shadow-xl transition-transform active:scale-95 ${
+                  hud.activeBoat?.isBoosting
+                    ? 'bg-[#ff5e1f] ring-4 ring-[#ffd04b]/60'
+                    : 'bg-[#ff8c24]'
+                }`}
+              >
+                <Flame className="h-8 w-8 stroke-[2.5]" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onJump();
+                }}
+                aria-label="Hop or jump"
+                className="flex h-[68px] w-[68px] items-center justify-center rounded-full border-[3px] border-white bg-[#34c268] text-white shadow-xl active:scale-95"
+              >
+                <ArrowUp className="h-8 w-8 stroke-[2.75]" />
+              </button>
+            )}
             <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-extrabold text-[#1d3526] shadow-sm">
-              Hop
+              {isBoating ? 'Boost' : 'Hop'}
             </span>
           </div>
         </div>

@@ -166,6 +166,13 @@ export function createCollectiblesSystem(
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
+    apple: new THREE.MeshBasicMaterial({
+      color: 0xff5a5f,
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
   };
 
   const particleMats: Record<CollectibleType | 'splash' | 'petal', THREE.MeshBasicMaterial> = {
@@ -174,9 +181,32 @@ export function createCollectiblesSystem(
     clover: new THREE.MeshBasicMaterial({ color: 0x45ff7c }),
     berry: new THREE.MeshBasicMaterial({ color: 0xff6b9e }),
     mushroom: new THREE.MeshBasicMaterial({ color: 0xffc15e }),
+    apple: new THREE.MeshBasicMaterial({ color: 0xf43f5e }),
     splash: new THREE.MeshBasicMaterial({ color: 0xbef0ff }),
     petal: new THREE.MeshBasicMaterial({ color: 0xffb3d1 }),
   };
+
+  // Apple basket geometries & materials
+  const basketBodyGeo = new THREE.CylinderGeometry(0.32, 0.24, 0.28, 12);
+  const basketRimGeo = new THREE.TorusGeometry(0.32, 0.036, 8, 18);
+  const basketHandleGeo = new THREE.TorusGeometry(0.3, 0.025, 8, 16, Math.PI);
+  const appleOrbGeo = new THREE.SphereGeometry(0.115, 10, 8);
+  const appleStemGeo = new THREE.CylinderGeometry(0.015, 0.018, 0.08, 6);
+  const basketWoodMat = new THREE.MeshStandardMaterial({
+    color: 0xc28a4b,
+    roughness: 0.84,
+  });
+  const basketRimMat = new THREE.MeshStandardMaterial({
+    color: 0x996432,
+    roughness: 0.78,
+  });
+  const appleSkinMat = new THREE.MeshStandardMaterial({
+    color: 0xe63946,
+    roughness: 0.24,
+    metalness: 0.08,
+    emissive: 0x6b0b12,
+    emissiveIntensity: 0.3,
+  });
 
   const items: ActiveCollectible[] = [];
   const bursts: BurstParticle[] = [];
@@ -269,6 +299,43 @@ export function createCollectiblesSystem(
     return m;
   };
 
+  const buildAppleBasketModel = (): THREE.Group => {
+    const m = new THREE.Group();
+    const basket = new THREE.Mesh(basketBodyGeo, basketWoodMat);
+    basket.position.y = 0.08;
+    basket.castShadow = true;
+    const rim = new THREE.Mesh(basketRimGeo, basketRimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.21;
+    const handle = new THREE.Mesh(basketHandleGeo, basketRimMat);
+    handle.position.y = 0.21;
+    m.add(basket, rim, handle);
+
+    const appleOffsets: Array<[number, number, number]> = [
+      [-0.13, 0.26, 0.08],
+      [0.13, 0.26, 0.08],
+      [-0.1, 0.26, -0.11],
+      [0.11, 0.26, -0.1],
+      [0.0, 0.35, 0.0],
+    ];
+    appleOffsets.forEach(([ox, oy, oz], idx) => {
+      const a = new THREE.Mesh(appleOrbGeo, appleSkinMat);
+      a.position.set(ox, oy, oz);
+      a.castShadow = true;
+      m.add(a);
+      if (idx === 4) {
+        const stem = new THREE.Mesh(appleStemGeo, basketRimMat);
+        stem.position.set(ox, oy + 0.12, oz);
+        const leaf = new THREE.Mesh(berryLeafGeo, carrotLeafMat);
+        leaf.position.set(ox + 0.06, oy + 0.14, oz);
+        leaf.rotation.z = -0.6;
+        m.add(stem, leaf);
+      }
+    });
+    m.scale.setScalar(1.06);
+    return m;
+  };
+
   defs.forEach((def, idx) => {
     const itemGroup = new THREE.Group();
     const groundY = def.interiorId ? (def.yOffset ?? 0.04) : getWalkableHeight(def.x, def.z);
@@ -294,9 +361,10 @@ export function createCollectiblesSystem(
     if (def.type === 'clover') model = buildCloverModel();
     else if (def.type === 'berry') model = buildBerryModel();
     else if (def.type === 'mushroom') model = buildMushroomModel();
+    else if (def.type === 'apple') model = buildAppleBasketModel();
     else model = buildCarrotModel(def.type === 'golden_carrot');
 
-    const baseY = def.type === 'clover' ? 0.86 : 0.56;
+    const baseY = def.type === 'clover' ? 0.86 : def.type === 'apple' ? 0.34 : 0.56;
     model.position.y = baseY;
     itemGroup.add(model);
 
@@ -529,6 +597,11 @@ export function createCollectiblesSystem(
         groundRingGeo,
         shadowGeo,
         particleGeo,
+        basketBodyGeo,
+        basketRimGeo,
+        basketHandleGeo,
+        appleOrbGeo,
+        appleStemGeo,
       ].forEach((g) => g.dispose());
       [
         carrotOrangeMat,
@@ -541,6 +614,9 @@ export function createCollectiblesSystem(
         berryMat,
         mushCapMat,
         mushStemMat,
+        basketWoodMat,
+        basketRimMat,
+        appleSkinMat,
         ...Object.values(ringMats),
         ...Object.values(particleMats),
       ].forEach((m) => m.dispose());

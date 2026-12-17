@@ -1,0 +1,1490 @@
+import * as THREE from 'three';
+import {
+  BOAT_CATALOG,
+  BOAT_PAINTS,
+  BOAT_FLAGS,
+  getRiverQuery,
+  PINECREST_LAKE_CENTER,
+  PINECREST_LAKE_RADIUS,
+  POND_CHANNEL_END,
+  POND_CHANNEL_HALF_WIDTH,
+  POND_CHANNEL_START,
+  RIVER_DOCKS,
+  RIVER_ISLAND_POS,
+  RIVER_ISLAND_RADIUS,
+  RIVER_JUMP_RAMPS,
+  RIVER_WATER_Y,
+  SCATTERED_SHORE_BOATS,
+} from './riverData';
+import {
+  ActiveBoatHudState,
+  BoatDecorId,
+  BoatFlagId,
+  BoatPaintId,
+  BoatingSaveState,
+  BoatTypeId,
+} from './types';
+import { POND_CENTER, POND_ISLAND_RADIUS, POND_RADIUS } from './worldData';
+
+export interface BoatInstance {
+  id: string;
+  dockId: string;
+  type: BoatTypeId;
+  root: THREE.Group;
+  visualGroup: THREE.Group;
+  hullMesh: THREE.Mesh;
+  trimMesh: THREE.Mesh;
+  flagGroup: THREE.Group;
+  flagCloth: THREE.Mesh;
+  garlandGroup: THREE.Group;
+  lanternGroup: THREE.Group;
+  umbrellaGroup: THREE.Group;
+  paddleLeft?: THREE.Group;
+  paddleRight?: THREE.Group;
+  propeller?: THREE.Group;
+  boostFlame?: THREE.Mesh;
+  passengerGroup?: THREE.Group;
+  isAbandoned?: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  vy: number;
+  yaw: number;
+  roll: number;
+  pitch: number;
+  spinWobble: number;
+  isAirborne: boolean;
+  jumpPeakHeight: number;
+  jumpRampName: string | null;
+  jumpWasWaterfall: boolean;
+  lastJumpCooldown: number;
+  boostCharge: number; // 0..1
+  paint: BoatPaintId;
+  flag: BoatFlagId;
+  decor: BoatDecorId;
+}
+
+export interface BoatInput {
+  forward: number; // -1..1
+  turn: number; // -1..1 (+ left, - right)
+  boost: boolean;
+}
+
+export interface BoatCallbacks {
+  onSplash: (x: number, y: number, z: number, big?: boolean) => void;
+  onBankBump: (inRapids: boolean) => void;
+  onBigAir: (rampName: string, isWaterfall: boolean, xp: number) => void;
+  onRapidsClearedClean: () => void;
+}
+
+export interface BoatsSystem {
+  group: THREE.Group;
+  getActiveBoat: () => BoatInstance | null;
+  getNearestBoat: (x: number, z: number, maxDist?: number) => { boat: BoatInstance; dist: number } | null;
+  canHopOutHere: (boat: BoatInstance) => { canExit: boolean; landX: number; landZ: number };
+  enterBoat: (boat: BoatInstance, boatingState: BoatingSaveState, rescuedBabiesCount: number) => void;
+  exitBoat: () => { x: number; z: number } | null;
+  teleportActiveBoatTo: (x: number, z: number, yaw: number) => void;
+  spawnFavoriteAtNearestDock: (
+    playerX: number,
+    playerZ: number,
+    boatingState: BoatingSaveState,
+    rescuedBabiesCount: number,
+  ) => { dockName: string; boat: BoatInstance };
+  applyCustomization: (boatingState: BoatingSaveState, rescuedBabiesCount: number) => void;
+  getSeatWorldTransform: (outPos: THREE.Vector3) => { yaw: number; roll: number; speed: number } | null;
+  getHudState: () => ActiveBoatHudState | null;
+  update: (
+    time: number,
+    dt: number,
+    input: BoatInput,
+    playerPos: THREE.Vector3,
+    boatingState: BoatingSaveState,
+    rescuedBabiesCount: number,
+    callbacks: BoatCallbacks,
+  ) => void;
+  dispose: () => void;
+}
+
+interface WakeParticle {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+}
+
+export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem {
+  const group = new THREE.Group();
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    mats.push(m);
+    return m;
+  };
+
+  // Shared accessory geometries & materials
+  const woodMastGeo = trackGeo(new THREE.CylinderGeometry(0.035, 0.045, 1.35, 6));
+  const flagClothGeo = trackGeo(new THREE.PlaneGeometry(0.66, 0.36, 4, 1));
+  flagClothGeo.translate(0.33, 0, 0);
+  const flowerDotGeo = trackGeo(new THREE.SphereGeometry(0.09, 8, 6));
+  const lanternPoleGeo = trackGeo(new THREE.CylinderGeometry(0.025, 0.03, 0.65, 6));
+  const lanternGlassGeo = trackGeo(new THREE.SphereGeometry(0.14, 10, 8));
+  const umbrellaPoleGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.036, 1.65, 6));
+  const umbrellaTopGeo = trackGeo(new THREE.ConeGeometry(0.88, 0.38, 10));
+  const wakeGeo = trackGeo(new THREE.SphereGeometry(0.18, 6, 6));
+
+  const mastWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7c502b, roughness: 0.8 }));
+  const garlandPinkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xff8bb7, roughness: 0.5 }));
+  const garlandGoldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.48 }));
+  const lanternGlowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xfff3b0,
+      emissive: 0xffb338,
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+    }),
+  );
+  const umbrellaMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xff6b6b, roughness: 0.55 }));
+  const umbrellaStripeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.6 }));
+  const wakeMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xf0fcff,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    }),
+  );
+  const carrotGreenMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x45bd52, roughness: 0.55 }));
+  const brassMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6ba45, metalness: 0.78, roughness: 0.25 }));
+  const boostFlameMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffd147,
+      transparent: true,
+      opacity: 0.88,
+    }),
+  );
+
+  // Mini passenger bunny materials (for Lily Pad Raft 3-bunny seats!)
+  const passengerFurColors = [0xf4ead8, 0xc9885b, 0xb9a8d4];
+  const passengerScarfColors = [0x3d9956, 0xd14b5a, 0x3b8ec2];
+  const passengerFurMats = passengerFurColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.84 })),
+  );
+  const passengerScarfMats = passengerScarfColors.map((c) =>
+    trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.78 })),
+  );
+  const miniBunnyBodyGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
+  const miniBunnyHeadGeo = trackGeo(new THREE.SphereGeometry(0.18, 10, 8));
+  const miniBunnyEarGeo = trackGeo(new THREE.CapsuleGeometry(0.04, 0.18, 4, 6));
+
+  // Solid watertight double-walled lofted boat hull (outer curved hull + gunwale rim + inner cockpit walls + solid floor!)
+  // Completely opaque from every angle — zero see-through hollow spheres!
+  function createSolidBoatHullGeo(
+    length: number,
+    maxHalfWidth: number,
+    depth: number,
+    bowTaper: number, // 0..1 (higher = sharper pointed prow)
+    sternTaper: number, // 0..1 (higher = canoe-pointed stern, lower = flat transom)
+    wallThick = 0.11,
+  ): THREE.BufferGeometry {
+    const stations = 14;
+    const halfL = length * 0.5;
+    // Closed 10-point symmetric cross-section loop (clockwise around left-bottom-right-top-inside)
+    // Points per ring: 0 keel, 1 R-chine, 2 R-gunwale-out, 3 R-gunwale-in, 4 R-floor-in,
+    //                  5 L-floor-in, 6 L-gunwale-in, 7 L-gunwale-out, 8 L-chine
+    const ringPts = 9;
+    const positions: number[] = [];
+    const indices: number[] = [];
+
+    for (let i = 0; i <= stations; i++) {
+      const t = i / stations; // 0 = stern (-Z), 1 = bow (+Z)
+      const z = (t - 0.5) * length;
+
+      // Smooth hull beam profile (widest around t = 0.48)
+      let widthFactor: number;
+      if (t >= 0.48) {
+        const u = (t - 0.48) / 0.52;
+        widthFactor = Math.max(0.03, Math.pow(Math.cos(u * Math.PI * 0.5), 0.72 + bowTaper * 0.55));
+      } else {
+        const u = (0.48 - t) / 0.48;
+        const sternMin = 1 - sternTaper * 0.94;
+        widthFactor = Math.max(
+          sternMin * 0.85,
+          sternMin + (1 - sternMin) * Math.pow(Math.cos(u * Math.PI * 0.5), 0.78),
+        );
+      }
+
+      // Classic curved boat sheer line (bow & stern lift slightly higher than midships)
+      const sheerLift = Math.pow(Math.abs(t - 0.48) / 0.52, 2.0) * depth * 0.34;
+      const hw = maxHalfWidth * widthFactor;
+      const chineW = hw * 0.76;
+      const innerW = Math.max(0.015, hw - wallThick);
+      const floorW = Math.max(0.01, chineW - wallThick * 0.95);
+
+      const keelY = t > 0.88 ? ((t - 0.88) / 0.12) * depth * 0.38 : 0.0;
+      const chineY = keelY + depth * 0.24;
+      const topY = depth + sheerLift;
+      const floorY = Math.min(topY - 0.05, keelY + depth * 0.32);
+
+      // Emit 9 vertices forming a solid thick U-shell cross-section
+      const pts: Array<[number, number]> = [
+        [0, keelY], // 0: outer keel center
+        [chineW, chineY], // 1: outer starboard chine
+        [hw, topY], // 2: outer starboard gunwale
+        [innerW, topY], // 3: inner starboard gunwale
+        [floorW, floorY], // 4: inner starboard floor
+        [-floorW, floorY], // 5: inner port floor
+        [-innerW, topY], // 6: inner port gunwale
+        [-hw, topY], // 7: outer port gunwale
+        [-chineW, chineY], // 8: outer port chine
+      ];
+
+      for (const [px, py] of pts) {
+        positions.push(px, py, z);
+      }
+
+      if (i < stations) {
+        const r0 = i * ringPts;
+        const r1 = (i + 1) * ringPts;
+        for (let k = 0; k < ringPts; k++) {
+          const kNext = (k + 1) % ringPts;
+          const a = r0 + k;
+          const b = r0 + kNext;
+          const c = r1 + k;
+          const d = r1 + kNext;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+
+    // Cap stern transom (i = 0) & bow tip (i = stations) solidly
+    const sternCenterIdx = positions.length / 3;
+    positions.push(0, depth * 0.45, -halfL);
+    for (let k = 0; k < ringPts; k++) {
+      const kNext = (k + 1) % ringPts;
+      indices.push(sternCenterIdx, k, kNext);
+    }
+    const bowStart = stations * ringPts;
+    const bowCenterIdx = positions.length / 3;
+    positions.push(0, depth * 0.72, halfL);
+    for (let k = 0; k < ringPts; k++) {
+      const kNext = (k + 1) % ringPts;
+      indices.push(bowCenterIdx, bowStart + kNext, bowStart + k);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  const darkWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.82 }));
+  const warmFloorMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc99a64, roughness: 0.78 }));
+  const cushionRedMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd94b4b, roughness: 0.72 }));
+  const ropeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xdcc494, roughness: 0.9 }));
+  const glassWindshieldMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x99e0ff,
+      roughness: 0.08,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const chromeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6eef2, metalness: 0.82, roughness: 0.2 }));
+  const darkMetalMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c343a, metalness: 0.45, roughness: 0.5 }));
+  const stripeWhiteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.45 }));
+
+  // Pre-build reusable solid lofted boat hull geometries (one per hull class)
+  const leafHullGeo = trackGeo(createSolidBoatHullGeo(3.25, 0.88, 0.56, 0.88, 0.44, 0.11));
+  const walnutHullGeo = trackGeo(createSolidBoatHullGeo(2.55, 1.02, 0.66, 0.52, 0.52, 0.13));
+  const canoeHullGeo = trackGeo(createSolidBoatHullGeo(3.95, 0.78, 0.56, 0.94, 0.9, 0.1));
+  const speedboatHullGeo = trackGeo(createSolidBoatHullGeo(3.85, 0.94, 0.62, 0.92, 0.14, 0.12));
+
+  function buildBoatMesh(
+    id: string,
+    dockId: string,
+    type: BoatTypeId,
+    x: number,
+    z: number,
+    yaw: number,
+    paint: BoatPaintId,
+    flag: BoatFlagId,
+    decor: BoatDecorId,
+    isAbandoned = false,
+  ): BoatInstance {
+    const root = new THREE.Group();
+    root.position.set(x, RIVER_WATER_Y + 0.16, z);
+    root.rotation.y = yaw;
+    const visualGroup = new THREE.Group();
+    visualGroup.scale.setScalar(1.06);
+    root.add(visualGroup);
+
+    const hullMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x43b859,
+        roughness: 0.48,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const trimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf5e2c0, roughness: 0.62 }));
+
+    let hullMesh: THREE.Mesh;
+    let trimMesh: THREE.Mesh;
+    let paddleLeft: THREE.Group | undefined;
+    let paddleRight: THREE.Group | undefined;
+    let propeller: THREE.Group | undefined;
+    let boostFlame: THREE.Mesh | undefined;
+    let passengerGroup: THREE.Group | undefined;
+
+    const buildOar = (side: -1 | 1, mountX: number, mountY: number, mountZ: number) => {
+      const pg = new THREE.Group();
+      pg.position.set(side * mountX, mountY, mountZ);
+      const oarlock = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.06, 0.02, 6, 10)), brassMat);
+      const shaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.038, 1.55, 7)), mastWoodMat);
+      shaft.position.set(side * 0.28, -0.22, 0);
+      shaft.rotation.z = side * 0.62;
+      const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.56, 0.24)), trimMat);
+      blade.position.set(side * 0.72, -0.68, 0);
+      blade.rotation.z = side * 0.62;
+      pg.add(oarlock, shaft, blade);
+      return pg;
+    };
+
+    if (type === 'leaf') {
+      // Handcrafted Cozy Leaf Skiff: solid carved double-walled boat hull, wooden floorboards, bench seat, rudder & oars!
+      hullMesh = new THREE.Mesh(leafHullGeo, hullMat);
+      hullMesh.castShadow = true;
+      hullMesh.receiveShadow = true;
+
+      // Solid warm wooden cockpit floorboards
+      const floorDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.12, 0.08, 1.95)), warmFloorMat);
+      floorDeck.position.set(0, 0.22, -0.05);
+
+      // Wooden rowing bench seat + bow seat
+      const mainBench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.1, 0.44)), trimMat);
+      mainBench.position.set(0, 0.46, -0.18);
+      mainBench.castShadow = true;
+      trimMesh = mainBench;
+
+      const bowDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.08, 0.52)), trimMat);
+      bowDeck.position.set(0, 0.54, 1.05);
+
+      // Cute curled leaf-stem bowsprit + stern wooden rudder
+      const prowStem = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.14, 0.65, 8)), hullMat);
+      prowStem.rotation.x = Math.PI * 0.36;
+      prowStem.position.set(0, 0.66, 1.72);
+      const rudder = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.52, 0.36)), darkWoodMat);
+      rudder.position.set(0, 0.26, -1.72);
+      const ropeCoil = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.16, 0.045, 6, 12)), ropeMat);
+      ropeCoil.rotation.x = Math.PI / 2;
+      ropeCoil.position.set(0, 0.6, 1.05);
+
+      paddleLeft = buildOar(-1, 0.84, 0.56, 0.08);
+      paddleRight = buildOar(1, 0.84, 0.56, 0.08);
+
+      visualGroup.add(hullMesh, floorDeck, mainBench, bowDeck, prowStem, rudder, ropeCoil, paddleLeft, paddleRight);
+    } else if (type === 'walnut') {
+      // Carved Walnut Shell Coracle: thick solid oval boat bowl, oak floorboards, cushioned bench, brass cleats & rudder!
+      hullMesh = new THREE.Mesh(walnutHullGeo, hullMat);
+      hullMesh.castShadow = true;
+      hullMesh.receiveShadow = true;
+
+      // Exterior decorative carved walnut hull ribs
+      for (let r = -2; r <= 2; r++) {
+        const rib = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.95 - Math.abs(r) * 0.08, 0.045, 6, 14, Math.PI)), darkWoodMat);
+        rib.rotation.z = Math.PI;
+        rib.position.set(0, 0.54, r * 0.36);
+        rib.scale.set(1.04, 0.62, 1);
+        visualGroup.add(rib);
+      }
+
+      // Solid oak interior floor + thick timber cross bench with cozy red cushion
+      const floorDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.74, 0.66, 0.09, 16)), warmFloorMat);
+      floorDisc.scale.set(1.0, 1, 1.18);
+      floorDisc.position.set(0, 0.26, 0);
+
+      const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.68, 0.1, 0.48)), trimMat);
+      bench.position.set(0, 0.52, -0.05);
+      bench.castShadow = true;
+      trimMesh = bench;
+
+      const cushion = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.09, 0.38)), cushionRedMat);
+      cushion.position.set(0, 0.6, -0.05);
+
+      // Coiled mooring rope & brass bow cleat + stern rudder
+      const ropeCoil = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.16, 0.045, 6, 12)), ropeMat);
+      ropeCoil.rotation.x = Math.PI / 2;
+      ropeCoil.position.set(0, 0.72, 0.96);
+      const rudder = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.52, 0.34)), darkWoodMat);
+      rudder.position.set(0, 0.28, -1.36);
+
+      paddleLeft = buildOar(-1, 0.98, 0.64, 0.04);
+      paddleRight = buildOar(1, 0.98, 0.64, 0.04);
+
+      visualGroup.add(hullMesh, floorDisc, bench, cushion, ropeCoil, rudder, paddleLeft, paddleRight);
+    } else if (type === 'lilypad') {
+      // Handcrafted Timber-Framed Lily Pad Raft with lashed cedar logs, railings, lotus bow & 3 baby bunny seats!
+      const geo = trackGeo(new THREE.CylinderGeometry(1.72, 1.66, 0.24, 24, 1, false, 0.14, Math.PI * 1.9));
+      hullMesh = new THREE.Mesh(geo, hullMat);
+      hullMesh.position.y = 0.12;
+      hullMesh.castShadow = true;
+      hullMesh.receiveShadow = true;
+
+      // Lashed wooden log deck built across the lily pad
+      const logGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 2.32, 8));
+      logGeo.rotateX(Math.PI / 2);
+      for (let li = -3; li <= 3; li++) {
+        const log = new THREE.Mesh(logGeo, li % 2 === 0 ? warmFloorMat : mastWoodMat);
+        log.position.set(li * 0.28, 0.26, -0.05);
+        log.castShadow = true;
+        visualGroup.add(log);
+      }
+
+      // Crossbeam planks & rope lashings + cozy side safety rails
+      const crossFront = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.12, 0.1, 0.22)), trimMat);
+      crossFront.position.set(0, 0.36, 0.88);
+      const crossBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.12, 0.1, 0.22)), trimMat);
+      crossBack.position.set(0, 0.36, -0.96);
+      trimMesh = crossFront;
+
+      const railPostGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 0.56, 6));
+      [
+        [-1.0, 0.85],
+        [1.0, 0.85],
+        [-1.0, -0.92],
+        [1.0, -0.92],
+      ].forEach(([rx, rz]) => {
+        const post = new THREE.Mesh(railPostGeo, darkWoodMat);
+        post.position.set(rx, 0.62, rz);
+        const knot = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.09, 0.032, 6, 10)), ropeMat);
+        knot.rotation.x = Math.PI / 2;
+        knot.position.set(rx, 0.4, rz);
+        visualGroup.add(post, knot);
+      });
+      const sideRailGeo = trackGeo(new THREE.CylinderGeometry(0.038, 0.038, 1.82, 6));
+      sideRailGeo.rotateX(Math.PI / 2);
+      [-1.0, 1.0].forEach((rx) => {
+        const rail = new THREE.Mesh(sideRailGeo, ropeMat);
+        rail.position.set(rx, 0.82, -0.04);
+        visualGroup.add(rail);
+      });
+
+      // Captain cushion + blooming multi-petal lotus flower at bow
+      const capSeat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.12, 0.56)), cushionRedMat);
+      capSeat.position.set(0, 0.42, 0.22);
+
+      const lotusGroup = new THREE.Group();
+      lotusGroup.position.set(0.92, 0.32, 1.06);
+      const lotusCore = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 8, 8)), garlandGoldMat);
+      lotusGroup.add(lotusCore);
+      for (let p = 0; p < 6; p++) {
+        const pa = (p / 6) * Math.PI * 2;
+        const petal = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 8, 6)), garlandPinkMat);
+        petal.scale.set(0.75, 0.45, 1.3);
+        petal.position.set(Math.cos(pa) * 0.2, 0.02, Math.sin(pa) * 0.2);
+        petal.rotation.y = -pa;
+        lotusGroup.add(petal);
+      }
+
+      passengerGroup = new THREE.Group();
+      const seatOffsets: Array<[number, number, number]> = [
+        [-0.78, 0.56, -0.58],
+        [0.78, 0.56, -0.58],
+        [0.0, 0.56, -0.82],
+      ];
+      seatOffsets.forEach(([sx, sy, sz], i) => {
+        const bg = new THREE.Group();
+        const bBody = new THREE.Mesh(miniBunnyBodyGeo, passengerFurMats[i % 3]);
+        const bHead = new THREE.Mesh(miniBunnyHeadGeo, passengerFurMats[i % 3]);
+        bHead.position.y = 0.26;
+        const earL = new THREE.Mesh(miniBunnyEarGeo, passengerFurMats[i % 3]);
+        earL.position.set(-0.07, 0.48, 0);
+        earL.rotation.z = 0.18;
+        const earR = new THREE.Mesh(miniBunnyEarGeo, passengerFurMats[i % 3]);
+        earR.position.set(0.07, 0.48, 0);
+        earR.rotation.z = -0.18;
+        const scarf = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.14, 0.04, 6, 12)), passengerScarfMats[i % 3]);
+        scarf.rotation.x = Math.PI / 2;
+        scarf.position.y = 0.15;
+        bg.add(bBody, bHead, earL, earR, scarf);
+        bg.position.set(sx, sy, sz);
+        bg.visible = false;
+        passengerGroup!.add(bg);
+      });
+      visualGroup.add(hullMesh, crossFront, crossBack, capSeat, lotusGroup, passengerGroup);
+    } else if (type === 'canoe') {
+      // Classic Birchbark / Cedar Wooden Canoe: solid double-ended lofted hull, wooden ribs, 2 bench thwarts, brass bow cap & dipping paddles!
+      hullMesh = new THREE.Mesh(canoeHullGeo, hullMat);
+      hullMesh.castShadow = true;
+      hullMesh.receiveShadow = true;
+
+      // Solid cedar interior floorboards
+      const floorDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.07, 2.55)), warmFloorMat);
+      floorDeck.position.set(0, 0.21, 0);
+
+      // Two sturdy thwart bench seats + brass bow/stern deck caps
+      const seatFront = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.24, 0.1, 0.4)), trimMat);
+      seatFront.position.set(0, 0.48, 0.62);
+      seatFront.castShadow = true;
+      const seatBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.24, 0.1, 0.4)), trimMat);
+      seatBack.position.set(0, 0.48, -0.62);
+      seatBack.castShadow = true;
+      trimMesh = seatFront;
+
+      const bowCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.24, 0.56, 4)), darkWoodMat);
+      bowCap.rotation.x = Math.PI / 2;
+      bowCap.rotation.z = Math.PI / 4;
+      bowCap.scale.set(1.1, 1, 0.25);
+      bowCap.position.set(0, 0.66, 1.56);
+      const sternCap = bowCap.clone();
+      sternCap.rotation.x = -Math.PI / 2;
+      sternCap.position.set(0, 0.66, -1.56);
+
+      const ropeCoil = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.14, 0.04, 6, 12)), ropeMat);
+      ropeCoil.rotation.x = Math.PI / 2;
+      ropeCoil.position.set(0, 0.56, 1.32);
+
+      paddleLeft = buildOar(-1, 0.78, 0.58, 0.08);
+      paddleRight = buildOar(1, 0.78, 0.58, 0.08);
+
+      visualGroup.add(hullMesh, floorDeck, seatFront, seatBack, bowCap, sternCap, ropeCoil, paddleLeft, paddleRight);
+    } else {
+      // Carrot Speedboat: sleek solid tapered runabout hull, glossy racing stripe, tinted wrap windshield, steering wheel, captain seat & detailed outboard motor!
+      hullMesh = new THREE.Mesh(speedboatHullGeo, hullMat);
+      hullMesh.castShadow = true;
+      hullMesh.receiveShadow = true;
+
+      // Solid white racing foredeck + cockpit floor + racing stripes
+      const foreDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.25, 0.12, 1.25)), trimMat);
+      foreDeck.position.set(0, 0.64, 0.92);
+      trimMesh = foreDeck;
+
+      const raceStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.13, 1.65)), stripeWhiteMat);
+      raceStripe.position.set(0, 0.66, 1.02);
+
+      const cockpitFloor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.08, 1.85)), darkMetalMat);
+      cockpitFloor.position.set(0, 0.23, -0.35);
+
+      // Cushioned captain seat + dashboard + wooden steering wheel
+      const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.26, 0.55)), cushionRedMat);
+      seatBase.position.set(0, 0.4, -0.62);
+      const seatBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.52, 0.14)), cushionRedMat);
+      seatBack.position.set(0, 0.66, -0.88);
+
+      const dash = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.34, 0.28, 0.36)), darkMetalMat);
+      dash.position.set(0, 0.64, 0.35);
+      const wheelCol = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.36, 6)), chromeMat);
+      wheelCol.rotation.x = 0.72;
+      wheelCol.position.set(0, 0.74, 0.18);
+      const steerWheel = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.22, 0.036, 6, 16)), mastWoodMat);
+      steerWheel.rotation.x = -0.78;
+      steerWheel.position.set(0, 0.84, 0.06);
+
+      // Wrap-around tinted glass windshield with chrome frame
+      const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.46, 0.08)), glassWindshieldMat);
+      windshield.position.set(0, 0.88, 0.52);
+      windshield.rotation.x = -0.52;
+      const wsFrameTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.06, 0.1)), chromeMat);
+      wsFrameTop.position.set(0, 1.08, 0.41);
+
+      // Green carrot-leaf spoiler fins at stern
+      for (let i = -1; i <= 1; i++) {
+        const frond = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.2, 0.85, 7)), carrotGreenMat);
+        frond.position.set(i * 0.38, 0.84, -1.68);
+        frond.rotation.set(-0.56, 0, -i * 0.3);
+        visualGroup.add(frond);
+      }
+
+      // Detailed outboard motor cowling + lower shaft + spinning brass propeller + turbo flame
+      const motorHood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.48, 0.56)), darkMetalMat);
+      motorHood.position.set(0, 0.62, -2.02);
+      const motorStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.48, 0.1, 0.58)), stripeWhiteMat);
+      motorStripe.position.set(0, 0.68, -2.02);
+      const motorShaft = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.2, 0.56, 0.24)), chromeMat);
+      motorShaft.position.set(0, 0.22, -2.05);
+
+      propeller = new THREE.Group();
+      propeller.position.set(0, 0.06, -2.24);
+      const propHub = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 6)), brassMat);
+      propeller.add(propHub);
+      for (let b = 0; b < 3; b++) {
+        const bl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.36, 0.04)), brassMat);
+        bl.rotation.z = (b / 3) * Math.PI * 2;
+        propeller.add(bl);
+      }
+      boostFlame = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.28, 1.05, 8)), boostFlameMat);
+      boostFlame.rotation.x = -Math.PI / 2;
+      boostFlame.position.set(0, 0.18, -2.68);
+      boostFlame.visible = false;
+
+      visualGroup.add(
+        hullMesh,
+        foreDeck,
+        raceStripe,
+        cockpitFloor,
+        seatBase,
+        seatBack,
+        dash,
+        wheelCol,
+        steerWheel,
+        windshield,
+        wsFrameTop,
+        motorHood,
+        motorStripe,
+        motorShaft,
+        propeller,
+        boostFlame,
+      );
+    }
+
+    // Stern Flag Assembly (only visible when player equips a custom flag!)
+    const flagGroup = new THREE.Group();
+    flagGroup.position.set(0, 0.52, type === 'walnut' ? -1.12 : -1.48);
+    const mast = new THREE.Mesh(woodMastGeo, mastWoodMat);
+    mast.position.y = 0.66;
+    const flagClothMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xff8224,
+        side: THREE.DoubleSide,
+        roughness: 0.65,
+      }),
+    );
+    const flagCloth = new THREE.Mesh(flagClothGeo, flagClothMat);
+    flagCloth.position.set(0, 1.12, 0);
+    flagGroup.add(mast, flagCloth);
+    visualGroup.add(flagGroup);
+
+    // Decoration 1: Bow Flower Garland
+    const garlandGroup = new THREE.Group();
+    for (let i = -3; i <= 3; i++) {
+      const a = (i / 3) * 0.9;
+      const fl = new THREE.Mesh(flowerDotGeo, i % 2 === 0 ? garlandPinkMat : garlandGoldMat);
+      fl.position.set(Math.sin(a) * 0.78, 0.64, 0.68 + Math.cos(a) * 0.72);
+      garlandGroup.add(fl);
+    }
+    visualGroup.add(garlandGroup);
+
+    // Decoration 2: Glowing Brass Bow Lantern
+    const lanternGroup = new THREE.Group();
+    lanternGroup.position.set(0, 0.54, type === 'walnut' ? 1.08 : 1.48);
+    const lPole = new THREE.Mesh(lanternPoleGeo, brassMat);
+    lPole.position.y = 0.32;
+    const lGlow = new THREE.Mesh(lanternGlassGeo, lanternGlowMat);
+    lGlow.position.set(0, 0.62, 0.14);
+    lanternGroup.add(lPole, lGlow);
+    visualGroup.add(lanternGroup);
+
+    // Decoration 3: Tiny Striped Sun Umbrella
+    const umbrellaGroup = new THREE.Group();
+    umbrellaGroup.position.set(0.45, 0.52, -0.45);
+    const uPole = new THREE.Mesh(umbrellaPoleGeo, mastWoodMat);
+    uPole.position.y = 0.82;
+    const uTop = new THREE.Mesh(umbrellaTopGeo, umbrellaMat);
+    uTop.position.y = 1.66;
+    const uTrim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.84, 0.055, 6, 16)), umbrellaStripeMat);
+    uTrim.rotation.x = Math.PI / 2;
+    uTrim.position.y = 1.49;
+    umbrellaGroup.add(uPole, uTop, uTrim);
+    visualGroup.add(umbrellaGroup);
+
+    group.add(root);
+
+    const inst: BoatInstance = {
+      id,
+      dockId,
+      type,
+      root,
+      visualGroup,
+      hullMesh,
+      trimMesh,
+      flagGroup,
+      flagCloth,
+      garlandGroup,
+      lanternGroup,
+      umbrellaGroup,
+      paddleLeft,
+      paddleRight,
+      propeller,
+      boostFlame,
+      passengerGroup,
+      isAbandoned,
+      x,
+      y: RIVER_WATER_Y + 0.16,
+      z,
+      vx: 0,
+      vz: 0,
+      vy: 0,
+      yaw,
+      roll: 0,
+      pitch: 0,
+      spinWobble: 0,
+      isAirborne: false,
+      jumpPeakHeight: 0,
+      jumpRampName: null,
+      jumpWasWaterfall: false,
+      lastJumpCooldown: 0,
+      boostCharge: 1,
+      paint,
+      flag,
+      decor,
+    };
+
+    applyBoatStyle(inst, paint, flag, decor, 0);
+    return inst;
+  }
+
+  function applyBoatStyle(
+    inst: BoatInstance,
+    paint: BoatPaintId,
+    flag: BoatFlagId,
+    decor: BoatDecorId,
+    rescuedBabiesCount: number,
+  ) {
+    inst.paint = paint;
+    inst.flag = flag;
+    inst.decor = decor;
+    const spec = BOAT_CATALOG[inst.type];
+    const paintDef = BOAT_PAINTS[paint] ?? BOAT_PAINTS.natural;
+    const hullMat = inst.hullMesh.material as THREE.MeshStandardMaterial;
+    const trimMat = inst.trimMesh.material as THREE.MeshStandardMaterial;
+
+    // Natural keeps each boat's signature color; custom paints recolor the hull!
+    if (paint === 'natural') {
+      hullMat.color.set(spec.accentHex);
+      trimMat.color.set(paintDef.trimHex);
+    } else {
+      hullMat.color.set(paintDef.hullHex);
+      trimMat.color.set(paintDef.trimHex);
+    }
+
+    const flagDef = BOAT_FLAGS[flag] ?? BOAT_FLAGS.none;
+    inst.flagGroup.visible = flag !== 'none';
+    if (flag !== 'none') {
+      (inst.flagCloth.material as THREE.MeshStandardMaterial).color.set(flagDef.primaryHex);
+    }
+
+    inst.garlandGroup.visible = decor === 'garland';
+    inst.lanternGroup.visible = decor === 'lantern';
+    inst.umbrellaGroup.visible = decor === 'umbrella';
+
+    if (inst.passengerGroup) {
+      const seats = Math.min(3, rescuedBabiesCount);
+      inst.passengerGroup.children.forEach((child, idx) => {
+        child.visible = idx < seats;
+      });
+    }
+  }
+
+  // Spawn 10 boats cleanly moored at the 10 docks/beaches (Home dock uses your favoriteBoat!)
+  const boats: BoatInstance[] = RIVER_DOCKS.map((dk) => {
+    const type: BoatTypeId = dk.isHomeDock ? initialBoating.favoriteBoat : dk.defaultBoatType;
+    return buildBoatMesh(
+      `boat_${dk.id}`,
+      dk.id,
+      type,
+      dk.waterX,
+      dk.waterZ,
+      dk.boatYaw,
+      dk.isHomeDock ? initialBoating.paintColor : 'natural',
+      dk.isHomeDock ? initialBoating.flagStyle : 'none',
+      dk.isHomeDock ? initialBoating.decorStyle : 'none',
+      false,
+    );
+  });
+
+  // Also place a few tasteful abandoned shore boats along scenic riverbanks & lakes
+  SCATTERED_SHORE_BOATS.forEach((sb) => {
+    boats.push(
+      buildBoatMesh(
+        `boat_${sb.id}`,
+        'shore_abandoned',
+        sb.boatType,
+        sb.x,
+        sb.z,
+        sb.yaw,
+        'natural',
+        'none',
+        'none',
+        true,
+      ),
+    );
+  });
+
+  // Track 60-second respawn timers per dock if no boat is nearby
+  const dockEmptyTimers: Record<string, number> = {};
+  RIVER_DOCKS.forEach((dk) => {
+    dockEmptyTimers[dk.id] = 0;
+  });
+
+  // Pre-allocated pooled wake foam particles (zero GC in render loop!)
+  const wakePool: WakeParticle[] = [];
+  for (let i = 0; i < 40; i++) {
+    const m = new THREE.Mesh(wakeGeo, wakeMat);
+    m.visible = false;
+    group.add(m);
+    wakePool.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.65 });
+  }
+  let wakeCursor = 0;
+  let wakeSpawnAccum = 0;
+
+  const emitWake = (x: number, y: number, z: number, vx: number, vy: number, vz: number, maxLife = 0.6) => {
+    const p = wakePool[wakeCursor];
+    wakeCursor = (wakeCursor + 1) % wakePool.length;
+    p.mesh.position.set(x, y, z);
+    p.mesh.scale.setScalar(1);
+    p.mesh.visible = true;
+    p.vx = vx;
+    p.vy = vy;
+    p.vz = vz;
+    p.life = maxLife;
+    p.maxLife = maxLife;
+  };
+
+  let activeBoat: BoatInstance | null = null;
+  let bigAirTimer = 0;
+  let bigAirXp = 0;
+
+  // Rapids clean-run tracker for "Ride the rapids without bumping the bank"
+  let rapidsTimeClean = 0;
+  let rapidsBumped = false;
+
+  const replaceBoatType = (
+    idx: number,
+    newType: BoatTypeId,
+    paint: BoatPaintId,
+    flag: BoatFlagId,
+    decor: BoatDecorId,
+    rescuedBabiesCount: number,
+  ) => {
+    const old = boats[idx];
+    const wasActive = activeBoat === old;
+    group.remove(old.root);
+    const replacement = buildBoatMesh(
+      old.id,
+      old.dockId,
+      newType,
+      old.x,
+      old.z,
+      old.yaw,
+      paint,
+      flag,
+      decor,
+    );
+    applyBoatStyle(replacement, paint, flag, decor, rescuedBabiesCount);
+    boats[idx] = replacement;
+    if (wasActive) {
+      activeBoat = replacement;
+    }
+    return replacement;
+  };
+
+  const canHopOutHere: BoatsSystem['canHopOutHere'] = (boat) => {
+    // Check if near any dock first
+    for (const dk of RIVER_DOCKS) {
+      if (Math.hypot(boat.x - dk.x, boat.z - dk.z) < 9.5) {
+        return { canExit: true, landX: dk.x, landZ: dk.z };
+      }
+    }
+    // Check if near River Island (boat-only rescue!)
+    const dIsl = Math.hypot(boat.x - RIVER_ISLAND_POS.x, boat.z - RIVER_ISLAND_POS.z);
+    if (dIsl < RIVER_ISLAND_RADIUS + 4.8) {
+      const ang = Math.atan2(boat.z - RIVER_ISLAND_POS.z, boat.x - RIVER_ISLAND_POS.x);
+      return {
+        canExit: true,
+        landX: RIVER_ISLAND_POS.x + Math.cos(ang) * (RIVER_ISLAND_RADIUS - 1.6),
+        landZ: RIVER_ISLAND_POS.z + Math.sin(ang) * (RIVER_ISLAND_RADIUS - 1.6),
+      };
+    }
+    // Check if near Starlight Pond Island or shore
+    const dPond = Math.hypot(boat.x - POND_CENTER.x, boat.z - POND_CENTER.z);
+    if (dPond < POND_RADIUS + 3.0) {
+      if (dPond < POND_ISLAND_RADIUS + 3.2) {
+        return { canExit: true, landX: POND_CENTER.x, landZ: POND_CENTER.z };
+      }
+      if (dPond > POND_RADIUS - 3.6) {
+        const ang = Math.atan2(boat.z - POND_CENTER.z, boat.x - POND_CENTER.x);
+        return {
+          canExit: true,
+          landX: POND_CENTER.x + Math.cos(ang) * (POND_RADIUS + 1.8),
+          landZ: POND_CENTER.z + Math.sin(ang) * (POND_RADIUS + 1.8),
+        };
+      }
+    }
+    // Check if near Pinecrest Lake shore
+    const dLake = Math.hypot(boat.x - PINECREST_LAKE_CENTER.x, boat.z - PINECREST_LAKE_CENTER.z);
+    if (dLake < PINECREST_LAKE_RADIUS + 3.0 && dLake > PINECREST_LAKE_RADIUS - 4.5) {
+      const ang = Math.atan2(boat.z - PINECREST_LAKE_CENTER.z, boat.x - PINECREST_LAKE_CENTER.x);
+      return {
+        canExit: true,
+        landX: PINECREST_LAKE_CENTER.x + Math.cos(ang) * (PINECREST_LAKE_RADIUS + 2.0),
+        landZ: PINECREST_LAKE_CENTER.z + Math.sin(ang) * (PINECREST_LAKE_RADIUS + 2.0),
+      };
+    }
+    // Check if near either riverbank along the river spline
+    const q = getRiverQuery(boat.x, boat.z);
+    if (Math.abs(q.signedDist) >= q.halfWidth - 3.6 || q.dist >= q.halfWidth - 3.6) {
+      const side = q.signedDist >= 0 ? 1 : -1;
+      const bankDist = q.halfWidth + 2.1;
+      return {
+        canExit: true,
+        landX: q.centerX + q.nx * side * bankDist,
+        landZ: q.centerZ + q.nz * side * bankDist,
+      };
+    }
+    // Even mid-river, bunny can hop out & swim if desired! Always allow graceful exit onto nearest bank if close, or water swim
+    return {
+      canExit: true,
+      landX: boat.x + Math.cos(boat.yaw) * 1.4,
+      landZ: boat.z - Math.sin(boat.yaw) * 1.4,
+    };
+  };
+
+  const enterBoat: BoatsSystem['enterBoat'] = (boat, boatingState, rescuedBabiesCount) => {
+    activeBoat = boat;
+    applyBoatStyle(
+      boat,
+      boatingState.paintColor,
+      boatingState.flagStyle,
+      boatingState.decorStyle,
+      rescuedBabiesCount,
+    );
+    rapidsTimeClean = 0;
+    rapidsBumped = false;
+  };
+
+  const exitBoat: BoatsSystem['exitBoat'] = () => {
+    if (!activeBoat) return null;
+    const landing = canHopOutHere(activeBoat);
+    activeBoat.vx *= 0.2;
+    activeBoat.vz *= 0.2;
+    activeBoat = null;
+    return { x: landing.landX, z: landing.landZ };
+  };
+
+  const teleportActiveBoatTo: BoatsSystem['teleportActiveBoatTo'] = (x, z, yaw) => {
+    if (!activeBoat) return;
+    activeBoat.x = x;
+    activeBoat.z = z;
+    activeBoat.y = RIVER_WATER_Y + 0.16;
+    activeBoat.yaw = yaw;
+    activeBoat.vx = 0;
+    activeBoat.vz = 0;
+    activeBoat.vy = 0;
+    activeBoat.isAirborne = false;
+    activeBoat.root.position.set(x, activeBoat.y, z);
+    activeBoat.root.rotation.y = yaw;
+  };
+
+  const applyCustomization: BoatsSystem['applyCustomization'] = (boatingState, rescuedBabiesCount) => {
+    // Update Home Dock boat to favoriteBoat + styles
+    const homeIdx = boats.findIndex((b) => b.dockId === 'village_home_dock');
+    if (homeIdx >= 0) {
+      if (boats[homeIdx].type !== boatingState.favoriteBoat) {
+        replaceBoatType(
+          homeIdx,
+          boatingState.favoriteBoat,
+          boatingState.paintColor,
+          boatingState.flagStyle,
+          boatingState.decorStyle,
+          rescuedBabiesCount,
+        );
+      } else {
+        applyBoatStyle(
+          boats[homeIdx],
+          boatingState.paintColor,
+          boatingState.flagStyle,
+          boatingState.decorStyle,
+          rescuedBabiesCount,
+        );
+      }
+    }
+    if (activeBoat) {
+      const aIdx = boats.indexOf(activeBoat);
+      if (aIdx >= 0 && activeBoat.type !== boatingState.favoriteBoat) {
+        replaceBoatType(
+          aIdx,
+          boatingState.favoriteBoat,
+          boatingState.paintColor,
+          boatingState.flagStyle,
+          boatingState.decorStyle,
+          rescuedBabiesCount,
+        );
+      } else {
+        applyBoatStyle(
+          activeBoat,
+          boatingState.paintColor,
+          boatingState.flagStyle,
+          boatingState.decorStyle,
+          rescuedBabiesCount,
+        );
+      }
+    }
+  };
+
+  const spawnFavoriteAtNearestDock: BoatsSystem['spawnFavoriteAtNearestDock'] = (
+    playerX,
+    playerZ,
+    boatingState,
+    rescuedBabiesCount,
+  ) => {
+    let bestDock = RIVER_DOCKS[0];
+    let bestD = Infinity;
+    for (const dk of RIVER_DOCKS) {
+      const d = Math.hypot(dk.x - playerX, dk.z - playerZ);
+      if (d < bestD) {
+        bestD = d;
+        bestDock = dk;
+      }
+    }
+    const idx = boats.findIndex((b) => b.dockId === bestDock.id);
+    const chosenIdx = idx >= 0 ? idx : 0;
+    const b = replaceBoatType(
+      chosenIdx,
+      boatingState.favoriteBoat,
+      boatingState.paintColor,
+      boatingState.flagStyle,
+      boatingState.decorStyle,
+      rescuedBabiesCount,
+    );
+    b.x = bestDock.waterX;
+    b.z = bestDock.waterZ;
+    b.y = RIVER_WATER_Y + 0.16;
+    b.yaw = bestDock.boatYaw;
+    b.vx = 0;
+    b.vz = 0;
+    b.vy = 0;
+    b.root.position.set(b.x, b.y, b.z);
+    b.root.rotation.y = b.yaw;
+    return { dockName: bestDock.name, boat: b };
+  };
+
+  const getNearestBoat: BoatsSystem['getNearestBoat'] = (x, z, maxDist = 7.4) => {
+    let best: BoatInstance | null = null;
+    let bestD = maxDist;
+    for (const b of boats) {
+      if (b === activeBoat) continue;
+      const d = Math.hypot(b.x - x, b.z - z);
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best ? { boat: best, dist: bestD } : null;
+  };
+
+  const getSeatWorldTransform: BoatsSystem['getSeatWorldTransform'] = (outPos) => {
+    if (!activeBoat) return null;
+    const seatYOffset = activeBoat.type === 'lilypad' ? 0.32 : activeBoat.type === 'walnut' ? 0.36 : 0.34;
+    outPos.set(activeBoat.x, activeBoat.y + seatYOffset, activeBoat.z);
+    return {
+      yaw: activeBoat.yaw,
+      roll: activeBoat.roll,
+      speed: Math.hypot(activeBoat.vx, activeBoat.vz),
+    };
+  };
+
+  const getHudState: BoatsSystem['getHudState'] = () => {
+    if (!activeBoat) return null;
+    const spec = BOAT_CATALOG[activeBoat.type];
+    const speed = Math.hypot(activeBoat.vx, activeBoat.vz);
+    const rq = getRiverQuery(activeBoat.x, activeBoat.z);
+    const passengerCount =
+      activeBoat.passengerGroup?.children.filter((c) => c.visible).length ?? 0;
+    return {
+      boatId: activeBoat.id,
+      boatType: activeBoat.type,
+      boatName: spec.name,
+      speedKmh: Math.round(speed * 3.2),
+      isBoosting: activeBoat.boostFlame?.visible ?? false,
+      boostCharge: activeBoat.boostCharge,
+      canBoost: spec.hasBoost && activeBoat.boostCharge > 0.08,
+      canHopOut: true,
+      inRapids: rq.inRapids,
+      passengerCount,
+      bigAirTimer,
+      bigAirXp,
+    };
+  };
+
+  const update: BoatsSystem['update'] = (
+    time,
+    dt,
+    input,
+    playerPos,
+    boatingState,
+    rescuedBabiesCount,
+    callbacks,
+  ) => {
+    if (bigAirTimer > 0) {
+      bigAirTimer = Math.max(0, bigAirTimer - dt);
+    }
+
+    // 60-second dock boat respawn check (if a dock has no boat within 16m)
+    for (let di = 0; di < RIVER_DOCKS.length; di++) {
+      const dk = RIVER_DOCKS[di];
+      const hasNearby = boats.some((b) => Math.hypot(b.x - dk.waterX, b.z - dk.waterZ) < 16);
+      if (hasNearby) {
+        dockEmptyTimers[dk.id] = 0;
+      } else {
+        dockEmptyTimers[dk.id] += dt;
+        if (dockEmptyTimers[dk.id] >= 60) {
+          dockEmptyTimers[dk.id] = 0;
+          const b = boats.find((inst) => inst.dockId === dk.id && inst !== activeBoat);
+          if (b) {
+            b.x = dk.waterX;
+            b.z = dk.waterZ;
+            b.y = RIVER_WATER_Y + 0.16;
+            b.yaw = dk.boatYaw;
+            b.vx = 0;
+            b.vz = 0;
+            b.vy = 0;
+            b.isAirborne = false;
+            b.root.position.set(b.x, b.y, b.z);
+            b.root.rotation.y = b.yaw;
+          }
+        }
+      }
+    }
+
+    // Gentle realistic bobbing on nearby parked boats (clean, uncluttered water!)
+    for (let i = 0; i < boats.length; i++) {
+      const b = boats[i];
+      if (b === activeBoat) continue;
+      const dSq = (b.x - playerPos.x) ** 2 + (b.z - playerPos.z) ** 2;
+      if (dSq > 135 * 135) continue;
+      const bob = Math.sin(time * 2.2 + i * 1.1) * 0.055;
+      b.root.position.set(b.x, RIVER_WATER_Y + 0.16 + bob, b.z);
+      b.visualGroup.rotation.z = Math.sin(time * 1.6 + i) * 0.04;
+      b.visualGroup.rotation.x = Math.cos(time * 1.8 + i) * 0.03;
+      if (b.flagGroup.visible) {
+        b.flagCloth.rotation.y = Math.sin(time * 4.8 + i) * 0.24;
+      }
+    }
+
+    // Active Driven Boat Physics (Crisp keel-grip steering + anti-stuck bank gliding!)
+    if (activeBoat) {
+      const b = activeBoat;
+      const spec = BOAT_CATALOG[b.type];
+      if (b.lastJumpCooldown > 0) b.lastJumpCooldown = Math.max(0, b.lastJumpCooldown - dt);
+
+      const rq = getRiverQuery(b.x, b.z);
+      const isBoosting = input.boost && spec.hasBoost && b.boostCharge > 0.05;
+      if (isBoosting) {
+        b.boostCharge = Math.max(0, b.boostCharge - dt * 0.32);
+      } else {
+        b.boostCharge = Math.min(1, b.boostCharge + dt * 0.3);
+      }
+
+      // Responsive direct turning (full control even at low speed or reversing!)
+      const turnEffort = input.turn * (spec.turnRate * 1.18) * (b.isAirborne ? 0.5 : 1.0);
+      b.yaw += turnEffort * dt;
+      const fwdX = Math.sin(b.yaw);
+      const fwdZ = Math.cos(b.yaw);
+      const rightX = Math.cos(b.yaw);
+      const rightZ = -Math.sin(b.yaw);
+
+      // Drive thrust + strong keel grip (carves smoothly where the bow points — zero ice-skating!)
+      const topSpeed = isBoosting ? spec.boostSpeed : spec.maxSpeed;
+      const forwardAccel = input.forward >= 0 ? spec.acceleration * 1.18 : spec.acceleration * 0.95;
+      const thrust = input.forward * forwardAccel;
+      const boostBonus = isBoosting ? spec.acceleration * 1.15 : 0;
+
+      if (!b.isAirborne) {
+        // Decompose velocity into forward & sideways slip, strongly damp sideways slip!
+        const vFwd = b.vx * fwdX + b.vz * fwdZ;
+        const vSide = b.vx * rightX + b.vz * rightZ;
+        const newVFwd = vFwd + (thrust + boostBonus) * dt;
+        const dampedVSide = vSide * Math.exp(-dt * 8.2);
+
+        b.vx = fwdX * newVFwd + rightX * dampedVSide;
+        b.vz = fwdZ * newVFwd + rightZ * dampedVSide;
+
+        // Gentle, playable downstream current (helps you zip downstream without ever fighting steering!)
+        const currentPush = rq.currentSpeed * (rq.inRapids ? 0.34 : 0.22);
+        b.vx += rq.tx * currentPush * dt * 1.65;
+        b.vz += rq.tz * currentPush * dt * 1.65;
+
+        // Crisp water drag so releasing throttle stops cleanly
+        const drag = Math.exp(-dt * (Math.abs(input.forward) < 0.05 && !isBoosting ? 3.2 : 1.5));
+        b.vx *= drag;
+        b.vz *= drag;
+
+        // Soft speed cap (with extra downstream flow bonus!)
+        const curSpd = Math.hypot(b.vx, b.vz);
+        const cap = topSpeed + rq.currentSpeed * 0.35;
+        if (curSpd > cap) {
+          const s = cap / curSpd;
+          b.vx *= s;
+          b.vz *= s;
+        }
+      }
+
+      // Integrate horizontal motion
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+
+      // Smooth anti-stuck bank & island gliding (auto-deflects nose along open water!)
+      const nextQ = getRiverQuery(b.x, b.z);
+      let bumpedBank = false;
+      const inPond = Math.hypot(b.x - POND_CENTER.x, b.z - POND_CENTER.z) < POND_RADIUS - 0.8;
+      const inPondIsland = Math.hypot(b.x - POND_CENTER.x, b.z - POND_CENTER.z) < POND_ISLAND_RADIUS + 1.4;
+      const dLake = Math.hypot(b.x - PINECREST_LAKE_CENTER.x, b.z - PINECREST_LAKE_CENTER.z);
+      const inLakeWater = dLake < PINECREST_LAKE_RADIUS - 1.2;
+
+      // Check Pond Side Channel allowance
+      const cdx = POND_CHANNEL_END.x - POND_CHANNEL_START.x;
+      const cdz = POND_CHANNEL_END.z - POND_CHANNEL_START.z;
+      const ct = Math.max(
+        0,
+        Math.min(1, ((b.x - POND_CHANNEL_START.x) * cdx + (b.z - POND_CHANNEL_START.z) * cdz) / (cdx * cdx + cdz * cdz)),
+      );
+      const distSideChan = Math.hypot(b.x - (POND_CHANNEL_START.x + cdx * ct), b.z - (POND_CHANNEL_START.z + cdz * ct));
+      const inSideChan = distSideChan < POND_CHANNEL_HALF_WIDTH - 0.8;
+
+      // Smoothly glide around River Island (zero wedging!)
+      const dIsl = Math.hypot(b.x - RIVER_ISLAND_POS.x, b.z - RIVER_ISLAND_POS.z);
+      if (dIsl < RIVER_ISLAND_RADIUS + 1.65 && !b.isAirborne) {
+        const outX = (b.x - RIVER_ISLAND_POS.x) / (dIsl || 1);
+        const outZ = (b.z - RIVER_ISLAND_POS.z) / (dIsl || 1);
+        b.x = RIVER_ISLAND_POS.x + outX * (RIVER_ISLAND_RADIUS + 1.72);
+        b.z = RIVER_ISLAND_POS.z + outZ * (RIVER_ISLAND_RADIUS + 1.72);
+        const vIn = b.vx * outX + b.vz * outZ;
+        if (vIn < 0) {
+          b.vx -= outX * vIn * 1.1;
+          b.vz -= outZ * vIn * 1.1;
+        }
+        bumpedBank = true;
+      }
+
+      // Smoothly glide around Starlight Pond central island
+      if (inPondIsland && !b.isAirborne) {
+        const dP = Math.hypot(b.x - POND_CENTER.x, b.z - POND_CENTER.z) || 1;
+        const outX = (b.x - POND_CENTER.x) / dP;
+        const outZ = (b.z - POND_CENTER.z) / dP;
+        b.x = POND_CENTER.x + outX * (POND_ISLAND_RADIUS + 1.5);
+        b.z = POND_CENTER.z + outZ * (POND_ISLAND_RADIUS + 1.5);
+        const vIn = b.vx * outX + b.vz * outZ;
+        if (vIn < 0) {
+          b.vx -= outX * vIn * 1.1;
+          b.vz -= outZ * vIn * 1.1;
+        }
+        bumpedBank = true;
+      }
+
+      // Enforce smooth anti-stuck riverbank gliding when not in Lake, Pond, or Side Channel
+      if (!inLakeWater && !inPond && !inSideChan) {
+        const maxBankOffset = Math.max(2.2, nextQ.halfWidth - 1.35);
+        if (Math.abs(nextQ.signedDist) > maxBankOffset) {
+          const side = nextQ.signedDist >= 0 ? 1 : -1;
+          b.x = nextQ.centerX + nextQ.nx * side * (maxBankOffset - 0.12);
+          b.z = nextQ.centerZ + nextQ.nz * side * (maxBankOffset - 0.12);
+
+          // Remove ONLY the into-bank velocity component so you keep smoothly gliding along the river!
+          const vn = b.vx * nextQ.nx + b.vz * nextQ.nz;
+          if (vn * side > 0) {
+            b.vx -= nextQ.nx * vn * 1.05;
+            b.vz -= nextQ.nz * vn * 1.05;
+          }
+
+          // Auto-align bow gently away from the bank when pressing forward so the boat NEVER gets stuck nose-first!
+          const noseIntoBank = (fwdX * nextQ.nx + fwdZ * nextQ.nz) * side;
+          if (input.forward > 0.1 && noseIntoBank > 0.08) {
+            const goingDownstream = fwdX * nextQ.tx + fwdZ * nextQ.tz >= 0 ? 1 : -1;
+            const targetYaw = Math.atan2(nextQ.tx * goingDownstream, nextQ.tz * goingDownstream);
+            let diff = targetYaw - b.yaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            b.yaw += THREE.MathUtils.clamp(diff, -2.8 * dt, 2.8 * dt);
+          }
+          bumpedBank = true;
+        }
+      }
+
+      if (bumpedBank) {
+        if (nextQ.inRapids) rapidsBumped = true;
+        callbacks.onSplash(b.x, RIVER_WATER_Y + 0.15, b.z, false);
+        callbacks.onBankBump(nextQ.inRapids);
+      }
+
+      // Track clean rapids run quest ("Ride the rapids without bumping the bank")
+      if (nextQ.inRapids) {
+        rapidsTimeClean += dt;
+        if (rapidsTimeClean >= 5.2 && !rapidsBumped) {
+          rapidsBumped = true; // prevent duplicate fire this stretch
+          callbacks.onRapidsClearedClean();
+        }
+      } else {
+        rapidsTimeClean = 0;
+        rapidsBumped = false;
+      }
+
+      // Check River Jump Ramps & Waterfall Drop Launches!
+      if (!b.isAirborne && b.lastJumpCooldown <= 0) {
+        const spd = Math.hypot(b.vx, b.vz);
+        if (spd > 6.5) {
+          for (const rmp of RIVER_JUMP_RAMPS) {
+            if (Math.hypot(b.x - rmp.x, b.z - rmp.z) < rmp.radius) {
+              b.isAirborne = true;
+              b.vy = rmp.launchVy + Math.min(3.0, spd * 0.14);
+              b.jumpPeakHeight = 0;
+              b.jumpRampName = rmp.name;
+              b.jumpWasWaterfall = Boolean(rmp.isWaterfallDrop);
+              b.lastJumpCooldown = 2.6;
+              callbacks.onSplash(b.x, RIVER_WATER_Y + 0.25, b.z, true);
+              break;
+            }
+          }
+        }
+      }
+
+      // Vertical physics: jump arc vs buoyancy bob
+      const baseWaterY = RIVER_WATER_Y + 0.16;
+      const spd = Math.hypot(b.vx, b.vz);
+      if (b.isAirborne) {
+        b.vy -= 18.5 * dt;
+        b.y += b.vy * dt;
+        b.jumpPeakHeight = Math.max(b.jumpPeakHeight, b.y - baseWaterY);
+        if (b.y <= baseWaterY) {
+          b.y = baseWaterY;
+          b.vy = 0;
+          b.isAirborne = false;
+          callbacks.onSplash(b.x, RIVER_WATER_Y + 0.2, b.z, true);
+          // Big splash burst ring!
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2;
+            emitWake(b.x, RIVER_WATER_Y + 0.2, b.z, Math.cos(a) * 4.5, 3.2 + (k % 3), Math.sin(a) * 4.5, 0.72);
+          }
+          if (b.jumpPeakHeight > 1.2) {
+            const xp = b.jumpWasWaterfall ? 45 : 30;
+            bigAirTimer = 2.4;
+            bigAirXp = xp;
+            callbacks.onBigAir(b.jumpRampName ?? 'River Ramp', b.jumpWasWaterfall, xp);
+          }
+        }
+      } else {
+        const rapidsBounce = nextQ.inRapids ? Math.sin(time * 13.5) * 0.11 * (1.25 - spec.rapidsStability * 0.5) : 0;
+        const bob = Math.sin(time * 4.2 + spd * 0.35) * (0.05 + spec.bounciness * 0.04) + rapidsBounce;
+        b.y = THREE.MathUtils.damp(b.y, baseWaterY + bob, 14, dt);
+      }
+
+      // Banking tilt into turns + nose pitch on boost/jumps (strictly clamped — never flips!)
+      const targetRoll = THREE.MathUtils.clamp(-input.turn * Math.min(1, spd / 10) * 0.25, -0.26, 0.26);
+      const targetPitch = b.isAirborne
+        ? THREE.MathUtils.clamp(-b.vy * 0.042, -0.34, 0.34)
+        : isBoosting
+          ? -0.11
+          : -Math.min(0.06, spd * 0.003);
+      b.roll = THREE.MathUtils.damp(b.roll, targetRoll, 10, dt);
+      b.pitch = THREE.MathUtils.damp(b.pitch, targetPitch, 9, dt);
+
+      // Walnut Shell Tub silly spin-wobble in rapids or tight turns!
+      if (b.type === 'walnut') {
+        const wobbleTarget = (Math.abs(input.turn) > 0.25 || nextQ.inRapids) ? Math.sin(time * 9.5) * 0.28 : 0;
+        b.spinWobble = THREE.MathUtils.damp(b.spinWobble, wobbleTarget, 8, dt);
+      } else {
+        b.spinWobble = 0;
+      }
+
+      b.root.position.set(b.x, b.y, b.z);
+      b.root.rotation.y = b.yaw;
+      b.visualGroup.rotation.set(b.pitch, b.spinWobble, b.roll);
+
+      // Boat-specific animations: Canoe paddles, Speedboat propeller & boost flame, Flag flutter!
+      if (b.paddleLeft && b.paddleRight) {
+        const rowRate = 3.2 + spd * 0.45;
+        const stroke = Math.sin(time * rowRate) * Math.min(1, spd * 0.25 + 0.15);
+        b.paddleLeft.rotation.x = stroke * 0.65;
+        b.paddleRight.rotation.x = -stroke * 0.65;
+      }
+      if (b.propeller) {
+        b.propeller.rotation.z += dt * (8 + spd * 2.2 + (isBoosting ? 24 : 0));
+      }
+      if (b.boostFlame) {
+        b.boostFlame.visible = isBoosting;
+        if (isBoosting) {
+          b.boostFlame.scale.set(1, 0.85 + Math.sin(time * 36) * 0.25, 1);
+        }
+      }
+      if (b.flagGroup.visible) {
+        b.flagCloth.rotation.y = Math.sin(time * (7 + spd * 0.5)) * 0.35;
+      }
+
+      // Emit wake foam & spray particles behind moving boat (near player only!)
+      if (!b.isAirborne && spd > 2.2) {
+        wakeSpawnAccum += dt * (isBoosting ? 36 : 18);
+        while (wakeSpawnAccum >= 1) {
+          wakeSpawnAccum -= 1;
+          const side = wakeCursor % 2 === 0 ? 1 : -1;
+          const backX = b.x - fwdX * 1.45 + fwdZ * side * 0.65;
+          const backZ = b.z - fwdZ * 1.45 - fwdX * side * 0.65;
+          emitWake(
+            backX,
+            RIVER_WATER_Y + 0.12,
+            backZ,
+            -fwdX * 1.2 + fwdZ * side * 1.6,
+            isBoosting ? 1.85 : 0.9,
+            -fwdZ * 1.2 - fwdX * side * 1.6,
+            isBoosting ? 0.52 : 0.62,
+          );
+        }
+      }
+    }
+
+    // Update pooled wake spray particles
+    for (let i = 0; i < wakePool.length; i++) {
+      const p = wakePool[i];
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.mesh.visible = false;
+        continue;
+      }
+      p.vy -= 5.5 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y = Math.max(RIVER_WATER_Y + 0.04, p.mesh.position.y + p.vy * dt);
+      p.mesh.position.z += p.vz * dt;
+      const f = p.life / p.maxLife;
+      p.mesh.scale.setScalar(0.45 + (1 - f) * 1.35);
+    }
+
+    // Keep Lily Pad passenger count synced
+    if (activeBoat && activeBoat.passengerGroup) {
+      const seats = Math.min(3, rescuedBabiesCount);
+      activeBoat.passengerGroup.children.forEach((child, idx) => {
+        child.visible = idx < seats;
+      });
+    }
+    void boatingState;
+  };
+
+  return {
+    group,
+    getActiveBoat: () => activeBoat,
+    getNearestBoat,
+    canHopOutHere,
+    enterBoat,
+    exitBoat,
+    teleportActiveBoatTo,
+    spawnFavoriteAtNearestDock,
+    applyCustomization,
+    getSeatWorldTransform,
+    getHudState,
+    update,
+    dispose: () => {
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+    },
+  };
+}

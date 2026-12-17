@@ -66,6 +66,14 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
       accentBorder: 'border-[#96e0af]',
       hint: 'Glowing four-leaf clovers with light beams',
     },
+    {
+      kind: 'apple',
+      name: 'Orchard Apples',
+      count: hud.apples,
+      accentBg: 'bg-[#fff2f2]',
+      accentBorder: 'border-[#f7b2b5]',
+      hint: 'Harvested from Sunny Apple Orchard & baskets',
+    },
   ];
 
   const getBreakdown = (cost: QuestCost): RequirementRow[] => {
@@ -147,7 +155,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
         {/* Scrollable Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
           {/* Inventory Grid with real Collectible Icons */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             {inventoryCards.map((item) => (
               <div
                 key={item.name}

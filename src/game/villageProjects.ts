@@ -17,7 +17,7 @@ export interface VillageProjectDef {
   accentHex: string;
 }
 
-export const PROJECTS_STAND_POS = { x: 6.8, z: 6.2 };
+export const PROJECTS_STAND_POS = { x: 11.5, z: 16.5 };
 
 export const VILLAGE_PROJECTS: VillageProjectDef[] = [
   {
@@ -26,8 +26,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A sunny wooden slide, pastel seesaw, stepping logs & festive bunting for the babies.',
     perkLabel: '+15% XP from all activities',
     locationName: 'North Village Lawn',
-    x: -9.5,
-    z: -20.5,
+    x: -8.5,
+    z: -26.5,
     cost: { carrots: 22, berries: 6, clovers: 3 },
     xpReward: 140,
     scoreReward: 380,
@@ -39,8 +39,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A striped berry-and-cream awning with cozy café tables, carrot pies & fairy lights.',
     perkLabel: '+25% Order Board XP & Score',
     locationName: "Beside Hazel's Bakery",
-    x: 15.2,
-    z: -7.2,
+    x: 10.5,
+    z: -25.5,
     cost: { carrots: 26, berries: 10, mushrooms: 4 },
     xpReward: 150,
     scoreReward: 420,
@@ -52,8 +52,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'Floral vine archways, nectar flowerbeds & fluttering rainbow butterflies.',
     perkLabel: '+1 bonus Clover or Berry on Orders & Events',
     locationName: 'West Cloverfield Lawn',
-    x: -14.2,
-    z: 10.8,
+    x: -26.5,
+    z: 18.0,
     cost: { clovers: 6, berries: 8, carrots: 18 },
     xpReward: 155,
     scoreReward: 440,
@@ -79,7 +79,7 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     perkLabel: '+12% faster movement across Cloverfield Village',
     locationName: 'Cloverfield Square Lanes',
     x: 0,
-    z: 8.5,
+    z: 9.5,
     cost: { carrots: 30, mushrooms: 8, goldenCarrots: 1 },
     xpReward: 170,
     scoreReward: 460,
@@ -92,7 +92,7 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     perkLabel: 'Home Burrow Nap speed boost lasts 2x longer',
     locationName: 'Home Burrow (Inside & Out)',
     x: 0,
-    z: 13.5,
+    z: 18.8,
     cost: { goldenCarrots: 3, carrots: 25, berries: 8, clovers: 5 },
     xpReward: 210,
     scoreReward: 600,
@@ -104,6 +104,8 @@ export interface VillageProjectsSystem {
   outdoorGroup: THREE.Group;
   burrowInteriorGroup: THREE.Group;
   syncBuilt: (builtIds: VillageProjectId[]) => void;
+  setCanBuild: (canBuild: boolean) => void;
+  playBuildCelebration: (projectId: VillageProjectId) => void;
   update: (time: number, dt: number) => void;
   dispose: () => void;
 }
@@ -154,6 +156,16 @@ export function createVillageProjectsSystem(
 
   // Animated handles
   let seesawBeam: THREE.Group | null = null;
+  let workshopCraneBoom: THREE.Group | null = null;
+  let workshopCraneLoad: THREE.Group | null = null;
+  let workshopApexHammer: THREE.Group | null = null;
+  let workshopReadyBadge: THREE.Group | null = null;
+  let workshopRingMat: THREE.MeshBasicMaterial | null = null;
+  let canBuildAny = false;
+  let craneCelebrateTimer = 0;
+  let craneAngle = 0;
+  const popInAnims = new Map<VillageProjectId, number>();
+
   const conservatoryButterflies: Array<{
     group: THREE.Group;
     leftWing: THREE.Mesh;
@@ -183,6 +195,18 @@ export function createVillageProjectsSystem(
   // Shared pastel project materials
   const pastelPinkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf48fb1, roughness: 0.65 }));
   const pastelBlueMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64b5f6, roughness: 0.6 }));
+  const blueprintBlueMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x2674b8, roughness: 0.55 }),
+  );
+  const skyShingleMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x3488cc, roughness: 0.62 }),
+  );
+  const slateTrimMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x1d4e7a, roughness: 0.58 }),
+  );
+  const ironMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x5c6873, metalness: 0.65, roughness: 0.35 }),
+  );
   const pastelYellowMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffd54f, roughness: 0.6 }));
   const pastelMintMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x69d696, roughness: 0.65 }));
   const creamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff8e8, roughness: 0.72 }));
@@ -215,64 +239,408 @@ export function createVillageProjectsSystem(
     }),
   );
 
-  // --- ALWAYS-VISIBLE VILLAGE BLUEPRINTS STAND at PROJECTS_STAND_POS ---
+  // --- ALWAYS-VISIBLE CARPENTER'S WORKSHOP & BLUEPRINT PAVILION at PROJECTS_STAND_POS ---
   {
-    const stand = new THREE.Group();
+    const workshop = new THREE.Group();
     const sy = getTerrainHeight(PROJECTS_STAND_POS.x, PROJECTS_STAND_POS.z);
-    stand.position.set(PROJECTS_STAND_POS.x, sy, PROJECTS_STAND_POS.z);
-    stand.rotation.y = -0.52;
+    workshop.position.set(PROJECTS_STAND_POS.x, sy, PROJECTS_STAND_POS.z);
+    // Face directly inward toward the center of Cloverfield Plaza (0, 0)
+    workshop.rotation.y = Math.atan2(-PROJECTS_STAND_POS.x, -PROJECTS_STAND_POS.z);
 
-    const legGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.55, 8));
-    [-0.75, 0.75].forEach((lx) => {
-      const leg = new THREE.Mesh(legGeo, materials.woodTimber);
-      leg.position.set(lx, 0.78, 0);
-      leg.castShadow = true;
-      stand.add(leg);
-    });
+    // Wide stone terrace floor pad
+    const pad = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(2.75, 2.95, 0.16, 22)),
+      materials.stone,
+    );
+    pad.position.y = 0.07;
+    pad.receiveShadow = true;
+    workshop.add(pad);
 
-    const desk = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.75, 0.14, 0.9)),
+    // Timber work deck inset
+    const deck = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.85, 0.12, 2.9)),
       materials.woodPlank,
     );
-    desk.position.set(0, 1.12, 0.08);
-    desk.rotation.x = 0.26;
-    desk.castShadow = true;
-    stand.add(desk);
+    deck.position.set(0, 0.16, -0.05);
+    deck.receiveShadow = true;
+    workshop.add(deck);
 
-    const bpTex = makeBlueprintSignTexture();
-    disposableTex.push(bpTex);
-    const bpMat = trackMat(new THREE.MeshStandardMaterial({ map: bpTex, roughness: 0.5 }));
-    const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.52, 0.78, 0.08)), bpMat);
-    board.position.set(0, 1.85, -0.04);
-    board.castShadow = true;
-    stand.add(board);
+    // 4 sturdy corner timber posts on stone plinths
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 3.05, 10));
+    const plinthGeo = trackGeo(new THREE.CylinderGeometry(0.19, 0.24, 0.28, 10));
+    [
+      [-1.72, -1.25],
+      [1.72, -1.25],
+      [-1.72, 1.15],
+      [1.72, 1.15],
+    ].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(postGeo, materials.woodTimber);
+      post.position.set(px, 1.66, pz);
+      post.castShadow = true;
+      const plinth = new THREE.Mesh(plinthGeo, materials.stone);
+      plinth.position.set(px, 0.28, pz);
+      workshop.add(post, plinth);
+    });
 
-    // Rolled blueprint scroll on the desk
-    const scroll = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 10)),
-      pastelBlueMat,
-    );
-    scroll.rotation.z = Math.PI / 2 + 0.15;
-    scroll.position.set(-0.32, 1.24, 0.12);
-    stand.add(scroll);
-
-    // Little gold hammer icon on desk
-    const handle = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 8)),
+    // Overhead timber perimeter tie-beams
+    const frontBeam = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.75, 0.16, 0.18)),
       materials.woodTimber,
     );
-    handle.rotation.set(0.3, 0, 0.85);
-    handle.position.set(0.38, 1.22, 0.14);
-    stand.add(handle);
+    frontBeam.position.set(0, 3.12, 1.15);
+    const backBeam = frontBeam.clone();
+    backBeam.position.z = -1.25;
+    const sideBeamL = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.18, 0.16, 2.6)),
+      materials.woodTimber,
+    );
+    sideBeamL.position.set(-1.72, 3.12, -0.05);
+    const sideBeamR = sideBeamL.clone();
+    sideBeamR.position.x = 1.72;
+    workshop.add(frontBeam, backBeam, sideBeamL, sideBeamR);
 
-    outdoorGroup.add(stand);
+    // Steep sky-blue pitched gable roof (distinct cool sapphire/sky silhouette from afar!)
+    const roofSlopeGeo = trackGeo(new THREE.BoxGeometry(4.35, 0.16, 1.98));
+    const roofFront = new THREE.Mesh(roofSlopeGeo, skyShingleMat);
+    roofFront.position.set(0, 3.68, 0.68);
+    roofFront.rotation.x = 0.54;
+    roofFront.castShadow = true;
+    const roofBack = new THREE.Mesh(roofSlopeGeo, skyShingleMat);
+    roofBack.position.set(0, 3.68, -0.78);
+    roofBack.rotation.x = -0.54;
+    roofBack.castShadow = true;
+
+    // Cream & navy trim stripes along roof eaves for crisp readability
+    const eaveTrimGeo = trackGeo(new THREE.BoxGeometry(4.42, 0.14, 0.14));
+    const eaveFront = new THREE.Mesh(eaveTrimGeo, creamMat);
+    eaveFront.position.set(0, 3.16, 1.56);
+    const eaveBack = new THREE.Mesh(eaveTrimGeo, creamMat);
+    eaveBack.position.set(0, 3.16, -1.66);
+
+    const ridgeBeam = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 4.46, 10)),
+      slateTrimMat,
+    );
+    ridgeBeam.rotation.z = Math.PI / 2;
+    ridgeBeam.position.set(0, 4.22, -0.05);
+    workshop.add(roofFront, roofBack, eaveFront, eaveBack, ridgeBeam);
+
+    // Tall readable blueprint fascia sign mounted proud of front roof eave (100% unobstructed!)
+    const bpTex = makeBlueprintSignTexture();
+    disposableTex.push(bpTex);
+    const bpMat = trackMat(new THREE.MeshStandardMaterial({ map: bpTex, roughness: 0.45 }));
+    const signFrame = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(2.8, 0.96, 0.14)),
+      slateTrimMat,
+    );
+    signFrame.position.set(0, 3.24, 1.66);
+    signFrame.castShadow = true;
+    const signFace = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.8, 0.05)), bpMat);
+    signFace.position.set(0, 3.24, 1.74);
+    workshop.add(signFrame, signFace);
+
+    // --- 5.8m TALL ROTATING TIMBER CRANE TOWER (unmistakable skyline landmark!) ---
+    const craneX = 1.65;
+    const craneZ = -1.1;
+    const mastBase = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 10)),
+      materials.stone,
+    );
+    mastBase.position.set(craneX, 0.42, craneZ);
+    const mastPole = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.13, 0.17, 5.25, 10)),
+      materials.woodTimber,
+    );
+    mastPole.position.set(craneX, 2.85, craneZ);
+    mastPole.castShadow = true;
+    // Iron reinforcement collars on crane mast
+    const collarGeo = trackGeo(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10));
+    [1.8, 3.4, 4.9].forEach((cy) => {
+      const collar = new THREE.Mesh(collarGeo, ironMat);
+      collar.position.set(craneX, cy, craneZ);
+      workshop.add(collar);
+    });
+    workshop.add(mastBase, mastPole);
+
+    // Rotating crane jib assembly at y = 5.25m
+    const craneBoom = new THREE.Group();
+    craneBoom.position.set(craneX, 5.25, craneZ);
+
+    const jibArm = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.25, 0.18, 0.18)),
+      materials.woodTimber,
+    );
+    jibArm.position.set(0.68, 0.1, 0);
+    jibArm.castShadow = true;
+    const jibBrace = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.45, 0.12, 0.12)),
+      materials.woodTimber,
+    );
+    jibBrace.position.set(0.55, -0.35, 0);
+    jibBrace.rotation.z = 0.58;
+    const counterWeight = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.52, 0.44, 0.44)),
+      slateTrimMat,
+    );
+    counterWeight.position.set(-0.92, 0.06, 0);
+    const pulleyWheel = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 14)),
+      goldMat,
+    );
+    pulleyWheel.rotation.x = Math.PI / 2;
+    pulleyWheel.position.set(2.18, 0.02, 0);
+    craneBoom.add(jibArm, jibBrace, counterWeight, pulleyWheel);
+
+    // Hanging rope & strapped lumber bundle swinging from jib tip
+    const craneLoad = new THREE.Group();
+    craneLoad.position.set(2.18, -0.06, 0);
+    const rope = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 1.55, 6)),
+      creamMat,
+    );
+    rope.position.y = -0.78;
+    const hook = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.11, 0.032, 8, 12, Math.PI * 1.45)),
+      ironMat,
+    );
+    hook.position.y = -1.58;
+    const timberPlankGeo = trackGeo(new THREE.BoxGeometry(0.95, 0.14, 0.22));
+    [-0.12, 0.12].forEach((lz) => {
+      const plank = new THREE.Mesh(timberPlankGeo, materials.woodPlank);
+      plank.position.set(0, -1.78, lz);
+      plank.castShadow = true;
+      craneLoad.add(plank);
+    });
+    const topPlank = new THREE.Mesh(timberPlankGeo, materials.woodPlank);
+    topPlank.position.set(0, -1.64, 0);
+    const strap = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.52)),
+      goldMat,
+    );
+    strap.position.set(0, -1.72, 0);
+    craneLoad.add(rope, hook, topPlank, strap);
+    craneBoom.add(craneLoad);
+
+    // Spinning Golden Carpenter's Hammer Finial at top of crane mast (y = 5.85m)
+    const apexHammer = new THREE.Group();
+    apexHammer.position.set(0, 0.62, 0);
+    const hStem = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 0.62, 8)),
+      goldMat,
+    );
+    const hHead = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.56, 0.24, 0.22)),
+      goldMat,
+    );
+    hHead.position.set(0, 0.28, 0);
+    const hHalo = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.42, 0.04, 8, 18)),
+      pastelBlueMat,
+    );
+    hHalo.position.set(0, 0.18, 0);
+    apexHammer.add(hStem, hHead, hHalo);
+    craneBoom.add(apexHammer);
+
+    workshop.add(craneBoom);
+    workshopCraneBoom = craneBoom;
+    workshopCraneLoad = craneLoad;
+    workshopApexHammer = apexHammer;
+
+    // --- MASTER ARCHITECT DRAFTING TABLE + 3D MINIATURE VILLAGE DIORAMA ---
+    const tableGroup = new THREE.Group();
+    tableGroup.position.set(0, 0.22, 0.42);
+    const tLegGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.92, 0.12));
+    [
+      [-0.86, -0.4],
+      [0.86, -0.4],
+      [-0.86, 0.4],
+      [0.86, 0.4],
+    ].forEach(([tx, tz]) => {
+      const leg = new THREE.Mesh(tLegGeo, materials.woodTimber);
+      leg.position.set(tx, 0.46, tz);
+      leg.castShadow = true;
+      tableGroup.add(leg);
+    });
+    const tableTop = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(2.15, 0.12, 1.15)),
+      materials.woodPlank,
+    );
+    tableTop.position.set(0, 0.94, 0);
+    tableTop.rotation.x = 0.16;
+    tableTop.castShadow = true;
+    tableGroup.add(tableTop);
+
+    // Unrolled blueprint sheet on table
+    const sheet = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.75, 0.025, 0.88)),
+      blueprintBlueMat,
+    );
+    sheet.position.set(0, 1.01, 0.01);
+    sheet.rotation.x = 0.16;
+    tableGroup.add(sheet);
+
+    // Tiny 3D miniature village diorama perched on the blueprint!
+    const miniHouse = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.24, 0.22, 0.24)),
+      creamMat,
+    );
+    miniHouse.position.set(-0.42, 1.15, -0.05);
+    const miniRoof = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(0.21, 0.18, 4)),
+      berryAwningMat,
+    );
+    miniRoof.position.set(-0.42, 1.34, -0.05);
+    miniRoof.rotation.y = Math.PI / 4;
+    const miniWell = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.14, 0.16, 0.16, 10)),
+      waterJetMat,
+    );
+    miniWell.position.set(0.08, 1.11, 0.02);
+    const miniTreeTrunk = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.03, 0.04, 0.14, 6)),
+      materials.woodTimber,
+    );
+    miniTreeTrunk.position.set(0.48, 1.1, -0.08);
+    const miniTreeTop = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.13, 8, 8)),
+      pastelMintMat,
+    );
+    miniTreeTop.position.set(0.48, 1.24, -0.08);
+    // Miniature golden hammer resting on corner of drafting desk
+    const deskHammerHandle = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.36, 8)),
+      materials.woodTimber,
+    );
+    deskHammerHandle.rotation.set(0.2, 0, 1.1);
+    deskHammerHandle.position.set(0.72, 1.04, 0.28);
+    const deskHammerHead = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.16, 0.09, 0.09)),
+      goldMat,
+    );
+    deskHammerHead.position.set(0.84, 1.08, 0.24);
+    tableGroup.add(
+      miniHouse,
+      miniRoof,
+      miniWell,
+      miniTreeTrunk,
+      miniTreeTop,
+      deskHammerHandle,
+      deskHammerHead,
+    );
+    workshop.add(tableGroup);
+
+    // --- LEFT SIDE: CARPENTER'S SAWHORSE + LUMBER STACK + TOOL RACK ---
+    const sawhorse = new THREE.Group();
+    sawhorse.position.set(-1.32, 0.22, -0.52);
+    sawhorse.rotation.y = 0.24;
+    const shBeam = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.15, 0.12, 0.16)),
+      materials.woodTimber,
+    );
+    shBeam.position.y = 0.62;
+    const shPlank = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.48, 0.08, 0.34)),
+      materials.woodPlank,
+    );
+    shPlank.position.set(0.06, 0.72, 0);
+    shPlank.castShadow = true;
+    const shLegGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.68, 0.08));
+    [
+      [-0.44, -0.18, 0.22],
+      [-0.44, 0.18, -0.22],
+      [0.44, -0.18, 0.22],
+      [0.44, 0.18, -0.22],
+    ].forEach(([lx, lz, tilt]) => {
+      const l = new THREE.Mesh(shLegGeo, materials.woodTimber);
+      l.position.set(lx, 0.32, lz);
+      l.rotation.x = tilt;
+      sawhorse.add(l);
+    });
+    sawhorse.add(shBeam, shPlank);
+    workshop.add(sawhorse);
+
+    // Stacked round timber logs outside left edge
+    const logGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.17, 1.28, 10));
+    [
+      [-2.18, 0.28, 0.1],
+      [-2.18, 0.28, 0.44],
+      [-2.18, 0.56, 0.27],
+    ].forEach(([lx, ly, lz]) => {
+      const log = new THREE.Mesh(logGeo, materials.woodTimber);
+      log.rotation.z = Math.PI / 2;
+      log.position.set(lx, ly, lz);
+      log.castShadow = true;
+      workshop.add(log);
+    });
+
+    // --- RIGHT SIDE: BLUEPRINT SCROLL BARREL ---
+    const barrel = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.38, 0.32, 0.72, 12)),
+      materials.woodPlank,
+    );
+    barrel.position.set(1.38, 0.56, 0.45);
+    barrel.castShadow = true;
+    const barrelBand = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.36, 0.03, 8, 16)),
+      ironMat,
+    );
+    barrelBand.rotation.x = Math.PI / 2;
+    barrelBand.position.set(1.38, 0.76, 0.45);
+    workshop.add(barrel, barrelBand);
+    const scrollGeo = trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.72, 10));
+    [
+      [1.28, 0.98, 0.38, 0.18, 0.12],
+      [1.46, 1.02, 0.42, -0.15, 0.08],
+      [1.36, 0.96, 0.56, 0.06, -0.2],
+    ].forEach(([sx, sy, sz, rx, rz]) => {
+      const sc = new THREE.Mesh(scrollGeo, pastelBlueMat);
+      sc.position.set(sx, sy, sz);
+      sc.rotation.set(rx, 0, rz);
+      workshop.add(sc);
+    });
+
+    // Floating Ready-to-Build Badge above front gable (glows when player can build a project!)
+    const readyBadge = new THREE.Group();
+    readyBadge.position.set(0, 4.75, 0.6);
+    const badgeCore = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.28, 0)), goldMat);
+    const badgeHalo = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.44, 0.04, 8, 20)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x7ce8ff,
+          transparent: true,
+          opacity: 0.85,
+        }),
+      ),
+    );
+    readyBadge.add(badgeCore, badgeHalo);
+    readyBadge.visible = false;
+    workshop.add(readyBadge);
+    workshopReadyBadge = readyBadge;
+
+    // Ground interact beacon ring
+    const ringMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x3fa7e8,
+        transparent: true,
+        opacity: 0.48,
+        side: THREE.DoubleSide,
+      }),
+    );
+    workshopRingMat = ringMat;
+    const ring = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.85, 3.16, 32)), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.07;
+    workshop.add(ring);
+
+    outdoorGroup.add(workshop);
   }
 
-  // --- 1. BABY BUNNY PLAYGROUND (-9.5, -20.5) ---
+  // --- 1. BABY BUNNY PLAYGROUND (-8.5, -26.5) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-9.5, -20.5);
-    g.position.set(-9.5, gy, -20.5);
+    const gy = getTerrainHeight(-8.5, -26.5);
+    g.position.set(-8.5, gy, -26.5);
 
     // Soft clover-mint ground pad
     const pad = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.4, 4.6, 0.1, 20)), pastelMintMat);
@@ -359,11 +727,11 @@ export function createVillageProjectsSystem(
     projectGroups.set('bunny_playground', g);
   }
 
-  // --- 2. HAZEL'S BAKERY CAFÉ PATIO (15.2, -7.2) ---
+  // --- 2. HAZEL'S BAKERY CAFÉ PATIO (10.5, -25.5) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(15.2, -7.2);
-    g.position.set(15.2, gy, -7.2);
+    const gy = getTerrainHeight(10.5, -25.5);
+    g.position.set(10.5, gy, -25.5);
     g.rotation.y = -0.35;
 
     // Warm wooden patio deck
@@ -422,11 +790,11 @@ export function createVillageProjectsSystem(
     projectGroups.set('bakery_patio', g);
   }
 
-  // --- 3. BUTTERFLY CONSERVATORY GARDEN (-14.2, 10.8) ---
+  // --- 3. BUTTERFLY CONSERVATORY GARDEN (-26.5, 18.0) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-14.2, 10.8);
-    g.position.set(-14.2, gy, 10.8);
+    const gy = getTerrainHeight(-26.5, 18.0);
+    g.position.set(-26.5, gy, 18.0);
 
     // Circular floral garden border
     const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(3.6, 0.28, 8, 24)), materials.stone);
@@ -552,10 +920,10 @@ export function createVillageProjectsSystem(
   {
     const g = new THREE.Group();
     const archSpots: Array<{ x: number; z: number; rotY: number }> = [
-      { x: 0, z: 7.5, rotY: 0 },
-      { x: 0, z: -17.5, rotY: 0 },
-      { x: -11.5, z: -7, rotY: Math.PI / 2 },
-      { x: 10.5, z: -7, rotY: Math.PI / 2 },
+      { x: 0, z: 9.5, rotY: 0 },
+      { x: 0, z: -19.5, rotY: 0 },
+      { x: -15.5, z: -7, rotY: Math.PI / 2 },
+      { x: 10.5, z: -4.2, rotY: Math.PI / 2 },
     ];
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.13, 3.6, 8));
     const beamGeo = trackGeo(new THREE.BoxGeometry(4.4, 0.22, 0.26));
@@ -599,8 +967,8 @@ export function createVillageProjectsSystem(
   // --- 6. GRAND HOME BURROW MAKEOVER (Outdoor Welcome Arch + Indoor Decor) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(0, 13.4);
-    g.position.set(0, gy, 13.4);
+    const gy = getTerrainHeight(0, 18.8);
+    g.position.set(0, gy, 18.8);
 
     // Outdoor welcome flower arch & planter boxes framing Home Burrow door
     const arch = new THREE.Mesh(
@@ -679,11 +1047,89 @@ export function createVillageProjectsSystem(
     const builtSet = new Set(builtIds);
     projectGroups.forEach((grp, id) => {
       grp.visible = builtSet.has(id);
+      if (!popInAnims.has(id)) {
+        grp.scale.set(1, 1, 1);
+      }
     });
     burrowInteriorGroup.visible = builtSet.has('burrow_makeover');
   };
 
-  const update = (time: number, _dt: number) => {
+  const setCanBuild = (canBuild: boolean) => {
+    canBuildAny = canBuild;
+    if (workshopReadyBadge) {
+      workshopReadyBadge.visible = canBuild;
+    }
+  };
+
+  const playBuildCelebration = (projectId: VillageProjectId) => {
+    craneCelebrateTimer = 3.2;
+    const grp = projectGroups.get(projectId);
+    if (grp) {
+      grp.visible = true;
+      grp.scale.set(0.25, 0.05, 0.25);
+      popInAnims.set(projectId, 0);
+    }
+  };
+
+  const update = (time: number, dt: number) => {
+    // Animate Carpenter's Workshop crane jib, swinging lumber bundle, & golden hammer apex
+    if (craneCelebrateTimer > 0) {
+      craneCelebrateTimer = Math.max(0, craneCelebrateTimer - dt);
+    }
+    const craneSpeed = craneCelebrateTimer > 0 ? 1.85 : 0.28;
+    craneAngle += dt * craneSpeed;
+    if (workshopCraneBoom) {
+      workshopCraneBoom.rotation.y =
+        craneCelebrateTimer > 0 ? craneAngle : Math.sin(craneAngle) * 0.72;
+    }
+    if (workshopCraneLoad) {
+      const swingAmp = craneCelebrateTimer > 0 ? 0.22 : 0.07;
+      workshopCraneLoad.rotation.z = Math.sin(time * 2.4) * swingAmp;
+      workshopCraneLoad.rotation.x = Math.cos(time * 1.9) * swingAmp * 0.6;
+    }
+    if (workshopApexHammer) {
+      workshopApexHammer.rotation.y = time * (craneCelebrateTimer > 0 ? 4.5 : 1.15);
+    }
+    if (workshopReadyBadge && canBuildAny) {
+      workshopReadyBadge.rotation.y = time * 1.75;
+      workshopReadyBadge.position.y = 4.75 + Math.sin(time * 3.2) * 0.16;
+    }
+    if (workshopRingMat) {
+      workshopRingMat.opacity = canBuildAny
+        ? 0.56 + Math.sin(time * 3.8) * 0.22
+        : 0.3;
+      workshopRingMat.color.setHex(canBuildAny ? 0x58d4ff : 0x3fa7e8);
+    }
+
+    // Smooth elastic pop-in construction animation for newly built projects!
+    if (popInAnims.size > 0) {
+      popInAnims.forEach((progress, id) => {
+        const next = Math.min(1, progress + dt * 1.05);
+        const grp = projectGroups.get(id);
+        if (grp) {
+          // Elastic ease-out overshoot so new structures spring joyfully into the world
+          const s =
+            next >= 1
+              ? 1
+              : 1 +
+                Math.pow(2, -9 * next) * Math.sin((next * 10 - 0.75) * ((2 * Math.PI) / 3)) * 0.45 -
+                (1 - next) * (1 - next) * 0.92;
+          const clamped = Math.max(0.05, s);
+          grp.scale.set(
+            THREE.MathUtils.lerp(0.65, 1, Math.min(1, next * 1.4)),
+            clamped,
+            THREE.MathUtils.lerp(0.65, 1, Math.min(1, next * 1.4)),
+          );
+        }
+        if (next >= 1) {
+          if (grp) grp.scale.set(1, 1, 1);
+          popInAnims.delete(id);
+        } else {
+          popInAnims.set(id, next);
+        }
+      });
+    }
+
     if (seesawBeam && projectGroups.get('bunny_playground')?.visible) {
       seesawBeam.rotation.z = Math.sin(time * 1.8) * 0.24;
     }
@@ -730,6 +1176,8 @@ export function createVillageProjectsSystem(
     outdoorGroup,
     burrowInteriorGroup,
     syncBuilt,
+    setCanBuild,
+    playBuildCelebration,
     update,
     dispose: () => {
       disposableGeos.forEach((g) => g.dispose());

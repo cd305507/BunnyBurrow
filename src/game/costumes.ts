@@ -41,6 +41,7 @@ const REGION_NAMES: Record<RegionId, string> = {
   woods: 'Whispering Woods',
   orchard: 'Blossom Orchard',
   ridge: 'Starlight Ridge',
+  mountain: 'Pinecrest Lake & Peaks',
 };
 
 const CATEGORY_LABELS: Record<CostumeCategory, string> = {

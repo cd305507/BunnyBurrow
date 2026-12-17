@@ -141,9 +141,11 @@ export function OrderBoardModal({
           xp: prev.xp + order.xpReward,
           score: prev.score + order.scoreReward,
         }));
+        onClose();
+        return;
       }
       setStampedIds([]);
-    }, 200);
+    }, 220);
   };
 
   const handleDeliverAll = () => {
@@ -157,9 +159,11 @@ export function OrderBoardModal({
           xp: prev.xp + res.xp,
           score: prev.score + res.score,
         }));
+        onClose();
+        return;
       }
       setStampedIds([]);
-    }, 220);
+    }, 240);
   };
 
   return (

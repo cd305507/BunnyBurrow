@@ -53,7 +53,12 @@ const EAR_ACCESSORY_OPTIONS: Array<{ id: EarAccessoryId; label: string }> = [
   { id: 'earmuffs', label: 'Cloud Earmuffs' },
 ];
 
-const HAT_OPTIONS: Array<{ id: HatStyleId; label: string; unlockAtBabies?: number }> = [
+const HAT_OPTIONS: Array<{
+  id: HatStyleId;
+  label: string;
+  unlockAtBabies?: number;
+  unlockNote?: string;
+}> = [
   { id: 'none', label: 'No Hat' },
   { id: 'bandana', label: 'Meadow Cap' },
   { id: 'straw', label: 'Sunburst Straw Hat' },
@@ -62,6 +67,7 @@ const HAT_OPTIONS: Array<{ id: HatStyleId; label: string; unlockAtBabies?: numbe
   { id: 'wizard', label: 'Starlight Wizard' },
   { id: 'mushroom_cap', label: 'Toadstool Hat' },
   { id: 'acorn_cap', label: 'Acorn Cap', unlockAtBabies: 12 },
+  { id: 'captain_hat', label: 'River Captain Hat', unlockNote: 'Win Gold in River Race' },
 ];
 
 const PACK_OPTIONS: Array<{ id: PackStyleId; label: string }> = [
@@ -276,6 +282,15 @@ function HatIcon({ style, locked }: { style: HatStyleId; locked?: boolean }) {
           <circle cx="14" cy="17" r="3" fill="#ffffff" />
           <circle cx="24" cy="13.5" r="2.7" fill="#ffffff" />
           <circle cx="31" cy="19.5" r="2.2" fill="#ffffff" />
+        </>
+      )}
+      {style === 'captain_hat' && (
+        <>
+          <ellipse cx="22" cy="25" rx="16" ry="4.4" fill="#182c4a" stroke="#0d192b" strokeWidth="1.4" />
+          <path d="M8 22 C8 11 36 11 36 22 Z" fill="#ffffff" stroke="#182c4a" strokeWidth="1.5" />
+          <rect x="9" y="20" width="26" height="4" rx="1.5" fill="#182c4a" />
+          <line x1="10" y1="21.8" x2="34" y2="21.8" stroke="#f5c542" strokeWidth="1.8" />
+          <circle cx="22" cy="15.5" r="3" fill="#f5c542" stroke="#855a08" strokeWidth="1" />
         </>
       )}
     </svg>
@@ -521,37 +536,85 @@ export function BunnyPortraitSvg({
         </g>
       )}
 
-      {/* Ears */}
+      {/* Ears (super cute plush rounded teardrop bunny ears) */}
       {ear === 'upright' && (
         <>
-          <ellipse cx="42" cy="24" rx="7.5" ry="20" transform="rotate(-5 42 24)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="68" cy="24" rx="7.5" ry="20" transform="rotate(5 68 24)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="42" cy="25" rx="3.8" ry="13" transform="rotate(-5 42 25)" fill={fur.innerEar} />
-          <ellipse cx="68" cy="25" rx="3.8" ry="13" transform="rotate(5 68 25)" fill={fur.innerEar} />
+          <path
+            d="M41 42 C34 31, 31 14, 35 6 C38 1, 47 1.5, 48.5 7.5 C51 16, 50.5 32, 48 41 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M69 42 C76 31, 79 14, 75 6 C72 1, 63 1.5, 61.5 7.5 C59 16, 59.5 32, 62 41 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M42.5 37 C38 29, 36.5 16, 39 10.5 C41 7.5, 45 8, 46 11.5 C47.2 17, 47 30, 46 37 Z" fill={fur.innerEar} />
+          <path d="M67.5 37 C72 29, 73.5 16, 71 10.5 C69 7.5, 65 8, 64 11.5 C62.8 17, 63 30, 64 37 Z" fill={fur.innerEar} />
         </>
       )}
       {ear === 'perky' && (
         <>
-          <ellipse cx="36" cy="25" rx="7.5" ry="20" transform="rotate(-24 36 25)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="74" cy="25" rx="7.5" ry="20" transform="rotate(24 74 25)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="36" cy="26" rx="3.8" ry="13" transform="rotate(-24 36 26)" fill={fur.innerEar} />
-          <ellipse cx="74" cy="26" rx="3.8" ry="13" transform="rotate(24 74 26)" fill={fur.innerEar} />
+          <path
+            d="M41 43 C31 35, 22 19, 24 10 C26 4, 34 3.5, 38.5 9.5 C44 17, 47 31, 47.5 41 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M69 43 C79 35, 88 19, 86 10 C84 4, 76 3.5, 71.5 9.5 C66 17, 63 31, 62.5 41 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M40.5 38 C33.5 31.5, 27.5 19.5, 29 13 C30.5 9.5, 34.8 9.5, 37.2 13.5 C41 19, 44 30, 44.5 37 Z" fill={fur.innerEar} />
+          <path d="M69.5 38 C76.5 31.5, 82.5 19.5, 81 13 C79.5 9.5, 75.2 9.5, 72.8 13.5 C69 19, 66 30, 65.5 37 Z" fill={fur.innerEar} />
         </>
       )}
       {ear === 'relaxed' && (
         <>
-          <ellipse cx="42" cy="24" rx="7.5" ry="20" transform="rotate(-8 42 24)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="42" cy="25" rx="3.8" ry="13" transform="rotate(-8 42 25)" fill={fur.innerEar} />
-          <ellipse cx="78" cy="48" rx="7.5" ry="19" transform="rotate(56 78 48)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="77" cy="49" rx="3.5" ry="12" transform="rotate(56 77 49)" fill={fur.innerEar} />
+          <path
+            d="M41 42 C34 31, 31 14, 35 6 C38 1, 47 1.5, 48.5 7.5 C51 16, 50.5 32, 48 41 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M42.5 37 C38 29, 36.5 16, 39 10.5 C41 7.5, 45 8, 46 11.5 C47.2 17, 47 30, 46 37 Z" fill={fur.innerEar} />
+          <path
+            d="M72 44 C82 46, 91 59, 87 70 C84 76, 76 76, 73 69 C70 61, 69 52, 70 47 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M74 49 C80.5 51, 85.5 60, 83 67.5 C81.5 70.8, 77.5 70.5, 76 66.5 C74 60.5, 72.5 54, 73 50 Z" fill={fur.innerEar} />
         </>
       )}
       {ear === 'lop' && (
         <>
-          <ellipse cx="29" cy="52" rx="7.2" ry="19" transform="rotate(-42 29 52)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="81" cy="52" rx="7.2" ry="19" transform="rotate(42 81 52)" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
-          <ellipse cx="30" cy="53" rx="3.2" ry="11" transform="rotate(-42 30 53)" fill={fur.innerEar} />
-          <ellipse cx="80" cy="53" rx="3.2" ry="11" transform="rotate(42 80 53)" fill={fur.innerEar} />
+          <path
+            d="M35 45 C25 48, 19 62, 23 73 C26 78.5, 34 78.5, 36.5 71.5 C39.5 63, 40 54, 38.5 48 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M75 45 C85 48, 91 62, 87 73 C84 78.5, 76 78.5, 73.5 71.5 C70.5 63, 70 54, 71.5 48 Z"
+            fill={fur.primary}
+            stroke="#1d3526"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M34 50 C28 53.5, 25 63, 27 70 C28.5 73.5, 32.5 73.5, 34 69 C36 62.5, 36.5 55.5, 36 51 Z" fill={fur.innerEar} />
+          <path d="M76 50 C82 53.5, 85 63, 83 70 C81.5 73.5, 77.5 73.5, 76 69 C74 62.5, 73.5 55.5, 74 51 Z" fill={fur.innerEar} />
         </>
       )}
 
@@ -710,6 +773,15 @@ export function BunnyPortraitSvg({
           <circle cx="-11" cy="-6" r="3.8" fill="#ffffff" />
           <circle cx="2" cy="-10" r="3.4" fill="#ffffff" />
           <circle cx="13" cy="-4" r="2.8" fill="#ffffff" />
+        </g>
+      )}
+      {hat === 'captain_hat' && (
+        <g transform="translate(55, 38)">
+          <ellipse cx="0" cy="5" rx="21" ry="4.8" fill="#182c4a" stroke="#0d192b" strokeWidth="1.6" />
+          <path d="M-19 2 C-19 -13 19 -13 19 2 Z" fill="#ffffff" stroke="#182c4a" strokeWidth="1.8" />
+          <rect x="-18" y="-1" width="36" height="5" rx="2" fill="#182c4a" />
+          <line x1="-16" y1="1.5" x2="16" y2="1.5" stroke="#f5c542" strokeWidth="2.2" />
+          <circle cx="0" cy="-6.5" r="3.6" fill="#f5c542" stroke="#855a08" strokeWidth="1.1" />
         </g>
       )}
 
@@ -995,7 +1067,9 @@ export function CustomizeModal({
                   const active = hatStyle === opt.id;
                   const babyLocked = (opt.unlockAtBabies ?? 0) > rescuedCount;
                   const bubbleLocked = isCostumeItemBubbleLocked('hat', opt.id, unlockedCostumes);
-                  const locked = babyLocked || bubbleLocked;
+                  const raceLocked =
+                    opt.id === 'captain_hat' && !unlockedCostumes.includes('hat:captain_hat');
+                  const locked = babyLocked || bubbleLocked || raceLocked;
                   const regionHint = bubbleLocked ? getCostumeRegionHint('hat', opt.id) : null;
 
                   return (
@@ -1032,6 +1106,11 @@ export function CustomizeModal({
                       {babyLocked && (
                         <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
                           Rescue {opt.unlockAtBabies} Babies
+                        </span>
+                      )}
+                      {raceLocked && opt.unlockNote && (
+                        <span className="text-center text-[10px] font-extrabold text-[#0284c7]">
+                          {opt.unlockNote}
                         </span>
                       )}
                       {regionHint && (

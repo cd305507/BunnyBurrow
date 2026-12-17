@@ -1,24 +1,30 @@
 import {
-  Backpack,
+  Anchor,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Flag,
+  Flame,
   Hammer,
-  Heart,
   Home,
   Map as MapIcon,
   Navigation,
   Palette,
   Settings,
   Sparkles,
+  Waves,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { HudSnapshot } from '../game/types';
+import { BABY_BUNNIES } from '../game/worldData';
 import {
+  AppleIcon,
   BerryIcon,
   CarrotIcon,
   CloverIcon,
   GoldenCarrotIcon,
+  LittleBunnyIcon,
   MushroomIcon,
 } from './CollectibleIcons';
 
@@ -26,6 +32,7 @@ interface TopHudProps {
   hud: HudSnapshot;
   isTouchMode: boolean;
   user: User | null;
+  alertSlot?: React.ReactNode;
   onOpenBackpack: () => void;
   onOpenJournal: () => void;
   onOpenMap: () => void;
@@ -35,10 +42,20 @@ interface TopHudProps {
   onTrackGoal: (goalId: string) => void;
 }
 
+interface ActiveAlertItem {
+  id: string;
+  kind: 'trial' | 'hide_seek' | 'world_event' | 'river_race' | 'pie_ferry';
+  title: string;
+  detail: string;
+  timeText: string;
+  onClick?: () => void;
+}
+
 export function TopHud({
   hud,
   isTouchMode,
   user,
+  alertSlot,
   onOpenBackpack,
   onOpenJournal,
   onOpenMap,
@@ -47,9 +64,13 @@ export function TopHud({
   onOpenPause,
   onTrackGoal,
 }: TopHudProps) {
+  const [eventsExpanded, setEventsExpanded] = useState(false);
+
   const xpPct = Math.round(hud.levelInfo.progress * 100);
   const goal = hud.trackedGoal;
   const rescuedCount = hud.rescuedBabies.length;
+  const totalBabies = BABY_BUNNIES.length;
+  const activeBoat = hud.activeBoat;
 
   // Unwrap angle continuously across ±180° so the arrow never whips
   const prevDegRef = useRef(0);
@@ -71,282 +92,438 @@ export function TopHud({
     prevGoalIdRef.current = null;
   }
 
+  // Consolidate active timed notifications (River Race, Pie Ferry, Hop Dash, Hide & Seek, World Events)
+  const activeAlerts: ActiveAlertItem[] = [];
+  if (hud.activeRiverRace) {
+    activeAlerts.push({
+      id: 'river_race',
+      kind: 'river_race',
+      title: `River Race · ${hud.activeRiverRace.checkpointsPassed}/${hud.activeRiverRace.totalCheckpoints}`,
+      detail: hud.activeRiverRace.bestTime
+        ? `Best: ${hud.activeRiverRace.bestTime.toFixed(1)}s · Gold < 44s`
+        : 'Waterfall → Village Dock · Gold < 44s',
+      timeText: `${hud.activeRiverRace.elapsed.toFixed(1)}s`,
+    });
+  }
+  if (hud.activePieFerry) {
+    activeAlerts.push({
+      id: 'pie_ferry',
+      kind: 'pie_ferry',
+      title: "Hazel's Pie Ferry",
+      detail: 'Deliver warm pies to Meadow Picnic Dock',
+      timeText: `${Math.ceil(hud.activePieFerry.timeLeft)}s`,
+    });
+  }
+  if (hud.activeTrial) {
+    activeAlerts.push({
+      id: 'trial',
+      kind: 'trial',
+      title: hud.activeTrial.name,
+      detail: `${hud.activeTrial.ringsCollected}/${hud.activeTrial.totalRings} Rings`,
+      timeText: `${hud.activeTrial.timeLeft.toFixed(1)}s`,
+    });
+  }
+  if (hud.activeHideAndSeek) {
+    activeAlerts.push({
+      id: 'hide_seek',
+      kind: 'hide_seek',
+      title: `Hide & Seek · ${hud.activeHideAndSeek.foundIds.length}/${hud.activeHideAndSeek.totalCount}`,
+      detail: hud.activeHideAndSeek.regionName,
+      timeText: `${Math.ceil(hud.activeHideAndSeek.timeLeft)}s`,
+      onClick: () => onTrackGoal('active_hide_seek'),
+    });
+  }
+  if (hud.activeWorldEvent) {
+    activeAlerts.push({
+      id: 'world_event',
+      kind: 'world_event',
+      title: hud.activeWorldEvent.title,
+      detail:
+        hud.activeWorldEvent.kind === 'merchant_wagon'
+          ? 'Visit Cart in Village'
+          : `${hud.activeWorldEvent.progress}/${hud.activeWorldEvent.target} · ${hud.activeWorldEvent.regionName}`,
+      timeText: `${Math.ceil(hud.activeWorldEvent.timeLeft)}s`,
+      onClick: () => onTrackGoal('active_world_event'),
+    });
+  }
+
+  const primaryAlert = activeAlerts[0] ?? null;
+
+  const renderAlertIcon = (kind: ActiveAlertItem['kind']) => {
+    if (kind === 'river_race') {
+      return <Flag className="h-3 w-3 shrink-0 text-white sm:h-3.5 sm:w-3.5" />;
+    }
+    if (kind === 'pie_ferry') {
+      return <Waves className="h-3 w-3 shrink-0 text-white sm:h-3.5 sm:w-3.5" />;
+    }
+    if (kind === 'trial') {
+      return <Flag className="h-3 w-3 shrink-0 text-white sm:h-3.5 sm:w-3.5" />;
+    }
+    if (kind === 'hide_seek') {
+      return <LittleBunnyIcon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />;
+    }
+    return <Sparkles className="h-3 w-3 shrink-0 text-white sm:h-3.5 sm:w-3.5" />;
+  };
+
+  const primaryStripTone =
+    primaryAlert?.kind === 'river_race'
+      ? 'bg-[#0284c7] hover:bg-[#0369a1]'
+      : primaryAlert?.kind === 'pie_ferry'
+        ? 'bg-[#c2410c] hover:bg-[#9a3412]'
+        : primaryAlert?.kind === 'hide_seek'
+          ? 'bg-[#e64072] hover:bg-[#d83365]'
+          : primaryAlert?.kind === 'trial'
+            ? 'bg-[#ff851b] hover:bg-[#ef7810]'
+            : 'bg-[#df8619] hover:bg-[#cf7910]';
+
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2 sm:gap-4 sm:p-4">
-      {/* Top-Left: Clean Level Pill, Lost Bunnies Journal, Active Trial Timer, & Compass Goal */}
-      <div className="pointer-events-auto flex min-w-0 flex-1 max-w-[162px] flex-col gap-1.5 sm:max-w-[270px]">
-        <div className="flex items-center gap-1.5 rounded-2xl border-2 border-[#a4dfba] bg-white/95 py-1.5 pl-1.5 pr-2 shadow-md sm:gap-2.5 sm:pr-3.5">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-[#ffe98f] bg-[#ffb72b] font-display text-xs font-extrabold text-[#1d3526] shadow-sm tabular-nums sm:h-8 sm:w-8 sm:text-sm">
-            {hud.levelInfo.level}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-1">
-              <span className="truncate text-[11px] font-extrabold text-[#1d3526] sm:text-xs">
-                {hud.regionName}
-              </span>
-              {hud.currentInteriorId ? (
-                <Home className="h-3.5 w-3.5 shrink-0 text-[#f28c28]" />
-              ) : (
-                <Compass className="h-3.5 w-3.5 shrink-0 text-[#28a85a]" />
-              )}
-            </div>
-            <div className="mt-0.5 flex items-center gap-1.5">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#dff3e6]">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#2ec46a] to-[#7be45a] transition-transform duration-200"
-                  style={{ width: `${Math.max(8, xpPct)}%` }}
-                />
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex max-w-[100vw] flex-col gap-2 overflow-x-clip px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3.5 lg:grid lg:grid-cols-[232px_minmax(0,1fr)_auto] lg:items-start lg:gap-4">
+      {/* Persistent Top Nav Row (< lg) / Split into Left & Right Grid Tracks (lg+) */}
+      <div className="flex w-full min-w-0 items-start justify-between gap-2 lg:contents">
+        {/* Top-Left Column: Strict single-column alignment so tracker never intrudes on right nav */}
+        <div className="pointer-events-auto flex w-[142px] max-w-[44vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[158px] sm:w-[232px] sm:max-w-[232px] sm:gap-2 lg:order-1">
+          {/* Card 1: Player Level, Score, XP Bar + Little Bunny Counter */}
+          <div className="w-full overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/95 shadow-md">
+            <div className="flex items-center gap-1.5 px-2 py-1.5 sm:gap-2.5 sm:px-2.5 sm:py-2">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#ffe98f] bg-[#ffb72b] font-display text-[11px] font-extrabold text-[#1d3526] shadow-sm tabular-nums sm:h-8 sm:w-8 sm:text-sm">
+                {hud.levelInfo.level}
               </div>
-              <span className="font-mono text-[10px] font-extrabold text-[#d97706] tabular-nums">
-                {hud.score}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Slim Lost Bunnies Journal Counter Pill */}
-        <button
-          type="button"
-          onClick={onOpenJournal}
-          title="Open Lost Bunnies Journal (J)"
-          aria-label={`Open Lost Bunnies Journal: ${rescuedCount} of 24 rescued`}
-          className="flex items-center justify-between gap-1.5 rounded-2xl border-2 border-[#f5a7c0] bg-[#fff7fa]/96 px-2.5 py-1 text-left shadow-md transition-colors hover:bg-[#ffedf3]"
-        >
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Heart className="h-3.5 w-3.5 shrink-0 fill-[#ec4880] text-[#ec4880]" />
-            <span className="truncate text-[10px] font-extrabold text-[#1d3526] sm:text-[11px]">
-              {rescuedCount >= 24 ? 'Burrow Guardian' : 'Lost Bunnies'}
-            </span>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <span className="font-mono text-[10px] font-extrabold text-[#d6336c] tabular-nums sm:text-[11px]">
-              {rescuedCount}/24
-            </span>
-            {!isTouchMode && (
-              <span className="hidden font-mono text-[10px] font-bold text-[#9c5a74] sm:inline">
-                J
-              </span>
-            )}
-          </div>
-        </button>
-
-        {/* Active Hop Dash Trial Banner */}
-        {hud.activeTrial && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[#ff9d3b] bg-[#fff5e6]/96 px-2.5 py-1.5 text-[#1d3526] shadow-md">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Flag className="h-3.5 w-3.5 shrink-0 text-[#ff8c24]" />
-              <div className="min-w-0 leading-tight">
-                <p className="truncate text-[10px] font-extrabold">{hud.activeTrial.name}</p>
-                <p className="font-mono text-[10px] font-bold text-[#c96206]">
-                  {hud.activeTrial.ringsCollected}/{hud.activeTrial.totalRings} Rings
-                </p>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="hidden truncate text-xs font-extrabold text-[#1d3526] sm:inline">
+                    {hud.regionName}
+                  </span>
+                  <span className="font-mono text-[10px] font-extrabold text-[#d97706] tabular-nums min-[390px]:text-[11px] sm:hidden">
+                    {hud.score.toLocaleString()}
+                  </span>
+                  {hud.currentInteriorId ? (
+                    <Home className="h-3 w-3 shrink-0 text-[#f28c28] sm:h-3.5 sm:w-3.5" />
+                  ) : activeBoat ? (
+                    <Anchor className="h-3 w-3 shrink-0 text-[#0284c7] sm:h-3.5 sm:w-3.5" />
+                  ) : hud.isSwimming ? (
+                    <Waves className="h-3 w-3 shrink-0 text-[#0284c7] sm:h-3.5 sm:w-3.5" />
+                  ) : (
+                    <Compass className="h-3 w-3 shrink-0 text-[#28a85a] sm:h-3.5 sm:w-3.5" />
+                  )}
+                </div>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#dff3e6]">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#2ec46a] to-[#7be45a] transition-all duration-200"
+                      style={{ width: `${Math.max(8, xpPct)}%` }}
+                    />
+                  </div>
+                  <span className="hidden font-mono text-[10px] font-extrabold text-[#d97706] tabular-nums sm:inline">
+                    {hud.score.toLocaleString()}
+                  </span>
+                </div>
               </div>
             </div>
-            <span className="shrink-0 rounded-xl bg-[#ff8c24] px-2 py-0.5 font-mono text-[11px] font-extrabold text-white tabular-nums">
-              {hud.activeTrial.timeLeft.toFixed(1)}s
-            </span>
+
+            <button
+              type="button"
+              onClick={onOpenJournal}
+              title="Open Lost Bunnies Journal (J)"
+              aria-label={`Open Lost Bunnies Journal: ${rescuedCount} of ${totalBabies} rescued`}
+              className="flex w-full items-center justify-between gap-1.5 border-t border-[#f6cfdd] bg-[#fff5f8] px-2 py-1 text-left transition-colors hover:bg-[#ffe8f0] active:bg-[#ffdfea] sm:px-2.5 sm:py-1.5"
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                <LittleBunnyIcon className="h-3.5 w-3.5 shrink-0 sm:h-[18px] sm:w-[18px]" />
+                <span className="hidden truncate text-[11px] font-extrabold text-[#1d3526] sm:inline">
+                  {rescuedCount >= totalBabies ? 'Burrow Guardian' : 'Lost Bunnies'}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="font-mono text-[10px] font-extrabold text-[#d6336c] tabular-nums sm:text-[11px]">
+                  {rescuedCount}/{totalBabies}
+                </span>
+                {!isTouchMode && (
+                  <span className="hidden font-mono text-[10px] font-bold text-[#9c5a74] sm:inline">
+                    J
+                  </span>
+                )}
+              </div>
+            </button>
           </div>
-        )}
 
-        {/* Active Baby Bunny Hide-and-Seek Banner */}
-        {hud.activeHideAndSeek && (
-          <button
-            type="button"
-            onClick={() => onTrackGoal('active_hide_seek')}
-            title={`Hide & Seek in ${hud.activeHideAndSeek.regionName} — Click to point compass`}
-            className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[#f28eb0] bg-[#fff2f7]/96 px-2.5 py-1.5 text-left text-[#1d3526] shadow-md transition-colors hover:bg-[#ffe5ef]"
-          >
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Heart className="h-3.5 w-3.5 shrink-0 fill-[#e64072] text-[#e64072]" />
-              <div className="min-w-0 leading-tight">
-                <p className="truncate text-[10px] font-extrabold text-[#9c1d4c]">
-                  Hide &amp; Seek · {hud.activeHideAndSeek.foundIds.length}/
-                  {hud.activeHideAndSeek.totalCount}
-                </p>
-                <p className="truncate text-[9px] font-bold text-[#6e3b50]">
-                  {hud.activeHideAndSeek.regionName}
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 rounded-xl bg-[#e64072] px-2 py-0.5 font-mono text-[10px] font-extrabold text-white tabular-nums">
-              {Math.ceil(hud.activeHideAndSeek.timeLeft)}s
-            </span>
-          </button>
-        )}
-
-        {/* Active Rotating Valley World Event Banner */}
-        {hud.activeWorldEvent && (
-          <button
-            type="button"
-            onClick={() => onTrackGoal('active_world_event')}
-            title={`${hud.activeWorldEvent.title} — Click to point compass`}
-            className="flex items-center justify-between gap-2 rounded-2xl border-2 border-[#f6c453] bg-[#fff9e8]/96 px-2.5 py-1.5 text-left text-[#1d3526] shadow-md transition-colors hover:bg-[#fff2cf]"
-          >
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#d97706]" />
-              <div className="min-w-0 leading-tight">
-                <p className="truncate text-[10px] font-extrabold text-[#854d0e]">
-                  {hud.activeWorldEvent.title}
-                </p>
-                <p className="truncate text-[9px] font-bold text-[#785a26]">
-                  {hud.activeWorldEvent.kind === 'merchant_wagon'
-                    ? 'Visit Cart in Village'
-                    : `${hud.activeWorldEvent.progress}/${hud.activeWorldEvent.target} · ${hud.activeWorldEvent.regionName}`}
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 rounded-xl bg-[#e08a1e] px-2 py-0.5 font-mono text-[10px] font-extrabold text-white tabular-nums">
-              {Math.ceil(hud.activeWorldEvent.timeLeft)}s
-            </span>
-          </button>
-        )}
-
-        {/* Sleek Goal Compass Card */}
-        {goal && (
-          <button
-            type="button"
-            onClick={onOpenMap}
-            title={`${goal.title} — ${goal.subtitle}`}
-            className={`flex items-center gap-1.5 rounded-2xl border-2 px-2 py-1.5 text-left shadow-md transition-colors sm:gap-2 sm:px-3 ${
-              goal.readyToComplete
-                ? 'border-[#3dc26a] bg-[#edfff2]/96 hover:bg-[#dffce7]'
-                : 'border-[#7ecdf2] bg-white/95 hover:bg-[#f2faff]'
-            }`}
-          >
+          {/* Card 2: Compact Consolidated Goal + Live Events Card (exact same column width) */}
+          {(goal || primaryAlert) && (
             <div
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-sm ${
-                goal.readyToComplete
-                  ? 'bg-[#2fb85d] text-white'
-                  : 'bg-[#2da0e8] text-white'
+              className={`w-full overflow-hidden rounded-2xl border-2 bg-white/95 shadow-md ${
+                goal?.readyToComplete ? 'border-[#45c771]' : 'border-[#c6e4d2]'
               }`}
             >
-              <Navigation
-                className="h-3.5 w-3.5"
-                style={{ transform: `rotate(${arrowDeg}deg)` }}
-              />
+              {goal && (
+                <button
+                  type="button"
+                  onClick={onOpenMap}
+                  title={`${goal.title} — ${goal.subtitle}`}
+                  className={`flex w-full items-center gap-1.5 px-2 py-1.5 text-left transition-colors sm:gap-2 sm:px-2.5 sm:py-2 ${
+                    goal.readyToComplete
+                      ? 'bg-[#edfff2]/95 hover:bg-[#dffce7]'
+                      : 'bg-white/95 hover:bg-[#f4fbff]'
+                  }`}
+                >
+                  <div
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full shadow-sm sm:h-6 sm:w-6 ${
+                      goal.readyToComplete
+                        ? 'bg-[#2fb85d] text-white'
+                        : 'bg-[#2da0e8] text-white'
+                    }`}
+                  >
+                    <Navigation
+                      className="h-2.5 w-2.5 sm:h-3 sm:w-3"
+                      style={{ transform: `rotate(${arrowDeg}deg)` }}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-[10px] font-extrabold text-[#1d3526] sm:text-[11px]">
+                        {goal.title}
+                      </span>
+                      <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-[#1b7fb8] tabular-nums sm:text-[10px]">
+                        {goal.distance}m
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[9.5px] font-semibold text-[#476855] sm:text-[10px]">
+                      {goal.subtitle}
+                    </p>
+                  </div>
+                </button>
+              )}
+
+              {primaryAlert && (
+                <div className={goal ? 'border-t border-black/5' : ''}>
+                  <div
+                    className={`flex items-stretch text-white transition-colors ${primaryStripTone}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (primaryAlert.onClick) {
+                          primaryAlert.onClick();
+                        } else {
+                          setEventsExpanded((prev) => !prev);
+                        }
+                      }}
+                      title={`${primaryAlert.title} — ${primaryAlert.detail}`}
+                      className="flex min-w-0 flex-1 items-center gap-1 px-2 py-1 text-left sm:gap-1.5 sm:px-2.5 sm:py-1.5"
+                    >
+                      {renderAlertIcon(primaryAlert.kind)}
+                      <span className="truncate text-[9.5px] font-extrabold leading-tight sm:text-[10.5px]">
+                        {primaryAlert.title}
+                      </span>
+                      <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white/95 tabular-nums sm:text-[10.5px]">
+                        · {primaryAlert.timeText}
+                      </span>
+                      {activeAlerts.length > 1 && (
+                        <span className="shrink-0 rounded-full bg-white/25 px-1 py-0.5 font-mono text-[9px] font-extrabold leading-none">
+                          +{activeAlerts.length - 1}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEventsExpanded((prev) => !prev)}
+                      aria-label={
+                        eventsExpanded ? 'Hide active event details' : 'Show active event details'
+                      }
+                      aria-expanded={eventsExpanded}
+                      className="flex w-6 shrink-0 items-center justify-center border-l border-white/20 bg-black/10 transition-colors hover:bg-black/15 sm:w-7"
+                    >
+                      {eventsExpanded ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-white" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-white" />
+                      )}
+                    </button>
+                  </div>
+
+                  {eventsExpanded && (
+                    <div className="divide-y divide-[#eef4ef] bg-[#fffaf0] px-2 py-1 sm:px-2.5">
+                      {activeAlerts.map((alert) => {
+                        const content = (
+                          <div className="flex items-center justify-between gap-1.5 py-1">
+                            <div className="min-w-0 flex-1 leading-tight">
+                              <p className="truncate text-[10px] font-extrabold text-[#1d3526] sm:text-[11px]">
+                                {alert.title}
+                              </p>
+                              <p className="truncate text-[9px] font-semibold text-[#5b6f62] sm:text-[10px]">
+                                {alert.detail}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-mono text-[10px] font-extrabold text-[#c96206] tabular-nums">
+                              {alert.timeText}
+                            </span>
+                          </div>
+                        );
+
+                        return alert.onClick ? (
+                          <button
+                            key={alert.id}
+                            type="button"
+                            onClick={alert.onClick}
+                            className="block w-full text-left transition-colors hover:bg-[#fff2d9]"
+                          >
+                            {content}
+                          </button>
+                        ) : (
+                          <div key={alert.id}>{content}</div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-            <div className="min-w-0 flex-1 leading-tight">
-              <div className="flex items-center justify-between gap-1">
-                <span className="truncate text-[10px] font-extrabold text-[#1d3526] sm:text-[11px]">
-                  {goal.title}
-                </span>
-                <span className="shrink-0 font-mono text-[10px] font-extrabold text-[#1b7fb8] tabular-nums">
-                  {goal.distance}m
-                </span>
-              </div>
-              <p className="truncate text-[9px] font-semibold text-[#476855] sm:text-[10px]">
-                {goal.subtitle}
-              </p>
+          )}
+        </div>
+
+        {/* Top-Right Column: Responsive Resource Bar + Sleek Icon-Only Dock (never clips off-screen!) */}
+        <div className="pointer-events-auto flex min-w-0 max-w-[calc(100vw-158px)] shrink flex-col items-end gap-1.5 sm:max-w-none sm:shrink-0 sm:gap-2 lg:order-3">
+          <button
+            type="button"
+            onClick={onOpenBackpack}
+            title="Open Backpack & Missing Items (B)"
+            aria-label="Open Backpack and collected items"
+            className="grid max-w-full grid-cols-3 items-center gap-x-2 gap-y-0.5 rounded-2xl border-2 border-[#f6ba6f] bg-white/95 px-2.5 py-1 shadow-md transition-colors hover:bg-[#fff8ec] active:scale-[0.98] sm:inline-flex sm:min-h-[36px] sm:w-fit sm:flex-nowrap sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-1"
+          >
+            <div className="flex items-center gap-0.5 sm:gap-1" title="Carrots">
+              <CarrotIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+              <span className="font-mono text-[10px] font-extrabold text-[#c95308] tabular-nums sm:text-xs">
+                {hud.carrots}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-0.5 sm:gap-1" title="Golden Carrots">
+              <GoldenCarrotIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+              <span className="font-mono text-[10px] font-extrabold text-[#b87b00] tabular-nums sm:text-xs">
+                {hud.goldenCarrots}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-0.5 sm:gap-1" title="Wild Berries">
+              <BerryIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+              <span className="font-mono text-[10px] font-extrabold text-[#bd295c] tabular-nums sm:text-xs">
+                {hud.berries}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-0.5 sm:gap-1" title="Forest Mushrooms">
+              <MushroomIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+              <span className="font-mono text-[10px] font-extrabold text-[#b85d09] tabular-nums sm:text-xs">
+                {hud.mushrooms}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-0.5 sm:gap-1" title="Orchard Apples">
+              <AppleIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+              <span className="font-mono text-[10px] font-extrabold text-[#c92a2a] tabular-nums sm:text-xs">
+                {hud.apples}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-0.5 sm:gap-1" title="Lucky Clovers">
+              <CloverIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
+              <span className="font-mono text-[10px] font-extrabold text-[#198c44] tabular-nums sm:text-xs">
+                {hud.clovers}
+              </span>
             </div>
           </button>
-        )}
+
+          {/* Compact Icon-Only Round Dock */}
+          <div className="inline-flex max-w-full flex-nowrap items-center gap-1 rounded-full border-2 border-[#a4dfba] bg-white/95 p-1 shadow-md sm:gap-1.5 sm:p-1">
+            <button
+              type="button"
+              onClick={onOpenMap}
+              title="Countryside Map (M)"
+              aria-label="Open countryside map and goals"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#9ee0b5] bg-[#f1fcf5] text-[#229950] transition-transform hover:bg-[#e2f8ea] active:scale-95 sm:h-9 sm:w-9 sm:border-2"
+            >
+              <MapIcon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenProjects}
+              title="Village Builder"
+              aria-label="Open Cloverfield Village Builder and Events"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#f5c787] bg-[#fffaf2] text-[#d97706] transition-transform hover:bg-[#fff1dc] active:scale-95 sm:h-9 sm:w-9 sm:border-2"
+            >
+              <Hammer className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenCustomize}
+              title="Customize Bunny (C)"
+              aria-label="Customize bunny look"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#f5a7c0] bg-[#fff5f8] text-[#e04278] transition-transform hover:bg-[#ffe8f0] active:scale-95 sm:h-9 sm:w-9 sm:border-2"
+            >
+              <Palette className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenPause}
+              title="Menu, Saves & Scoreboard"
+              aria-label="Open menu, Google saves, and scoreboard"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#8fd0f5] bg-[#f2faff] text-[#1d8ed8] transition-transform hover:bg-[#e3f4ff] active:scale-95 sm:h-9 sm:w-9 sm:border-2"
+            >
+              <Settings className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+              {user && (
+                <span
+                  title={`Signed in as ${user.displayName ?? 'Player'}`}
+                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#28a85a]"
+                />
+              )}
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Top-Right: Compact Single-Row Backpack Bar + Clean 3-Button Toolbar */}
-      <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-1.5">
-        {/* Clickable Bag Strip with Real Collectible Icons */}
-        <button
-          type="button"
-          onClick={onOpenBackpack}
-          title="Open Backpack & Missing Items (B)"
-          aria-label="Open Backpack and collected items"
-          className="inline-flex w-fit flex-nowrap items-center gap-1 rounded-full border-2 border-[#f6ba6f] bg-white/95 px-2 py-1 shadow-md transition-colors hover:bg-[#fff8ec] sm:gap-2.5 sm:px-3 sm:py-1.5"
-        >
-          <span className="flex items-center gap-1 text-[10px] font-extrabold text-[#d1680c]">
-            <Backpack className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">Bag</span>
-          </span>
-
-          <div className="flex items-center gap-0.5" title="Carrots">
-            <CarrotIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="font-mono text-[10px] font-extrabold text-[#c95308] tabular-nums sm:text-xs">
-              {hud.carrots}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-0.5" title="Golden Carrots">
-            <GoldenCarrotIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="font-mono text-[10px] font-extrabold text-[#b87b00] tabular-nums sm:text-xs">
-              {hud.goldenCarrots}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-0.5" title="Wild Berries">
-            <BerryIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="font-mono text-[10px] font-extrabold text-[#bd295c] tabular-nums sm:text-xs">
-              {hud.berries}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-0.5" title="Forest Mushrooms">
-            <MushroomIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="font-mono text-[10px] font-extrabold text-[#b85d09] tabular-nums sm:text-xs">
-              {hud.mushrooms}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-0.5" title="Lucky Clovers">
-            <CloverIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-            <span className="font-mono text-[10px] font-extrabold text-[#198c44] tabular-nums sm:text-xs">
-              {hud.clovers}
-            </span>
-          </div>
-        </button>
-
-        {/* Compact 3-Button Toolbar (Map, Bunny, Menu) */}
-        <div className="inline-flex w-fit flex-nowrap items-center gap-0.5 rounded-2xl border-2 border-[#a4dfba] bg-white/95 p-0.5 shadow-md sm:gap-1 sm:p-1">
-          <button
-            type="button"
-            onClick={onOpenMap}
-            aria-label="Open countryside map and goals"
-            className="flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-extrabold text-[#1d3526] transition-colors hover:bg-[#e5f8ec] whitespace-nowrap sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-          >
-            <MapIcon className="h-3.5 w-3.5 text-[#28a85a] sm:h-4 sm:w-4" />
-            <span>Map</span>
-            {!isTouchMode && (
-              <span className="hidden font-mono text-[10px] text-[#5c826b] md:inline">M</span>
+      {/* Dedicated In-Flow Alert Slot: Strictly below navs on mobile/tablet, strictly between columns on desktop — zero overlap possible */}
+      <div className="pointer-events-none flex w-full flex-col items-center gap-1.5 px-1 empty:hidden lg:order-2 lg:px-0">
+        {isTouchMode && activeBoat && (
+          <>
+            {activeBoat.bigAirTimer > 0 && (
+              <div className="animate-bounce rounded-full border-2 border-[#fff0a6] bg-gradient-to-r from-[#ff7b1c] to-[#ffb72b] px-3.5 py-0.5 font-display text-xs font-extrabold text-white shadow-lg">
+                Big Air! +{activeBoat.bigAirXp} XP
+              </div>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenProjects}
-            aria-label="Open Cloverfield Village Builder and Events"
-            className="flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-extrabold text-[#1d3526] transition-colors hover:bg-[#fff3e2] whitespace-nowrap sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-          >
-            <Hammer className="h-3.5 w-3.5 text-[#d97706] sm:h-4 sm:w-4" />
-            <span>Build</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenCustomize}
-            aria-label="Customize bunny look"
-            className="flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-extrabold text-[#1d3526] transition-colors hover:bg-[#ffeaf1] whitespace-nowrap sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-          >
-            <Palette className="h-3.5 w-3.5 text-[#eb5082] sm:h-4 sm:w-4" />
-            <span>Bunny</span>
-            {!isTouchMode && (
-              <span className="hidden font-mono text-[10px] text-[#5c826b] md:inline">C</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenPause}
-            aria-label="Open menu, Google saves, and scoreboard"
-            className="relative flex shrink-0 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-extrabold text-[#1d3526] transition-colors hover:bg-[#e8f5ff] whitespace-nowrap sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-          >
-            <Settings className="h-3.5 w-3.5 text-[#2da0e8] sm:h-4 sm:w-4" />
-            <span>Menu</span>
-            {user && (
-              <span
-                title={`Signed in as ${user.displayName ?? 'Player'}`}
-                className="h-2 w-2 rounded-full bg-[#28a85a]"
-              />
-            )}
-          </button>
-        </div>
+            <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#67d5f0] bg-[#0e394f]/90 px-3 py-1 text-white shadow-lg backdrop-blur-sm">
+              <Anchor className="h-3 w-3 shrink-0 text-[#7be7ff]" />
+              <span className="text-[11px] font-extrabold">{activeBoat.boatName}</span>
+              <span className="font-mono text-[11px] font-extrabold text-[#ffe478] tabular-nums">
+                {Math.round(activeBoat.speedKmh)} km/h
+              </span>
+              <div className="flex items-center gap-1">
+                <Flame
+                  className={`h-3 w-3 ${
+                    activeBoat.isBoosting ? 'text-[#ff8c24]' : 'text-[#7be7ff]/80'
+                  }`}
+                />
+                <div className="h-1.5 w-12 overflow-hidden rounded-full bg-white/20">
+                  <div
+                    className={`h-full rounded-full ${
+                      activeBoat.isBoosting
+                        ? 'bg-gradient-to-r from-[#ff7b1c] to-[#ffe154]'
+                        : 'bg-gradient-to-r from-[#38bdf8] to-[#7be7ff]'
+                    }`}
+                    style={{ width: `${Math.round(activeBoat.boostCharge * 100)}%` }}
+                  />
+                </div>
+              </div>
+              {activeBoat.passengerCount > 0 && (
+                <span className="rounded-full bg-[#ec4880] px-1.5 py-0.5 text-[9.5px] font-extrabold">
+                  +{activeBoat.passengerCount}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+        {alertSlot}
       </div>
     </header>
   );

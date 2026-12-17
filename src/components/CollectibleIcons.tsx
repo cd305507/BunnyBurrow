@@ -8,7 +8,9 @@ export type CollectibleIconKind =
   | 'mushroom'
   | 'mushrooms'
   | 'clover'
-  | 'clovers';
+  | 'clovers'
+  | 'apple'
+  | 'apples';
 
 interface IconProps {
   className?: string;
@@ -147,6 +149,88 @@ export function CloverIcon({ className = 'h-4 w-4' }: IconProps) {
   );
 }
 
+export function LittleBunnyIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      {/* Left & right bunny ears */}
+      <ellipse
+        cx="8.6"
+        cy="6.8"
+        rx="2.4"
+        ry="5.4"
+        transform="rotate(-10 8.6 6.8)"
+        fill="#ffffff"
+        stroke="#d6336c"
+        strokeWidth="1.6"
+      />
+      <ellipse
+        cx="15.4"
+        cy="6.8"
+        rx="2.4"
+        ry="5.4"
+        transform="rotate(10 15.4 6.8)"
+        fill="#ffffff"
+        stroke="#d6336c"
+        strokeWidth="1.6"
+      />
+      {/* Soft pink inner ears */}
+      <ellipse
+        cx="8.6"
+        cy="7"
+        rx="1.1"
+        ry="3.1"
+        transform="rotate(-10 8.6 7)"
+        fill="#ff9ebb"
+      />
+      <ellipse
+        cx="15.4"
+        cy="7"
+        rx="1.1"
+        ry="3.1"
+        transform="rotate(10 15.4 7)"
+        fill="#ff9ebb"
+      />
+      {/* Round cozy head */}
+      <ellipse
+        cx="12"
+        cy="15.5"
+        rx="6.8"
+        ry="5.7"
+        fill="#ffffff"
+        stroke="#d6336c"
+        strokeWidth="1.6"
+      />
+      {/* Eyes */}
+      <circle cx="9.6" cy="14.9" r="1.05" fill="#1d3526" />
+      <circle cx="14.4" cy="14.9" r="1.05" fill="#1d3526" />
+      {/* Rosy cheeks */}
+      <circle cx="7.7" cy="16.5" r="1.05" fill="#ffb3cb" opacity="0.85" />
+      <circle cx="16.3" cy="16.5" r="1.05" fill="#ffb3cb" opacity="0.85" />
+      {/* Cute nose */}
+      <ellipse cx="12" cy="16.8" rx="1.2" ry="0.85" fill="#ec4880" />
+    </svg>
+  );
+}
+
+export function AppleIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      {/* Stem & crisp green leaf */}
+      <path d="M12 7 C12 4.5, 13.2 3, 14.5 2.5" stroke="#6b4222" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+      <path d="M12.5 5.5 C15 3, 18.2 3.5, 17.5 6.2 C16.8 7.8, 14 7.5, 12.5 6 Z" fill="#34b856" stroke="#1b6e32" strokeWidth="0.9" />
+      {/* Plump glossy red apple */}
+      <path
+        d="M12 7.5 C9.2 5.8, 4.6 7.5, 4.8 13 C5 18.4, 8.6 21.6, 11.2 21.4 C11.7 21.3, 12.3 21.3, 12.8 21.4 C15.4 21.6, 19 18.4, 19.2 13 C19.4 7.5, 14.8 5.8, 12 7.5 Z"
+        fill="#e63740"
+        stroke="#8f1820"
+        strokeWidth="1.2"
+      />
+      {/* Shine highlight */}
+      <ellipse cx="8.6" cy="11.6" rx="1.6" ry="2.6" transform="rotate(-18 8.6 11.6)" fill="#ff9ca1" opacity="0.85" />
+    </svg>
+  );
+}
+
 export function CollectibleIcon({
   kind,
   className = 'h-4 w-4',
@@ -170,5 +254,8 @@ export function CollectibleIcon({
     case 'clover':
     case 'clovers':
       return <CloverIcon className={className} />;
+    case 'apple':
+    case 'apples':
+      return <AppleIcon className={className} />;
   }
 }

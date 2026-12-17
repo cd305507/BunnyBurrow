@@ -1463,19 +1463,55 @@ export function BunnyBrigadeModal({
         ctx.arc(x, y - 29 * s - hop, 9.6 * s, 0, Math.PI * 2);
         ctx.fill();
 
-        // Upright bunny ears
+        // Plush super-cute teardrop bunny ears
         const earSway = Math.sin(timeSec * 12 + m.phase) * 0.08;
         for (const side of [-1, 1] as const) {
           ctx.save();
-          ctx.translate(x + side * 4.6 * s, y - 36 * s - hop);
-          ctx.rotate(side * 0.14 + earSway);
+          ctx.translate(x + side * 4.5 * s, y - 35.5 * s - hop);
+          ctx.rotate(side * 0.1 + earSway);
           ctx.fillStyle = m.fur;
           ctx.beginPath();
-          ctx.ellipse(0, -9 * s, 3.6 * s, 10.5 * s, 0, 0, Math.PI * 2);
+          ctx.moveTo(side * -1.8 * s, 0);
+          ctx.bezierCurveTo(
+            side * -3.8 * s,
+            -6.0 * s,
+            side * -3.6 * s,
+            -16.8 * s,
+            side * 0.4 * s,
+            -19.2 * s,
+          );
+          ctx.bezierCurveTo(
+            side * 4.6 * s,
+            -19.6 * s,
+            side * 5.2 * s,
+            -14.5 * s,
+            side * 4.0 * s,
+            -7.5 * s,
+          );
+          ctx.bezierCurveTo(side * 3.2 * s, -3.5 * s, side * 2.4 * s, -1.2 * s, side * 1.6 * s, 0);
+          ctx.closePath();
           ctx.fill();
           ctx.fillStyle = m.earInner;
           ctx.beginPath();
-          ctx.ellipse(0, -8.5 * s, 1.8 * s, 6.8 * s, 0, 0, Math.PI * 2);
+          ctx.moveTo(side * -0.5 * s, -2.8 * s);
+          ctx.bezierCurveTo(
+            side * -1.8 * s,
+            -7.0 * s,
+            side * -1.5 * s,
+            -14.0 * s,
+            side * 0.6 * s,
+            -15.8 * s,
+          );
+          ctx.bezierCurveTo(
+            side * 2.8 * s,
+            -15.8 * s,
+            side * 3.1 * s,
+            -12.2 * s,
+            side * 2.3 * s,
+            -7.0 * s,
+          );
+          ctx.bezierCurveTo(side * 1.8 * s, -4.2 * s, side * 1.2 * s, -3.0 * s, side * 0.7 * s, -2.8 * s);
+          ctx.closePath();
           ctx.fill();
           ctx.restore();
         }

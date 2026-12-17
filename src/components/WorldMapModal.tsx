@@ -18,9 +18,21 @@ import {
 import React, { useRef, useState } from 'react';
 import { CountrysideQuestDef, FUR_PALETTES, HudSnapshot } from '../game/types';
 import {
+  PINECREST_LAKE_CENTER,
+  PINECREST_LAKE_RADIUS,
+  PINECREST_TOWN_POS,
+  POND_CHANNEL_END,
+  POND_CHANNEL_START,
+  RIVER_BRIDGES,
+  RIVER_DOCKS,
+  RIVER_ISLAND_POS,
+  RIVER_ISLAND_RADIUS,
+  RIVER_SPLINE_SAMPLES,
+  TOAD_TACKLE_POS,
+  WATERFALL_START_POS,
+} from '../game/riverData';
+import {
   BABY_BUNNIES,
-  BRIDGE_X,
-  BRIDGE_Z,
   BRIGADE_POST_POS,
   HOUSE_DOORS,
   LANDMARKS,
@@ -37,7 +49,6 @@ import {
   WORLD_LAYOUT,
   formatQuestCost,
   getRegionAt,
-  getStreamCenterX,
 } from '../game/worldData';
 
 interface WorldMapModalProps {
@@ -58,11 +69,12 @@ interface SelectedMapPin {
 }
 
 const REGION_BADGES = [
-  { label: 'Whispering Woods', x: -82, z: -102, bg: 'rgba(26, 56, 34, 0.78)', fg: '#dcf7e2' },
-  { label: 'Blossom Orchard', x: 82, z: -102, bg: 'rgba(130, 56, 86, 0.76)', fg: '#fff1f6' },
-  { label: 'Cloverfield', x: 0, z: -36, bg: 'rgba(28, 72, 42, 0.78)', fg: '#f8f5e6' },
-  { label: 'Buttercup Meadows', x: 78, z: 72, bg: 'rgba(116, 78, 16, 0.78)', fg: '#fff9e6' },
-  { label: 'Starlight Ridge', x: -78, z: 108, bg: 'rgba(46, 52, 108, 0.8)', fg: '#eef2ff' },
+  { label: 'Pinecrest Lake', x: -124, z: -150, bg: 'rgba(20, 74, 96, 0.84)', fg: '#e2f8ff' },
+  { label: 'Whispering Woods', x: -64, z: -102, bg: 'rgba(26, 56, 34, 0.78)', fg: '#dcf7e2' },
+  { label: 'Blossom Orchard', x: 94, z: -106, bg: 'rgba(130, 56, 86, 0.76)', fg: '#fff1f6' },
+  { label: 'Cloverfield', x: -4, z: -34, bg: 'rgba(28, 72, 42, 0.78)', fg: '#f8f5e6' },
+  { label: 'Buttercup Meadows', x: 102, z: 72, bg: 'rgba(116, 78, 16, 0.78)', fg: '#fff9e6' },
+  { label: 'Starlight Ridge', x: -84, z: 120, bg: 'rgba(46, 52, 108, 0.8)', fg: '#eef2ff' },
 ];
 
 export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps) {
@@ -72,7 +84,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
 
   const width = 500;
   const height = 500;
-  const worldSpan = 290;
+  const worldSpan = 386;
 
   const toX = (wx: number) => width / 2 + (wx / worldSpan) * width;
   const toY = (wz: number) => height / 2 + (wz / worldSpan) * height;
@@ -176,10 +188,16 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
     setSelectedPin(pin);
   };
 
-  const streamPts: string[] = [];
-  for (let z = -135; z <= 135; z += 7) {
-    streamPts.push(`${toX(getStreamCenterX(z)).toFixed(1)},${toY(z).toFixed(1)}`);
-  }
+  const riverPathD = (() => {
+    const parts: string[] = [];
+    for (let i = 0; i < RIVER_SPLINE_SAMPLES.length; i += 2) {
+      const s = RIVER_SPLINE_SAMPLES[i];
+      parts.push(
+        `${i === 0 ? 'M' : 'L'} ${toX(s.x).toFixed(1)} ${toY(s.z).toFixed(1)}`,
+      );
+    }
+    return `${parts.join(' ')} Z`;
+  })();
 
   const trailPts = hud.trailPoints
     .map((p) => `${toX(p.x).toFixed(1)},${toY(p.z).toFixed(1)}`)
@@ -315,25 +333,60 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
               </defs>
 
               <g mask="url(#worldmap-explored-mask)">
-                {/* 5 Countryside Regions */}
-                <circle cx={toX(-56)} cy={toY(-56)} r={96} fill="#315c3a" />
-                <circle cx={toX(72)} cy={toY(-52)} r={92} fill="#88c273" />
-                <circle cx={toX(60)} cy={toY(18)} r={98} fill="#76bd55" />
-                <circle cx={toX(-56)} cy={toY(64)} r={94} fill="#5e966c" />
-                <circle cx={toX(0)} cy={toY(-2)} r={56} fill="#66aa56" />
+                {/* 6 Countryside Regions (including Pinecrest Mountain Lake) */}
+                <circle cx={toX(-114)} cy={toY(-112)} r={82} fill="#4d796c" />
+                <circle cx={toX(-56)} cy={toY(-56)} r={86} fill="#315c3a" />
+                <circle cx={toX(72)} cy={toY(-52)} r={82} fill="#88c273" />
+                <circle cx={toX(60)} cy={toY(18)} r={86} fill="#76bd55" />
+                <circle cx={toX(-56)} cy={toY(64)} r={86} fill="#5e966c" />
+                <circle cx={toX(0)} cy={toY(-2)} r={48} fill="#66aa56" />
 
                 {/* Dirt Paths */}
-                <line x1={toX(0)} y1={toY(12)} x2={toX(0)} y2={toY(-8)} stroke="#d5b37c" strokeWidth={6} strokeLinecap="round" />
-                <line x1={toX(-8)} y1={toY(-6)} x2={toX(72)} y2={toY(-2)} stroke="#d5b37c" strokeWidth={5.5} strokeLinecap="round" />
-                <line x1={toX(-2)} y1={toY(-8)} x2={toX(-38)} y2={toY(-52)} stroke="#d5b37c" strokeWidth={5} strokeLinecap="round" />
-                <line x1={toX(10)} y1={toY(-10)} x2={toX(NORTH_BRIDGE_X)} y2={toY(NORTH_BRIDGE_Z)} stroke="#d5b37c" strokeWidth={5} strokeLinecap="round" />
-                <line x1={toX(NORTH_BRIDGE_X)} y1={toY(NORTH_BRIDGE_Z)} x2={toX(80)} y2={toY(-44)} stroke="#d5b37c" strokeWidth={5} strokeLinecap="round" />
-                <line x1={toX(-8)} y1={toY(6)} x2={toX(-54)} y2={toY(62)} stroke="#d5b37c" strokeWidth={5} strokeLinecap="round" />
+                <line x1={toX(0)} y1={toY(12)} x2={toX(0)} y2={toY(-8)} stroke="#d5b37c" strokeWidth={5} strokeLinecap="round" />
+                <line x1={toX(-8)} y1={toY(-6)} x2={toX(72)} y2={toY(-2)} stroke="#d5b37c" strokeWidth={4.5} strokeLinecap="round" />
+                <line x1={toX(-2)} y1={toY(-8)} x2={toX(-38)} y2={toY(-52)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
+                <line x1={toX(10)} y1={toY(-10)} x2={toX(NORTH_BRIDGE_X)} y2={toY(NORTH_BRIDGE_Z)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
+                <line x1={toX(NORTH_BRIDGE_X)} y1={toY(NORTH_BRIDGE_Z)} x2={toX(80)} y2={toY(-44)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
+                <line x1={toX(-8)} y1={toY(6)} x2={toX(-54)} y2={toY(62)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
 
-                {/* Brook & Timber Bridges */}
-                <polyline points={streamPts.join(' ')} fill="none" stroke="#57bce0" strokeWidth={9} strokeLinecap="round" />
-                <rect x={toX(BRIDGE_X) - 8} y={toY(BRIDGE_Z) - 4} width={16} height={8} rx={2} fill="#9d6d43" />
-                <rect x={toX(NORTH_BRIDGE_X) - 8} y={toY(NORTH_BRIDGE_Z) - 4} width={16} height={8} rx={2} fill="#9d6d43" />
+                {/* Shared Bramble River Closed Loop */}
+                <path
+                  d={riverPathD}
+                  fill="none"
+                  stroke="#39a7d4"
+                  strokeWidth={14}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={riverPathD}
+                  fill="none"
+                  stroke="#66cef0"
+                  strokeWidth={10.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+
+                {/* Pond Side Channel */}
+                <line
+                  x1={toX(POND_CHANNEL_START.x)}
+                  y1={toY(POND_CHANNEL_START.z)}
+                  x2={toX(POND_CHANNEL_END.x)}
+                  y2={toY(POND_CHANNEL_END.z)}
+                  stroke="#66cef0"
+                  strokeWidth={9}
+                  strokeLinecap="round"
+                />
+
+                {/* Pinecrest Alpine Lake */}
+                <circle
+                  cx={toX(PINECREST_LAKE_CENTER.x)}
+                  cy={toY(PINECREST_LAKE_CENTER.z)}
+                  r={(PINECREST_LAKE_RADIUS / worldSpan) * width}
+                  fill="#4bbde6"
+                  stroke="#2f90ba"
+                  strokeWidth={2}
+                />
 
                 {/* Sparkling Pond & Stepping-Stone Island */}
                 <circle
@@ -352,6 +405,37 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                   stroke="#4c8c3d"
                   strokeWidth={1}
                 />
+
+                {/* River Island (Boat-Only!) */}
+                <circle
+                  cx={toX(RIVER_ISLAND_POS.x)}
+                  cy={toY(RIVER_ISLAND_POS.z)}
+                  r={Math.max(6.5, (RIVER_ISLAND_RADIUS / worldSpan) * width)}
+                  fill="#78c463"
+                  stroke="#4c8c3d"
+                  strokeWidth={1.2}
+                />
+
+                {/* All 6 River Bridges */}
+                {RIVER_BRIDGES.map((br) => {
+                  const bx = toX(br.x);
+                  const by = toY(br.z);
+                  const deg = (-br.yaw * 180) / Math.PI;
+                  return (
+                    <rect
+                      key={br.id}
+                      x={bx - 8.5}
+                      y={by - 3.5}
+                      width={17}
+                      height={7}
+                      rx={2}
+                      fill={br.style === 'stone' ? '#dedad0' : '#9d6d43'}
+                      stroke="#3a2818"
+                      strokeWidth={1}
+                      transform={`rotate(${deg.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)})`}
+                    />
+                  );
+                })}
               </g>
 
               {/* Non-Overlapping Region Perimeter Badges */}
@@ -411,7 +495,9 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                           ? '#ffa940'
                           : c.type === 'clover'
                             ? '#3dff8b'
-                            : '#ff7b1c';
+                            : c.type === 'apple'
+                              ? '#ef4444'
+                              : '#ff7b1c';
                   const r =
                     c.type === 'golden_carrot'
                       ? 4.8
@@ -606,6 +692,101 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                 <text x={0} y={2.8} textAnchor="middle" fill="#ffffff" fontSize="7.5" fontWeight="900">
                   B
                 </text>
+              </g>
+
+              {/* 10 River Boat Docks (small boat icon markers along the river & Pinecrest Lake) */}
+              {RIVER_DOCKS.map((dock) => {
+                const dx = toX(dock.x);
+                const dy = toY(dock.z);
+                const isSelected = selectedPin?.key === `dock_${dock.id}`;
+                return (
+                  <g
+                    key={`map_dock_${dock.id}`}
+                    transform={`translate(${dx}, ${dy})`}
+                    onClick={() =>
+                      selectPinSafe({
+                        key: `dock_${dock.id}`,
+                        x: dock.x,
+                        z: dock.z,
+                        title: dock.name,
+                        subtitle: dock.isHomeDock
+                          ? 'Your favorite boat parks here! Hop in or start Hazel’s Pie Ferry.'
+                          : dock.isBeach
+                            ? 'Sandy boat landing — hop in or park your boat here!'
+                            : 'River boat dock — grab a boat for fast travel around Bramble River!',
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    {isSelected && (
+                      <circle cx={0} cy={0} r={10.5} fill="rgba(2, 132, 199, 0.25)" stroke="#0284c7" strokeWidth={1.8} />
+                    )}
+                    <circle cx={0} cy={0} r={5.6} fill="#0284c7" stroke="#ffffff" strokeWidth={1.2} />
+                    {/* Tiny cute boat silhouette */}
+                    <path d="M-3.5 0.6 L3.5 0.6 L2.3 3.1 L-2.3 3.1 Z" fill="#ffffff" />
+                    <path d="M0 -3.2 L0 0.4 L2.6 0.4 Z" fill="#ffe154" />
+                  </g>
+                );
+              })}
+
+              {/* Toad's Tackle & Boat Shop */}
+              <g
+                transform={`translate(${toX(TOAD_TACKLE_POS.x)}, ${toY(TOAD_TACKLE_POS.z)})`}
+                onClick={() =>
+                  selectPinSafe({
+                    key: 'toad_tackle',
+                    x: TOAD_TACKLE_POS.x,
+                    z: TOAD_TACKLE_POS.z,
+                    title: "Toad's Tackle & Boat Shop",
+                    subtitle: 'Unlock boats, paints, flags, decorations, River Quests, and upcoming fishing gear!',
+                    trackGoalId: 'toads_tackle',
+                  })
+                }
+                className="cursor-pointer"
+              >
+                <rect x={-5.8} y={-5.8} width={11.6} height={11.6} rx={3.2} fill="#0e7490" stroke="#ffffff" strokeWidth={1.4} />
+                <text x={0} y={2.9} textAnchor="middle" fill="#ffffff" fontSize="7.5" fontWeight="900">
+                  T
+                </text>
+              </g>
+
+              {/* Highland Waterfall River Race Start */}
+              <g
+                transform={`translate(${toX(WATERFALL_START_POS.x)}, ${toY(WATERFALL_START_POS.z)})`}
+                onClick={() =>
+                  selectPinSafe({
+                    key: 'river_race_start',
+                    x: WATERFALL_START_POS.x,
+                    z: WATERFALL_START_POS.z,
+                    title: 'Bramble River Race Start',
+                    subtitle: 'Time trial from Highland Waterfall to Village Dock! Win Gold (< 44s) for the River Captain Hat.',
+                    trackGoalId: 'highland_waterfall',
+                  })
+                }
+                className="cursor-pointer"
+              >
+                <circle cx={0} cy={0} r={6.8} fill="#0ea5e9" stroke="#ffffff" strokeWidth={1.6} />
+                <polygon points="-2.4,-3.4 4,-1.2 -2.4,1" fill="#ffe154" />
+                <line x1={-2.4} y1={-3.4} x2={-2.4} y2={4} stroke="#ffffff" strokeWidth={1.4} strokeLinecap="round" />
+              </g>
+
+              {/* Pinecrest Mountain Town */}
+              <g
+                transform={`translate(${toX(PINECREST_TOWN_POS.x)}, ${toY(PINECREST_TOWN_POS.z)})`}
+                onClick={() =>
+                  selectPinSafe({
+                    key: 'pinecrest_town',
+                    x: PINECREST_TOWN_POS.x,
+                    z: PINECREST_TOWN_POS.z,
+                    title: 'Pinecrest Mountain Town',
+                    subtitle: 'Cozy alpine lakeside village with timber cabins, lanterns, and calm fishing piers.',
+                    trackGoalId: 'pinecrest_town',
+                  })
+                }
+                className="cursor-pointer"
+              >
+                <polygon points="0,-7.5 6.8,4 -6.8,4" fill="#3b7a6c" stroke="#ffffff" strokeWidth={1.3} strokeLinejoin="round" />
+                <polygon points="0,-7.5 2.4,-2.5 -2.4,-2.5" fill="#ffffff" />
               </g>
 
               {/* Hop Dash Trial Start Gates (Crisp Orange Flag Badges) */}

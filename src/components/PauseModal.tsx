@@ -16,6 +16,7 @@ import {
 import { User } from 'firebase/auth';
 import { useState } from 'react';
 import { ControlScheme, GameSettings } from '../game/types';
+import { BABY_BUNNIES } from '../game/worldData';
 
 interface PauseModalProps {
   user: User | null;
@@ -168,7 +169,7 @@ export function PauseModal({
             className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-[#f5a7c0] bg-[#fff5f8] px-3 py-2.5 text-xs font-extrabold text-[#a81c4e] transition-colors hover:bg-[#ffe8f0]"
           >
             <Heart className="h-4 w-4 fill-[#ec4880] text-[#ec4880]" />
-            <span>Lost Bunnies ({rescuedCount}/24)</span>
+            <span>Lost Bunnies ({rescuedCount}/{BABY_BUNNIES.length})</span>
           </button>
 
           <button

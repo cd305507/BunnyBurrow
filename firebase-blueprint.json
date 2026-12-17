@@ -157,6 +157,14 @@
           "type": "object",
           "description": "Optional Burrow Garden state including 12 real-time crop patches, seed pouch, and harvest totals."
         },
+        "apples": {
+          "type": "integer",
+          "description": "Optional harvested orchard apples count."
+        },
+        "boating": {
+          "type": "object",
+          "description": "Optional Bramble River boating unlocks, boat customizations, golden ring trails, sunken chests, river quests, and River Race best time & ghost."
+        },
         "bouncedMushrooms": {
           "type": "array"
         },

@@ -7,6 +7,7 @@ import {
   SCARF_PALETTES,
   ScarfColorId,
 } from './types';
+import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import {
   BABY_BUNNIES,
   LANDMARKS,
@@ -49,6 +50,15 @@ interface RuntimeBaby {
   pauseTimer: number;
   celebrateTimer: number;
   phaseOffset: number;
+  // Smooth damped animation channels (prevents jumping jitter & snapping)
+  moveBlend: number;
+  hopHeight: number;
+  tiltX: number;
+  tiltZ: number;
+  bodyYawOffset: number;
+  scaleX: number;
+  scaleY: number;
+  groundY: number;
 }
 
 interface FloatingParticle {
@@ -182,40 +192,41 @@ function getVillageSlot(index: number): {
   // 8 play near Stone Well (0, -7) with generous breathing room
   if (index < 8) {
     const angle = (index / 8) * Math.PI * 2 + 0.35;
-    const rad = 3.1 + (index % 2) * 0.95;
+    const rad = 3.8 + (index % 2) * 1.25;
     return {
       x: 0.0 + Math.cos(angle) * rad,
       z: -7.0 + Math.sin(angle) * rad,
       role: 'well',
     };
   }
-  // 8 wander around sunny Cloverfield Square & burrow lane
+  // 8 wander around sunny expanded Cloverfield Square & burrow lane
   if (index < 16) {
     const spots: Array<[number, number]> = [
-      [4.2, -1.8],
-      [-6.8, 1.4],
-      [5.4, 3.8],
-      [-7.8, -6.5],
-      [3.8, -12.6],
-      [-4.6, -13.8],
-      [7.6, -1.4],
-      [-2.4, 5.2],
+      [5.8, -1.0],
+      [-8.5, 2.2],
+      [6.5, 6.2],
+      [-10.2, -7.2],
+      [4.5, -14.2],
+      [-6.4, -15.5],
+      [9.2, -1.2],
+      [-3.6, 8.2],
     ];
     const [x, z] = spots[index - 8];
     return { x, z, role: 'wander' };
   }
-  // 8 cozy sun-nappers on sunny clover patches near square edges
+  // Cozy sun-nappers on sunny clover patches near square edges & riverside dock
   const napSpots: Array<[number, number]> = [
-    [-9.5, 8.8],
-    [7.8, 7.6],
-    [-11.8, -16.2],
-    [13.8, -7.8],
-    [2.6, 8.6],
-    [-5.8, 9.2],
-    [14.2, -2.5],
-    [-13.4, -7.8],
+    [-11.8, 12.2],
+    [6.5, 13.5],
+    [-12.2, -19.5],
+    [13.5, -3.0],
+    [3.8, 14.5],
+    [-6.2, 13.5],
+    [14.0, 2.8],
+    [-16.5, -8.5],
+    [16.8, 13.5],
   ];
-  const [x, z] = napSpots[index - 16];
+  const [x, z] = napSpots[(index - 16) % napSpots.length];
   return { x, z, role: 'nap' };
 }
 
@@ -241,10 +252,24 @@ export function createBabyBunnySystem(
   const glintGeo = new THREE.SphereGeometry(0.015, 6, 6);
   const blushGeo = new THREE.SphereGeometry(0.056, 8, 8);
   blushGeo.scale(1.15, 0.72, 0.42);
-  const earOuterGeo = new THREE.CapsuleGeometry(0.052, 0.21, 6, 10);
-  earOuterGeo.scale(1.02, 1.0, 0.56);
-  const earInnerGeo = new THREE.CapsuleGeometry(0.03, 0.145, 6, 8);
-  earInnerGeo.scale(1.0, 1.0, 0.45);
+  const leftBabyEarGeos = createCurvedBunnyEarGeometries({
+    side: -1,
+    length: 0.36,
+    maxWidth: 0.074,
+    maxDepth: 0.049,
+    heightSegs: 12,
+    radialSegs: 12,
+    curveStrength: 0.9,
+  });
+  const rightBabyEarGeos = createCurvedBunnyEarGeometries({
+    side: 1,
+    length: 0.36,
+    maxWidth: 0.074,
+    maxDepth: 0.049,
+    heightSegs: 12,
+    radialSegs: 12,
+    curveStrength: 0.9,
+  });
   const armGeo = new THREE.SphereGeometry(0.068, 8, 8);
   armGeo.scale(0.88, 1.15, 0.9);
   const footGeo = new THREE.SphereGeometry(0.088, 10, 8);
@@ -286,6 +311,9 @@ export function createBabyBunnySystem(
           color: pal.innerEar,
           roughness: 0.72,
           metalness: 0,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         }),
       );
     }
@@ -322,7 +350,11 @@ export function createBabyBunnySystem(
     color: 0xf69aa8,
     roughness: 0.85,
     transparent: true,
-    opacity: 0.6,
+    opacity: 0.58,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   const bubbleTex = createExclamationBubbleTexture();
@@ -438,7 +470,7 @@ export function createBabyBunnySystem(
 
     const contactShadow = new THREE.Mesh(shadowGeo, contactShadowMat);
     contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.y = 0.02;
+    contactShadow.position.y = 0.04;
     root.add(contactShadow);
 
     // Round chubby baby torso
@@ -447,8 +479,9 @@ export function createBabyBunnySystem(
     torso.castShadow = true;
     bodyPivot.add(torso);
 
+    // Positioned cleanly proud of torso front (0.165 + 0.1116 > 0.2597) to eliminate Z-fighting
     const belly = new THREE.Mesh(bellyGeo, bellyMat);
-    belly.position.set(0, 0.27, 0.14);
+    belly.position.set(0, 0.27, 0.165);
     bodyPivot.add(belly);
 
     // Tiny cozy scarf around the neck
@@ -472,30 +505,29 @@ export function createBabyBunnySystem(
     headGroup.add(headMesh);
 
     const snout = new THREE.Mesh(snoutGeo, bellyMat);
-    snout.position.set(0, -0.04, 0.2);
+    snout.position.set(0, -0.04, 0.205);
     const nose = new THREE.Mesh(noseGeo, noseMat);
-    nose.position.set(0, -0.008, 0.255);
+    nose.position.set(0, -0.008, 0.26);
     headGroup.add(snout, nose);
 
     [-1, 1].forEach((side) => {
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
-      eye.position.set(side * 0.105, 0.042, 0.19);
+      eye.position.set(side * 0.105, 0.042, 0.194);
       const glint = new THREE.Mesh(glintGeo, glintMat);
-      glint.position.set(side * 0.105 + 0.013, 0.058, 0.224);
+      glint.position.set(side * 0.105 + 0.012, 0.056, 0.232);
       const blush = new THREE.Mesh(blushGeo, blushMat);
-      blush.position.set(side * 0.15, -0.032, 0.175);
+      blush.position.set(side * 0.156, -0.032, 0.184);
       blush.rotation.y = side * 0.45;
       headGroup.add(eye, glint, blush);
     });
 
-    const buildBabyEar = (side: number) => {
+    const buildBabyEar = (side: -1 | 1) => {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.095, 0.17, -0.01);
-      const outer = new THREE.Mesh(earOuterGeo, furMat);
-      outer.position.y = 0.135;
+      pivot.position.set(side * 0.095, 0.155, -0.015);
+      const earGeos = side === -1 ? leftBabyEarGeos : rightBabyEarGeos;
+      const outer = new THREE.Mesh(earGeos.outerGeo, furMat);
       outer.castShadow = true;
-      const inner = new THREE.Mesh(earInnerGeo, innerEarMat);
-      inner.position.set(0, 0.13, 0.02);
+      const inner = new THREE.Mesh(earGeos.innerGeo, innerEarMat);
       pivot.add(outer, inner);
       return pivot;
     };
@@ -567,6 +599,14 @@ export function createBabyBunnySystem(
       pauseTimer: (idx % 5) * 0.8,
       celebrateTimer: 0,
       phaseOffset: idx * 0.93,
+      moveBlend: 0,
+      hopHeight: 0,
+      tiltX: 0,
+      tiltZ: 0,
+      bodyYawOffset: 0,
+      scaleX: 1,
+      scaleY: 1,
+      groundY: startY,
     });
   });
 
@@ -575,12 +615,21 @@ export function createBabyBunnySystem(
     b.x = b.homeX;
     b.z = b.homeZ;
     b.y = getWalkableHeight(b.x, b.z);
+    b.groundY = b.y;
+    b.moveBlend = 0;
+    b.hopHeight = 0;
+    b.tiltX = 0;
+    b.tiltZ = 0;
+    b.bodyYawOffset = 0;
+    b.scaleX = 1;
+    b.scaleY = 1;
     b.bubbleSprite.visible = false;
     b.bubbleMat.opacity = 0;
     b.root.position.set(b.x, b.y, b.z);
     b.bodyPivot.position.set(0, 0, 0);
     b.bodyPivot.rotation.set(0, 0, 0);
     b.bodyPivot.scale.set(1, 1, 1);
+    b.contactShadow.scale.setScalar(1);
   };
 
   const syncRescued = (rescuedIds: string[]) => {
@@ -595,12 +644,21 @@ export function createBabyBunnySystem(
         b.x = b.def.x;
         b.z = b.def.z;
         b.y = getLostY(b.def);
+        b.groundY = b.y;
+        b.moveBlend = 0;
+        b.hopHeight = 0;
+        b.tiltX = 0;
+        b.tiltZ = 0;
+        b.bodyYawOffset = 0;
+        b.scaleX = 1;
+        b.scaleY = 1;
         b.reunionTimer = 0;
         b.followTimer = 0;
         b.root.position.set(b.x, b.y, b.z);
         b.bodyPivot.position.set(0, 0, 0);
         b.bodyPivot.rotation.set(0, 0, 0);
         b.bodyPivot.scale.set(1, 1, 1);
+        b.contactShadow.scale.setScalar(1);
       }
     }
   };
@@ -609,9 +667,10 @@ export function createBabyBunnySystem(
     const entry = entries.find((b) => b.def.id === id && b.mode === 'lost');
     if (!entry) return null;
     entry.mode = 'reunion';
-    entry.reunionTimer = 1.65;
+    entry.reunionTimer = 1.6;
     entry.followTimer = 15.0;
     entry.followTrailTimer = 0;
+    entry.hopPhase = 0;
     entry.bubbleSprite.visible = false;
     entry.bubbleMat.opacity = 0;
     entry.yaw = Math.atan2(playerPos.x - entry.x, playerPos.z - entry.z);
@@ -622,7 +681,7 @@ export function createBabyBunnySystem(
   const triggerVillageCelebrate = (id: string) => {
     const entry = entries.find((b) => b.def.id === id && b.mode === 'village');
     if (!entry) return;
-    entry.celebrateTimer = 1.4;
+    entry.celebrateTimer = 1.3;
     spawnHeartsBurst(entry.x, entry.y, entry.z, 6);
   };
 
@@ -811,7 +870,7 @@ export function createBabyBunnySystem(
       const dzP = playerPos.z - b.z;
       const distToPlayer = Math.hypot(dxP, dzP);
 
-      // LOST STATE: sit, shiver gently, look around, soft pulsing "!" bubble from ~15m away
+      // LOST STATE: sit, gentle cozy tremble, look around, soft pulsing "!" bubble from ~15m away
       if (b.mode === 'lost') {
         // Phone-friendly LOD: skip per-frame animations when > 32m away
         if (distToPlayer > 32) {
@@ -822,24 +881,26 @@ export function createBabyBunnySystem(
           continue;
         }
 
-        const shiver = Math.sin(time * 24 + b.phaseOffset) * 0.014;
-        const lookAround = Math.sin(time * 1.35 + b.phaseOffset) * 0.52;
-        b.bodyPivot.position.set(shiver, Math.abs(Math.sin(time * 3 + b.phaseOffset)) * 0.012, 0);
+        const shiver = Math.sin(time * 8.5 + b.phaseOffset) * 0.008;
+        const lookAround = Math.sin(time * 1.35 + b.phaseOffset) * 0.48;
+        const gentleBob = (Math.sin(time * 2.8 + b.phaseOffset) * 0.5 + 0.5) * 0.012;
+        b.bodyPivot.position.set(shiver, gentleBob, 0);
         b.bodyPivot.scale.set(1, 1, 1);
-        b.bodyPivot.rotation.set(0.04, 0, shiver * 1.2);
-        b.headGroup.rotation.set(0.08, lookAround, Math.sin(time * 2 + b.phaseOffset) * 0.06);
-        b.leftEar.rotation.set(0.18, 0, 0.55 + Math.sin(time * 8 + b.phaseOffset) * 0.08);
-        b.rightEar.rotation.set(0.18, 0, -0.55 - Math.sin(time * 8 + b.phaseOffset) * 0.08);
+        b.bodyPivot.rotation.set(0.04, 0, shiver * 0.9);
+        b.headGroup.rotation.set(0.08, lookAround, Math.sin(time * 1.9 + b.phaseOffset) * 0.05);
+        b.leftEar.rotation.set(0.18, 0, 0.52 + Math.sin(time * 4.5 + b.phaseOffset) * 0.06);
+        b.rightEar.rotation.set(0.18, 0, -0.52 - Math.sin(time * 4.5 + b.phaseOffset) * 0.06);
         b.leftArm.position.y = 0.28;
         b.rightArm.position.y = 0.28;
+        b.contactShadow.scale.setScalar(1);
 
         // Visible from ~15m away (fades smoothly 15m -> 17.5m)
         if (distToPlayer <= 17.5) {
           b.bubbleSprite.visible = true;
           const fade = THREE.MathUtils.clamp((17.5 - distToPlayer) / 2.5, 0, 1);
-          const pulse = 0.92 + Math.sin(time * 4.2 + b.phaseOffset) * 0.11;
-          b.bubbleMat.opacity = fade * (0.85 + Math.sin(time * 3.8 + b.phaseOffset) * 0.12);
-          b.bubbleSprite.position.y = 1.34 + Math.sin(time * 3.4 + b.phaseOffset) * 0.08;
+          const pulse = 0.94 + Math.sin(time * 3.8 + b.phaseOffset) * 0.08;
+          b.bubbleMat.opacity = fade * (0.88 + Math.sin(time * 3.4 + b.phaseOffset) * 0.1);
+          b.bubbleSprite.position.y = 1.34 + Math.sin(time * 3.0 + b.phaseOffset) * 0.07;
           b.bubbleSprite.scale.set(0.66 * pulse, 0.66 * pulse, 1);
         } else {
           b.bubbleSprite.visible = false;
@@ -848,30 +909,47 @@ export function createBabyBunnySystem(
         continue;
       }
 
-      // REUNION STATE: joyful hops & ear wiggles before hopping home behind player
+      // REUNION STATE: 2 smooth, full-arc joyful hops that land cleanly before following
       if (b.mode === 'reunion') {
-        b.reunionTimer -= dt;
-        const p = 1 - Math.max(0, b.reunionTimer) / 1.65;
-        const hop = Math.abs(Math.sin(p * Math.PI * 3.5)) * 0.48;
+        b.reunionTimer = Math.max(0, b.reunionTimer - dt);
+        const p = 1 - b.reunionTimer / 1.6;
+        // 2 complete smooth hops (starts at 0, lands cleanly at 0 at p=0.5 and p=1.0)
+        const rawArc = Math.abs(Math.sin(p * Math.PI * 2));
+        const targetHop = Math.pow(rawArc, 1.18) * 0.42;
+        const targetScaleY = 1 + targetHop * 0.22;
+        const targetScaleX = 1 / Math.sqrt(targetScaleY);
         const faceYaw = Math.atan2(dxP, dzP);
-        b.yaw = dampAngle(b.yaw, faceYaw, 10, dt);
+        b.yaw = dampAngle(b.yaw, faceYaw, 9, dt);
         b.root.rotation.y = b.yaw;
-        b.bodyPivot.position.set(0, hop, 0);
-        b.bodyPivot.scale.set(1 - hop * 0.14, 1 + hop * 0.24, 1 - hop * 0.14);
-        b.bodyPivot.rotation.set(0, Math.sin(p * Math.PI * 2) * 0.35, 0);
-        b.headGroup.rotation.set(-0.15, 0, Math.sin(time * 12) * 0.12);
-        b.leftEar.rotation.set(-0.22, 0, 0.24 + Math.sin(time * 18) * 0.18);
-        b.rightEar.rotation.set(-0.22, 0, -0.24 - Math.sin(time * 18) * 0.18);
-        b.leftArm.position.y = 0.38 + hop * 0.16;
-        b.rightArm.position.y = 0.38 + hop * 0.16;
+
+        b.hopHeight = THREE.MathUtils.damp(b.hopHeight, targetHop, 18, dt);
+        b.scaleY = THREE.MathUtils.damp(b.scaleY, targetScaleY, 16, dt);
+        b.scaleX = THREE.MathUtils.damp(b.scaleX, targetScaleX, 16, dt);
+        b.bodyYawOffset = THREE.MathUtils.damp(b.bodyYawOffset, Math.sin(p * Math.PI * 2) * 0.24, 14, dt);
+        b.tiltX = THREE.MathUtils.damp(b.tiltX, -targetHop * 0.14, 14, dt);
+
+        b.bodyPivot.position.set(0, b.hopHeight, 0);
+        b.bodyPivot.scale.set(b.scaleX, b.scaleY, b.scaleX);
+        b.bodyPivot.rotation.set(b.tiltX, b.bodyYawOffset, 0);
+        b.contactShadow.scale.setScalar(Math.max(0.55, 1 - b.hopHeight * 0.72));
+
+        b.headGroup.rotation.x = THREE.MathUtils.damp(b.headGroup.rotation.x, -0.14, 12, dt);
+        b.headGroup.rotation.y = THREE.MathUtils.damp(b.headGroup.rotation.y, 0, 12, dt);
+        b.headGroup.rotation.z = THREE.MathUtils.damp(b.headGroup.rotation.z, Math.sin(p * Math.PI * 4) * 0.09, 12, dt);
+        const earWiggle = Math.sin(p * Math.PI * 4) * 0.12;
+        b.leftEar.rotation.set(-0.2 + earWiggle * 0.5, 0, 0.22 + earWiggle);
+        b.rightEar.rotation.set(-0.2 + earWiggle * 0.5, 0, -0.22 - earWiggle);
+        b.leftArm.position.y = 0.34 + b.hopHeight * 0.16;
+        b.rightArm.position.y = 0.34 + b.hopHeight * 0.16;
 
         if (b.reunionTimer <= 0) {
           b.mode = 'following';
+          b.hopPhase = 0;
         }
         continue;
       }
 
-      // FOLLOWING STATE: hops joyfully behind player with a pastel hop trail, then settles in village
+      // FOLLOWING STATE: hops smoothly behind player with a pastel hop trail, then settles in village
       if (b.mode === 'following') {
         followingRank += 1;
         b.followTimer -= dt;
@@ -888,35 +966,64 @@ export function createBabyBunnySystem(
         const distT = Math.hypot(dxT, dzT);
 
         let speed = 0;
-        if (distT > 0.45) {
-          const moveSpeed = Math.min(9.5, 4.4 + distT * 0.85);
+        if (distT > 0.5) {
+          const moveSpeed = Math.min(8.8, 4.2 + distT * 0.8);
           const step = Math.min(distT, moveSpeed * dt);
           b.x += (dxT / distT) * step;
           b.z += (dzT / distT) * step;
-          b.yaw = dampAngle(b.yaw, Math.atan2(dxT, dzT), 10, dt);
+          b.yaw = dampAngle(b.yaw, Math.atan2(dxT, dzT), 9, dt);
           speed = moveSpeed;
         } else {
           b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 7, dt);
         }
 
-        b.y = getWalkableHeight(b.x, b.z);
-        b.root.position.set(b.x, b.y, b.z);
+        const rawGroundY = getWalkableHeight(b.x, b.z);
+        b.y = rawGroundY;
+        b.groundY = THREE.MathUtils.damp(b.groundY, rawGroundY, 16, dt);
+        b.root.position.set(b.x, b.groundY, b.z);
         b.root.rotation.y = b.yaw;
 
-        if (speed > 0.3) {
-          b.hopPhase += dt * 13;
-          if (b.followTrailTimer <= 0) {
-            b.followTrailTimer = 0.22;
-            spawnTrailPuff(b.x, b.y, b.z);
+        const targetMove = speed > 0.25 ? Math.min(1, speed / 4.2) : 0;
+        b.moveBlend = THREE.MathUtils.damp(b.moveBlend, targetMove, 8, dt);
+
+        if (b.moveBlend > 0.05) {
+          b.hopPhase += dt * (6.2 + b.moveBlend * 2.4);
+          if (speed > 0.3 && b.followTrailTimer <= 0) {
+            b.followTrailTimer = 0.26;
+            spawnTrailPuff(b.x, b.groundY, b.z);
           }
+        } else {
+          // Smoothly finish current hop cycle cleanly on the ground
+          const nearestRest = Math.round(b.hopPhase / Math.PI) * Math.PI;
+          b.hopPhase = THREE.MathUtils.damp(b.hopPhase, nearestRest, 10, dt);
         }
-        const hop = speed > 0.3 ? Math.abs(Math.sin(b.hopPhase)) * 0.28 : Math.abs(Math.sin(time * 4)) * 0.04;
-        b.bodyPivot.position.set(0, hop, 0);
-        b.bodyPivot.scale.set(1, 1 + hop * 0.25, 1);
-        b.bodyPivot.rotation.set(speed > 0.3 ? Math.cos(b.hopPhase) * 0.14 : 0, 0, 0);
-        b.headGroup.rotation.set(0, 0, 0);
-        b.leftEar.rotation.set(-0.12 + Math.sin(b.hopPhase) * 0.15, 0, 0.2);
-        b.rightEar.rotation.set(-0.12 + Math.sin(b.hopPhase) * 0.15, 0, -0.2);
+
+        const hopArc = Math.pow(Math.abs(Math.sin(b.hopPhase)), 1.2) * 0.25 * b.moveBlend;
+        const idleBreath = (1 - b.moveBlend) * (Math.sin(time * 2.6 + b.phaseOffset) * 0.5 + 0.5) * 0.014;
+        const targetHop = hopArc + idleBreath;
+        const targetScaleY = 1 + hopArc * 0.36;
+        const targetScaleX = 1 / Math.sqrt(targetScaleY);
+        const targetTiltX = Math.cos(b.hopPhase) * 0.11 * b.moveBlend;
+
+        b.hopHeight = THREE.MathUtils.damp(b.hopHeight, targetHop, 18, dt);
+        b.scaleY = THREE.MathUtils.damp(b.scaleY, targetScaleY, 14, dt);
+        b.scaleX = THREE.MathUtils.damp(b.scaleX, targetScaleX, 14, dt);
+        b.tiltX = THREE.MathUtils.damp(b.tiltX, targetTiltX, 12, dt);
+        b.bodyYawOffset = THREE.MathUtils.damp(b.bodyYawOffset, 0, 12, dt);
+
+        b.bodyPivot.position.set(0, b.hopHeight, 0);
+        b.bodyPivot.scale.set(b.scaleX, b.scaleY, b.scaleX);
+        b.bodyPivot.rotation.set(b.tiltX, b.bodyYawOffset, 0);
+        b.contactShadow.scale.setScalar(Math.max(0.6, 1 - b.hopHeight * 0.72));
+
+        b.headGroup.rotation.x = THREE.MathUtils.damp(b.headGroup.rotation.x, 0, 10, dt);
+        b.headGroup.rotation.y = THREE.MathUtils.damp(b.headGroup.rotation.y, 0, 10, dt);
+        b.headGroup.rotation.z = THREE.MathUtils.damp(b.headGroup.rotation.z, 0, 10, dt);
+        const earSway = Math.sin(b.hopPhase - 0.5) * 0.11 * b.moveBlend;
+        b.leftEar.rotation.set(-0.1 + earSway, 0, 0.2);
+        b.rightEar.rotation.set(-0.1 + earSway, 0, -0.2);
+        b.leftArm.position.y = 0.33;
+        b.rightArm.position.y = 0.33;
 
         const distVillage = Math.hypot(b.x - 0, b.z - -6);
         if (b.followTimer <= 0 || (distVillage < 14.5 && b.followTimer < 12.5)) {
@@ -935,86 +1042,131 @@ export function createBabyBunnySystem(
         b.celebrateTimer = Math.max(0, b.celebrateTimer - dt);
       }
 
+      const clampOutOfKeepOutZones = (tx: number, tz: number): [number, number] => {
+        let cx = tx;
+        let cz = tz;
+        if (keepOutZones) {
+          for (const z of keepOutZones) {
+            const kdx = cx - z.x;
+            const kdz = cz - z.z;
+            const kd = Math.hypot(kdx, kdz);
+            const safeRad = z.radius + 0.25;
+            if (kd < safeRad) {
+              const nx = kd > 0.001 ? kdx / kd : Math.cos(b.phaseOffset);
+              const nz = kd > 0.001 ? kdz / kd : Math.sin(b.phaseOffset);
+              cx = z.x + nx * safeRad;
+              cz = z.z + nz * safeRad;
+            }
+          }
+        }
+        return [cx, cz];
+      };
+
       let moveSpeed = 0;
       const gatherRank = gatherCandidates.findIndex((c) => c.entry === b);
       const wantsGather = gatherRank !== -1;
 
       if (b.celebrateTimer > 0) {
-        b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 10, dt);
-        const hop = Math.abs(Math.sin(time * 12 + b.phaseOffset)) * 0.34;
-        b.bodyPivot.position.set(0, hop, 0);
-        b.bodyPivot.scale.set(1, 1 + hop * 0.2, 1);
-        b.bodyPivot.rotation.set(0, 0, 0);
-        b.headGroup.rotation.set(-0.12, 0, Math.sin(time * 10) * 0.1);
-        b.leftEar.rotation.set(-0.18, 0, 0.22);
-        b.rightEar.rotation.set(-0.18, 0, -0.22);
+        b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 9, dt);
+        const p = 1 - b.celebrateTimer / 1.3;
+        // 2 smooth joyful hops that begin & land cleanly at y = 0
+        const targetHop = Math.pow(Math.abs(Math.sin(p * Math.PI * 2)), 1.2) * 0.3;
+        const targetScaleY = 1 + targetHop * 0.24;
+        const targetScaleX = 1 / Math.sqrt(targetScaleY);
+
+        b.hopHeight = THREE.MathUtils.damp(b.hopHeight, targetHop, 18, dt);
+        b.scaleY = THREE.MathUtils.damp(b.scaleY, targetScaleY, 14, dt);
+        b.scaleX = THREE.MathUtils.damp(b.scaleX, targetScaleX, 14, dt);
+        b.tiltX = THREE.MathUtils.damp(b.tiltX, -targetHop * 0.12, 14, dt);
+        b.bodyYawOffset = THREE.MathUtils.damp(b.bodyYawOffset, 0, 12, dt);
+
+        b.bodyPivot.position.set(0, b.hopHeight, 0);
+        b.bodyPivot.scale.set(b.scaleX, b.scaleY, b.scaleX);
+        b.bodyPivot.rotation.set(b.tiltX, b.bodyYawOffset, 0);
+        b.contactShadow.scale.setScalar(Math.max(0.6, 1 - b.hopHeight * 0.72));
+
+        b.headGroup.rotation.x = THREE.MathUtils.damp(b.headGroup.rotation.x, -0.1, 12, dt);
+        b.headGroup.rotation.y = THREE.MathUtils.damp(b.headGroup.rotation.y, 0, 12, dt);
+        b.headGroup.rotation.z = THREE.MathUtils.damp(b.headGroup.rotation.z, Math.sin(p * Math.PI * 4) * 0.08, 12, dt);
+        b.leftEar.rotation.set(-0.16, 0, 0.22);
+        b.rightEar.rotation.set(-0.16, 0, -0.22);
         b.root.rotation.y = b.yaw;
         continue;
       }
 
-      if (wantsGather && distToPlayer > 3.1) {
+      if (wantsGather && distToPlayer > 3.25) {
         // Polite 3-baby greeting halo (~3.1m radius) behind/beside the player
         const spreadAngle = playerYaw + Math.PI + (gatherRank - 1) * 0.72;
-        const gx = playerPos.x + Math.sin(spreadAngle) * 3.05;
-        const gz = playerPos.z + Math.cos(spreadAngle) * 3.05;
+        const rawGx = playerPos.x + Math.sin(spreadAngle) * 3.05;
+        const rawGz = playerPos.z + Math.cos(spreadAngle) * 3.05;
+        const [gx, gz] = clampOutOfKeepOutZones(rawGx, rawGz);
         // Stay within Cloverfield Village bounds so they don't leave town
         if (Math.hypot(gx, gz + 5) < 15.5) {
           const dxG = gx - b.x;
           const dzG = gz - b.z;
           const dG = Math.hypot(dxG, dzG);
-          if (dG > 0.35) {
-            moveSpeed = 2.45;
+          if (dG > 0.55) {
+            moveSpeed = Math.min(2.35, 1.1 + dG * 0.9);
             const step = Math.min(dG, moveSpeed * dt);
             b.x += (dxG / dG) * step;
             b.z += (dzG / dG) * step;
-            b.yaw = dampAngle(b.yaw, Math.atan2(dxG, dzG), 8.5, dt);
+            b.yaw = dampAngle(b.yaw, Math.atan2(dxG, dzG), 7.5, dt);
+          } else {
+            b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 7, dt);
           }
         }
-      } else if (wantsGather && distToPlayer < 2.2) {
+      } else if (wantsGather && distToPlayer < 2.05) {
         // Gently back up a tiny step if player walks right into a greeting baby
         const awayX = b.x - playerPos.x;
         const awayZ = b.z - playerPos.z;
         const awayD = Math.hypot(awayX, awayZ) || 1;
-        moveSpeed = 1.65;
+        moveSpeed = 1.45;
         b.x += (awayX / awayD) * moveSpeed * dt;
         b.z += (awayZ / awayD) * moveSpeed * dt;
-        b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 8, dt);
+        b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 7, dt);
       } else if (wantsGather) {
-        b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 8, dt);
+        b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 7, dt);
       } else if (b.villageRole === 'well') {
         // Cheerfully orbit and play around the Stone Well (0, -7)
-        const orbitAngle = time * 0.42 + b.phaseOffset;
-        const rad = 2.85 + (b.phaseOffset % 1.0) * 0.95;
-        const tx = 0.0 + Math.cos(orbitAngle) * rad;
-        const tz = -7.0 + Math.sin(orbitAngle) * rad;
+        const orbitAngle = time * 0.4 + b.phaseOffset;
+        const rad = 2.95 + (b.phaseOffset % 1.0) * 0.95;
+        const [tx, tz] = clampOutOfKeepOutZones(
+          0.0 + Math.cos(orbitAngle) * rad,
+          -7.0 + Math.sin(orbitAngle) * rad,
+        );
         const dx = tx - b.x;
         const dz = tz - b.z;
         const d = Math.hypot(dx, dz);
-        if (d > 0.08) {
-          moveSpeed = Math.min(1.9, d * 2.5);
+        if (d > 0.14) {
+          moveSpeed = Math.min(1.8, d * 2.0);
           b.x += (dx / d) * moveSpeed * dt;
           b.z += (dz / d) * moveSpeed * dt;
-          b.yaw = dampAngle(b.yaw, Math.atan2(dx, dz), 7, dt);
+          b.yaw = dampAngle(b.yaw, Math.atan2(dx, dz), 6.5, dt);
         }
       } else if (b.villageRole === 'wander') {
         if (b.pauseTimer > 0) {
           b.pauseTimer -= dt;
         } else {
-          const dx = b.targetX - b.x;
-          const dz = b.targetZ - b.z;
+          const [tx, tz] = clampOutOfKeepOutZones(b.targetX, b.targetZ);
+          const dx = tx - b.x;
+          const dz = tz - b.z;
           const d = Math.hypot(dx, dz);
-          if (d < 0.35) {
-            b.pauseTimer = 1.6 + ((b.phaseOffset * 1.7) % 2.4);
+          if (d < 0.4) {
+            b.pauseTimer = 1.8 + ((b.phaseOffset * 1.7) % 2.4);
             const a = time * 1.7 + b.phaseOffset * 3.1;
             const r = 1.6 + ((b.phaseOffset * 2.3) % 2.1);
-            b.targetX = b.homeX + Math.cos(a) * r;
-            b.targetZ = b.homeZ + Math.sin(a) * r;
+            const [nextX, nextZ] = clampOutOfKeepOutZones(
+              b.homeX + Math.cos(a) * r,
+              b.homeZ + Math.sin(a) * r,
+            );
+            b.targetX = nextX;
+            b.targetZ = nextZ;
           } else {
-            moveSpeed = 1.75;
+            moveSpeed = 1.65;
             const step = Math.min(d, moveSpeed * dt);
             b.x += (dx / d) * step;
             b.z += (dz / d) * step;
-            b.yaw = dampAngle(b.yaw, Math.atan2(dx, dz), 7, dt);
+            b.yaw = dampAngle(b.yaw, Math.atan2(dx, dz), 6.5, dt);
           }
         }
       }
@@ -1028,45 +1180,85 @@ export function createBabyBunnySystem(
           if (kd < z.radius) {
             const nx = kd > 0.001 ? kdx / kd : Math.cos(b.phaseOffset);
             const nz = kd > 0.001 ? kdz / kd : Math.sin(b.phaseOffset);
-            const push = Math.min(z.radius - kd, 3.2 * dt);
+            const push = Math.min(z.radius - kd, 2.6 * dt);
             b.x += nx * push;
             b.z += nz * push;
-            moveSpeed = Math.max(moveSpeed, 1.5);
+            if (push > 0.01) {
+              moveSpeed = Math.max(moveSpeed, 1.2);
+            }
           }
         }
       }
 
-      b.y = getWalkableHeight(b.x, b.z);
-      b.root.position.set(b.x, b.y, b.z);
+      const rawGroundY = getWalkableHeight(b.x, b.z);
+      b.y = rawGroundY;
+      b.groundY = THREE.MathUtils.damp(b.groundY, rawGroundY, 14, dt);
+      b.root.position.set(b.x, b.groundY, b.z);
       b.root.rotation.y = b.yaw;
 
       if (b.villageRole === 'nap' && distToPlayer > 3.2) {
         // Cozy upright sun-doze pose with gentle breathing (natural proportions, no squishing)
-        const breath = Math.sin(time * 1.8 + b.phaseOffset) * 0.018;
-        b.bodyPivot.position.set(0, 0, 0);
-        b.bodyPivot.scale.set(1 + breath * 0.6, 1 - breath * 0.4, 1 + breath * 0.6);
-        b.bodyPivot.rotation.set(0.04, 0, Math.sin(time * 0.9 + b.phaseOffset) * 0.03);
-        b.headGroup.rotation.set(0.24 + Math.sin(time * 1.4 + b.phaseOffset) * 0.05, 0.14, 0.08);
+        const breath = Math.sin(time * 1.8 + b.phaseOffset) * 0.016;
+        b.moveBlend = THREE.MathUtils.damp(b.moveBlend, 0, 8, dt);
+        b.hopHeight = THREE.MathUtils.damp(b.hopHeight, 0, 12, dt);
+        b.scaleX = THREE.MathUtils.damp(b.scaleX, 1 + breath * 0.5, 10, dt);
+        b.scaleY = THREE.MathUtils.damp(b.scaleY, 1 - breath * 0.4, 10, dt);
+        b.tiltX = THREE.MathUtils.damp(b.tiltX, 0.04, 10, dt);
+        b.tiltZ = THREE.MathUtils.damp(b.tiltZ, Math.sin(time * 0.9 + b.phaseOffset) * 0.025, 10, dt);
+
+        b.bodyPivot.position.set(0, b.hopHeight, 0);
+        b.bodyPivot.scale.set(b.scaleX, b.scaleY, b.scaleX);
+        b.bodyPivot.rotation.set(b.tiltX, 0, b.tiltZ);
+        b.contactShadow.scale.setScalar(1);
+        b.headGroup.rotation.x = THREE.MathUtils.damp(b.headGroup.rotation.x, 0.22 + Math.sin(time * 1.4 + b.phaseOffset) * 0.04, 8, dt);
+        b.headGroup.rotation.y = THREE.MathUtils.damp(b.headGroup.rotation.y, 0.14, 8, dt);
+        b.headGroup.rotation.z = THREE.MathUtils.damp(b.headGroup.rotation.z, 0.07, 8, dt);
         b.leftEar.rotation.set(0.22, 0, 0.48);
         b.rightEar.rotation.set(0.22, 0, -0.48);
       } else {
-        if (moveSpeed > 0.2) {
-          b.hopPhase += dt * 11;
+        const targetMove = moveSpeed > 0.22 ? Math.min(1, moveSpeed / 1.8) : 0;
+        b.moveBlend = THREE.MathUtils.damp(b.moveBlend, targetMove, 7.5, dt);
+
+        if (b.moveBlend > 0.05) {
+          b.hopPhase += dt * (5.6 + b.moveBlend * 1.8);
+        } else {
+          // Ease current hop phase smoothly to ground rest so babies never snap mid-air
+          const nearestRest = Math.round(b.hopPhase / Math.PI) * Math.PI;
+          b.hopPhase = THREE.MathUtils.damp(b.hopPhase, nearestRest, 9, dt);
         }
-        const hop =
-          moveSpeed > 0.2
-            ? Math.abs(Math.sin(b.hopPhase)) * 0.18
-            : Math.sin(time * 2.5 + b.phaseOffset) * 0.015;
-        b.bodyPivot.position.set(0, Math.max(0, hop), 0);
-        b.bodyPivot.scale.set(1, 1 + Math.max(0, hop) * 0.22, 1);
-        b.bodyPivot.rotation.set(moveSpeed > 0.2 ? Math.cos(b.hopPhase) * 0.1 : 0, 0, 0);
-        b.headGroup.rotation.set(
-          wantsGather ? -0.08 : 0,
-          Math.sin(time * 1.8 + b.phaseOffset) * 0.15,
-          0,
+
+        const hopArc = Math.pow(Math.abs(Math.sin(b.hopPhase)), 1.25) * 0.17 * b.moveBlend;
+        const idleBreath = (1 - b.moveBlend) * (Math.sin(time * 2.4 + b.phaseOffset) * 0.5 + 0.5) * 0.012;
+        const targetHop = hopArc + idleBreath;
+        const targetScaleY = 1 + hopArc * 0.32;
+        const targetScaleX = 1 / Math.sqrt(targetScaleY);
+        const targetTiltX = Math.cos(b.hopPhase) * 0.08 * b.moveBlend;
+
+        b.hopHeight = THREE.MathUtils.damp(b.hopHeight, targetHop, 16, dt);
+        b.scaleY = THREE.MathUtils.damp(b.scaleY, targetScaleY, 14, dt);
+        b.scaleX = THREE.MathUtils.damp(b.scaleX, targetScaleX, 14, dt);
+        b.tiltX = THREE.MathUtils.damp(b.tiltX, targetTiltX, 12, dt);
+        b.tiltZ = THREE.MathUtils.damp(b.tiltZ, 0, 12, dt);
+        b.bodyYawOffset = THREE.MathUtils.damp(b.bodyYawOffset, 0, 12, dt);
+
+        b.bodyPivot.position.set(0, b.hopHeight, 0);
+        b.bodyPivot.scale.set(b.scaleX, b.scaleY, b.scaleX);
+        b.bodyPivot.rotation.set(b.tiltX, b.bodyYawOffset, b.tiltZ);
+        b.contactShadow.scale.setScalar(Math.max(0.65, 1 - b.hopHeight * 0.72));
+
+        b.headGroup.rotation.x = THREE.MathUtils.damp(b.headGroup.rotation.x, wantsGather ? -0.08 : 0, 8, dt);
+        b.headGroup.rotation.y = THREE.MathUtils.damp(
+          b.headGroup.rotation.y,
+          Math.sin(time * 1.6 + b.phaseOffset) * 0.14,
+          8,
+          dt,
         );
-        b.leftEar.rotation.set(-0.08 + Math.sin(b.hopPhase) * 0.12, 0, 0.2);
-        b.rightEar.rotation.set(-0.08 + Math.sin(b.hopPhase) * 0.12, 0, -0.2);
+        b.headGroup.rotation.z = THREE.MathUtils.damp(b.headGroup.rotation.z, 0, 8, dt);
+        const earBounce = Math.sin(b.hopPhase - 0.5) * 0.1 * b.moveBlend;
+        b.leftEar.rotation.set(-0.08 + earBounce, 0, 0.2);
+        b.rightEar.rotation.set(-0.08 + earBounce, 0, -0.2);
+        b.leftArm.position.y = 0.33;
+        b.rightArm.position.y = 0.33;
       }
     }
   };
@@ -1093,8 +1285,10 @@ export function createBabyBunnySystem(
         eyeGeo,
         glintGeo,
         blushGeo,
-        earOuterGeo,
-        earInnerGeo,
+        leftBabyEarGeos.outerGeo,
+        leftBabyEarGeos.innerGeo,
+        rightBabyEarGeos.outerGeo,
+        rightBabyEarGeos.innerGeo,
         armGeo,
         footGeo,
         tailGeo,

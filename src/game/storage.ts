@@ -1,10 +1,17 @@
 import {
+  BoatDecorId,
+  BoatFlagId,
+  BoatPaintId,
+  BoatingSaveState,
+  BoatTypeId,
   CountrysideOrder,
   GARDEN_MAX_PATCHES,
   GardenPatchState,
   GardenSaveState,
   GardenSeedId,
+  RiverRaceGhostSample,
   SaveData,
+  getLevelInfo,
 } from './types';
 
 const STORAGE_KEY = 'bunnyburrow_save_v2';
@@ -91,6 +98,137 @@ export function normalizeGardenState(
         ? raw.bestCropLabel.trim().slice(0, 48)
         : 'None yet',
     plantedFirstCarrot: Boolean(raw.plantedFirstCarrot),
+  };
+}
+
+const VALID_BOATS = new Set<BoatTypeId>(['leaf', 'walnut', 'lilypad', 'canoe', 'carrot_speedboat']);
+const VALID_PAINTS = new Set<BoatPaintId>(['natural', 'sunset', 'ocean', 'berry', 'mint', 'gold']);
+const VALID_FLAGS = new Set<BoatFlagId>(['none', 'carrot', 'clover', 'bunny_pirate', 'starlight', 'checkered']);
+const VALID_DECORS = new Set<BoatDecorId>(['none', 'garland', 'lantern', 'umbrella']);
+
+export function createDefaultBoatingState(): BoatingSaveState {
+  return {
+    unlockedBoats: ['leaf'],
+    favoriteBoat: 'leaf',
+    paintColor: 'natural',
+    flagStyle: 'none',
+    decorStyle: 'none',
+    unlockedPaints: ['natural'],
+    unlockedFlags: ['none'],
+    unlockedDecors: ['none'],
+    completedRingTrails: [],
+    openedChests: [],
+    bestRiverRaceTime: null,
+    bestRiverRaceGhost: [],
+    completedRiverQuests: [],
+    islandBabyRescued: false,
+  };
+}
+
+export function normalizeBoatingState(
+  raw: Partial<BoatingSaveState> | null | undefined,
+): BoatingSaveState {
+  const defaults = createDefaultBoatingState();
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const unlockedBoats = Array.from(
+    new Set<BoatTypeId>([
+      'leaf',
+      ...(Array.isArray(raw.unlockedBoats)
+        ? raw.unlockedBoats.filter((b): b is BoatTypeId => VALID_BOATS.has(b as BoatTypeId))
+        : []),
+    ]),
+  );
+  const favoriteBoat: BoatTypeId =
+    typeof raw.favoriteBoat === 'string' && VALID_BOATS.has(raw.favoriteBoat as BoatTypeId) && unlockedBoats.includes(raw.favoriteBoat as BoatTypeId)
+      ? (raw.favoriteBoat as BoatTypeId)
+      : 'leaf';
+
+  const unlockedPaints = Array.from(
+    new Set<BoatPaintId>([
+      'natural',
+      ...(Array.isArray(raw.unlockedPaints)
+        ? raw.unlockedPaints.filter((p): p is BoatPaintId => VALID_PAINTS.has(p as BoatPaintId))
+        : []),
+    ]),
+  );
+  const paintColor: BoatPaintId =
+    typeof raw.paintColor === 'string' && VALID_PAINTS.has(raw.paintColor as BoatPaintId) && unlockedPaints.includes(raw.paintColor as BoatPaintId)
+      ? (raw.paintColor as BoatPaintId)
+      : 'natural';
+
+  const unlockedFlags = Array.from(
+    new Set<BoatFlagId>([
+      'none',
+      ...(Array.isArray(raw.unlockedFlags)
+        ? raw.unlockedFlags.filter((f): f is BoatFlagId => VALID_FLAGS.has(f as BoatFlagId))
+        : []),
+    ]),
+  );
+  const flagStyle: BoatFlagId =
+    typeof raw.flagStyle === 'string' && VALID_FLAGS.has(raw.flagStyle as BoatFlagId) && unlockedFlags.includes(raw.flagStyle as BoatFlagId)
+      ? (raw.flagStyle as BoatFlagId)
+      : 'none';
+
+  const unlockedDecors = Array.from(
+    new Set<BoatDecorId>([
+      'none',
+      ...(Array.isArray(raw.unlockedDecors)
+        ? raw.unlockedDecors.filter((d): d is BoatDecorId => VALID_DECORS.has(d as BoatDecorId))
+        : []),
+    ]),
+  );
+  const decorStyle: BoatDecorId =
+    typeof raw.decorStyle === 'string' && VALID_DECORS.has(raw.decorStyle as BoatDecorId) && unlockedDecors.includes(raw.decorStyle as BoatDecorId)
+      ? (raw.decorStyle as BoatDecorId)
+      : 'none';
+
+  const bestRiverRaceTime =
+    typeof raw.bestRiverRaceTime === 'number' && Number.isFinite(raw.bestRiverRaceTime) && raw.bestRiverRaceTime > 1
+      ? Number(raw.bestRiverRaceTime.toFixed(2))
+      : null;
+
+  const bestRiverRaceGhost: RiverRaceGhostSample[] = Array.isArray(raw.bestRiverRaceGhost)
+    ? raw.bestRiverRaceGhost
+        .filter(
+          (g): g is RiverRaceGhostSample =>
+            Boolean(g) &&
+            typeof g === 'object' &&
+            typeof g.t === 'number' &&
+            typeof g.x === 'number' &&
+            typeof g.z === 'number' &&
+            typeof g.yaw === 'number',
+        )
+        .slice(0, 60)
+        .map((g) => ({
+          t: Number(g.t.toFixed(2)),
+          x: Number(g.x.toFixed(1)),
+          z: Number(g.z.toFixed(1)),
+          yaw: Number(g.yaw.toFixed(2)),
+        }))
+    : [];
+
+  return {
+    unlockedBoats,
+    favoriteBoat,
+    paintColor,
+    flagStyle,
+    decorStyle,
+    unlockedPaints,
+    unlockedFlags,
+    unlockedDecors,
+    completedRingTrails: Array.isArray(raw.completedRingTrails)
+      ? Array.from(new Set(raw.completedRingTrails.filter((x): x is string => typeof x === 'string'))).slice(0, 12)
+      : [],
+    openedChests: Array.isArray(raw.openedChests)
+      ? Array.from(new Set(raw.openedChests.filter((x): x is string => typeof x === 'string'))).slice(0, 16)
+      : [],
+    bestRiverRaceTime,
+    bestRiverRaceGhost,
+    completedRiverQuests: Array.isArray(raw.completedRiverQuests)
+      ? Array.from(new Set(raw.completedRiverQuests.filter((x): x is string => typeof x === 'string'))).slice(0, 16)
+      : [],
+    islandBabyRescued: Boolean(raw.islandBabyRescued),
   };
 }
 
@@ -181,6 +319,7 @@ export function createDefaultSave(
     clovers: 0,
     berries: 0,
     mushrooms: 0,
+    apples: 0,
     ordersCompleted: 0,
     trialsCompleted: 0,
     collectedIds: [],
@@ -196,6 +335,7 @@ export function createDefaultSave(
     hideAndSeekWins: 0,
     eventsCompleted: 0,
     garden: createDefaultGarden(),
+    boating: createDefaultBoatingState(),
     exploredCells: ['0,1', '0,2'],
     trailPoints: [{ x: 0, z: 11.4 }],
     activeOrder: createOrderForIndex(0),
@@ -273,9 +413,19 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     unlockedSet.add(`glasses:${mergedAppearance.glasses}`);
   }
 
+  const normalizedXp =
+    typeof raw.xp === 'number' && Number.isFinite(raw.xp) && raw.xp >= 0
+      ? Math.round(raw.xp)
+      : defaults.xp;
+  const normalizedRescuedBabies = Array.isArray(raw.rescuedBabies)
+    ? Array.from(new Set(raw.rescuedBabies.filter((id): id is string => typeof id === 'string')))
+    : [];
+
   return {
     ...defaults,
     ...raw,
+    xp: normalizedXp,
+    level: getLevelInfo(normalizedXp, normalizedRescuedBabies.length).level,
     slotId: raw.slotId || defaults.slotId,
     slotName: (raw.slotName || defaults.slotName).slice(0, 40),
     playerPos: loadedPos,
@@ -294,9 +444,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     completedQuests: Array.isArray(raw.completedQuests) ? raw.completedQuests : [],
     bouncedMushrooms: Array.isArray(raw.bouncedMushrooms) ? raw.bouncedMushrooms : [],
     befriendedNpcs: Array.isArray(raw.befriendedNpcs) ? raw.befriendedNpcs : [],
-    rescuedBabies: Array.isArray(raw.rescuedBabies)
-      ? Array.from(new Set(raw.rescuedBabies.filter((id): id is string => typeof id === 'string')))
-      : [],
+    rescuedBabies: normalizedRescuedBabies,
     unlockedCostumes: Array.from(unlockedSet),
     brigadeBestScore:
       typeof raw.brigadeBestScore === 'number' && raw.brigadeBestScore >= 0
@@ -325,6 +473,11 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
         ? Math.round(raw.eventsCompleted)
         : 0,
     garden: normalizeGardenState(raw.garden),
+    boating: normalizeBoatingState(raw.boating),
+    apples:
+      typeof raw.apples === 'number' && Number.isFinite(raw.apples) && raw.apples >= 0
+        ? Math.round(raw.apples)
+        : 0,
     exploredCells: Array.isArray(raw.exploredCells)
       ? raw.exploredCells
       : defaults.exploredCells,

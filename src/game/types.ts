@@ -1,4 +1,4 @@
-export type RegionId = 'village' | 'meadows' | 'woods' | 'ridge' | 'orchard';
+export type RegionId = 'village' | 'meadows' | 'woods' | 'ridge' | 'orchard' | 'mountain';
 
 export type FurColorId =
   | 'cream'
@@ -34,7 +34,8 @@ export type HatStyleId =
   | 'bandana'
   | 'acorn_cap'
   | 'wizard'
-  | 'mushroom_cap';
+  | 'mushroom_cap'
+  | 'captain_hat';
 
 export type EarAccessoryId =
   | 'none'
@@ -85,7 +86,8 @@ export type CollectibleType =
   | 'golden_carrot'
   | 'clover'
   | 'berry'
-  | 'mushroom';
+  | 'mushroom'
+  | 'apple';
 
 export interface CollectibleDef {
   id: string;
@@ -115,6 +117,7 @@ export interface QuestCost {
   clovers?: number;
   berries?: number;
   mushrooms?: number;
+  apples?: number;
 }
 
 export type BunnyActionAnimKind =
@@ -446,6 +449,64 @@ export interface TrackedGoalInfo {
   readyToComplete: boolean;
 }
 
+export type BoatTypeId = 'leaf' | 'walnut' | 'lilypad' | 'canoe' | 'carrot_speedboat';
+export type BoatPaintId = 'natural' | 'sunset' | 'ocean' | 'berry' | 'mint' | 'gold';
+export type BoatFlagId = 'none' | 'carrot' | 'clover' | 'bunny_pirate' | 'starlight' | 'checkered';
+export type BoatDecorId = 'none' | 'garland' | 'lantern' | 'umbrella';
+
+export interface RiverRaceGhostSample {
+  t: number;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+export interface BoatingSaveState {
+  unlockedBoats: BoatTypeId[];
+  favoriteBoat: BoatTypeId;
+  paintColor: BoatPaintId;
+  flagStyle: BoatFlagId;
+  decorStyle: BoatDecorId;
+  unlockedPaints: BoatPaintId[];
+  unlockedFlags: BoatFlagId[];
+  unlockedDecors: BoatDecorId[];
+  completedRingTrails: string[];
+  openedChests: string[];
+  bestRiverRaceTime: number | null;
+  bestRiverRaceGhost: RiverRaceGhostSample[];
+  completedRiverQuests: string[];
+  islandBabyRescued: boolean;
+}
+
+export interface ActiveBoatHudState {
+  boatId: string;
+  boatType: BoatTypeId;
+  boatName: string;
+  speedKmh: number;
+  isBoosting: boolean;
+  boostCharge: number; // 0..1
+  canBoost: boolean;
+  canHopOut: boolean;
+  inRapids: boolean;
+  passengerCount: number;
+  bigAirTimer: number;
+  bigAirXp: number;
+}
+
+export interface ActiveRiverRaceState {
+  elapsed: number;
+  checkpointsPassed: number;
+  totalCheckpoints: number;
+  bestTime: number | null;
+}
+
+export interface ActivePieFerryState {
+  timeLeft: number;
+  maxTime: number;
+  targetX: number;
+  targetZ: number;
+}
+
 export interface SaveData {
   version: number;
   slotId: string;
@@ -461,6 +522,7 @@ export interface SaveData {
   clovers: number;
   berries: number;
   mushrooms: number;
+  apples: number;
   ordersCompleted: number;
   trialsCompleted: number;
   collectedIds: string[];
@@ -476,6 +538,7 @@ export interface SaveData {
   hideAndSeekWins: number;
   eventsCompleted: number;
   garden: GardenSaveState;
+  boating: BoatingSaveState;
   exploredCells: string[];
   trailPoints: TrailPoint[];
   activeOrder: CountrysideOrder | null;
@@ -527,6 +590,7 @@ export interface HudToast {
     | 'clover'
     | 'berry'
     | 'mushroom'
+    | 'apple'
     | 'discovery'
     | 'level'
     | 'quest'
@@ -581,7 +645,13 @@ export interface NearbyInteractable {
     | 'hide_seek_baby'
     | 'merchant_wagon'
     | 'garden_patch'
-    | 'seed_shop';
+    | 'seed_shop'
+    | 'boat_enter'
+    | 'boat_exit'
+    | 'tackle_shop'
+    | 'sunken_chest'
+    | 'river_race'
+    | 'pie_ferry';
   label: string;
   actionShort: string;
   description: string;
@@ -606,6 +676,7 @@ export interface HudSnapshot {
   clovers: number;
   berries: number;
   mushrooms: number;
+  apples: number;
   ordersCompleted: number;
   trialsCompleted: number;
   collectedIds: string[];
@@ -625,6 +696,11 @@ export interface HudSnapshot {
   hideAndSeekWins: number;
   eventsCompleted: number;
   garden: GardenSaveState;
+  boating: BoatingSaveState;
+  activeBoat: ActiveBoatHudState | null;
+  activeRiverRace: ActiveRiverRaceState | null;
+  activePieFerry: ActivePieFerryState | null;
+  isSwimming: boolean;
   sunflowerBrigadeBonus: boolean;
   activeHideAndSeek: ActiveHideAndSeekState | null;
   activeWorldEvent: ActiveWorldEventState | null;
@@ -737,43 +813,181 @@ export const EYE_COLORS: Record<EyeColorId, { name: string; hex: string }> = {
   sky: { name: 'Brook Blue', hex: '#2b6cb0' },
 };
 
-export const LEVEL_TITLES = [
-  'Little Sprout',
-  'Meadow Hopper',
-  'Clover Scout',
-  'Trailblazer Bunny',
-  'Sunbeam Seeker',
-  'Grove Wanderer',
-  'Golden Forager',
-  'Countryside Legend',
-  'Orchard Keeper',
-  'Starlight Pioneer',
-  'Blossom Ranger',
-  'Windmill Steward',
-  'Ridge Wayfinder',
-  'Emerald Guardian',
-  'Grand Burrow Champion',
-  'Valley Luminary',
+export const MAX_PLAYER_LEVEL = 100;
+
+export interface LevelMilestone {
+  level: number;
+  title: string;
+  rewardLabel: string;
+  carrots: number;
+  goldenCarrots: number;
+  clovers?: number;
+  goldenSeeds?: number;
+  bonusScore: number;
+}
+
+export const LEVEL_TITLE_TIERS: ReadonlyArray<{ minLevel: number; title: string }> = [
+  { minLevel: 1, title: 'Little Sprout' },
+  { minLevel: 3, title: 'Meadow Hopper' },
+  { minLevel: 5, title: 'Clover Scout' },
+  { minLevel: 8, title: 'Trailblazer Bunny' },
+  { minLevel: 11, title: 'Sunbeam Seeker' },
+  { minLevel: 15, title: 'Grove Wanderer' },
+  { minLevel: 20, title: 'Golden Forager' },
+  { minLevel: 25, title: 'Orchard Keeper' },
+  { minLevel: 30, title: 'Blossom Ranger' },
+  { minLevel: 35, title: 'Windmill Steward' },
+  { minLevel: 40, title: 'Ridge Wayfinder' },
+  { minLevel: 45, title: 'Emerald Guardian' },
+  { minLevel: 50, title: 'Grand Burrow Champion' },
+  { minLevel: 55, title: 'Valley Luminary' },
+  { minLevel: 60, title: 'Moonpetal Sage' },
+  { minLevel: 65, title: 'Sunlit Sovereign' },
+  { minLevel: 70, title: 'Harvest Archmage' },
+  { minLevel: 75, title: 'Starweaver Bunny' },
+  { minLevel: 80, title: 'Meadow Monarch' },
+  { minLevel: 85, title: 'Golden Clover Noble' },
+  { minLevel: 90, title: 'Celestial Burrow Elder' },
+  { minLevel: 95, title: 'Mythic Valley Legend' },
+  { minLevel: 100, title: 'Eternal Bunnyburrow Crown' },
 ];
+
+export const LEVEL_TITLES = LEVEL_TITLE_TIERS.map((t) => t.title);
+
+export const LEVEL_MILESTONES: ReadonlyArray<LevelMilestone> = [
+  {
+    level: 10,
+    title: 'Trailblazer Milestone',
+    rewardLabel: '+25 Carrots · +1 Golden Carrot · +250 pts',
+    carrots: 25,
+    goldenCarrots: 1,
+    bonusScore: 250,
+  },
+  {
+    level: 20,
+    title: 'Golden Forager',
+    rewardLabel: '+40 Carrots · +1 Golden Carrot · +2 Clovers · +400 pts',
+    carrots: 40,
+    goldenCarrots: 1,
+    clovers: 2,
+    bonusScore: 400,
+  },
+  {
+    level: 30,
+    title: 'Blossom Ranger',
+    rewardLabel: '+60 Carrots · +2 Golden Carrots · +3 Clovers · +600 pts',
+    carrots: 60,
+    goldenCarrots: 2,
+    clovers: 3,
+    bonusScore: 600,
+  },
+  {
+    level: 40,
+    title: 'Ridge Wayfinder',
+    rewardLabel: '+80 Carrots · +2 Golden Carrots · +1 Golden Seed · +800 pts',
+    carrots: 80,
+    goldenCarrots: 2,
+    goldenSeeds: 1,
+    bonusScore: 800,
+  },
+  {
+    level: 50,
+    title: 'Grand Burrow Champion',
+    rewardLabel: '+100 Carrots · +3 Golden Carrots · +1 Golden Seed · +1,000 pts',
+    carrots: 100,
+    goldenCarrots: 3,
+    goldenSeeds: 1,
+    bonusScore: 1000,
+  },
+  {
+    level: 60,
+    title: 'Moonpetal Sage',
+    rewardLabel: '+125 Carrots · +3 Golden Carrots · +5 Clovers · +1,500 pts',
+    carrots: 125,
+    goldenCarrots: 3,
+    clovers: 5,
+    bonusScore: 1500,
+  },
+  {
+    level: 70,
+    title: 'Harvest Archmage',
+    rewardLabel: '+150 Carrots · +4 Golden Carrots · +2 Golden Seeds · +2,000 pts',
+    carrots: 150,
+    goldenCarrots: 4,
+    goldenSeeds: 2,
+    bonusScore: 2000,
+  },
+  {
+    level: 75,
+    title: 'Starweaver Jubilee',
+    rewardLabel: '+200 Carrots · +5 Golden Carrots · +2 Golden Seeds · +2,500 pts',
+    carrots: 200,
+    goldenCarrots: 5,
+    goldenSeeds: 2,
+    bonusScore: 2500,
+  },
+  {
+    level: 80,
+    title: 'Meadow Monarch',
+    rewardLabel: '+225 Carrots · +5 Golden Carrots · +8 Clovers · +3,000 pts',
+    carrots: 225,
+    goldenCarrots: 5,
+    clovers: 8,
+    bonusScore: 3000,
+  },
+  {
+    level: 90,
+    title: 'Celestial Burrow Elder',
+    rewardLabel: '+300 Carrots · +6 Golden Carrots · +3 Golden Seeds · +4,000 pts',
+    carrots: 300,
+    goldenCarrots: 6,
+    goldenSeeds: 3,
+    bonusScore: 4000,
+  },
+  {
+    level: 100,
+    title: 'Eternal Bunnyburrow Crown',
+    rewardLabel: '+500 Carrots · +10 Golden Carrots · +5 Golden Seeds · +10,000 pts',
+    carrots: 500,
+    goldenCarrots: 10,
+    goldenSeeds: 5,
+    bonusScore: 10000,
+  },
+];
+
+export function getTitleForLevel(level: number, rescuedBabiesCount = 0): string {
+  let baseTitle = LEVEL_TITLE_TIERS[0].title;
+  for (const tier of LEVEL_TITLE_TIERS) {
+    if (level >= tier.minLevel) {
+      baseTitle = tier.title;
+    } else {
+      break;
+    }
+  }
+  if (rescuedBabiesCount >= 24 && level < 50) {
+    return 'Burrow Guardian';
+  }
+  return baseTitle;
+}
 
 export function getLevelInfo(totalXp: number, rescuedBabiesCount = 0): LevelInfo {
   let level = 1;
   let remaining = Math.max(0, totalXp);
   let needed = 60;
 
-  while (remaining >= needed && level < 50) {
+  while (remaining >= needed && level < MAX_PLAYER_LEVEL) {
     remaining -= needed;
     level += 1;
-    needed = 60 + (level - 1) * 35;
+    needed = level <= 50 ? 60 + (level - 1) * 35 : 1775 + (level - 50) * 25;
   }
 
-  const baseTitle = LEVEL_TITLES[Math.min(level - 1, LEVEL_TITLES.length - 1)];
-  const title = rescuedBabiesCount >= 24 ? 'Burrow Guardian' : baseTitle;
+  const isMaxLevel = level >= MAX_PLAYER_LEVEL;
+  const title = getTitleForLevel(level, rescuedBabiesCount);
   return {
     level,
     title,
-    xpIntoLevel: remaining,
+    xpIntoLevel: isMaxLevel ? needed : remaining,
     xpForNextLevel: needed,
-    progress: Math.min(1, remaining / needed),
+    progress: isMaxLevel ? 1 : Math.min(1, remaining / needed),
   };
 }

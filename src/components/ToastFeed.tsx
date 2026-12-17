@@ -1,6 +1,7 @@
 import { Award, Compass, Flag, Gift, Heart, Sparkles } from 'lucide-react';
 import { HudToast } from '../game/types';
 import {
+  AppleIcon,
   BerryIcon,
   CarrotIcon,
   CloverIcon,
@@ -25,7 +26,7 @@ export function ToastFeed({ toast }: ToastFeedProps) {
 
   if (isMilestone) {
     return (
-      <div className="pointer-events-none fixed inset-x-0 top-[148px] z-30 flex justify-center px-3 sm:top-20 sm:px-4">
+      <div className="pointer-events-none flex w-full justify-center">
         <div
           className={`animate-banner-in flex w-fit max-w-[min(28rem,calc(100vw-1.5rem))] items-start gap-2.5 overflow-hidden rounded-2xl border-2 px-3.5 py-2.5 shadow-xl sm:items-center sm:gap-3 sm:px-4 ${
             toast.kind === 'rescue' || toast.kind === 'costume'
@@ -73,13 +74,15 @@ export function ToastFeed({ toast }: ToastFeedProps) {
         return <MushroomIcon className="h-4 w-4 shrink-0" />;
       case 'clover':
         return <CloverIcon className="h-4 w-4 shrink-0" />;
+      case 'apple':
+        return <AppleIcon className="h-4 w-4 shrink-0" />;
       default:
         return <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#2da0e8]" />;
     }
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[118px] z-25 flex justify-center px-3 sm:top-20 sm:px-4">
+    <div className="pointer-events-none flex w-full justify-center">
       <div className="animate-toast-in flex w-fit max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/96 px-3 py-1.5 shadow-md sm:rounded-full sm:px-3.5">
         {renderToastIcon()}
         <span className="min-w-0 text-center text-xs font-extrabold leading-snug text-[#1d3526] break-words">

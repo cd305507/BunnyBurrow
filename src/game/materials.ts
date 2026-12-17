@@ -452,13 +452,14 @@ export function createProceduralMaterials(
 
   const waterTimeUniform = { value: 0 };
   const water = new THREE.MeshPhysicalMaterial({
-    color: 0x45b8d9,
-    roughness: 0.1,
-    metalness: 0.04,
+    color: 0x1a96e0,
+    roughness: 0.12,
+    metalness: 0.06,
     clearcoat: 0.92,
     clearcoatRoughness: 0.08,
     transparent: true,
-    opacity: isSoftwareGl ? 0.78 : 0.82,
+    opacity: isSoftwareGl ? 0.92 : 0.94,
+    side: THREE.DoubleSide,
   });
   water.onBeforeCompile = (shader) => {
     shader.uniforms.uWaterTime = waterTimeUniform;
@@ -472,7 +473,10 @@ export function createProceduralMaterials(
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        transformed.y += sin(position.z * 0.9 - uWaterTime * 2.4) * 0.045 + cos(position.x * 1.4 + uWaterTime * 1.8) * 0.025;
+        vec3 wpPre = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        float wWave = sin(wpPre.z * 0.85 - uWaterTime * 2.8 + wpPre.x * 0.35) * 0.065
+                    + cos(wpPre.x * 1.1 + uWaterTime * 2.1 - wpPre.z * 0.45) * 0.04;
+        transformed.z += wWave;
         vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -485,9 +489,14 @@ export function createProceduralMaterials(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float ripple = sin(vWaterWorldPos.z * 2.6 - uWaterTime * 3.2 + sin(vWaterWorldPos.x * 1.8) * 1.5);
-        float foam = smoothstep(0.76, 0.98, ripple);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.99, 1.0), foam * 0.48);`,
+        float w1 = sin(vWaterWorldPos.z * 1.9 - uWaterTime * 3.1 + sin(vWaterWorldPos.x * 1.1) * 1.4);
+        float w2 = cos(vWaterWorldPos.x * 1.6 + uWaterTime * 2.4 + cos(vWaterWorldPos.z * 1.2) * 1.2);
+        float swell = (w1 + w2) * 0.5;
+        vec3 deepBlue = vec3(0.05, 0.44, 0.78);
+        vec3 brightAqua = vec3(0.18, 0.74, 0.94);
+        diffuseColor.rgb = mix(deepBlue, brightAqua, smoothstep(-0.65, 0.7, swell));
+        float crest = smoothstep(0.62, 0.94, swell);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.98, 1.0), crest * 0.72);`,
       );
   };
 

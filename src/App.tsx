@@ -13,6 +13,7 @@ import { NpcChatCard } from './components/NpcChatCard';
 import { OrderBoardModal } from './components/OrderBoardModal';
 import { PauseModal } from './components/PauseModal';
 import { ScoreboardSavesModal } from './components/ScoreboardSavesModal';
+import { TackleShopModal } from './components/TackleShopModal';
 import { ToastFeed } from './components/ToastFeed';
 import { TopHud } from './components/TopHud';
 import { TouchControls } from './components/TouchControls';
@@ -22,6 +23,7 @@ import { auth, onAuthStateChanged, signInWithGoogle, signOutGoogle } from './fir
 import {
   deleteCloudSaveSlot,
   ensureUserProfile,
+  fetchLeaderboardOnce,
   listCloudSaveSlots,
   saveSlotToCloud,
   setActiveCloudSlotId,
@@ -34,6 +36,10 @@ import { isFullSunflowerGarden } from './game/garden';
 import { createDefaultSave, loadSaveData, saveGameData } from './game/storage';
 import {
   ActiveNpcChat,
+  BoatDecorId,
+  BoatFlagId,
+  BoatPaintId,
+  BoatTypeId,
   BrigadeUpgrades,
   BunnyAppearance,
   CloudSaveSlotMeta,
@@ -65,7 +71,8 @@ type ActiveModal =
   | 'projects'
   | 'merchant'
   | 'garden'
-  | 'seed_shop';
+  | 'seed_shop'
+  | 'tackle_shop';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -90,6 +97,7 @@ export default function App() {
   const [cloudSlots, setCloudSlots] = useState<CloudSaveSlotMeta[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
 
   const userRef = useRef<User | null>(null);
   const profileReadyRef = useRef<boolean>(false);
@@ -122,6 +130,7 @@ export default function App() {
     clovers: initialSaveRef.current.clovers,
     berries: initialSaveRef.current.berries,
     mushrooms: initialSaveRef.current.mushrooms,
+    apples: initialSaveRef.current.apples,
     ordersCompleted: initialSaveRef.current.ordersCompleted,
     trialsCompleted: initialSaveRef.current.trialsCompleted,
     collectedIds: initialSaveRef.current.collectedIds,
@@ -137,6 +146,7 @@ export default function App() {
     builtProjects: initialSaveRef.current.builtProjects,
     brigadeUpgrades: initialSaveRef.current.brigadeUpgrades,
     garden: initialSaveRef.current.garden,
+    boating: initialSaveRef.current.boating,
     sunflowerBrigadeBonus: isFullSunflowerGarden(initialSaveRef.current.garden, Date.now()),
     hideAndSeekWins: initialSaveRef.current.hideAndSeekWins,
     eventsCompleted: initialSaveRef.current.eventsCompleted,
@@ -153,6 +163,10 @@ export default function App() {
     activeTrial: null,
     activeHideAndSeek: null,
     activeWorldEvent: null,
+    activeBoat: null,
+    activeRiverRace: null,
+    activePieFerry: null,
+    isSwimming: false,
     nextEventInSec: 90,
     trackedGoal: null,
     nearbyInteractable: null,
@@ -163,14 +177,18 @@ export default function App() {
   }));
 
   const pushSaveToCloudNow = useCallback(
-    async (u: User, save: SaveData, regionName: string) => {
+    async (u: User, save: SaveData, regionName: string, overrideBestScore?: number) => {
+      setSyncStatus('syncing');
+      let saveOk = false;
+      let boardOk = false;
+
       try {
         if (!profileReadyRef.current) {
           await ensureUserProfile(u);
           profileReadyRef.current = true;
         }
         await saveSlotToCloud(u.uid, save, regionName);
-        await syncLeaderboardEntry(u, save, true);
+        saveOk = true;
         setCloudSlots((prev) => {
           const exists = prev.some((s) => s.slotId === save.slotId);
           const updatedMeta: CloudSaveSlotMeta = {
@@ -193,8 +211,17 @@ export default function App() {
             .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
         });
       } catch {
-        // Handled cleanly via local storage fallback and error logging
+        // Keep local save intact and still sync leaderboard below
       }
+
+      try {
+        await syncLeaderboardEntry(u, save, true, overrideBestScore);
+        boardOk = true;
+      } catch {
+        // Logged via handleFirestoreError
+      }
+
+      setSyncStatus(saveOk && boardOk ? 'synced' : 'error');
     },
     [],
   );
@@ -256,7 +283,7 @@ export default function App() {
       onSaveChange: (save, regionName, immediate) => {
         lastRegionNameRef.current = regionName;
         const currentUser = userRef.current;
-        if (!currentUser || !profileReadyRef.current) return;
+        if (!currentUser) return;
 
         if (immediate) {
           if (cloudSyncTimerRef.current !== null) {
@@ -272,10 +299,10 @@ export default function App() {
             cloudSyncTimerRef.current = null;
             const u = userRef.current;
             const latest = engineRef.current?.getSaveData();
-            if (u && profileReadyRef.current && latest) {
+            if (u && latest) {
               void pushSaveToCloudNow(u, latest, lastRegionNameRef.current);
             }
-          }, 15000);
+          }, 4000);
         }
       },
     });
@@ -309,6 +336,7 @@ export default function App() {
       if (!nextUser) {
         setCloudSlots([]);
         setLeaderboard([]);
+        setSyncStatus('idle');
         return;
       }
 
@@ -318,44 +346,76 @@ export default function App() {
       );
 
       setSlotsLoading(true);
+      setSyncStatus('syncing');
+
+      const localNow = engineRef.current?.getSaveData() ?? initialSaveRef.current;
+      const localRegion = getRegionAt(localNow.playerPos.x, localNow.playerPos.z).name;
+
+      // Publish live scoreboard entry immediately on sign-in so friends appear right away
+      let boardSynced = false;
+      try {
+        await syncLeaderboardEntry(nextUser, localNow, true);
+        boardSynced = true;
+      } catch {
+        // Logged via handleFirestoreError
+      }
+
+      let saveSynced = false;
       try {
         const preferredSlotId = await ensureUserProfile(nextUser);
         profileReadyRef.current = true;
         const slots = await listCloudSaveSlots(nextUser.uid);
-        const localNow = engineRef.current?.getSaveData() ?? initialSaveRef.current;
-        const localRegion = getRegionAt(localNow.playerPos.x, localNow.playerPos.z).name;
 
         if (slots.length === 0) {
           await saveSlotToCloud(nextUser.uid, localNow, localRegion);
-          await syncLeaderboardEntry(nextUser, localNow, true);
+          saveSynced = true;
           const refreshed = await listCloudSaveSlots(nextUser.uid);
           setCloudSlots(refreshed);
         } else {
           const preferred =
             slots.find((s) => s.slotId === preferredSlotId) ?? slots[0];
+          const bestAcrossSlots = slots.reduce((max, s) => Math.max(max, s.score), localNow.score);
+          const sameSlot = localNow.slotId === preferred.slotId;
           const shouldKeepLocal =
-            localNow.slotId === preferred.slotId &&
-            localNow.score > preferred.score &&
-            localNow.lastSavedAt > preferred.updatedAtMs;
+            (sameSlot &&
+              (localNow.score > preferred.score ||
+                localNow.xp > preferred.xp ||
+                (localNow.score === preferred.score &&
+                  localNow.lastSavedAt > preferred.updatedAtMs + 2000))) ||
+            (!sameSlot && localNow.score > bestAcrossSlots);
 
           if (shouldKeepLocal) {
-            await saveSlotToCloud(nextUser.uid, localNow, localRegion);
-            await syncLeaderboardEntry(nextUser, localNow, true);
+            const toUpload = sameSlot ? localNow : { ...localNow, slotId: preferred.slotId };
+            await saveSlotToCloud(nextUser.uid, toUpload, localRegion);
+            saveSynced = true;
+            try {
+              await syncLeaderboardEntry(nextUser, toUpload, true, bestAcrossSlots);
+              boardSynced = true;
+            } catch {
+              // Logged via handleFirestoreError
+            }
             const refreshed = await listCloudSaveSlots(nextUser.uid);
             setCloudSlots(refreshed);
           } else {
+            saveSynced = true;
             setCloudSlots(slots);
             engineRef.current?.loadSave(preferred.saveData);
             saveGameData(preferred.saveData);
             setAppearance(preferred.saveData.appearance);
             setSettings(preferred.saveData.settings);
-            await syncLeaderboardEntry(nextUser, preferred.saveData, true);
+            try {
+              await syncLeaderboardEntry(nextUser, preferred.saveData, true, bestAcrossSlots);
+              boardSynced = true;
+            } catch {
+              // Logged via handleFirestoreError
+            }
           }
         }
       } catch {
         // Gracefully fall back to local storage if network is temporarily unavailable
       } finally {
         setSlotsLoading(false);
+        setSyncStatus(saveSynced && boardSynced ? 'synced' : 'error');
       }
     });
 
@@ -365,13 +425,60 @@ export default function App() {
     };
   }, []);
 
-  // Pause movement physics when a modal is open
+  // Flush pending cloud save & scoreboard update when backgrounding tab / locking phone
+  useEffect(() => {
+    const flushToCloud = () => {
+      const u = userRef.current;
+      const latest = engineRef.current?.getSaveData();
+      if (!u || !latest) return;
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = null;
+      }
+      void pushSaveToCloudNow(u, latest, lastRegionNameRef.current);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushToCloud();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flushToCloud);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flushToCloud);
+    };
+  }, [pushSaveToCloudNow]);
+
+  const handleManualCloudSync = useCallback(async () => {
+    const u = userRef.current;
+    const latest = engineRef.current?.getSaveData();
+    if (!u || !latest) return;
+    await pushSaveToCloudNow(u, latest, lastRegionNameRef.current);
+    try {
+      const [refreshedSlots, freshBoard] = await Promise.all([
+        listCloudSaveSlots(u.uid),
+        fetchLeaderboardOnce(),
+      ]);
+      setCloudSlots(refreshedSlots);
+      setLeaderboard(freshBoard);
+    } catch {
+      // Keep current state if refresh fails
+    }
+  }, [pushSaveToCloudNow]);
+
+  // Pause movement physics when a modal is open & refresh scoreboard when opening board modal
   useEffect(() => {
     engineRef.current?.setPaused(activeModal !== 'none');
     if (activeModal !== 'none') {
       setActiveNpcChat(null);
     }
-  }, [activeModal]);
+    if (activeModal === 'board' && userRef.current) {
+      void handleManualCloudSync();
+    }
+  }, [activeModal, handleManualCloudSync]);
 
   // Auto-expire single HUD toast cleanly
   useEffect(() => {
@@ -562,12 +669,48 @@ export default function App() {
     engineRef.current?.triggerJump();
   }, []);
 
+  const handleTouchBoost = useCallback((active: boolean) => {
+    engineRef.current?.setTouchBoost(active);
+  }, []);
+
   const handleTouchSqueak = useCallback(() => {
     engineRef.current?.triggerSqueak();
   }, []);
 
   const handleTouchInteract = useCallback(() => {
     engineRef.current?.triggerInteract();
+  }, []);
+
+  const handleUnlockBoat = useCallback((boatId: BoatTypeId) => {
+    return engineRef.current?.unlockBoat(boatId) ?? false;
+  }, []);
+
+  const handleSelectFavoriteBoat = useCallback((boatId: BoatTypeId) => {
+    engineRef.current?.selectFavoriteBoat(boatId);
+  }, []);
+
+  const handleSetBoatPaint = useCallback((paintId: BoatPaintId) => {
+    return engineRef.current?.setBoatPaint(paintId) ?? false;
+  }, []);
+
+  const handleSetBoatFlag = useCallback((flagId: BoatFlagId) => {
+    return engineRef.current?.setBoatFlag(flagId) ?? false;
+  }, []);
+
+  const handleSetBoatDecor = useCallback((decorId: BoatDecorId) => {
+    return engineRef.current?.setBoatDecor(decorId) ?? false;
+  }, []);
+
+  const handleSummonFavoriteBoat = useCallback(() => {
+    return engineRef.current?.spawnFavoriteBoatNearby() ?? false;
+  }, []);
+
+  const handleStartRiverRace = useCallback(() => {
+    return engineRef.current?.startRiverRace() ?? false;
+  }, []);
+
+  const handleStartPieFerry = useCallback(() => {
+    return engineRef.current?.startPieFerry() ?? false;
   }, []);
 
   const handleFinishBrigadeRun = useCallback(
@@ -651,11 +794,23 @@ export default function App() {
         </div>
       )}
 
-      {/* Semantic HUD Overlay */}
+      {/* Semantic HUD Overlay + In-Flow Zero-Overlap Alert Slot */}
       <TopHud
         hud={hud}
         isTouchMode={isTouchMode}
         user={user}
+        alertSlot={
+          activeModal === 'none' && activeCostumeUnlock ? (
+            <CostumeUnlockToast
+              event={activeCostumeUnlock}
+              appearance={appearance}
+              onWearNow={handleWearUnlockedCostume}
+              onDismiss={() => setActiveCostumeUnlock(null)}
+            />
+          ) : !activeCostumeUnlock && activeToast ? (
+            <ToastFeed toast={activeToast} />
+          ) : null
+        }
         onOpenBackpack={() => setActiveModal((m) => (m === 'backpack' ? 'none' : 'backpack'))}
         onOpenJournal={() => setActiveModal((m) => (m === 'journal' ? 'none' : 'journal'))}
         onOpenMap={() => setActiveModal((m) => (m === 'map' ? 'none' : 'map'))}
@@ -674,6 +829,7 @@ export default function App() {
             hud={hud}
             onMove={handleTouchMove}
             onJump={handleTouchJump}
+            onBoostChange={handleTouchBoost}
             onInteract={handleTouchInteract}
           />
         )
@@ -688,17 +844,6 @@ export default function App() {
             onInteract={handleTouchInteract}
           />
         </>
-      )}
-
-      {!activeCostumeUnlock && <ToastFeed toast={activeToast} />}
-
-      {activeModal === 'none' && activeCostumeUnlock && (
-        <CostumeUnlockToast
-          event={activeCostumeUnlock}
-          appearance={appearance}
-          onWearNow={handleWearUnlockedCostume}
-          onDismiss={() => setActiveCostumeUnlock(null)}
-        />
       )}
 
       {activeModal === 'none' && activeNpcChat && (
@@ -735,6 +880,7 @@ export default function App() {
         <ScoreboardSavesModal
           user={user}
           authLoading={authLoading}
+          syncStatus={syncStatus}
           activeSlotId={hud.slotId}
           cloudSlots={cloudSlots}
           slotsLoading={slotsLoading}
@@ -742,6 +888,7 @@ export default function App() {
           hud={hud}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
+          onSyncNow={handleManualCloudSync}
           onSwitchSlot={handleSwitchSlot}
           onCreateSlot={handleCreateSlot}
           onRenameSlot={handleRenameSlot}
@@ -770,6 +917,8 @@ export default function App() {
 
       {activeModal === 'journal' && (
         <JournalModal
+          levelInfo={hud.levelInfo}
+          totalXp={hud.totalXp}
           rescuedBabies={hud.rescuedBabies}
           completedQuests={hud.completedQuests}
           brigadeStartingSquad={hud.brigadeStartingSquad}
@@ -838,6 +987,21 @@ export default function App() {
         <MerchantCartModal
           hud={hud}
           onExecuteTrade={handleExecuteMerchantTrade}
+          onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {activeModal === 'tackle_shop' && (
+        <TackleShopModal
+          hud={hud}
+          onUnlockBoat={handleUnlockBoat}
+          onSelectFavoriteBoat={handleSelectFavoriteBoat}
+          onSetBoatPaint={handleSetBoatPaint}
+          onSetBoatFlag={handleSetBoatFlag}
+          onSetBoatDecor={handleSetBoatDecor}
+          onSummonBoat={handleSummonFavoriteBoat}
+          onStartRiverRace={handleStartRiverRace}
+          onStartPieFerry={handleStartPieFerry}
           onClose={() => setActiveModal('none')}
         />
       )}

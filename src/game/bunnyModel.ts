@@ -22,6 +22,7 @@ export interface BunnyRig {
   scarfGroup: THREE.Group;
   contactShadow: THREE.Mesh;
   applyAppearance: (appearance: BunnyAppearance) => void;
+  setWearingLifeVest: (visible: boolean) => void;
   triggerActionAnim: (kind: BunnyActionAnimKind) => void;
   triggerLandSquash: (strength: number) => void;
   updateAnimation: (params: {
@@ -32,8 +33,152 @@ export interface BunnyRig {
     isGrounded: boolean;
     verticalVelocity: number;
     squeakTimer: number;
+    isSwimming?: boolean;
+    isBoating?: boolean;
+    boatTilt?: number;
   }) => void;
   dispose: () => void;
+}
+
+export interface CurvedBunnyEarOptions {
+  side: -1 | 1;
+  length: number;
+  maxWidth: number;
+  maxDepth: number;
+  heightSegs?: number;
+  radialSegs?: number;
+  curveStrength?: number;
+}
+
+/**
+ * Builds a pair of sculpted, organically curved 3D bunny ear BufferGeometries
+ * (outer fur shell + nestled inner pink ear) that taper from a snug root,
+ * swell softly through the mid-ear, arch gracefully outward with a gently
+ * curled rounded tip, and cup slightly in front so they read as true bunny
+ * ears instead of straight cylinders.
+ */
+export function createCurvedBunnyEarGeometries(options: CurvedBunnyEarOptions): {
+  outerGeo: THREE.BufferGeometry;
+  innerGeo: THREE.BufferGeometry;
+} {
+  const {
+    side,
+    length,
+    maxWidth,
+    maxDepth,
+    heightSegs = 14,
+    radialSegs = 14,
+    curveStrength = 1.0,
+  } = options;
+
+  const evalSpine = (t: number) => {
+    const cy = t * length;
+    // Sweet, subtle bunny-ear arch (never straight hot-dog stiff, never wide dog-ear flare)
+    const cx =
+      side *
+      length *
+      curveStrength *
+      (0.052 * Math.sin(t * Math.PI * 0.88));
+    // Soft cozy back-sweep from the brow with a cute forward-nodding rounded tip
+    const cz =
+      length *
+      curveStrength *
+      (-0.05 * Math.sin(t * Math.PI * 0.86) + 0.045 * Math.pow(t, 2.1));
+    return { cx, cy, cz };
+  };
+
+  const evalOuterProfile = (t: number) => {
+    const sinPi = Math.sin(t * Math.PI);
+    // Smooth dome exponent: snug at the root (0.38) and marshmallow-round at the tip (0.30)
+    const capExp = 0.38 - 0.08 * t;
+    const endCap = Math.pow(Math.max(0, sinPi), capExp);
+    // Iconic cute plush bunny teardrop: pinched snug base -> plump upper-mid swell -> big soft rounded tip
+    const bulb = 0.62 + 0.42 * Math.sin(Math.pow(t, 0.78) * Math.PI * 0.88);
+    const rx = Math.max(0.0006, maxWidth * endCap * bulb);
+    // Pillowy 3D volume from every angle (front, side, and behind!)
+    const rz = Math.max(0.0006, maxDepth * endCap * (0.9 + 0.14 * Math.sin(t * Math.PI * 0.9)));
+    return { rx, rz, sinPi };
+  };
+
+  const buildLatheShell = (
+    rows: number,
+    cols: number,
+    samplePoint: (i: number, j: number, u: number, theta: number) => [number, number, number],
+  ): THREE.BufferGeometry => {
+    const vertCount = (rows + 1) * (cols + 1);
+    const positions = new Float32Array(vertCount * 3);
+    const uvs = new Float32Array(vertCount * 2);
+    const indices: number[] = [];
+
+    let pIdx = 0;
+    let uvIdx = 0;
+    for (let i = 0; i <= rows; i++) {
+      const u = i / rows;
+      for (let j = 0; j <= cols; j++) {
+        const v = j / cols;
+        const theta = v * Math.PI * 2;
+        const [px, py, pz] = samplePoint(i, j, u, theta);
+        positions[pIdx++] = px;
+        positions[pIdx++] = py;
+        positions[pIdx++] = pz;
+        uvs[uvIdx++] = v;
+        uvs[uvIdx++] = u;
+      }
+    }
+
+    const stride = cols + 1;
+    for (let i = 0; i < rows; i++) {
+      for (let j = 0; j < cols; j++) {
+        const a = i * stride + j;
+        const b = (i + 1) * stride + j;
+        const c = (i + 1) * stride + (j + 1);
+        const d = i * stride + (j + 1);
+        // Outward CCW winding verified against (+Y) x (+Z) = +X at theta = 0
+        indices.push(a, b, d);
+        indices.push(b, c, d);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  };
+
+  const outerGeo = buildLatheShell(heightSegs, radialSegs, (_i, _j, t, theta) => {
+    const { cx, cy, cz } = evalSpine(t);
+    const { rx, rz, sinPi } = evalOuterProfile(t);
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const lx = cosT * rx;
+    // Plump pillowy back (-Z) with a softly cupped front (+Z) for the pink inner ear
+    const frontCup = sinT > 0 ? 1 - 0.2 * sinT * sinPi : 1;
+    const lz = sinT * rz * frontCup;
+    return [cx + lx, cy, cz + lz];
+  });
+
+  const innerStart = 0.14;
+  const innerEnd = 0.86;
+  const innerRows = Math.max(8, Math.round(heightSegs * 0.75));
+  const innerCols = Math.max(8, Math.round(radialSegs * 0.85));
+
+  const innerGeo = buildLatheShell(innerRows, innerCols, (_i, _j, u, theta) => {
+    const t = innerStart + u * (innerEnd - innerStart);
+    const { cx, cy, cz } = evalSpine(t);
+    const { rx, rz, sinPi } = evalOuterProfile(t);
+    const uEnv = Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.44);
+    const irx = Math.max(0.0005, rx * 0.62 * uEnv);
+    const irz = Math.max(0.0005, rz * 0.24 * uEnv);
+    const lx = Math.cos(theta) * irx;
+    // Soft rosy inner ear nestled cleanly proud of the concave front hollow
+    const lz = rz * (0.76 - 0.08 * sinPi) + Math.sin(theta) * irz;
+    return [cx + lx, cy, cz + lz];
+  });
+
+  return { outerGeo, innerGeo };
 }
 
 function makeScarfPatternTexture(kind: 'knit_stripe' | 'polka_dot'): THREE.CanvasTexture {
@@ -137,6 +282,9 @@ export function createBunnyRig(
     metalness: 0.0,
     sheen: 0.65,
     sheenColor: new THREE.Color(0xffdeda),
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
 
   const blushMat = new THREE.MeshStandardMaterial({
@@ -343,6 +491,44 @@ export function createBunnyRig(
   const belly = new THREE.Mesh(bellyGeo, bellyMat);
   belly.position.set(0, 0.5, 0.21);
   bodyPivot.add(belly);
+
+  // 2b. Tiny Boating Life Vest (orange quilted buoyant vest with reflective cream stripes & navy straps)
+  const lifeVestOrangeMat = new THREE.MeshStandardMaterial({
+    color: 0xff6b1a,
+    roughness: 0.42,
+    metalness: 0.04,
+  });
+  const lifeVestNavyMat = new THREE.MeshStandardMaterial({
+    color: 0x1e3a5f,
+    roughness: 0.65,
+  });
+  const lifeVestCreamMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8e7,
+    roughness: 0.45,
+  });
+  const lifeVestGroup = new THREE.Group();
+  lifeVestGroup.position.set(0, 0.54, 0.0);
+  const vestTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.355, 0.375, 0.44, 20), lifeVestOrangeMat);
+  vestTorso.scale.set(1.02, 1.0, 1.06);
+  vestTorso.castShadow = true;
+  const vestCollar = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.075, 10, 22), lifeVestOrangeMat);
+  vestCollar.rotation.x = Math.PI / 2;
+  vestCollar.position.set(0, 0.21, -0.04);
+  const vestFrontStripL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.08), lifeVestCreamMat);
+  vestFrontStripL.position.set(-0.14, 0.0, 0.355);
+  const vestFrontStripR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.08), lifeVestCreamMat);
+  vestFrontStripR.position.set(0.14, 0.0, 0.355);
+  const vestBelt1 = new THREE.Mesh(new THREE.TorusGeometry(0.372, 0.025, 8, 24), lifeVestNavyMat);
+  vestBelt1.rotation.x = Math.PI / 2;
+  vestBelt1.position.y = -0.09;
+  const vestBelt2 = new THREE.Mesh(new THREE.TorusGeometry(0.362, 0.025, 8, 24), lifeVestNavyMat);
+  vestBelt2.rotation.x = Math.PI / 2;
+  vestBelt2.position.y = 0.06;
+  const vestBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.05), brassMat);
+  vestBuckle.position.set(0, -0.09, 0.385);
+  lifeVestGroup.add(vestTorso, vestCollar, vestFrontStripL, vestFrontStripR, vestBelt1, vestBelt2, vestBuckle);
+  lifeVestGroup.visible = false;
+  bodyPivot.add(lifeVestGroup);
 
   // 3. Customizable Explorer / Toadstool / Honeybee Backpack + Hip Satchel
   const packGroup = new THREE.Group();
@@ -652,6 +838,28 @@ export function createBunnyRig(
   hatMushroomGroup.rotation.x = -0.08;
   headGroup.add(hatMushroomGroup);
 
+  // River Captain's Sailor Hat (Gold River Race Reward!)
+  const hatCaptainGroup = new THREE.Group();
+  const capCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.24, 0.14, 22), lifeVestCreamMat);
+  capCrown.position.set(0, 0.35, -0.01);
+  const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.31, 20, 12), lifeVestCreamMat);
+  capTop.scale.set(1.0, 0.25, 1.0);
+  capTop.position.set(0, 0.41, -0.01);
+  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.248, 0.248, 0.075, 22), lifeVestNavyMat);
+  capBand.position.set(0, 0.275, -0.01);
+  const capVisor = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.024, 18, 1, false, -Math.PI * 0.45, Math.PI * 0.9), lifeVestNavyMat);
+  capVisor.position.set(0, 0.245, 0.14);
+  capVisor.rotation.x = 0.22;
+  const capCord = new THREE.Mesh(new THREE.TorusGeometry(0.252, 0.016, 8, 22), wizardGoldMat);
+  capCord.rotation.x = Math.PI / 2;
+  capCord.position.set(0, 0.268, -0.01);
+  const capBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), wizardGoldMat);
+  capBadge.scale.set(1.1, 1.25, 0.45);
+  capBadge.position.set(0, 0.335, 0.245);
+  hatCaptainGroup.add(capCrown, capTop, capBand, capVisor, capCord, capBadge);
+  hatCaptainGroup.rotation.x = -0.08;
+  headGroup.add(hatCaptainGroup);
+
   // 5c. Ear Accessories (Ribbon Bows, Meadow Daisy, Cozy Earmuffs)
   const earBowsGroup = new THREE.Group();
   [-1, 1].forEach((side) => {
@@ -779,28 +987,31 @@ export function createBunnyRig(
   glassesHeartGroup.add(heartBridge);
   headGroup.add(glassesHeartGroup);
 
-  // 6. Dual Articulated Smooth Ears
-  const buildEar = () => {
+  // 6. Dual Articulated Sculpted Plush Bunny Ears
+  const buildEar = (side: -1 | 1) => {
     const earPivot = new THREE.Group();
-    const outerGeo = new THREE.CapsuleGeometry(0.082, 0.39, 12, 18);
-    outerGeo.scale(1.02, 1.0, 0.56);
+    const { outerGeo, innerGeo } = createCurvedBunnyEarGeometries({
+      side,
+      length: 0.56,
+      maxWidth: 0.112,
+      maxDepth: 0.074,
+      heightSegs: 16,
+      radialSegs: 16,
+      curveStrength: 0.95,
+    });
     const outer = new THREE.Mesh(outerGeo, furMat);
-    outer.position.y = 0.235;
     outer.castShadow = true;
 
-    const innerGeo = new THREE.CapsuleGeometry(0.048, 0.29, 10, 14);
-    innerGeo.scale(1.0, 1.0, 0.45);
     const inner = new THREE.Mesh(innerGeo, innerEarMat);
-    inner.position.set(0, 0.225, 0.031);
 
     earPivot.add(outer, inner);
     return earPivot;
   };
 
-  const leftEarPivot = buildEar();
-  leftEarPivot.position.set(-0.135, 0.245, -0.02);
-  const rightEarPivot = buildEar();
-  rightEarPivot.position.set(0.135, 0.245, -0.02);
+  const leftEarPivot = buildEar(-1);
+  leftEarPivot.position.set(-0.135, 0.225, -0.02);
+  const rightEarPivot = buildEar(1);
+  rightEarPivot.position.set(0.135, 0.225, -0.02);
   headGroup.add(leftEarPivot, rightEarPivot);
 
   // 7. Fluffy Cotton Tail
@@ -894,6 +1105,7 @@ export function createBunnyRig(
     hatAcornCap.visible = hat === 'acorn_cap';
     hatWizardGroup.visible = hat === 'wizard';
     hatMushroomGroup.visible = hat === 'mushroom_cap';
+    hatCaptainGroup.visible = hat === 'captain_hat';
 
     const earAcc = appearance.earAccessory ?? 'none';
     earBowsGroup.visible = earAcc === 'ribbon_bows';
@@ -950,6 +1162,10 @@ export function createBunnyRig(
     landSquash = Math.max(landSquash, THREE.MathUtils.clamp(strength, 0.12, 0.42));
   };
 
+  const setWearingLifeVest = (visible: boolean) => {
+    lifeVestGroup.visible = visible;
+  };
+
   const updateAnimation: BunnyRig['updateAnimation'] = ({
     time,
     dt,
@@ -958,6 +1174,9 @@ export function createBunnyRig(
     isGrounded,
     verticalVelocity,
     squeakTimer,
+    isSwimming = false,
+    isBoating = false,
+    boatTilt = 0,
   }) => {
     const moveFactor = THREE.MathUtils.clamp(speed / 9, 0, 1.3);
 
@@ -1050,26 +1269,76 @@ export function createBunnyRig(
     const earBounce = Math.sin(hopPhase - 0.6) * 0.18 * moveFactor + actionEarWiggle;
     const idleEarWiggle = Math.sin(time * 2.2) * 0.04;
     if (currentAppearance.earStyle === 'upright') {
-      leftEarPivot.rotation.set(-0.08 + earBounce + idleEarWiggle, 0, 0.14);
-      rightEarPivot.rotation.set(-0.08 + earBounce - idleEarWiggle, 0, -0.14);
+      leftEarPivot.position.set(-0.135, 0.225, -0.02);
+      rightEarPivot.position.set(0.135, 0.225, -0.02);
+      leftEarPivot.rotation.set(-0.05 + earBounce + idleEarWiggle, 0.04, 0.13);
+      rightEarPivot.rotation.set(-0.05 + earBounce - idleEarWiggle, -0.04, -0.13);
     } else if (currentAppearance.earStyle === 'perky') {
-      leftEarPivot.rotation.set(-0.22 + earBounce * 1.15 + idleEarWiggle, 0, 0.42);
-      rightEarPivot.rotation.set(-0.22 + earBounce * 1.15 - idleEarWiggle, 0, -0.42);
+      leftEarPivot.position.set(-0.135, 0.225, -0.02);
+      rightEarPivot.position.set(0.135, 0.225, -0.02);
+      leftEarPivot.rotation.set(-0.14 + earBounce * 1.15 + idleEarWiggle, 0.06, 0.32);
+      rightEarPivot.rotation.set(-0.14 + earBounce * 1.15 - idleEarWiggle, -0.06, -0.32);
     } else if (currentAppearance.earStyle === 'relaxed') {
-      leftEarPivot.rotation.set(-0.1 + earBounce + idleEarWiggle, 0, 0.18);
-      rightEarPivot.rotation.set(0.18 + earBounce * 0.85, 0, -1.92 - idleEarWiggle);
+      leftEarPivot.position.set(-0.135, 0.225, -0.02);
+      rightEarPivot.position.set(0.185, 0.19, -0.015);
+      leftEarPivot.rotation.set(-0.06 + earBounce + idleEarWiggle, 0.04, 0.14);
+      rightEarPivot.rotation.set(0.1 + earBounce * 0.85, -0.06, -2.42 - idleEarWiggle);
     } else {
-      leftEarPivot.rotation.set(0.15 + earBounce * 0.8, 0, 2.35 + idleEarWiggle);
-      rightEarPivot.rotation.set(0.15 + earBounce * 0.8, 0, -2.35 - idleEarWiggle);
+      leftEarPivot.position.set(-0.185, 0.19, -0.015);
+      rightEarPivot.position.set(0.185, 0.19, -0.015);
+      leftEarPivot.rotation.set(0.08 + earBounce * 0.78, 0.06, 2.58 + idleEarWiggle);
+      rightEarPivot.rotation.set(0.08 + earBounce * 0.78, -0.06, -2.58 - idleEarWiggle);
     }
 
-    const legSwing = Math.sin(hopPhase) * 0.62 * Math.min(1.1, moveFactor);
-    leftBackLeg.rotation.x = isGrounded ? -legSwing : 0.48;
-    rightBackLeg.rotation.x = isGrounded ? -legSwing : 0.48;
-    leftFrontArm.rotation.x =
-      actionTimer > 0 ? actionArmLeft : isGrounded ? legSwing * 0.75 : -0.4;
-    rightFrontArm.rotation.x =
-      actionTimer > 0 ? actionArmRight : isGrounded ? legSwing * 0.75 : -0.4;
+    if (isBoating) {
+      // Cozy seated captain pose: paws forward, gentle lean into turns, ears swept back by breeze
+      bodyPivot.position.y = Math.sin(time * 4.2) * 0.025;
+      bodyPivot.rotation.x = THREE.MathUtils.damp(bodyPivot.rotation.x, 0.08, 12, dt);
+      bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, boatTilt * 0.55, 10, dt);
+      bodyPivot.rotation.y = 0;
+      leftBackLeg.rotation.x = -1.15;
+      rightBackLeg.rotation.x = -1.15;
+      leftFrontArm.rotation.x = -0.95 + Math.sin(time * 3.5) * 0.06;
+      rightFrontArm.rotation.x = -0.95 - Math.sin(time * 3.5) * 0.06;
+      const windSweep = THREE.MathUtils.clamp(speed * 0.032, 0.06, 0.55);
+      leftEarPivot.rotation.x -= windSweep;
+      rightEarPivot.rotation.x -= windSweep;
+    } else if (isSwimming) {
+      // Unmistakable lively bunny swim: floating horizontal posture, head held high, brisk alternating paddle + kick!
+      const isMovingSwim = speed > 0.6;
+      const paddleRate = isMovingSwim ? 10.5 + Math.min(7, speed * 0.65) : 5.2;
+      const paddle = Math.sin(time * paddleRate);
+      const kick = Math.sin(time * paddleRate + 0.7);
+      bodyPivot.position.y = 0.14 + Math.sin(time * 4.4) * 0.065;
+      bodyPivot.rotation.x = THREE.MathUtils.damp(
+        bodyPivot.rotation.x,
+        isMovingSwim ? 0.82 : 0.56,
+        10,
+        dt,
+      );
+      bodyPivot.rotation.z = THREE.MathUtils.damp(
+        bodyPivot.rotation.z,
+        Math.sin(time * paddleRate * 0.5) * (isMovingSwim ? 0.15 : 0.06),
+        10,
+        dt,
+      );
+      headGroup.rotation.x = (isMovingSwim ? -0.68 : -0.46) + Math.sin(time * 4.4) * 0.05;
+      leftFrontArm.rotation.x = -0.95 + paddle * (isMovingSwim ? 0.88 : 0.45);
+      rightFrontArm.rotation.x = -0.95 - paddle * (isMovingSwim ? 0.88 : 0.45);
+      leftBackLeg.rotation.x = 0.82 - kick * (isMovingSwim ? 0.76 : 0.35);
+      rightBackLeg.rotation.x = 0.82 + kick * (isMovingSwim ? 0.76 : 0.35);
+      leftEarPivot.rotation.x -= isMovingSwim ? 0.24 : 0.08;
+      rightEarPivot.rotation.x -= isMovingSwim ? 0.24 : 0.08;
+    } else {
+      bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, 0, 12, dt);
+      const legSwing = Math.sin(hopPhase) * 0.62 * Math.min(1.1, moveFactor);
+      leftBackLeg.rotation.x = isGrounded ? -legSwing : 0.48;
+      rightBackLeg.rotation.x = isGrounded ? -legSwing : 0.48;
+      leftFrontArm.rotation.x =
+        actionTimer > 0 ? actionArmLeft : isGrounded ? legSwing * 0.75 : -0.4;
+      rightFrontArm.rotation.x =
+        actionTimer > 0 ? actionArmRight : isGrounded ? legSwing * 0.75 : -0.4;
+    }
 
     tail.rotation.y = Math.sin(time * 7) * (speed > 0.5 || actionTimer > 0 ? 0.25 : 0.07);
     tail.position.y = 0.36 + Math.abs(Math.sin(time * 5)) * 0.015;
@@ -1090,6 +1359,7 @@ export function createBunnyRig(
     scarfGroup,
     contactShadow,
     applyAppearance,
+    setWearingLifeVest,
     triggerActionAnim,
     triggerLandSquash,
     updateAnimation,
@@ -1139,6 +1409,9 @@ export function createBunnyRig(
         glassLensClearMat,
         starShadeLensMat,
         heartLensMat,
+        lifeVestOrangeMat,
+        lifeVestNavyMat,
+        lifeVestCreamMat,
       ].forEach((m) => m.dispose());
     },
   };

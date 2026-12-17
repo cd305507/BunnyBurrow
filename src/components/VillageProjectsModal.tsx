@@ -122,6 +122,9 @@ export function VillageProjectsModal({
     const ok = onBuildProject(p.id);
     if (ok) {
       setJustBuiltId(p.id);
+      window.setTimeout(() => {
+        onClose();
+      }, 220);
     }
   };
 

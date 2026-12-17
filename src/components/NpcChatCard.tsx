@@ -23,43 +23,23 @@ function NpcAvatarBadge({ chat }: { chat: ActiveNpcChat }) {
   return (
     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-[#a8e3be] bg-[#f4fcf7] shadow-inner">
       <svg viewBox="0 0 40 40" className="h-10 w-10" fill="none" aria-hidden="true">
-        {/* Ears */}
-        <ellipse
-          cx="14"
-          cy="11"
-          rx="3.6"
-          ry="8.2"
-          transform="rotate(-10 14 11)"
+        {/* Plush rounded bunny ears */}
+        <path
+          d="M14.5 18.2 C11.4 13.5, 10.2 6.8, 12.2 3.2 C13.6 1.2, 17.4 1.5, 18.0 4.0 C19.0 8.0, 18.6 14.2, 17.6 17.8 Z"
           fill={fur.primary}
           stroke="#264532"
           strokeWidth="1.5"
+          strokeLinejoin="round"
         />
-        <ellipse
-          cx="26"
-          cy="11"
-          rx="3.6"
-          ry="8.2"
-          transform="rotate(10 26 11)"
+        <path
+          d="M25.5 18.2 C28.6 13.5, 29.8 6.8, 27.8 3.2 C26.4 1.2, 22.6 1.5, 22.0 4.0 C21.0 8.0, 21.4 14.2, 22.4 17.8 Z"
           fill={fur.primary}
           stroke="#264532"
           strokeWidth="1.5"
+          strokeLinejoin="round"
         />
-        <ellipse
-          cx="14"
-          cy="11.5"
-          rx="1.6"
-          ry="4.8"
-          transform="rotate(-10 14 11.5)"
-          fill={fur.innerEar}
-        />
-        <ellipse
-          cx="26"
-          cy="11.5"
-          rx="1.6"
-          ry="4.8"
-          transform="rotate(10 26 11.5)"
-          fill={fur.innerEar}
-        />
+        <path d="M15.0 16.0 C13.2 12.6, 12.5 7.6, 13.8 5.2 C14.7 4.0, 16.4 4.3, 16.7 5.8 C17.3 8.8, 17.1 13.2, 16.7 15.8 Z" fill={fur.innerEar} />
+        <path d="M25.0 16.0 C26.8 12.6, 27.5 7.6, 26.2 5.2 C25.3 4.0, 23.6 4.3, 23.3 5.8 C22.7 8.8, 22.9 13.2, 23.3 15.8 Z" fill={fur.innerEar} />
         {/* Head */}
         <ellipse
           cx="20"

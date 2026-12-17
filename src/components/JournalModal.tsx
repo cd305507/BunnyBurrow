@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   BookOpen,
   Check,
   Crown,
@@ -8,6 +9,7 @@ import {
   Lock,
   Sparkles,
   Sprout,
+  Star,
   Sun,
   Trophy,
   Users,
@@ -21,6 +23,10 @@ import {
   GARDEN_SEEDS,
   GardenSaveState,
   GardenSeedId,
+  LEVEL_MILESTONES,
+  LEVEL_TITLE_TIERS,
+  LevelInfo,
+  MAX_PLAYER_LEVEL,
   RegionId,
   SCARF_PALETTES,
   getGardenLevelInfo,
@@ -28,6 +34,8 @@ import {
 import { BABY_BUNNIES } from '../game/worldData';
 
 interface JournalModalProps {
+  levelInfo: LevelInfo;
+  totalXp: number;
   rescuedBabies: string[];
   completedQuests: string[];
   brigadeStartingSquad: number;
@@ -44,6 +52,7 @@ const REGION_LABELS: Record<RegionId, string> = {
   woods: 'Whispering Woods',
   orchard: 'Blossom Orchard',
   ridge: 'Starlight Ridge',
+  mountain: 'Pinecrest Lake & Peaks',
 };
 
 const MILESTONES = [
@@ -77,8 +86,14 @@ const BabyPortraitSvg: React.FC<{ baby: BabyBunnyDef; rescued: boolean }> = ({
   if (!rescued) {
     return (
       <svg viewBox="0 0 64 64" className="h-12 w-12" aria-hidden="true">
-        <ellipse cx="24" cy="18" rx="5.5" ry="12" fill="#cbd5cb" transform="rotate(-12 24 18)" />
-        <ellipse cx="40" cy="18" rx="5.5" ry="12" fill="#cbd5cb" transform="rotate(12 40 18)" />
+        <path
+          d="M 26 29 C 21.5 22 17.5 13 19.2 7 C 20.5 3.2 26.5 3.2 28.2 7.5 C 30.2 13.5 30 22 29.8 28 Z"
+          fill="#cbd5cb"
+        />
+        <path
+          d="M 38 29 C 42.5 22 46.5 13 44.8 7 C 43.5 3.2 37.5 3.2 35.8 7.5 C 33.8 13.5 34 22 34.2 28 Z"
+          fill="#cbd5cb"
+        />
         <circle cx="32" cy="39" r="16" fill="#cbd5cb" />
         <text
           x="32"
@@ -96,28 +111,28 @@ const BabyPortraitSvg: React.FC<{ baby: BabyBunnyDef; rescued: boolean }> = ({
 
   return (
     <svg viewBox="0 0 64 64" className="h-12 w-12" aria-hidden="true">
-      <ellipse
-        cx="23"
-        cy="17"
-        rx="5.6"
-        ry="12.5"
+      <path
+        d="M 26 28 C 21.5 21 17.5 12.2 19.2 6.5 C 20.5 2.8 26.6 2.8 28.3 7.2 C 30.2 13 30 21.5 29.8 27.5 Z"
         fill={fur.primary}
         stroke="#274331"
         strokeWidth="1.8"
-        transform="rotate(-12 23 17)"
+        strokeLinejoin="round"
       />
-      <ellipse cx="23.5" cy="18" rx="2.6" ry="7.8" fill={fur.innerEar} transform="rotate(-12 23.5 18)" />
-      <ellipse
-        cx="41"
-        cy="17"
-        rx="5.6"
-        ry="12.5"
+      <path
+        d="M 26 25 C 23.2 19.5 20.8 13.2 21.8 9.2 C 22.6 7.0 25.6 7.0 26.5 9.4 C 27.6 13.5 27.8 19.5 28 24.5 Z"
+        fill={fur.innerEar}
+      />
+      <path
+        d="M 38 28 C 42.5 21 46.5 12.2 44.8 6.5 C 43.5 2.8 37.4 2.8 35.7 7.2 C 33.8 13 34 21.5 34.2 27.5 Z"
         fill={fur.primary}
         stroke="#274331"
         strokeWidth="1.8"
-        transform="rotate(12 41 17)"
+        strokeLinejoin="round"
       />
-      <ellipse cx="40.5" cy="18" rx="2.6" ry="7.8" fill={fur.innerEar} transform="rotate(12 40.5 18)" />
+      <path
+        d="M 38 25 C 40.8 19.5 43.2 13.2 42.2 9.2 C 41.4 7.0 38.4 7.0 37.5 9.4 C 36.4 13.5 36.2 19.5 36 24.5 Z"
+        fill={fur.innerEar}
+      />
       <circle
         cx="32"
         cy="37"
@@ -151,6 +166,8 @@ const BabyPortraitSvg: React.FC<{ baby: BabyBunnyDef; rescued: boolean }> = ({
 };
 
 export const JournalModal: React.FC<JournalModalProps> = ({
+  levelInfo,
+  totalXp,
   rescuedBabies,
   completedQuests,
   brigadeStartingSquad,
@@ -160,7 +177,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   onOpenSeedShop,
   onClose,
 }) => {
-  const [page, setPage] = useState<'bunnies' | 'garden'>('bunnies');
+  const [page, setPage] = useState<'bunnies' | 'garden' | 'levels'>('bunnies');
   const [regionFilter, setRegionFilter] = useState<'all' | RegionId>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -200,11 +217,15 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                 page === 'garden'
                   ? 'bg-[#dcfce7] text-[#15803d]'
-                  : 'bg-[#fce7f3] text-[#db2777]'
+                  : page === 'levels'
+                    ? 'bg-[#fef3c7] text-[#b45309]'
+                    : 'bg-[#fce7f3] text-[#db2777]'
               }`}
             >
               {page === 'garden' ? (
                 <Sprout className="h-5 w-5" />
+              ) : page === 'levels' ? (
+                <Award className="h-5 w-5" />
               ) : (
                 <BookOpen className="h-5 w-5" />
               )}
@@ -213,12 +234,16 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               <h2 className="truncate text-lg font-black text-[#183322]">
                 {page === 'garden'
                   ? 'Countryside Journal · Your Burrow Garden'
-                  : 'Countryside Journal · Lost Bunnies'}
+                  : page === 'levels'
+                    ? 'Countryside Journal · Levels & Milestones'
+                    : 'Countryside Journal · Lost Bunnies'}
               </h2>
               <p className="truncate text-xs font-semibold text-[#477554]">
                 {page === 'garden'
                   ? `Garden Lv.${gInfo.level} (${gInfo.title}) · ${garden.totalHarvests} total harvests`
-                  : `${rescuedCount} / ${totalCount} baby bunnies rescued & living in Cloverfield Village`}
+                  : page === 'levels'
+                    ? `Level ${levelInfo.level} / ${MAX_PLAYER_LEVEL} · ${levelInfo.title}`
+                    : `${rescuedCount} / ${totalCount} baby bunnies rescued & living in Cloverfield Village`}
               </p>
             </div>
           </div>
@@ -233,22 +258,22 @@ export const JournalModal: React.FC<JournalModalProps> = ({
         </div>
 
         {/* Journal Page Switcher */}
-        <div className="flex gap-2 border-b border-[#e8f2e2] bg-[#fafdf8] px-4 py-2 sm:px-5">
+        <div className="flex gap-1.5 border-b border-[#e8f2e2] bg-[#fafdf8] px-3 py-2 sm:gap-2 sm:px-5">
           <button
             type="button"
             onClick={() => setPage('bunnies')}
-            className={`flex-1 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition sm:text-sm ${
+            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-3 sm:text-sm ${
               page === 'bunnies'
                 ? 'border-[#db2777] bg-[#db2777] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
             }`}
           >
-            🐰 Lost Bunnies ({rescuedCount}/{totalCount})
+            🐰 Bunnies ({rescuedCount}/{totalCount})
           </button>
           <button
             type="button"
             onClick={() => setPage('garden')}
-            className={`flex-1 rounded-xl border px-3 py-1.5 text-xs font-extrabold transition sm:text-sm ${
+            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-3 sm:text-sm ${
               page === 'garden'
                 ? 'border-[#26a65b] bg-[#26a65b] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -256,11 +281,165 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           >
             🌱 Garden (Lv.{gInfo.level})
           </button>
+          <button
+            type="button"
+            onClick={() => setPage('levels')}
+            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-3 sm:text-sm ${
+              page === 'levels'
+                ? 'border-[#d97706] bg-[#d97706] text-white shadow-sm'
+                : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
+            }`}
+          >
+            ⭐ Levels ({levelInfo.level}/{MAX_PLAYER_LEVEL})
+          </button>
         </div>
 
         {/* Scrollable Content */}
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-          {page === 'garden' ? (
+          {page === 'levels' ? (
+            <>
+              {/* Current Level Banner */}
+              <div className="rounded-2xl border border-[#f2d68a] bg-gradient-to-br from-[#fffdf4] via-[#fff9e6] to-[#fef3c7]/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f59e0b] text-xl font-black text-white shadow-sm">
+                      {levelInfo.level}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5 text-base font-black text-[#183322]">
+                        <span>{levelInfo.title}</span>
+                        {levelInfo.level >= MAX_PLAYER_LEVEL && (
+                          <Crown className="h-4 w-4 text-[#d97706]" />
+                        )}
+                      </div>
+                      <p className="text-xs font-bold text-[#7c5310]">
+                        {levelInfo.level >= MAX_PLAYER_LEVEL
+                          ? `Max Level Reached! · ${totalXp.toLocaleString()} Total XP`
+                          : `${levelInfo.xpIntoLevel.toLocaleString()} / ${levelInfo.xpForNextLevel.toLocaleString()} XP to Level ${levelInfo.level + 1} · ${totalXp.toLocaleString()} Total XP`}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-xs font-black text-[#b45309] shadow-xs">
+                    <Star className="h-3.5 w-3.5 fill-[#f59e0b] text-[#f59e0b]" />
+                    Cap: Lv.{MAX_PLAYER_LEVEL}
+                  </span>
+                </div>
+
+                <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#f5e3b0]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#f59e0b] to-[#ea580c] transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        (levelInfo.level >= MAX_PLAYER_LEVEL ? 1 : levelInfo.progress) * 100,
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Level 10–100 Reward Milestones */}
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="text-xs font-black uppercase tracking-wide text-[#4a7457]">
+                    Level Milestones &amp; Bonus Rewards (Lv.10 – Lv.{MAX_PLAYER_LEVEL})
+                  </div>
+                  <div className="text-xs font-extrabold text-[#b45309]">
+                    {LEVEL_MILESTONES.filter((m) => levelInfo.level >= m.level).length} /{' '}
+                    {LEVEL_MILESTONES.length} Claimed
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {LEVEL_MILESTONES.map((m) => {
+                    const reached = levelInfo.level >= m.level;
+                    const isPrestige = m.level >= 50;
+                    return (
+                      <div
+                        key={m.level}
+                        className={`flex items-start justify-between gap-2.5 rounded-2xl border p-3 transition ${
+                          reached
+                            ? isPrestige
+                              ? 'border-[#f4b942] bg-[#fffbeb] text-[#78350f] shadow-xs'
+                              : 'border-[#7ad492] bg-[#ecfdf3] text-[#14532d]'
+                            : 'border-[#dfe8dc] bg-white text-[#526d5b]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[11px] font-black ${
+                                reached
+                                  ? isPrestige
+                                    ? 'bg-[#f59e0b] text-white'
+                                    : 'bg-[#16a34a] text-white'
+                                  : 'bg-[#eef3ec] text-[#4b6754]'
+                              }`}
+                            >
+                              Lv.{m.level}
+                            </span>
+                            <span className="truncate text-sm font-black">{m.title}</span>
+                          </div>
+                          <div className="mt-1 text-xs font-bold opacity-90">{m.rewardLabel}</div>
+                        </div>
+                        <div className="mt-0.5 shrink-0">
+                          {reached ? (
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#dcfce7] text-[#15803d]">
+                              <Check className="h-3.5 w-3.5" />
+                            </span>
+                          ) : (
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f1f5f0] text-[#7b9282]">
+                              <Lock className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Explorer Title Ladder (Lv.1–100) */}
+              <div>
+                <div className="mb-2 text-xs font-black uppercase tracking-wide text-[#4a7457]">
+                  Explorer Title Ranks (Lv.1 – Lv.{MAX_PLAYER_LEVEL})
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {LEVEL_TITLE_TIERS.map((tier, idx) => {
+                    const unlocked = levelInfo.level >= tier.minLevel;
+                    const nextTier = LEVEL_TITLE_TIERS[idx + 1];
+                    const isCurrent =
+                      levelInfo.level >= tier.minLevel &&
+                      (!nextTier || levelInfo.level < nextTier.minLevel);
+                    return (
+                      <div
+                        key={tier.minLevel}
+                        className={`rounded-xl border px-2.5 py-2 text-xs ${
+                          isCurrent
+                            ? 'border-[#f59e0b] bg-[#fffbeb] text-[#92400e] ring-2 ring-[#fde68a]'
+                            : unlocked
+                              ? 'border-[#86d99a] bg-[#f4fbf5] text-[#183322]'
+                              : 'border-[#e2ebe0] bg-[#f8faf7] text-[#6b8071]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-black">
+                          <span>Lv.{tier.minLevel}+</span>
+                          {isCurrent ? (
+                            <span className="rounded-md bg-[#f59e0b] px-1.5 py-0.5 text-[9px] text-white">
+                              NOW
+                            </span>
+                          ) : unlocked ? (
+                            <Check className="h-3 w-3 text-[#16a34a]" />
+                          ) : (
+                            <Lock className="h-3 w-3 opacity-60" />
+                          )}
+                        </div>
+                        <div className="mt-0.5 truncate font-extrabold">{tier.title}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : page === 'garden' ? (
             <>
               {/* Garden Summary Stats */}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">

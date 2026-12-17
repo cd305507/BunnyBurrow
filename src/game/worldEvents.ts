@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import { ProceduralMaterialSet } from './materials';
 import {
   ActiveHideAndSeekState,
@@ -234,7 +235,37 @@ export function createWorldEventsSystem(
   // Shared geometries & materials for hide-and-seek hiders & event pickups
   const bodyGeo = trackGeo(new THREE.SphereGeometry(0.25, 14, 10));
   const headGeo = trackGeo(new THREE.SphereGeometry(0.23, 14, 10));
-  const earGeo = trackGeo(new THREE.CapsuleGeometry(0.05, 0.2, 6, 8));
+  const hiderLeftEar = createCurvedBunnyEarGeometries({
+    side: -1,
+    length: 0.37,
+    maxWidth: 0.076,
+    maxDepth: 0.05,
+    heightSegs: 12,
+    radialSegs: 12,
+    curveStrength: 0.9,
+  });
+  const hiderRightEar = createCurvedBunnyEarGeometries({
+    side: 1,
+    length: 0.37,
+    maxWidth: 0.076,
+    maxDepth: 0.05,
+    heightSegs: 12,
+    radialSegs: 12,
+    curveStrength: 0.9,
+  });
+  trackGeo(hiderLeftEar.outerGeo);
+  trackGeo(hiderLeftEar.innerGeo);
+  trackGeo(hiderRightEar.outerGeo);
+  trackGeo(hiderRightEar.innerGeo);
+  const hiderInnerEarMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf6bcc4,
+      roughness: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
   const scarfGeo = trackGeo(new THREE.TorusGeometry(0.18, 0.045, 8, 16));
   const eyeGeo = trackGeo(new THREE.SphereGeometry(0.04, 8, 6));
   const eyeMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x221712 }));
@@ -357,10 +388,26 @@ export function createWorldEventsSystem(
     const pScarfMesh = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.24, 0.06, 8, 16)), pScarf);
     pScarfMesh.rotation.x = Math.PI / 2;
     pScarfMesh.position.y = 0.74;
-    [-0.12, 0.12].forEach((ex) => {
-      const ear = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.06, 0.28, 6, 8)), pFur);
-      ear.position.set(ex, 1.38, 0);
-      pippin.add(ear);
+    ([-1, 1] as const).forEach((side) => {
+      const pEarGeos = createCurvedBunnyEarGeometries({
+        side,
+        length: 0.52,
+        maxWidth: 0.102,
+        maxDepth: 0.068,
+        heightSegs: 12,
+        radialSegs: 12,
+        curveStrength: 0.95,
+      });
+      trackGeo(pEarGeos.outerGeo);
+      trackGeo(pEarGeos.innerGeo);
+      const earPivot = new THREE.Group();
+      earPivot.position.set(side * 0.125, 1.18, -0.015);
+      earPivot.rotation.set(-0.05, side * 0.04, -side * 0.11);
+      const earOuter = new THREE.Mesh(pEarGeos.outerGeo, pFur);
+      earOuter.castShadow = true;
+      const earInner = new THREE.Mesh(pEarGeos.innerGeo, hiderInnerEarMat);
+      earPivot.add(earOuter, earInner);
+      pippin.add(earPivot);
     });
     wagonGroup.add(pippin);
     pippin.add(pBody, pHead, pScarfMesh);
@@ -410,12 +457,18 @@ export function createWorldEventsSystem(
     const scarf = new THREE.Mesh(scarfGeo, scarfMat);
     scarf.rotation.x = Math.PI / 2;
     scarf.position.y = 0.45;
-    [-0.09, 0.09].forEach((ex) => {
-      const ear = new THREE.Mesh(earGeo, furMat);
-      ear.position.set(ex, 0.9, 0.02);
-      root.add(ear);
+    ([-1, 1] as const).forEach((side) => {
+      const earGeos = side === -1 ? hiderLeftEar : hiderRightEar;
+      const earPivot = new THREE.Group();
+      earPivot.position.set(side * 0.086, 0.74, 0.01);
+      earPivot.rotation.set(-0.06, side * 0.05, -side * 0.12);
+      earPivot.add(
+        new THREE.Mesh(earGeos.outerGeo, furMat),
+        new THREE.Mesh(earGeos.innerGeo, hiderInnerEarMat),
+      );
+      root.add(earPivot);
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
-      eye.position.set(ex * 1.1, 0.63, 0.23);
+      eye.position.set(side * 0.098, 0.63, 0.23);
       root.add(eye);
     });
     const bubble = new THREE.Sprite(peekMat);
@@ -631,12 +684,18 @@ export function createWorldEventsSystem(
         for (const h of activeHiders) {
           if (h.found) continue;
           const dist = Math.hypot(playerPos.x - h.x, playerPos.z - h.z);
-          // Playful peek bounce & giggle bubble from 18m
-          h.group.position.y = h.y + Math.abs(Math.sin(time * 4.5 + h.x)) * 0.14;
-          h.group.rotation.y = Math.atan2(playerPos.x - h.x, playerPos.z - h.z);
+          // Playful smooth peek bounce & giggle bubble from 18m
+          const hopSin = Math.sin(time * 3.1 + h.x);
+          const smoothHop = hopSin > 0 ? hopSin * hopSin * 0.14 : 0;
+          h.group.position.y = h.y + smoothHop;
+          const targetYaw = Math.atan2(playerPos.x - h.x, playerPos.z - h.z);
+          let yawDiff = targetYaw - h.group.rotation.y;
+          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+          h.group.rotation.y += yawDiff * (1 - Math.exp(-8 * dt));
           h.bubble.visible = dist < 18;
           if (dist < 18) {
-            h.bubble.position.y = 1.48 + Math.sin(time * 5) * 0.1;
+            h.bubble.position.y = 1.48 + Math.sin(time * 3.6) * 0.08;
           }
 
           if (dist < 3.1 && Math.abs(playerPos.y - h.y) < 2.5) {

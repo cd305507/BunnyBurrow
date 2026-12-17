@@ -1,6 +1,15 @@
 import {
-  BRIDGE_X,
-  BRIDGE_Z,
+  PINECREST_LAKE_CENTER,
+  PINECREST_LAKE_RADIUS,
+  POND_CHANNEL_END,
+  POND_CHANNEL_START,
+  RIVER_BRIDGES,
+  RIVER_DOCKS,
+  RIVER_ISLAND_POS,
+  RIVER_ISLAND_RADIUS,
+  RIVER_SPLINE_SAMPLES,
+} from '../game/riverData';
+import {
   HOUSE_DOORS,
   LANDMARKS,
   NORTH_BRIDGE_X,
@@ -10,7 +19,6 @@ import {
   POND_RADIUS,
   TRIAL_COURSES,
   WORLD_LAYOUT,
-  getStreamCenterX,
 } from '../game/worldData';
 import { FUR_PALETTES, HudSnapshot } from '../game/types';
 
@@ -22,15 +30,21 @@ interface MiniMapProps {
 export function MiniMap({ hud, onOpenFullMap }: MiniMapProps) {
   const size = 148;
   const half = size / 2;
-  const worldSpan = 285;
+  const worldSpan = 376;
 
   const toMapX = (wx: number) => half + (wx / worldSpan) * size;
   const toMapY = (wz: number) => half + (wz / worldSpan) * size;
 
-  const streamPoints: string[] = [];
-  for (let z = -135; z <= 135; z += 12) {
-    streamPoints.push(`${toMapX(getStreamCenterX(z)).toFixed(1)},${toMapY(z).toFixed(1)}`);
-  }
+  const riverPathD = (() => {
+    const parts: string[] = [];
+    for (let i = 0; i < RIVER_SPLINE_SAMPLES.length; i += 3) {
+      const s = RIVER_SPLINE_SAMPLES[i];
+      parts.push(
+        `${i === 0 ? 'M' : 'L'} ${toMapX(s.x).toFixed(1)} ${toMapY(s.z).toFixed(1)}`,
+      );
+    }
+    return `${parts.join(' ')} Z`;
+  })();
 
   const trailStr = hud.trailPoints
     .map((p) => `${toMapX(p.x).toFixed(1)},${toMapY(p.z).toFixed(1)}`)
@@ -67,7 +81,7 @@ export function MiniMap({ hud, onOpenFullMap }: MiniMapProps) {
                     key={key}
                     cx={toMapX(gx * 10)}
                     cy={toMapY(gz * 10)}
-                    r={9.5}
+                    r={8}
                     fill="white"
                   />
                 );
@@ -76,41 +90,60 @@ export function MiniMap({ hud, onOpenFullMap }: MiniMapProps) {
           </defs>
 
           <g mask="url(#minimap-explored-mask)">
+            {/* Pinecrest Alpine Zone */}
+            <circle cx={toMapX(-114)} cy={toMapY(-112)} r={24} fill="#507b6e" />
             {/* Whispering Woods zone */}
-            <circle cx={toMapX(-56)} cy={toMapY(-56)} r={30} fill="#3c6d45" />
+            <circle cx={toMapX(-56)} cy={toMapY(-56)} r={24} fill="#3c6d45" />
             {/* Blossom Orchard zone */}
-            <circle cx={toMapX(72)} cy={toMapY(-52)} r={28} fill="#88c273" />
+            <circle cx={toMapX(72)} cy={toMapY(-52)} r={24} fill="#88c273" />
             {/* Buttercup Meadows zone */}
-            <circle cx={toMapX(60)} cy={toMapY(18)} r={32} fill="#82c45e" />
+            <circle cx={toMapX(60)} cy={toMapY(18)} r={26} fill="#82c45e" />
             {/* Starlight Ridge zone */}
-            <circle cx={toMapX(-56)} cy={toMapY(64)} r={30} fill="#5e966c" />
+            <circle cx={toMapX(-56)} cy={toMapY(64)} r={24} fill="#5e966c" />
 
             {/* Dirt paths */}
-            <line x1={toMapX(0)} y1={toMapY(12)} x2={toMapX(0)} y2={toMapY(-8)} stroke="#dfc08b" strokeWidth={2.5} strokeLinecap="round" />
-            <line x1={toMapX(-8)} y1={toMapY(-6)} x2={toMapX(72)} y2={toMapY(-2)} stroke="#dfc08b" strokeWidth={2.5} strokeLinecap="round" />
-            <line x1={toMapX(-2)} y1={toMapY(-8)} x2={toMapX(-38)} y2={toMapY(-52)} stroke="#dfc08b" strokeWidth={2.2} strokeLinecap="round" />
-            <line x1={toMapX(10)} y1={toMapY(-10)} x2={toMapX(NORTH_BRIDGE_X)} y2={toMapY(NORTH_BRIDGE_Z)} stroke="#dfc08b" strokeWidth={2.2} strokeLinecap="round" />
-            <line x1={toMapX(NORTH_BRIDGE_X)} y1={toMapY(NORTH_BRIDGE_Z)} x2={toMapX(80)} y2={toMapY(-44)} stroke="#dfc08b" strokeWidth={2.2} strokeLinecap="round" />
-            <line x1={toMapX(-8)} y1={toMapY(6)} x2={toMapX(-54)} y2={toMapY(62)} stroke="#dfc08b" strokeWidth={2.2} strokeLinecap="round" />
+            <line x1={toMapX(0)} y1={toMapY(12)} x2={toMapX(0)} y2={toMapY(-8)} stroke="#dfc08b" strokeWidth={2} strokeLinecap="round" />
+            <line x1={toMapX(-8)} y1={toMapY(-6)} x2={toMapX(72)} y2={toMapY(-2)} stroke="#dfc08b" strokeWidth={2} strokeLinecap="round" />
+            <line x1={toMapX(-2)} y1={toMapY(-8)} x2={toMapX(-38)} y2={toMapY(-52)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
+            <line x1={toMapX(10)} y1={toMapY(-10)} x2={toMapX(NORTH_BRIDGE_X)} y2={toMapY(NORTH_BRIDGE_Z)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
+            <line x1={toMapX(NORTH_BRIDGE_X)} y1={toMapY(NORTH_BRIDGE_Z)} x2={toMapX(80)} y2={toMapY(-44)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
+            <line x1={toMapX(-8)} y1={toMapY(6)} x2={toMapX(-54)} y2={toMapY(62)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
 
-            {/* Brook & Both Bridges */}
-            <polyline
-              points={streamPoints.join(' ')}
+            {/* Shared Bramble River Closed Loop */}
+            <path
+              d={riverPathD}
               fill="none"
-              stroke="#5bc4e6"
-              strokeWidth={3.5}
+              stroke="#46bce6"
+              strokeWidth={4.2}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <rect x={toMapX(BRIDGE_X) - 3.5} y={toMapY(BRIDGE_Z) - 2} width={7} height={4} rx={1} fill="#9d6d43" />
-            <rect x={toMapX(NORTH_BRIDGE_X) - 3.5} y={toMapY(NORTH_BRIDGE_Z) - 2} width={7} height={4} rx={1} fill="#9d6d43" />
+
+            {/* Pond Side Channel */}
+            <line
+              x1={toMapX(POND_CHANNEL_START.x)}
+              y1={toMapY(POND_CHANNEL_START.z)}
+              x2={toMapX(POND_CHANNEL_END.x)}
+              y2={toMapY(POND_CHANNEL_END.z)}
+              stroke="#46bce6"
+              strokeWidth={3.4}
+              strokeLinecap="round"
+            />
+
+            {/* Pinecrest Lake */}
+            <circle
+              cx={toMapX(PINECREST_LAKE_CENTER.x)}
+              cy={toMapY(PINECREST_LAKE_CENTER.z)}
+              r={(PINECREST_LAKE_RADIUS / worldSpan) * size}
+              fill="#3db4e3"
+            />
 
             {/* Sparkling Pond & Island */}
             <circle
               cx={toMapX(POND_CENTER.x)}
               cy={toMapY(POND_CENTER.z)}
               r={(POND_RADIUS / worldSpan) * size}
-              fill="#5bc4e6"
+              fill="#46bce6"
             />
             <circle
               cx={toMapX(POND_CENTER.x)}
@@ -118,6 +151,41 @@ export function MiniMap({ hud, onOpenFullMap }: MiniMapProps) {
               r={(POND_ISLAND_RADIUS / worldSpan) * size}
               fill="#7ac766"
             />
+
+            {/* River Island */}
+            <circle
+              cx={toMapX(RIVER_ISLAND_POS.x)}
+              cy={toMapY(RIVER_ISLAND_POS.z)}
+              r={Math.max(2.2, (RIVER_ISLAND_RADIUS / worldSpan) * size)}
+              fill="#7ac766"
+            />
+
+            {/* All 6 River Bridges */}
+            {RIVER_BRIDGES.map((br) => (
+              <rect
+                key={br.id}
+                x={toMapX(br.x) - 2.8}
+                y={toMapY(br.z) - 1.5}
+                width={5.6}
+                height={3}
+                rx={0.8}
+                fill={br.style === 'stone' ? '#d4d0c5' : '#9d6d43'}
+                transform={`rotate(${((-br.yaw * 180) / Math.PI).toFixed(0)} ${toMapX(br.x).toFixed(1)} ${toMapY(br.z).toFixed(1)})`}
+              />
+            ))}
+
+            {/* 10 Boat Docks */}
+            {RIVER_DOCKS.map((d) => (
+              <circle
+                key={d.id}
+                cx={toMapX(d.x)}
+                cy={toMapY(d.z)}
+                r={1.7}
+                fill="#ffffff"
+                stroke="#0284c7"
+                strokeWidth={0.8}
+              />
+            ))}
           </g>
 
           {/* Visited Breadcrumb Trail */}
@@ -147,7 +215,9 @@ export function MiniMap({ hud, onOpenFullMap }: MiniMapProps) {
                     ? '#ffc15e'
                     : c.type === 'clover'
                       ? '#46ff87'
-                      : '#ff8a2b';
+                      : c.type === 'apple'
+                        ? '#ef4444'
+                        : '#ff8a2b';
             return (
               <circle
                 key={c.id}
