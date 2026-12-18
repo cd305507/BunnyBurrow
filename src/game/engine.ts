@@ -10,6 +10,14 @@ import {
   createCostumeBubbleSystem,
   getCostumeUnlockEvent,
 } from './costumes';
+import {
+  HORSE_ARENA_SIGN_POS,
+  HORSE_ARENA_START_POS,
+  HorseScorecardResult,
+  TRACTOR_COURSE_SIGN_POS,
+  TRACTOR_COURSE_START_POS,
+  createCoursesAndCornSystem,
+} from './coursesAndCorn';
 import { buildWorldEnvironment } from './environment';
 import { createFarmMiniGameSystem } from './farmMiniGames';
 import {
@@ -209,6 +217,7 @@ export interface EngineCallbacks {
   onNpcChat?: (chat: ActiveNpcChat | null) => void;
   onCostumeUnlock?: (event: CostumeUnlockEvent) => void;
   onOpenGardenPatch?: (patchId: number) => void;
+  onHorseScorecard?: (result: HorseScorecardResult) => void;
   onSaveChange?: (save: SaveData, regionName: string, reason: SaveMilestoneReason) => void;
 }
 
@@ -432,6 +441,9 @@ export function mountBunnyburrowEngine(
 
   const farmMiniGames = createFarmMiniGameSystem();
   scene.add(farmMiniGames.group);
+
+  const coursesAndCorn = createCoursesAndCornSystem();
+  scene.add(coursesAndCorn.group);
 
   const costumeBubbles = createCostumeBubbleSystem(new Set(saveState.unlockedCostumes));
   scene.add(costumeBubbles.group);
@@ -1977,6 +1989,21 @@ export function mountBunnyburrowEngine(
           `farm_${fh.kind}`,
           `${fh.title} (${fh.progress}/${fh.total})`,
           `Head to ${target.label}! (${Math.ceil(fh.timeRemainingSec)}s left)`,
+          currentInterior ? currentInterior.exitDoorX : target.x,
+          currentInterior ? currentInterior.exitDoorZ : target.z,
+          true,
+        );
+      }
+    }
+
+    if (coursesAndCorn.isCourseActive()) {
+      const target = coursesAndCorn.getNearestTarget(playerPos);
+      const ch = coursesAndCorn.getHud();
+      if (target && ch) {
+        return computeNav(
+          `course_${ch.kind}`,
+          `${ch.title} (${ch.progress}/${ch.total})`,
+          `Next: ${target.label}!`,
           currentInterior ? currentInterior.exitDoorX : target.x,
           currentInterior ? currentInterior.exitDoorZ : target.z,
           true,
@@ -4347,19 +4374,20 @@ export function mountBunnyburrowEngine(
 
   const isMountOnBridge = (x: number, z: number): boolean => {
     if (
-      (Math.abs(z - BRIDGE_Z) < 2.55 && Math.abs(x - BRIDGE_X) < 6.4) ||
-      (Math.abs(z - NORTH_BRIDGE_Z) < 2.55 && Math.abs(x - NORTH_BRIDGE_X) < 6.4)
+      (Math.abs(z - BRIDGE_Z) < 2.8 && Math.abs(x - BRIDGE_X) < 7.2) ||
+      (Math.abs(z - NORTH_BRIDGE_Z) < 2.8 && Math.abs(x - NORTH_BRIDGE_X) < 7.2)
     ) {
       return true;
     }
     for (const rb of RIVER_BRIDGES) {
       const dx = x - rb.x;
       const dz = z - rb.z;
-      const c = Math.cos(-rb.yaw);
-      const s = Math.sin(-rb.yaw);
+      // Match worldData.ts getWalkableHeight exact inverse of Three.js Y-rotation
+      const c = Math.cos(rb.yaw);
+      const s = Math.sin(rb.yaw);
       const lx = dx * c - dz * s;
       const lz = dx * s + dz * c;
-      if (Math.abs(lx) <= rb.span * 1.05 && Math.abs(lz) <= rb.halfWidth * 1.15) {
+      if (Math.abs(lx) <= rb.span + 2.8 && Math.abs(lz) <= rb.halfWidth + 0.65) {
         return true;
       }
     }
@@ -4372,6 +4400,7 @@ export function mountBunnyburrowEngine(
     nextX: number,
     nextZ: number,
     radius: number,
+    isAirborneHorse = false,
   ): { x: number; z: number; blocked: boolean } => {
     let x = nextX;
     let z = nextZ;
@@ -4391,6 +4420,8 @@ export function mountBunnyburrowEngine(
     };
 
     for (const col of WORLD_LAYOUT.colliders) {
+      // Airborne horses smoothly leap right over low-to-medium world props & fences!
+      if (isAirborneHorse && col.jumpable) continue;
       pushCircle(col.x, col.z, col.radius);
     }
     for (const col of builtProjectColliders) {
@@ -4398,7 +4429,7 @@ export function mountBunnyburrowEngine(
     }
     pushCircle(ROCK_PILLAR.x, ROCK_PILLAR.z, ROCK_PILLAR.radius);
 
-    // Prevent driving/riding into deep river or deep pond (wooden bridges remain crossable!)
+    // Prevent driving/riding into deep river or deep pond (wooden bridges remain seamlessly crossable!)
     if (!isMountOnBridge(x, z)) {
       const rq = getRiverQuery(x, z);
       const inDeepRiver = rq.inWater && getTerrainHeight(x, z) < RIVER_WATER_Y - 0.52;
@@ -5376,6 +5407,101 @@ export function mountBunnyburrowEngine(
             kind: 'trial',
             title: 'Sunny Sheep Roundup Started!',
             subtitle: 'Guide all 5 golden-halo lambs into the green glowing Barn Pen!',
+          });
+          pushHudSnapshot(false);
+        },
+      });
+    }
+
+    // Horse Show-Jumping Arena Start Sign
+    const dArenaSign = Math.hypot(playerPos.x - HORSE_ARENA_SIGN_POS.x, playerPos.z - HORSE_ARENA_SIGN_POS.z);
+    if (dArenaSign <= 4.2) {
+      addCandidate(dArenaSign, 0.95, {
+        info: {
+          id: 'horse_jumping_sign',
+          kind: 'farm_egg_game',
+          label:
+            coursesAndCorn.getActiveCourseKind() === 'horse_jumping'
+              ? 'Restart Horse Show-Jumping'
+              : 'Horse Show-Jumping Arena (3 Judges · 7 Jumps)',
+          actionShort: 'Start Jumping',
+          description: 'Leap 7 real jumps and earn official Judge Scorecards!',
+          canAct: true,
+        },
+        execute: () => {
+          if (activeTrialRuntime) {
+            activeTrialRuntime = null;
+            worldEnv.setActiveTrial(null, 0);
+          }
+          farmMiniGames.cancel();
+          const horse =
+            (activeMount?.kind === 'horse' ? horseStates.get(activeMount.horseId) : undefined) ??
+            horseStates.get('animal_horse_chestnut') ??
+            horseStates.get('animal_horse_maple') ??
+            Array.from(horseStates.values())[0];
+          if (horse) {
+            horse.x = HORSE_ARENA_START_POS.x;
+            horse.z = HORSE_ARENA_START_POS.z;
+            horse.yaw = HORSE_ARENA_START_POS.yaw;
+            horse.y = getGroundY(horse.x, horse.z);
+            playerPos.set(horse.x, horse.y, horse.z);
+            playerYaw = horse.yaw;
+            targetCameraYaw = horse.yaw + Math.PI;
+            cameraYaw = horse.yaw + Math.PI;
+            mountHorse(horse.id);
+          }
+          coursesAndCorn.startHorseJumping();
+          bunnyAudio.playBell();
+          emitToast({
+            kind: 'trial',
+            title: 'Show-Jumping Course Started!',
+            subtitle: 'Leap all 7 jumps with Space! 3 Bunny Judges are scoring every clear!',
+          });
+          pushHudSnapshot(false);
+        },
+      });
+    }
+
+    // Golden Cornfield Tractor Obstacle Course Start Sign
+    const dTractorSign = Math.hypot(
+      playerPos.x - TRACTOR_COURSE_SIGN_POS.x,
+      playerPos.z - TRACTOR_COURSE_SIGN_POS.z,
+    );
+    if (dTractorSign <= 4.2) {
+      addCandidate(dTractorSign, 0.95, {
+        info: {
+          id: 'tractor_course_sign',
+          kind: 'farm_sheep_game',
+          label:
+            coursesAndCorn.getActiveCourseKind() === 'tractor_course'
+              ? 'Restart Tractor Cornfield Course'
+              : 'Tractor Obstacle Course (Harvest Corn!)',
+          actionShort: 'Start Course',
+          description: 'Weave through 8 gates while harvesting fresh golden corn!',
+          canAct: true,
+        },
+        execute: () => {
+          if (activeTrialRuntime) {
+            activeTrialRuntime = null;
+            worldEnv.setActiveTrial(null, 0);
+          }
+          farmMiniGames.cancel();
+          tractorState.x = TRACTOR_COURSE_START_POS.x;
+          tractorState.z = TRACTOR_COURSE_START_POS.z;
+          tractorState.yaw = TRACTOR_COURSE_START_POS.yaw;
+          tractorState.speed = 0;
+          tractorState.steer = 0;
+          playerPos.set(tractorState.x, getGroundY(tractorState.x, tractorState.z), tractorState.z);
+          playerYaw = tractorState.yaw;
+          targetCameraYaw = tractorState.yaw + Math.PI;
+          cameraYaw = tractorState.yaw + Math.PI;
+          mountTractor();
+          coursesAndCorn.startTractorCourse();
+          bunnyAudio.playBell();
+          emitToast({
+            kind: 'trial',
+            title: 'Tractor Cornfield Course Started!',
+            subtitle: 'Drive through all 8 gates & harvest golden corn right behind you!',
           });
           pushHudSnapshot(false);
         },
@@ -6452,7 +6578,7 @@ export function mountBunnyburrowEngine(
       activeOrder: slices.activeOrder,
       bestTrialTimes: slices.bestTrialTimes,
       activeTrial,
-      activeFarmMiniGame: farmMiniGames.getHud(),
+      activeFarmMiniGame: farmMiniGames.getHud() ?? coursesAndCorn.getHud(),
       farmHutCount: babyBunnies.getFarmHutCount(),
       downtownBabyCount: babyBunnies.getDowntownCount(),
       trackedGoal,
@@ -6809,6 +6935,24 @@ export function mountBunnyburrowEngine(
           tractorState.x = resolved.x;
           tractorState.z = resolved.z;
 
+          // Live Golden Corn harvesting right behind the tractor!
+          const harvested = coursesAndCorn.harvestCornAt(
+            tractorState.x,
+            tractorState.z,
+            tractorState.yaw,
+            tractorState.speed,
+            elapsed,
+          );
+          if (harvested.count > 0) {
+            saveState.carrots += harvested.count;
+            awardScore(harvested.count * 12);
+            awardXp(harvested.count * 2, false);
+            bunnyAudio.playCloverCollect();
+            for (const p of harvested.positions.slice(0, 3)) {
+              collectibles.spawnEffectBurst(p.x, p.y, p.z, 'golden_carrot', 5);
+            }
+          }
+
           // Spacebar / Jump button honks the tractor horn & puffs exhaust!
           if (jumpBufferTimer > 0) {
             jumpBufferTimer = 0;
@@ -6863,7 +7007,14 @@ export function mountBunnyburrowEngine(
 
             const nx = horse.x + Math.sin(horse.yaw) * horse.speed * dt;
             const nz = horse.z + Math.cos(horse.yaw) * horse.speed * dt;
-            const resolved = resolveMountPosition(horse.x, horse.z, nx, nz, 1.12);
+            const resolved = resolveMountPosition(
+              horse.x,
+              horse.z,
+              nx,
+              nz,
+              1.12,
+              !horse.grounded,
+            );
             if (resolved.blocked) {
               horse.speed *= 0.45;
             }
@@ -6873,11 +7024,12 @@ export function mountBunnyburrowEngine(
             // Horse equestrian jump on Spacebar / Jump button!
             if (jumpBufferTimer > 0 && horse.grounded) {
               jumpBufferTimer = 0;
-              horse.velY = 12.2;
+              horse.velY = 13.0;
               horse.grounded = false;
               bunnyAudio.playHop(true);
             }
-            const groundH = getGroundY(horse.x, horse.z, horse.y);
+            const bridgeOverrideY = isMountOnBridge(horse.x, horse.z) ? undefined : horse.y;
+            const groundH = getGroundY(horse.x, horse.z, bridgeOverrideY);
             if (!horse.grounded) {
               horse.velY -= 25.0 * dt;
               horse.y += horse.velY * dt;
@@ -8312,6 +8464,92 @@ export function mountBunnyburrowEngine(
           reactiveWorld.spawnLeafBurst(bx, by, bz, 6);
         }
       });
+      if (!currentInterior) {
+        const activeHorse =
+          activeMount?.kind === 'horse' ? horseStates.get(activeMount.horseId) : undefined;
+        coursesAndCorn.update(
+          elapsed,
+          dt,
+          {
+            active: Boolean(activeHorse),
+            x: activeHorse?.x ?? 0,
+            y: activeHorse?.y ?? 0,
+            z: activeHorse?.z ?? 0,
+            grounded: activeHorse?.grounded ?? true,
+            speed: activeHorse?.speed ?? 0,
+          },
+          {
+            active: activeMount?.kind === 'tractor',
+            x: tractorState.x,
+            z: tractorState.z,
+            speed: tractorState.speed,
+          },
+          {
+            onHorseJump: (ev) => {
+              if (ev.clean) {
+                bunnyAudio.playCozyChime();
+                collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.5, playerPos.z, 'golden_carrot', 10);
+                emitToast({
+                  kind: 'trial',
+                  title: `Clean Clear · ${ev.jumpName}!`,
+                  subtitle: `Judges: ${ev.judgeScores.join(' · ')}`,
+                });
+              } else {
+                bunnyAudio.playSqueak();
+                emitToast({
+                  kind: 'info',
+                  title: `Rail Rub (+4 faults) · ${ev.jumpName}`,
+                  subtitle: `Judges: ${ev.judgeScores.join(' · ')} · Jump earlier with Space!`,
+                });
+              }
+              pushHudSnapshot(isSprinting);
+            },
+            onHorseCourseFinish: (res) => {
+              saveState.carrots += res.carrotReward;
+              saveState.goldenCarrots += res.goldenCarrotReward;
+              awardScore(res.totalScore);
+              awardXp(res.xpReward, true);
+              bunnyAudio.playQuestComplete();
+              collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 1.0, playerPos.z, 'golden_carrot', 20);
+              callbacks.onHorseScorecard?.(res);
+              persistProgress(true);
+              pushHudSnapshot(false);
+            },
+            onTractorGate: (cleared, total) => {
+              bunnyAudio.playCloverCollect();
+              collectibles.spawnEffectBurst(tractorState.x, playerPos.y + 0.8, tractorState.z, 'golden_carrot', 8);
+              emitToast({
+                kind: 'trial',
+                title: `Gate ${cleared}/${total} Cleared!`,
+                subtitle: 'Keep harvesting & weaving through the cornfield!',
+              });
+              pushHudSnapshot(isSprinting);
+            },
+            onTractorCourseFinish: (res) => {
+              if (res.won) {
+                saveState.carrots += res.carrotReward;
+                saveState.goldenCarrots += res.goldenCarrotReward;
+                awardScore(260 + res.cornHarvested * 6);
+                awardXp(res.xpReward, true);
+                bunnyAudio.playQuestComplete();
+                emitToast({
+                  kind: 'trial',
+                  title: `Tractor Course Won in ${res.elapsedSec}s!`,
+                  subtitle: `${res.isNewBest ? 'New Record! · ' : ''}Harvested ${res.cornHarvested} corn · +${res.carrotReward} Carrots · +${res.xpReward} XP`,
+                });
+                persistProgress(true);
+              } else {
+                emitToast({
+                  kind: 'info',
+                  title: `Tractor Course Time Up (${res.gatesCleared}/${res.totalGates})`,
+                  subtitle: `Harvested ${res.cornHarvested} corn! Head to the Cornfield sign to retry.`,
+                });
+              }
+              pushHudSnapshot(false);
+            },
+          },
+        );
+      }
       interiors.update(elapsed, saveState.completedQuests);
       seasonalDecor.update(elapsed);
 
@@ -8336,7 +8574,11 @@ export function mountBunnyburrowEngine(
       const hudInterval =
         fishingRuntime.active && (fishingRuntime.phase === 'reeling' || fishingRuntime.phase === 'charging')
           ? 0.032
-          : fishingRuntime.active || activeRiverRaceRuntime || activeTrialRuntime || farmMiniGames.isActive()
+          : fishingRuntime.active ||
+              activeRiverRaceRuntime ||
+              activeTrialRuntime ||
+              farmMiniGames.isActive() ||
+              coursesAndCorn.isCourseActive()
             ? 0.055
             : 0.16;
       if (hudAccumulator >= hudInterval) {
@@ -8543,6 +8785,7 @@ export function mountBunnyburrowEngine(
     },
     cancelFarmMiniGame: () => {
       farmMiniGames.cancel();
+      coursesAndCorn.cancelCourse();
       pushHudSnapshot(false);
     },
     triggerJump: () => {
@@ -8976,6 +9219,7 @@ export function mountBunnyburrowEngine(
         worldEnv.setActiveTrial(null, 0);
       }
       farmMiniGames.cancel();
+      coursesAndCorn.cancelCourse();
 
       const teleportTo = (tx: number, tz: number, yaw = 0) => {
         if (boatsSystem.getActiveBoat()) {
@@ -9010,6 +9254,41 @@ export function mountBunnyburrowEngine(
           kind: 'trial',
           title: 'Sunny Sheep Roundup Started!',
           subtitle: 'Guide all 5 golden-halo lambs into the green glowing Barn Pen!',
+        });
+      } else if (gameId === 'horse_jumping') {
+        const defaultHorse =
+          horseStates.get('animal_horse_chestnut') ??
+          horseStates.get('animal_horse_maple') ??
+          Array.from(horseStates.values())[0];
+        if (defaultHorse) {
+          defaultHorse.x = HORSE_ARENA_START_POS.x;
+          defaultHorse.z = HORSE_ARENA_START_POS.z;
+          defaultHorse.yaw = HORSE_ARENA_START_POS.yaw;
+          defaultHorse.y = getGroundY(defaultHorse.x, defaultHorse.z);
+          teleportTo(defaultHorse.x, defaultHorse.z, defaultHorse.yaw);
+          mountHorse(defaultHorse.id);
+        }
+        coursesAndCorn.startHorseJumping();
+        bunnyAudio.playBell();
+        emitToast({
+          kind: 'trial',
+          title: 'Show-Jumping Course Started!',
+          subtitle: 'Leap all 7 jumps with Space! 3 Bunny Judges are scoring every clear!',
+        });
+      } else if (gameId === 'tractor_course') {
+        tractorState.x = TRACTOR_COURSE_START_POS.x;
+        tractorState.z = TRACTOR_COURSE_START_POS.z;
+        tractorState.yaw = TRACTOR_COURSE_START_POS.yaw;
+        tractorState.speed = 0;
+        tractorState.steer = 0;
+        teleportTo(tractorState.x, tractorState.z, tractorState.yaw);
+        mountTractor();
+        coursesAndCorn.startTractorCourse();
+        bunnyAudio.playBell();
+        emitToast({
+          kind: 'trial',
+          title: 'Tractor Cornfield Course Started!',
+          subtitle: 'Drive through all 8 gates & harvest golden corn right behind you!',
         });
       } else if (gameId === 'ring_toss') {
         const tossSpot = OUTDOOR_ACTIVITY_SPOTS.find((s) => s.id === 'meadow_ring_toss');
@@ -9084,6 +9363,7 @@ export function mountBunnyburrowEngine(
       npcs.dispose();
       babyBunnies.dispose();
       farmMiniGames.dispose();
+      coursesAndCorn.dispose();
       costumeBubbles.dispose();
       reactiveWorld.dispose();
       villageProjects.dispose();

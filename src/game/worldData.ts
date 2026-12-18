@@ -35,6 +35,7 @@ export interface StaticCollider {
   x: number;
   z: number;
   radius: number;
+  jumpable?: boolean;
 }
 
 export interface BuildingPlacement {
@@ -683,9 +684,13 @@ export const RIDGE_CHALET_POS = { x: -108, z: 108 };
 export const WINDMILL_POS = { x: 116, z: -64 };
 // Buttercup Farm expanded landmarks & interactive mini-game stations
 export const FARM_BUNNY_HUT_POS = { x: 102, z: 45 };
-export const FARM_TRACTOR_POS = { x: 96, z: 22 };
+// Wide-open, flat Golden Cornfield parcel east of Buttercup Barn — uncluttered for tractor harvesting & obstacle course!
+export const CORNFIELD_ZONE = { x: 148, z: 48, halfW: 16, halfD: 13 };
+export const FARM_TRACTOR_POS = { x: 148, z: 36.5 };
 export const FARM_DUCK_POND_POS = { x: 132, z: 36 };
 export const FARM_HORSE_CORRAL_POS = { x: 128, z: 4 };
+// Dedicated Equestrian Show-Jumping Arena right north of the Horse Corral!
+export const HORSE_ARENA_ZONE = { x: 142, z: -26, halfW: 18, halfD: 13 };
 export const FARM_EGG_GAME_POS = { x: 82, z: 48 };
 export const FARM_SHEEP_GAME_POS = { x: 98, z: 34 };
 
@@ -3217,17 +3222,17 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   colliders.push({ x: FARM_BUNNY_HUT_POS.x, z: FARM_BUNNY_HUT_POS.z, radius: 3.5 });
   colliders.push({ x: FARM_EGG_GAME_POS.x, z: FARM_EGG_GAME_POS.z, radius: 1.1 });
   colliders.push({ x: FARM_SHEEP_GAME_POS.x, z: FARM_SHEEP_GAME_POS.z, radius: 1.1 });
-  // Horse Corral solid perimeter posts (leaving wide open south/west gate so riders trot in and out smoothly!)
+  // Horse Corral solid perimeter posts (leaving wide open south/west gate — AND jumpable on horseback!)
   for (let fi = -3; fi <= 3; fi++) {
-    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z - 6.6, radius: 0.65 });
-    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65 });
+    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z - 6.6, radius: 0.65, jumpable: true });
+    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65, jumpable: true });
     if (fi < -1 || fi > 1) {
-      colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z + 6.6, radius: 0.65 });
-      colliders.push({ x: FARM_HORSE_CORRAL_POS.x - 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65 });
+      colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z + 6.6, radius: 0.65, jumpable: true });
+      colliders.push({ x: FARM_HORSE_CORRAL_POS.x - 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65, jumpable: true });
     }
   }
   for (const [hx, hz] of MEADOW_HAY_COORDS) {
-    colliders.push({ x: hx, z: hz, radius: 1.38 });
+    colliders.push({ x: hx, z: hz, radius: 1.38, jumpable: true });
   }
 
   // Giant Hollow Mossy Log continuous solid outer bark side-wall colliders (zero clipping sideways into the log!)
@@ -3256,11 +3261,16 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     colliders.push({ x: at.x, z: at.z, radius: 0.65 * at.scale });
   }
   for (const ch of LAND_CHESTS) {
-    colliders.push({ x: ch.x, z: ch.z, radius: 0.86 });
+    colliders.push({ x: ch.x, z: ch.z, radius: 0.86, jumpable: true });
   }
   for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
     if (spot.colliderRadius > 0) {
-      colliders.push({ x: spot.x, z: spot.z, radius: spot.colliderRadius });
+      colliders.push({
+        x: spot.x,
+        z: spot.z,
+        radius: spot.colliderRadius,
+        jumpable: spot.colliderRadius <= 1.85,
+      });
     }
   }
 
@@ -3275,6 +3285,19 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (Math.hypot(x - FARM_HORSE_CORRAL_POS.x, z - FARM_HORSE_CORRAL_POS.z) < minPad + 4.5) return true;
     if (Math.hypot(x - FARM_DUCK_POND_POS.x, z - FARM_DUCK_POND_POS.z) < minPad + 3.5) return true;
     if (Math.hypot(x - FARM_TRACTOR_POS.x, z - FARM_TRACTOR_POS.z) < minPad + 1.2) return true;
+    // Keep the entire Golden Cornfield & Horse Show-Jumping Arena wide open & clutter-free!
+    if (
+      Math.abs(x - CORNFIELD_ZONE.x) < CORNFIELD_ZONE.halfW + Math.min(4, minPad * 0.4) &&
+      Math.abs(z - CORNFIELD_ZONE.z) < CORNFIELD_ZONE.halfD + Math.min(4, minPad * 0.4)
+    ) {
+      return true;
+    }
+    if (
+      Math.abs(x - HORSE_ARENA_ZONE.x) < HORSE_ARENA_ZONE.halfW + Math.min(4, minPad * 0.4) &&
+      Math.abs(z - HORSE_ARENA_ZONE.z) < HORSE_ARENA_ZONE.halfD + Math.min(4, minPad * 0.4)
+    ) {
+      return true;
+    }
     if (Math.hypot(x - FARM_EGG_GAME_POS.x, z - FARM_EGG_GAME_POS.z) < minPad + 0.5) return true;
     if (Math.hypot(x - FARM_SHEEP_GAME_POS.x, z - FARM_SHEEP_GAME_POS.z) < minPad + 0.5) return true;
     if (Math.hypot(x - MEADOW_COTTAGE_POS.x, z - MEADOW_COTTAGE_POS.z) < minPad + 2.5) return true;
@@ -3759,7 +3782,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     const scale = 0.55 + rand() * 1.1;
     rocks.push({ x, z, scale, rotY: rand() * Math.PI * 2 });
     if (scale > 0.9) {
-      colliders.push({ x, z, radius: 0.85 * scale });
+      colliders.push({ x, z, radius: 0.85 * scale, jumpable: true });
     }
   }
 

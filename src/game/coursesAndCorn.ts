@@ -1,0 +1,1712 @@
+import * as THREE from 'three';
+import type { ActiveFarmMiniGameHud } from './farmMiniGames';
+import {
+  CORNFIELD_ZONE,
+  getTerrainHeight,
+  HORSE_ARENA_ZONE,
+} from './worldData';
+
+export interface JudgeScoreEntry {
+  name: string;
+  role: string;
+  coatColor: string;
+  accentColor: string;
+  score: number; // out of 10 (e.g. 9.5)
+  comment: string;
+}
+
+export interface HorseScorecardResult {
+  totalJumps: number;
+  cleanJumps: number;
+  faults: number;
+  elapsedSec: number;
+  parTimeSec: number;
+  avgClearHeight: number;
+  totalScore: number;
+  ribbon: string;
+  ribbonColor: string;
+  judges: JudgeScoreEntry[];
+  xpReward: number;
+  carrotReward: number;
+  goldenCarrotReward: number;
+  isNewBest: boolean;
+}
+
+export interface TractorCourseResult {
+  gatesCleared: number;
+  totalGates: number;
+  cornHarvested: number;
+  elapsedSec: number;
+  won: boolean;
+  xpReward: number;
+  carrotReward: number;
+  goldenCarrotReward: number;
+  isNewBest: boolean;
+}
+
+export interface CornHarvestEvent {
+  count: number;
+  positions: Array<{ x: number; y: number; z: number }>;
+}
+
+export interface HorseJumpEvent {
+  jumpIndex: number;
+  jumpName: string;
+  clean: boolean;
+  heightAboveGround: number;
+  judgeScores: [number, number, number];
+}
+
+export type ActiveCourseKind = 'horse_jumping' | 'tractor_course' | null;
+
+export const HORSE_ARENA_SIGN_POS = {
+  x: HORSE_ARENA_ZONE.x - 5.2,
+  z: HORSE_ARENA_ZONE.z + HORSE_ARENA_ZONE.halfD + 0.8,
+};
+
+export const HORSE_ARENA_START_POS = {
+  x: HORSE_ARENA_ZONE.x - 10.5,
+  z: HORSE_ARENA_ZONE.z + 6.5,
+  yaw: Math.PI, // facing north (-Z) toward Jump 1
+};
+
+export const TRACTOR_COURSE_SIGN_POS = {
+  x: CORNFIELD_ZONE.x - 5.0,
+  z: CORNFIELD_ZONE.z - CORNFIELD_ZONE.halfD - 1.5,
+};
+
+export const TRACTOR_COURSE_START_POS = {
+  x: CORNFIELD_ZONE.x,
+  z: CORNFIELD_ZONE.z - CORNFIELD_ZONE.halfD + 1.5,
+  yaw: 0, // facing south (+Z) straight into the golden corn rows
+};
+
+interface CornStalk {
+  index: number;
+  x: number;
+  z: number;
+  baseY: number;
+  rotY: number;
+  scale: number;
+  harvested: boolean;
+  growFactor: number; // 0.01 (stubble) -> 1 (full golden stalk)
+  regrowTimer: number;
+}
+
+interface JumpDef {
+  id: string;
+  name: string;
+  kind: 'cross' | 'vertical' | 'oxer' | 'wall' | 'water' | 'brush' | 'finale';
+  x: number;
+  z: number;
+  yaw: number; // normal direction is (sin(yaw), cos(yaw))
+  halfSpan: number;
+  primaryColor: number;
+  secondaryColor: number;
+}
+
+interface JumpRuntime extends JumpDef {
+  group: THREE.Group;
+  railsGroup: THREE.Group;
+  markerRing: THREE.Mesh;
+  markerArrow: THREE.Mesh;
+  wobbleTimer: number;
+  groundY: number;
+}
+
+interface TractorGateDef {
+  x: number;
+  z: number;
+  yaw: number;
+  halfWidth: number;
+}
+
+interface TractorGateRuntime extends TractorGateDef {
+  group: THREE.Group;
+  archMat: THREE.MeshStandardMaterial;
+  markerRing: THREE.Mesh;
+  beacon: THREE.Mesh;
+  groundY: number;
+}
+
+interface JudgeActor {
+  name: string;
+  role: string;
+  coatHex: string;
+  accentHex: string;
+  group: THREE.Group;
+  armGroup: THREE.Group;
+  paddleMesh: THREE.Mesh;
+  paddleRaise: number;
+  paddleTarget: number;
+  paddleTimer: number;
+  currentScore: number;
+}
+
+const JUMP_DEFS: JumpDef[] = [
+  {
+    id: 'jump_1_cross',
+    name: 'Cross-Rail Opener',
+    kind: 'cross',
+    x: HORSE_ARENA_ZONE.x - 10.5,
+    z: HORSE_ARENA_ZONE.z + 1.0,
+    yaw: Math.PI,
+    halfSpan: 2.35,
+    primaryColor: 0xf07b32,
+    secondaryColor: 0xfff8eb,
+  },
+  {
+    id: 'jump_2_vertical',
+    name: 'Meadow Vertical',
+    kind: 'vertical',
+    x: HORSE_ARENA_ZONE.x - 9.5,
+    z: HORSE_ARENA_ZONE.z - 6.8,
+    yaw: Math.PI * 0.56,
+    halfSpan: 2.35,
+    primaryColor: 0x26925c,
+    secondaryColor: 0xfffaf0,
+  },
+  {
+    id: 'jump_3_oxer',
+    name: 'Buttercup Oxer',
+    kind: 'oxer',
+    x: HORSE_ARENA_ZONE.x + 1.5,
+    z: HORSE_ARENA_ZONE.z - 7.8,
+    yaw: Math.PI * 0.5,
+    halfSpan: 2.55,
+    primaryColor: 0xebb126,
+    secondaryColor: 0xfffcf2,
+  },
+  {
+    id: 'jump_4_wall',
+    name: 'Cottage Stone Wall',
+    kind: 'wall',
+    x: HORSE_ARENA_ZONE.x + 11.2,
+    z: HORSE_ARENA_ZONE.z - 4.5,
+    yaw: 0.16,
+    halfSpan: 2.4,
+    primaryColor: 0x9aa2a6,
+    secondaryColor: 0xe6d8c3,
+  },
+  {
+    id: 'jump_5_water',
+    name: 'Blue Brook Water-Tray',
+    kind: 'water',
+    x: HORSE_ARENA_ZONE.x + 10.6,
+    z: HORSE_ARENA_ZONE.z + 4.8,
+    yaw: -Math.PI * 0.42,
+    halfSpan: 2.5,
+    primaryColor: 0x3ea8e6,
+    secondaryColor: 0xffffff,
+  },
+  {
+    id: 'jump_6_brush',
+    name: 'Blossom Brush Box',
+    kind: 'brush',
+    x: HORSE_ARENA_ZONE.x + 0.5,
+    z: HORSE_ARENA_ZONE.z + 6.6,
+    yaw: -Math.PI * 0.5,
+    halfSpan: 2.45,
+    primaryColor: 0x3c8f4f,
+    secondaryColor: 0xf7a8c2,
+  },
+  {
+    id: 'jump_7_finale',
+    name: 'Grand Finale Fence',
+    kind: 'finale',
+    x: HORSE_ARENA_ZONE.x - 1.5,
+    z: HORSE_ARENA_ZONE.z - 0.8,
+    yaw: Math.PI,
+    halfSpan: 2.65,
+    primaryColor: 0xd93c36,
+    secondaryColor: 0xfff8e6,
+  },
+];
+
+const TRACTOR_GATE_DEFS: TractorGateDef[] = [
+  { x: CORNFIELD_ZONE.x, z: CORNFIELD_ZONE.z - 7.5, yaw: 0, halfWidth: 3.1 },
+  { x: CORNFIELD_ZONE.x - 6.8, z: CORNFIELD_ZONE.z - 2.0, yaw: -0.35, halfWidth: 3.1 },
+  { x: CORNFIELD_ZONE.x - 9.2, z: CORNFIELD_ZONE.z + 6.0, yaw: 0.45, halfWidth: 3.1 },
+  { x: CORNFIELD_ZONE.x - 1.5, z: CORNFIELD_ZONE.z + 8.6, yaw: Math.PI * 0.5, halfWidth: 3.1 },
+  { x: CORNFIELD_ZONE.x + 7.5, z: CORNFIELD_ZONE.z + 7.0, yaw: Math.PI * 0.82, halfWidth: 3.1 },
+  { x: CORNFIELD_ZONE.x + 9.4, z: CORNFIELD_ZONE.z - 1.2, yaw: Math.PI, halfWidth: 3.1 },
+  { x: CORNFIELD_ZONE.x + 5.2, z: CORNFIELD_ZONE.z - 7.8, yaw: -Math.PI * 0.65, halfWidth: 3.1 },
+  { x: CORNFIELD_ZONE.x, z: CORNFIELD_ZONE.z + 1.2, yaw: 0, halfWidth: 3.2 },
+];
+
+function createSignTexture(title: string, subtitle: string, accent: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#fff9ec';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+    ctx.fillStyle = '#2d1f14';
+    ctx.font = '800 44px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, canvas.width / 2, 74);
+    ctx.fillStyle = accent;
+    ctx.font = '700 26px system-ui, -apple-system, sans-serif';
+    ctx.fillText(subtitle, canvas.width / 2, 130);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createPaddleTexture(score: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const isHigh = score >= 9;
+    const isMid = score >= 7 && score < 9;
+    ctx.fillStyle = isHigh ? '#fef7dc' : isMid ? '#f4faf6' : '#fff0eb';
+    ctx.fillRect(0, 0, 160, 160);
+    ctx.strokeStyle = isHigh ? '#d98a18' : isMid ? '#2f8c56' : '#cc4d2e';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(8, 8, 144, 144);
+    ctx.fillStyle = isHigh ? '#b56804' : isMid ? '#1f6a3e' : '#a8341a';
+    ctx.font = '900 84px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(score), 80, 84);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createCheckeredBannerTexture(colorA: string, colorB: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const sq = 32;
+    for (let y = 0; y < 2; y += 1) {
+      for (let x = 0; x < 8; x += 1) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
+        ctx.fillRect(x * sq, y * sq, sq, sq);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStripedPoleMaterial(hexA: number, hexB: number): THREE.MeshStandardMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const colA = `#${hexA.toString(16).padStart(6, '0')}`;
+    const colB = `#${hexB.toString(16).padStart(6, '0')}`;
+    for (let i = 0; i < 8; i += 1) {
+      ctx.fillStyle = i % 2 === 0 ? colA : colB;
+      ctx.fillRect(i * 32, 0, 32, 32);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.48 });
+}
+
+export interface CoursesAndCornSystem {
+  group: THREE.Group;
+  isCourseActive: () => boolean;
+  getActiveCourseKind: () => ActiveCourseKind;
+  startHorseJumping: () => void;
+  startTractorCourse: () => void;
+  cancelCourse: () => void;
+  regrowAllCorn: () => number;
+  getHud: () => ActiveFarmMiniGameHud | null;
+  getNearestTarget: (pos: THREE.Vector3) => { x: number; z: number; label: string } | null;
+  harvestCornAt: (
+    x: number,
+    z: number,
+    yaw: number,
+    speed: number,
+    time: number,
+  ) => CornHarvestEvent;
+  update: (
+    time: number,
+    dt: number,
+    horse: {
+      active: boolean;
+      x: number;
+      y: number;
+      z: number;
+      grounded: boolean;
+      speed: number;
+    },
+    tractor: {
+      active: boolean;
+      x: number;
+      z: number;
+      speed: number;
+    },
+    callbacks: {
+      onHorseJump?: (ev: HorseJumpEvent) => void;
+      onHorseCourseFinish?: (res: HorseScorecardResult) => void;
+      onTractorGate?: (cleared: number, total: number) => void;
+      onTractorCourseFinish?: (res: TractorCourseResult) => void;
+    },
+  ) => void;
+  dispose: () => void;
+}
+
+export function createCoursesAndCornSystem(): CoursesAndCornSystem {
+  const group = new THREE.Group();
+  group.name = 'courses_and_corn';
+
+  const disposables: Array<{ dispose: () => void }> = [];
+  const track = <T extends { dispose: () => void }>(obj: T): T => {
+    disposables.push(obj);
+    return obj;
+  };
+
+  // Shared materials
+  const whiteWoodMat = track(new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.56 }));
+  const warmWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x8b5a34, roughness: 0.72 }));
+  const darkWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x5c3820, roughness: 0.8 }));
+  const goldMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xf7be3b,
+      emissive: 0xd98a18,
+      emissiveIntensity: 0.32,
+      roughness: 0.34,
+    }),
+  );
+  const soilMat = track(new THREE.MeshStandardMaterial({ color: 0x6e4b2a, roughness: 0.94 }));
+  const furrowMat = track(new THREE.MeshStandardMaterial({ color: 0x583a1f, roughness: 0.96 }));
+  const sandMat = track(new THREE.MeshStandardMaterial({ color: 0xe6cfa4, roughness: 0.95 }));
+  const turfTrimMat = track(new THREE.MeshStandardMaterial({ color: 0x76b852, roughness: 0.88 }));
+  const hayMat = track(new THREE.MeshStandardMaterial({ color: 0xdfba4e, roughness: 0.9 }));
+  const barrelRedMat = track(new THREE.MeshStandardMaterial({ color: 0xc93b32, roughness: 0.52 }));
+  const coneOrangeMat = track(new THREE.MeshStandardMaterial({ color: 0xf26b21, roughness: 0.48 }));
+  const creamMat = track(new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.58 }));
+  const stoneMat = track(new THREE.MeshStandardMaterial({ color: 0x9aa3a8, roughness: 0.85 }));
+  const blueWaterMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x3eb2f0,
+      roughness: 0.16,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.88,
+    }),
+  );
+  const bushMat = track(new THREE.MeshStandardMaterial({ color: 0x3a8448, roughness: 0.86 }));
+  const blossomPinkMat = track(new THREE.MeshStandardMaterial({ color: 0xf8a7c3, roughness: 0.65 }));
+
+  // Helper: Build wooden signpost with crisp canvas placard
+  const createSignpost = (
+    x: number,
+    z: number,
+    rotY: number,
+    title: string,
+    subtitle: string,
+    accentHex: string,
+  ): THREE.Group => {
+    const sg = new THREE.Group();
+    const gy = getTerrainHeight(x, z);
+    sg.position.set(x, gy, z);
+    sg.rotation.y = rotY;
+
+    const postGeo = track(new THREE.CylinderGeometry(0.11, 0.13, 2.5, 8));
+    const pL = new THREE.Mesh(postGeo, darkWoodMat);
+    pL.position.set(-1.15, 1.25, 0);
+    pL.castShadow = true;
+    const pR = new THREE.Mesh(postGeo, darkWoodMat);
+    pR.position.set(1.15, 1.25, 0);
+    pR.castShadow = true;
+
+    const boardGeo = track(new THREE.BoxGeometry(2.75, 1.05, 0.14));
+    const signTex = track(createSignTexture(title, subtitle, accentHex));
+    const faceMat = track(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45 }));
+    const board = new THREE.Mesh(boardGeo, [
+      darkWoodMat,
+      darkWoodMat,
+      darkWoodMat,
+      darkWoodMat,
+      faceMat,
+      faceMat,
+    ]);
+    board.position.set(0, 2.15, 0);
+    board.castShadow = true;
+
+    const capGeo = track(new THREE.BoxGeometry(2.95, 0.14, 0.24));
+    const cap = new THREE.Mesh(capGeo, warmWoodMat);
+    cap.position.set(0, 2.72, 0);
+
+    sg.add(pL, pR, board, cap);
+    return sg;
+  };
+
+  // =========================================================================
+  // 1. GOLDEN CORNFIELD & HARVESTABLE INSTANCED CORN STALKS
+  // =========================================================================
+  const cornGroup = new THREE.Group();
+  cornGroup.name = 'golden_cornfield';
+  group.add(cornGroup);
+
+  const cfCenterY = getTerrainHeight(CORNFIELD_ZONE.x, CORNFIELD_ZONE.z);
+  const soilW = CORNFIELD_ZONE.halfW * 2 - 1.2;
+  const soilD = CORNFIELD_ZONE.halfD * 2 - 1.2;
+
+  // Tilled soil parcel conforming smoothly across ground vertices
+  const soilGeo = track(new THREE.PlaneGeometry(soilW, soilD, 16, 12));
+  soilGeo.rotateX(-Math.PI / 2);
+  const soilPosAttr = soilGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < soilPosAttr.count; i += 1) {
+    const wx = CORNFIELD_ZONE.x + soilPosAttr.getX(i);
+    const wz = CORNFIELD_ZONE.z + soilPosAttr.getZ(i);
+    soilPosAttr.setY(i, getTerrainHeight(wx, wz) + 0.055);
+  }
+  soilGeo.computeVertexNormals();
+  const soilMesh = new THREE.Mesh(soilGeo, soilMat);
+  soilMesh.position.set(CORNFIELD_ZONE.x, 0, CORNFIELD_ZONE.z);
+  soilMesh.receiveShadow = true;
+  cornGroup.add(soilMesh);
+
+  // Corner wooden fence posts + low decorative rails around outer edge (leaving wide north/south entrances)
+  const cornPostGeo = track(new THREE.CylinderGeometry(0.11, 0.13, 1.05, 8));
+  const cornRailGeo = track(new THREE.BoxGeometry(3.2, 0.1, 0.08));
+  for (const sx of [-1, 1]) {
+    for (let z = -CORNFIELD_ZONE.halfD + 1.5; z <= CORNFIELD_ZONE.halfD - 1.5; z += 4.2) {
+      const wx = CORNFIELD_ZONE.x + sx * (CORNFIELD_ZONE.halfW - 0.5);
+      const wz = CORNFIELD_ZONE.z + z;
+      const post = new THREE.Mesh(cornPostGeo, warmWoodMat);
+      post.position.set(wx, getTerrainHeight(wx, wz) + 0.5, wz);
+      post.castShadow = true;
+      cornGroup.add(post);
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const wx = CORNFIELD_ZONE.x + sx * (CORNFIELD_ZONE.halfW - 0.5);
+      const wz = CORNFIELD_ZONE.z - 8.8 + i * 5.8;
+      const rail = new THREE.Mesh(cornRailGeo, darkWoodMat);
+      rail.rotation.y = Math.PI / 2;
+      rail.position.set(wx, getTerrainHeight(wx, wz) + 0.72, wz);
+      cornGroup.add(rail);
+    }
+  }
+  // Furrow stripes along corn rows
+  const furrowGeo = track(new THREE.BoxGeometry(0.9, 0.05, soilD - 3.6));
+  for (let rx = -12.6; rx <= 12.6; rx += 2.8) {
+    const wx = CORNFIELD_ZONE.x + rx;
+    const f = new THREE.Mesh(furrowGeo, furrowMat);
+    f.position.set(wx, getTerrainHeight(wx, CORNFIELD_ZONE.z) + 0.06, CORNFIELD_ZONE.z);
+    f.receiveShadow = true;
+    cornGroup.add(f);
+  }
+
+  // Generate neat cornfield rows with clear central/loop tractor lane gaps
+  const cornStalks: CornStalk[] = [];
+  for (let rowX = -12.6; rowX <= 12.6; rowX += 2.8) {
+    for (let colZ = -9.6; colZ <= 9.6; colZ += 1.65) {
+      // Leave small open staging pad right where the tractor parks at the north entrance
+      if (Math.abs(rowX) < 3.0 && colZ < -7.0) continue;
+      // Leave small clear patches around decorative hay bales/barrels
+      const wx = CORNFIELD_ZONE.x + rowX + (Math.sin(rowX * 3.1 + colZ) * 0.16);
+      const wz = CORNFIELD_ZONE.z + colZ + (Math.cos(colZ * 2.3 + rowX) * 0.14);
+      cornStalks.push({
+        index: cornStalks.length,
+        x: wx,
+        z: wz,
+        baseY: getTerrainHeight(wx, wz),
+        rotY: (rowX * 1.7 + colZ * 0.9) % (Math.PI * 2),
+        scale: 0.92 + ((Math.abs(Math.sin(wx * 0.7 + wz * 0.5))) * 0.22),
+        harvested: false,
+        growFactor: 1,
+        regrowTimer: 0,
+      });
+    }
+  }
+
+  const stalkCount = cornStalks.length;
+  const stalkGeo = track(new THREE.CylinderGeometry(0.055, 0.095, 1.9, 6));
+  stalkGeo.translate(0, 0.95, 0);
+  const stalkMat = track(new THREE.MeshStandardMaterial({ color: 0x5ea338, roughness: 0.78 }));
+  const stalkMesh = new THREE.InstancedMesh(stalkGeo, stalkMat, stalkCount);
+  stalkMesh.castShadow = true;
+  stalkMesh.receiveShadow = true;
+
+  const leafGeo = track(new THREE.BoxGeometry(0.68, 0.05, 0.16));
+  const leafMat = track(new THREE.MeshStandardMaterial({ color: 0x76b843, roughness: 0.72 }));
+  const leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, stalkCount);
+
+  const cobGeo = track(new THREE.CapsuleGeometry(0.11, 0.34, 4, 8));
+  const cobMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xf9c62f,
+      emissive: 0x9e6f08,
+      emissiveIntensity: 0.16,
+      roughness: 0.45,
+    }),
+  );
+  const cobMesh = new THREE.InstancedMesh(cobGeo, cobMat, stalkCount);
+
+  const stubbleGeo = track(new THREE.CylinderGeometry(0.075, 0.1, 0.22, 6));
+  stubbleGeo.translate(0, 0.11, 0);
+  const stubbleMat = track(new THREE.MeshStandardMaterial({ color: 0xc9a84a, roughness: 0.9 }));
+  const stubbleMesh = new THREE.InstancedMesh(stubbleGeo, stubbleMat, stalkCount);
+
+  cornGroup.add(stalkMesh, leafMesh, cobMesh, stubbleMesh);
+
+  const _dummy = new THREE.Object3D();
+  const updateCornInstance = (stalk: CornStalk, sway = 0) => {
+    const gf = stalk.growFactor;
+    if (gf > 0.04) {
+      const sXZ = stalk.scale * (0.4 + 0.6 * gf);
+      const sY = stalk.scale * gf;
+      _dummy.position.set(stalk.x, stalk.baseY + 0.04, stalk.z);
+      _dummy.rotation.set(sway * 0.04, stalk.rotY, sway * 0.05);
+      _dummy.scale.set(sXZ, sY, sXZ);
+      _dummy.updateMatrix();
+      stalkMesh.setMatrixAt(stalk.index, _dummy.matrix);
+
+      _dummy.position.set(stalk.x, stalk.baseY + 0.04 + 1.15 * sY, stalk.z);
+      _dummy.rotation.set(0.28, stalk.rotY + 0.45, 0.18 + sway * 0.06);
+      _dummy.scale.set(stalk.scale * gf, stalk.scale * gf, stalk.scale * gf);
+      _dummy.updateMatrix();
+      leafMesh.setMatrixAt(stalk.index, _dummy.matrix);
+
+      _dummy.position.set(
+        stalk.x + Math.cos(stalk.rotY) * 0.14 * gf,
+        stalk.baseY + 0.04 + 1.05 * sY,
+        stalk.z + Math.sin(stalk.rotY) * 0.14 * gf,
+      );
+      _dummy.rotation.set(0.18, stalk.rotY, -0.35);
+      _dummy.scale.set(stalk.scale * gf, stalk.scale * gf, stalk.scale * gf);
+      _dummy.updateMatrix();
+      cobMesh.setMatrixAt(stalk.index, _dummy.matrix);
+    } else {
+      _dummy.position.set(stalk.x, stalk.baseY - 2, stalk.z);
+      _dummy.scale.set(0.001, 0.001, 0.001);
+      _dummy.updateMatrix();
+      stalkMesh.setMatrixAt(stalk.index, _dummy.matrix);
+      leafMesh.setMatrixAt(stalk.index, _dummy.matrix);
+      cobMesh.setMatrixAt(stalk.index, _dummy.matrix);
+    }
+
+    // Fresh golden stubble stays behind right where the tractor cuts!
+    const stubVis = stalk.harvested ? 1 : 0.001;
+    _dummy.position.set(stalk.x, stalk.baseY + 0.04, stalk.z);
+    _dummy.rotation.set(0, stalk.rotY, 0);
+    _dummy.scale.set(stubVis, stubVis, stubVis);
+    _dummy.updateMatrix();
+    stubbleMesh.setMatrixAt(stalk.index, _dummy.matrix);
+  };
+
+  for (const s of cornStalks) updateCornInstance(s, 0);
+  stalkMesh.instanceMatrix.needsUpdate = true;
+  leafMesh.instanceMatrix.needsUpdate = true;
+  cobMesh.instanceMatrix.needsUpdate = true;
+  stubbleMesh.instanceMatrix.needsUpdate = true;
+
+  // Decorative Tractor Obstacle Course props (hay bales, orange cones, red barrels)
+  const hayGeo = track(new THREE.CylinderGeometry(0.85, 0.85, 1.35, 12));
+  hayGeo.rotateZ(Math.PI / 2);
+  const coneGeo = track(new THREE.ConeGeometry(0.32, 0.78, 10));
+  const coneBaseGeo = track(new THREE.BoxGeometry(0.68, 0.1, 0.68));
+  const barrelGeo = track(new THREE.CylinderGeometry(0.45, 0.45, 1.05, 12));
+
+  const propPositions: Array<{ kind: 'hay' | 'cone' | 'barrel'; x: number; z: number; rot: number }> = [
+    { kind: 'hay', x: CORNFIELD_ZONE.x - 13.5, z: CORNFIELD_ZONE.z - 8.5, rot: 0.4 },
+    { kind: 'hay', x: CORNFIELD_ZONE.x + 13.6, z: CORNFIELD_ZONE.z + 8.5, rot: -0.3 },
+    { kind: 'hay', x: CORNFIELD_ZONE.x + 13.4, z: CORNFIELD_ZONE.z - 7.5, rot: 0.75 },
+    { kind: 'barrel', x: CORNFIELD_ZONE.x - 3.6, z: CORNFIELD_ZONE.z + 3.0, rot: 0 },
+    { kind: 'barrel', x: CORNFIELD_ZONE.x + 3.8, z: CORNFIELD_ZONE.z + 2.8, rot: 0 },
+    { kind: 'barrel', x: CORNFIELD_ZONE.x + 0.2, z: CORNFIELD_ZONE.z - 3.2, rot: 0 },
+    { kind: 'cone', x: CORNFIELD_ZONE.x - 3.5, z: CORNFIELD_ZONE.z - 7.5, rot: 0 },
+    { kind: 'cone', x: CORNFIELD_ZONE.x + 3.5, z: CORNFIELD_ZONE.z - 7.5, rot: 0 },
+    { kind: 'cone', x: CORNFIELD_ZONE.x - 6.8, z: CORNFIELD_ZONE.z + 1.8, rot: 0 },
+    { kind: 'cone', x: CORNFIELD_ZONE.x + 5.8, z: CORNFIELD_ZONE.z + 9.2, rot: 0 },
+  ];
+  for (const pp of propPositions) {
+    const gy = getTerrainHeight(pp.x, pp.z);
+    if (pp.kind === 'hay') {
+      const m = new THREE.Mesh(hayGeo, hayMat);
+      m.position.set(pp.x, gy + 0.78, pp.z);
+      m.rotation.y = pp.rot;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      cornGroup.add(m);
+    } else if (pp.kind === 'barrel') {
+      const m = new THREE.Mesh(barrelGeo, barrelRedMat);
+      m.position.set(pp.x, gy + 0.54, pp.z);
+      m.castShadow = true;
+      cornGroup.add(m);
+    } else {
+      const cg = new THREE.Group();
+      cg.position.set(pp.x, gy + 0.05, pp.z);
+      const b = new THREE.Mesh(coneBaseGeo, darkWoodMat);
+      b.position.y = 0.05;
+      const c = new THREE.Mesh(coneGeo, coneOrangeMat);
+      c.position.y = 0.44;
+      c.castShadow = true;
+      cg.add(b, c);
+      cornGroup.add(cg);
+    }
+  }
+
+  // Tractor course signpost at north entrance
+  cornGroup.add(
+    createSignpost(
+      TRACTOR_COURSE_SIGN_POS.x,
+      TRACTOR_COURSE_SIGN_POS.z,
+      0,
+      'Golden Cornfield',
+      'Tractor Obstacle Course',
+      '#d96b14',
+    ),
+  );
+
+  // Tractor course glowing gates (shown during active tractor_course)
+  const gatePoleGeo = track(new THREE.CylinderGeometry(0.11, 0.13, 3.3, 8));
+  const gateBannerGeo = track(new THREE.BoxGeometry(6.2, 0.65, 0.12));
+  const checkerTex = track(createCheckeredBannerTexture('#e86a17', '#fff8eb'));
+  const gateRingGeo = track(new THREE.RingGeometry(2.2, 2.85, 24));
+  gateRingGeo.rotateX(-Math.PI / 2);
+  const gateBeaconGeo = track(new THREE.OctahedronGeometry(0.45, 0));
+
+  const tractorGates: TractorGateRuntime[] = TRACTOR_GATE_DEFS.map((def) => {
+    const gg = new THREE.Group();
+    const gy = getTerrainHeight(def.x, def.z);
+    gg.position.set(def.x, gy, def.z);
+    gg.rotation.y = def.yaw;
+    gg.visible = false;
+
+    const archMat = track(
+      new THREE.MeshStandardMaterial({
+        map: checkerTex,
+        emissive: 0xff9a2e,
+        emissiveIntensity: 0.25,
+        roughness: 0.42,
+      }),
+    );
+
+    const pL = new THREE.Mesh(gatePoleGeo, whiteWoodMat);
+    pL.position.set(-def.halfWidth, 1.65, 0);
+    pL.castShadow = true;
+    const pR = new THREE.Mesh(gatePoleGeo, whiteWoodMat);
+    pR.position.set(def.halfWidth, 1.65, 0);
+    pR.castShadow = true;
+    const top = new THREE.Mesh(gateBannerGeo, archMat);
+    top.position.set(0, 3.15, 0);
+
+    const markerRing = new THREE.Mesh(
+      gateRingGeo,
+      track(
+        new THREE.MeshBasicMaterial({
+          color: 0xffb32c,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+        }),
+      ),
+    );
+    markerRing.position.y = 0.14;
+
+    const beacon = new THREE.Mesh(gateBeaconGeo, goldMat);
+    beacon.position.y = 4.25;
+
+    gg.add(pL, pR, top, markerRing, beacon);
+    cornGroup.add(gg);
+
+    return {
+      ...def,
+      group: gg,
+      archMat,
+      markerRing,
+      beacon,
+      groundY: gy,
+    };
+  });
+
+  // =========================================================================
+  // 2. HORSE SHOW-JUMPING ARENA, 7 JUMPS & 3 BUNNY JUDGES
+  // =========================================================================
+  const arenaGroup = new THREE.Group();
+  arenaGroup.name = 'horse_jumping_arena';
+  group.add(arenaGroup);
+
+  const arW = HORSE_ARENA_ZONE.halfW * 2;
+  const arD = HORSE_ARENA_ZONE.halfD * 2;
+
+  // Sandy equestrian footing pad conforming cleanly to ground height
+  const sandGeo = track(new THREE.PlaneGeometry(arW - 0.8, arD - 0.8, 18, 14));
+  sandGeo.rotateX(-Math.PI / 2);
+  const sandPosAttr = sandGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sandPosAttr.count; i += 1) {
+    const wx = HORSE_ARENA_ZONE.x + sandPosAttr.getX(i);
+    const wz = HORSE_ARENA_ZONE.z + sandPosAttr.getZ(i);
+    sandPosAttr.setY(i, getTerrainHeight(wx, wz) + 0.05);
+  }
+  sandGeo.computeVertexNormals();
+  const sandMesh = new THREE.Mesh(sandGeo, sandMat);
+  sandMesh.position.set(HORSE_ARENA_ZONE.x, 0, HORSE_ARENA_ZONE.z);
+  sandMesh.receiveShadow = true;
+  arenaGroup.add(sandMesh);
+
+  // Subtle green dressage center stripe border
+  const borderGeo = track(new THREE.PlaneGeometry(arW - 2.6, 0.45));
+  borderGeo.rotateX(-Math.PI / 2);
+  const bN = new THREE.Mesh(borderGeo, turfTrimMat);
+  bN.position.set(
+    HORSE_ARENA_ZONE.x,
+    getTerrainHeight(HORSE_ARENA_ZONE.x, HORSE_ARENA_ZONE.z - HORSE_ARENA_ZONE.halfD + 1.2) + 0.065,
+    HORSE_ARENA_ZONE.z - HORSE_ARENA_ZONE.halfD + 1.2,
+  );
+  arenaGroup.add(bN);
+
+  // Crisp white equestrian post-and-rail fencing with wide south entrance facing the Horse Corral
+  const fencePostGeo = track(new THREE.BoxGeometry(0.22, 1.15, 0.22));
+  const fenceRailGeo = track(new THREE.BoxGeometry(4.0, 0.11, 0.09));
+  const addFenceSegment = (x1: number, z1: number, x2: number, z2: number) => {
+    const mx = (x1 + x2) * 0.5;
+    const mz = (z1 + z2) * 0.5;
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const ang = Math.atan2(x2 - x1, z2 - z1);
+    const g = new THREE.Group();
+    const gy = getTerrainHeight(mx, mz);
+    g.position.set(mx, gy, mz);
+    g.rotation.y = ang + Math.PI * 0.5;
+    const rTop = new THREE.Mesh(fenceRailGeo, whiteWoodMat);
+    rTop.scale.x = len / 4.0;
+    rTop.position.y = 0.92;
+    rTop.castShadow = true;
+    const rMid = new THREE.Mesh(fenceRailGeo, whiteWoodMat);
+    rMid.scale.x = len / 4.0;
+    rMid.position.y = 0.52;
+    g.add(rTop, rMid);
+    arenaGroup.add(g);
+
+    const p = new THREE.Mesh(fencePostGeo, whiteWoodMat);
+    p.position.set(x1, getTerrainHeight(x1, z1) + 0.58, z1);
+    p.castShadow = true;
+    arenaGroup.add(p);
+  };
+
+  const hx = HORSE_ARENA_ZONE.halfW;
+  const hz = HORSE_ARENA_ZONE.halfD;
+  // North rail
+  for (let x = -hx; x < hx; x += 6) {
+    addFenceSegment(HORSE_ARENA_ZONE.x + x, HORSE_ARENA_ZONE.z - hz, HORSE_ARENA_ZONE.x + Math.min(hx, x + 6), HORSE_ARENA_ZONE.z - hz);
+  }
+  // West & East rails
+  for (let z = -hz; z < hz; z += 6.5) {
+    addFenceSegment(HORSE_ARENA_ZONE.x - hx, HORSE_ARENA_ZONE.z + z, HORSE_ARENA_ZONE.x - hx, HORSE_ARENA_ZONE.z + Math.min(hz, z + 6.5));
+    addFenceSegment(HORSE_ARENA_ZONE.x + hx, HORSE_ARENA_ZONE.z + z, HORSE_ARENA_ZONE.x + hx, HORSE_ARENA_ZONE.z + Math.min(hz, z + 6.5));
+  }
+  // South rail with WIDE 12m center opening so horses trot in & out freely
+  addFenceSegment(HORSE_ARENA_ZONE.x - hx, HORSE_ARENA_ZONE.z + hz, HORSE_ARENA_ZONE.x - 12, HORSE_ARENA_ZONE.z + hz);
+  addFenceSegment(HORSE_ARENA_ZONE.x - 12, HORSE_ARENA_ZONE.z + hz, HORSE_ARENA_ZONE.x - 6, HORSE_ARENA_ZONE.z + hz);
+  addFenceSegment(HORSE_ARENA_ZONE.x + 6, HORSE_ARENA_ZONE.z + hz, HORSE_ARENA_ZONE.x + 12, HORSE_ARENA_ZONE.z + hz);
+  addFenceSegment(HORSE_ARENA_ZONE.x + 12, HORSE_ARENA_ZONE.z + hz, HORSE_ARENA_ZONE.x + hx, HORSE_ARENA_ZONE.z + hz);
+
+  // Corner flower planter boxes
+  const planterGeo = track(new THREE.BoxGeometry(1.4, 0.52, 1.4));
+  const flowerSphereGeo = track(new THREE.SphereGeometry(0.28, 8, 6));
+  for (const [cx, cz] of [
+    [-hx + 1.2, -hz + 1.2],
+    [hx - 1.2, -hz + 1.2],
+    [-hx + 1.2, hz - 1.2],
+    [hx - 1.2, hz - 1.2],
+  ]) {
+    const wx = HORSE_ARENA_ZONE.x + cx;
+    const wz = HORSE_ARENA_ZONE.z + cz;
+    const pg = new THREE.Group();
+    pg.position.set(wx, getTerrainHeight(wx, wz), wz);
+    const box = new THREE.Mesh(planterGeo, warmWoodMat);
+    box.position.y = 0.26;
+    pg.add(box);
+    for (let i = 0; i < 4; i += 1) {
+      const fl = new THREE.Mesh(flowerSphereGeo, i % 2 === 0 ? blossomPinkMat : goldMat);
+      fl.position.set(Math.cos(i * 1.57) * 0.34, 0.62, Math.sin(i * 1.57) * 0.34);
+      pg.add(fl);
+    }
+    arenaGroup.add(pg);
+  }
+
+  // Arena entrance signpost
+  arenaGroup.add(
+    createSignpost(
+      HORSE_ARENA_SIGN_POS.x,
+      HORSE_ARENA_SIGN_POS.z,
+      0,
+      'Show-Jumping Arena',
+      '3 Judges · 7 Jumps',
+      '#1e7e4c',
+    ),
+  );
+
+  // Build all 7 authentic equestrian jumps
+  const wingPostGeo = track(new THREE.BoxGeometry(0.22, 1.75, 0.22));
+  const wingFootGeo = track(new THREE.BoxGeometry(0.45, 0.14, 1.15));
+  const capBallGeo = track(new THREE.SphereGeometry(0.16, 10, 8));
+  const nextRingGeo = track(new THREE.RingGeometry(1.7, 2.25, 24));
+  nextRingGeo.rotateX(-Math.PI / 2);
+  const nextArrowGeo = track(new THREE.ConeGeometry(0.42, 0.9, 6));
+  nextArrowGeo.rotateX(Math.PI);
+
+  const jumps: JumpRuntime[] = JUMP_DEFS.map((def) => {
+    const jg = new THREE.Group();
+    const gy = getTerrainHeight(def.x, def.z);
+    jg.position.set(def.x, gy, def.z);
+    jg.rotation.y = def.yaw;
+
+    const poleMat = track(createStripedPoleMaterial(def.primaryColor, def.secondaryColor));
+    const accentMat = track(new THREE.MeshStandardMaterial({ color: def.primaryColor, roughness: 0.5 }));
+    const spanW = def.halfSpan * 2;
+    const poleGeo = track(new THREE.CylinderGeometry(0.085, 0.085, spanW - 0.1, 10));
+    poleGeo.rotateZ(Math.PI / 2);
+
+    // Side standards / wings
+    for (const side of [-1, 1]) {
+      const sx = side * def.halfSpan;
+      const post = new THREE.Mesh(wingPostGeo, whiteWoodMat);
+      post.position.set(sx, 0.88, 0);
+      post.castShadow = true;
+      const foot = new THREE.Mesh(wingFootGeo, whiteWoodMat);
+      foot.position.set(sx, 0.07, 0);
+      const ball = new THREE.Mesh(capBallGeo, accentMat);
+      ball.position.set(sx, 1.82, 0);
+      jg.add(post, foot, ball);
+    }
+
+    const railsGroup = new THREE.Group();
+    jg.add(railsGroup);
+
+    if (def.kind === 'cross') {
+      const p1 = new THREE.Mesh(poleGeo, poleMat);
+      p1.position.set(0, 0.82, 0);
+      p1.rotation.z = 0.22;
+      p1.castShadow = true;
+      const p2 = new THREE.Mesh(poleGeo, poleMat);
+      p2.position.set(0, 0.82, 0);
+      p2.rotation.z = -0.22;
+      p2.castShadow = true;
+      railsGroup.add(p1, p2);
+    } else if (def.kind === 'oxer') {
+      for (const dz of [-0.42, 0.42]) {
+        const topP = new THREE.Mesh(poleGeo, poleMat);
+        topP.position.set(0, 1.15, dz);
+        topP.castShadow = true;
+        const lowP = new THREE.Mesh(poleGeo, poleMat);
+        lowP.position.set(0, 0.62, dz);
+        railsGroup.add(topP, lowP);
+      }
+    } else if (def.kind === 'wall') {
+      const wallBox = new THREE.Mesh(
+        track(new THREE.BoxGeometry(spanW - 0.15, 0.92, 0.42)),
+        stoneMat,
+      );
+      wallBox.position.set(0, 0.46, 0);
+      wallBox.castShadow = true;
+      const coping = new THREE.Mesh(
+        track(new THREE.BoxGeometry(spanW - 0.08, 0.14, 0.54)),
+        creamMat,
+      );
+      coping.position.set(0, 0.96, 0);
+      railsGroup.add(wallBox, coping);
+    } else if (def.kind === 'water') {
+      const trayFrame = new THREE.Mesh(
+        track(new THREE.BoxGeometry(spanW - 0.1, 0.12, 1.55)),
+        whiteWoodMat,
+      );
+      trayFrame.position.set(0, 0.06, 0);
+      const waterSurface = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(spanW - 0.35, 1.32)),
+        blueWaterMat,
+      );
+      waterSurface.rotation.x = -Math.PI / 2;
+      waterSurface.position.set(0, 0.13, 0);
+      const topP = new THREE.Mesh(poleGeo, poleMat);
+      topP.position.set(0, 1.05, 0);
+      topP.castShadow = true;
+      jg.add(trayFrame, waterSurface);
+      railsGroup.add(topP);
+    } else if (def.kind === 'brush') {
+      const box = new THREE.Mesh(
+        track(new THREE.BoxGeometry(spanW - 0.16, 0.68, 0.55)),
+        bushMat,
+      );
+      box.position.set(0, 0.34, 0);
+      box.castShadow = true;
+      const topP = new THREE.Mesh(poleGeo, poleMat);
+      topP.position.set(0, 1.12, 0);
+      topP.castShadow = true;
+      railsGroup.add(box, topP);
+      for (let bx = -1.6; bx <= 1.6; bx += 0.8) {
+        const fl = new THREE.Mesh(flowerSphereGeo, blossomPinkMat);
+        fl.scale.setScalar(0.65);
+        fl.position.set(bx, 0.72, 0.25);
+        railsGroup.add(fl);
+      }
+    } else {
+      // Vertical or Grand Finale triple-stripe vertical
+      const heights = def.kind === 'finale' ? [0.46, 0.86, 1.24] : [0.58, 1.08];
+      for (const h of heights) {
+        const p = new THREE.Mesh(poleGeo, poleMat);
+        p.position.set(0, h, 0);
+        p.castShadow = true;
+        railsGroup.add(p);
+      }
+    }
+
+    const markerRing = new THREE.Mesh(
+      nextRingGeo,
+      track(
+        new THREE.MeshBasicMaterial({
+          color: 0xf7be3b,
+          transparent: true,
+          opacity: 0.68,
+          side: THREE.DoubleSide,
+        }),
+      ),
+    );
+    markerRing.position.set(0, 0.14, 0);
+    markerRing.visible = false;
+
+    const markerArrow = new THREE.Mesh(nextArrowGeo, goldMat);
+    markerArrow.position.set(0, 3.1, 0);
+    markerArrow.visible = false;
+
+    jg.add(markerRing, markerArrow);
+    arenaGroup.add(jg);
+
+    return {
+      ...def,
+      group: jg,
+      railsGroup,
+      markerRing,
+      markerArrow,
+      wobbleTimer: 0,
+      groundY: gy,
+    };
+  });
+
+  // =========================================================================
+  // 3. RAISED JUDGES' BOOTH WITH 3 BUNNY JUDGES & ANIMATED SCORE PADDLES
+  // =========================================================================
+  const boothX = HORSE_ARENA_ZONE.x;
+  const boothZ = HORSE_ARENA_ZONE.z - HORSE_ARENA_ZONE.halfD - 2.4;
+  const boothY = getTerrainHeight(boothX, boothZ);
+  const boothGroup = new THREE.Group();
+  boothGroup.position.set(boothX, boothY, boothZ);
+  arenaGroup.add(boothGroup);
+
+  const deck = new THREE.Mesh(track(new THREE.BoxGeometry(9.2, 1.1, 3.4)), warmWoodMat);
+  deck.position.set(0, 0.55, 0);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  boothGroup.add(deck);
+
+  // Back wall & canopy roof
+  const backWall = new THREE.Mesh(track(new THREE.BoxGeometry(9.0, 2.9, 0.25)), creamMat);
+  backWall.position.set(0, 2.5, -1.45);
+  backWall.castShadow = true;
+  const boothPostGeo = track(new THREE.CylinderGeometry(0.11, 0.12, 3.0, 8));
+  for (const px of [-4.2, 4.2]) {
+    const p = new THREE.Mesh(boothPostGeo, darkWoodMat);
+    p.position.set(px, 2.6, 1.35);
+    p.castShadow = true;
+    boothGroup.add(p);
+  }
+  const awningMat = track(createStripedPoleMaterial(0x1f7f50, 0xfff8eb));
+  const awning = new THREE.Mesh(track(new THREE.BoxGeometry(9.6, 0.22, 4.0)), awningMat);
+  awning.position.set(0, 4.1, 0.1);
+  awning.rotation.x = 0.14;
+  awning.castShadow = true;
+  boothGroup.add(backWall, awning);
+
+  // Front judging table
+  const table = new THREE.Mesh(track(new THREE.BoxGeometry(8.4, 0.92, 0.95)), darkWoodMat);
+  table.position.set(0, 1.56, 0.92);
+  table.castShadow = true;
+  const cloth = new THREE.Mesh(
+    track(new THREE.BoxGeometry(8.5, 0.25, 1.05)),
+    track(new THREE.MeshStandardMaterial({ color: 0xf7be3b, roughness: 0.55 })),
+  );
+  cloth.position.set(0, 2.02, 0.92);
+  boothGroup.add(table, cloth);
+
+  // Cached paddle textures (6..10)
+  const paddleTextures = new Map<number, THREE.CanvasTexture>();
+  for (let s = 6; s <= 10; s += 1) {
+    paddleTextures.set(s, track(createPaddleTexture(s)));
+  }
+
+  const buildJudgeBunny = (
+    name: string,
+    role: string,
+    offsetX: number,
+    coatHex: string,
+    accentHex: string,
+  ): JudgeActor => {
+    const jg = new THREE.Group();
+    jg.position.set(offsetX, 1.1, 0.0);
+
+    const furMat = track(new THREE.MeshStandardMaterial({ color: coatHex, roughness: 0.72 }));
+    const vestMat = track(new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.56 }));
+    const earInnerMat = track(new THREE.MeshStandardMaterial({ color: 0xf5b3c4, roughness: 0.8 }));
+    const eyeMat = track(new THREE.MeshStandardMaterial({ color: 0x1d1a18, roughness: 0.25 }));
+
+    const torso = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.42, 0.45, 6, 12)), vestMat);
+    torso.position.y = 0.72;
+    const head = new THREE.Mesh(track(new THREE.SphereGeometry(0.41, 14, 12)), furMat);
+    head.position.y = 1.48;
+    head.castShadow = true;
+    const snout = new THREE.Mesh(track(new THREE.SphereGeometry(0.16, 10, 8)), creamMat);
+    snout.scale.set(1.2, 0.82, 0.8);
+    snout.position.set(0, 1.38, 0.34);
+
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.11, 0.52, 4, 8)), furMat);
+      ear.position.set(side * 0.17, 2.02, -0.02);
+      ear.rotation.z = side * 0.12;
+      const inner = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.055, 0.34, 4, 6)), earInnerMat);
+      inner.position.set(side * 0.17, 2.0, 0.06);
+      inner.rotation.z = side * 0.12;
+      const eye = new THREE.Mesh(track(new THREE.SphereGeometry(0.052, 8, 8)), eyeMat);
+      eye.position.set(side * 0.15, 1.54, 0.35);
+      jg.add(ear, inner, eye);
+    }
+
+    // Animated right arm holding the numeric Scorecard Paddle!
+    const armGroup = new THREE.Group();
+    armGroup.position.set(0.48, 1.05, 0.25);
+    const armMesh = new THREE.Mesh(track(new THREE.CylinderGeometry(0.08, 0.08, 0.55, 8)), vestMat);
+    armMesh.position.set(0, 0.28, 0);
+    const handle = new THREE.Mesh(track(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 6)), warmWoodMat);
+    handle.position.set(0, 0.62, 0);
+    const paddleMat = track(
+      new THREE.MeshStandardMaterial({
+        map: paddleTextures.get(10)!,
+        roughness: 0.38,
+      }),
+    );
+    const paddleMesh = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.68, 0.68, 0.08)),
+      [warmWoodMat, warmWoodMat, warmWoodMat, warmWoodMat, paddleMat, paddleMat],
+    );
+    paddleMesh.position.set(0, 1.08, 0);
+    armGroup.add(armMesh, handle, paddleMesh);
+    armGroup.rotation.x = 1.15; // resting behind booth table until a jump is scored!
+
+    jg.add(torso, head, snout, armGroup);
+    boothGroup.add(jg);
+
+    return {
+      name,
+      role,
+      coatHex,
+      accentHex,
+      group: jg,
+      armGroup,
+      paddleMesh,
+      paddleRaise: 0,
+      paddleTarget: 0,
+      paddleTimer: 0,
+      currentScore: 10,
+    };
+  };
+
+  const judges: JudgeActor[] = [
+    buildJudgeBunny('Judge Barnaby', 'Accuracy', -2.7, '#d9c5a8', '#25446b'),
+    buildJudgeBunny('Judge Clover', 'Jump Form', 0, '#f7f2e8', '#2e7d54'),
+    buildJudgeBunny('Judge Poppy', 'Rhythm & Pace', 2.7, '#c7b09d', '#b8425e'),
+  ];
+
+  // Booth header sign
+  const boothSignTex = track(
+    createSignTexture('JUDGES BOOTH', 'Show-Jumping Panel', '#1e7e4c'),
+  );
+  const boothSign = new THREE.Mesh(
+    track(new THREE.BoxGeometry(4.8, 0.85, 0.16)),
+    [
+      darkWoodMat,
+      darkWoodMat,
+      darkWoodMat,
+      darkWoodMat,
+      track(new THREE.MeshStandardMaterial({ map: boothSignTex, roughness: 0.45 })),
+      darkWoodMat,
+    ],
+  );
+  boothSign.position.set(0, 4.45, 1.88);
+  boothGroup.add(boothSign);
+
+  // =========================================================================
+  // 4. ACTIVE COURSE STATE MACHINES
+  // =========================================================================
+  let activeCourse: ActiveCourseKind = null;
+  let elapsedCourse = 0;
+
+  // Horse Show-Jumping state
+  let nextJumpIdx = 0;
+  let cleanJumps = 0;
+  let totalFaults = 0;
+  let clearHeightSum = 0;
+  let lastHorseX = 0;
+  let lastHorseZ = 0;
+  let horseTrackPrimed = false;
+  let horseBestScore = 0;
+
+  // Tractor Obstacle Course state
+  let nextGateIdx = 0;
+  let tractorCornCount = 0;
+  let lastTractorX = 0;
+  let lastTractorZ = 0;
+  let tractorTrackPrimed = false;
+  let tractorBestTime = Infinity;
+  const TRACTOR_COURSE_LIMIT_SEC = 75;
+
+  const setJudgeScore = (judge: JudgeActor, score: number, holdSec = 2.6) => {
+    const clamped = Math.max(6, Math.min(10, Math.round(score)));
+    judge.currentScore = clamped;
+    const tex = paddleTextures.get(clamped);
+    if (tex) {
+      const mats = judge.paddleMesh.material as THREE.MeshStandardMaterial[];
+      mats[4].map = tex;
+      mats[4].needsUpdate = true;
+      mats[5].map = tex;
+      mats[5].needsUpdate = true;
+    }
+    judge.paddleTarget = 1;
+    judge.paddleTimer = holdSec;
+  };
+
+  const regrowAllCorn = (): number => {
+    let regrown = 0;
+    for (const s of cornStalks) {
+      if (s.harvested || s.growFactor < 0.99) {
+        s.harvested = false;
+        s.growFactor = 1;
+        s.regrowTimer = 0;
+        regrown += 1;
+        updateCornInstance(s, 0);
+      }
+    }
+    if (regrown > 0) {
+      stalkMesh.instanceMatrix.needsUpdate = true;
+      leafMesh.instanceMatrix.needsUpdate = true;
+      cobMesh.instanceMatrix.needsUpdate = true;
+      stubbleMesh.instanceMatrix.needsUpdate = true;
+    }
+    return regrown;
+  };
+
+  const harvestCornAt = (
+    x: number,
+    z: number,
+    yaw: number,
+    speed: number,
+    _time: number,
+  ): CornHarvestEvent => {
+    const positions: Array<{ x: number; y: number; z: number }> = [];
+    if (Math.abs(speed) < 0.35) return { count: 0, positions };
+
+    // Fast AABB reject outside cornfield
+    if (
+      Math.abs(x - CORNFIELD_ZONE.x) > CORNFIELD_ZONE.halfW + 2.5 ||
+      Math.abs(z - CORNFIELD_ZONE.z) > CORNFIELD_ZONE.halfD + 2.5
+    ) {
+      return { count: 0, positions };
+    }
+
+    // Harvest right underneath and trailing slightly behind the tractor mower/cutter
+    const cutX = x - Math.sin(yaw) * 0.55;
+    const cutZ = z - Math.cos(yaw) * 0.55;
+    let changed = false;
+
+    for (const s of cornStalks) {
+      if (s.harvested) continue;
+      const dist = Math.hypot(s.x - cutX, s.z - cutZ);
+      if (dist <= 2.35) {
+        s.harvested = true;
+        s.growFactor = 0.01;
+        s.regrowTimer = 42;
+        updateCornInstance(s, 0);
+        positions.push({ x: s.x, y: s.baseY + 0.9, z: s.z });
+        changed = true;
+        if (activeCourse === 'tractor_course') {
+          tractorCornCount += 1;
+        }
+      }
+    }
+
+    if (changed) {
+      stalkMesh.instanceMatrix.needsUpdate = true;
+      leafMesh.instanceMatrix.needsUpdate = true;
+      cobMesh.instanceMatrix.needsUpdate = true;
+      stubbleMesh.instanceMatrix.needsUpdate = true;
+    }
+    return { count: positions.length, positions };
+  };
+
+  const startHorseJumping = () => {
+    activeCourse = 'horse_jumping';
+    elapsedCourse = 0;
+    nextJumpIdx = 0;
+    cleanJumps = 0;
+    totalFaults = 0;
+    clearHeightSum = 0;
+    horseTrackPrimed = false;
+    for (const g of tractorGates) g.group.visible = false;
+    for (const j of jumps) {
+      j.wobbleTimer = 0;
+      j.railsGroup.rotation.set(0, 0, 0);
+      j.railsGroup.position.set(0, 0, 0);
+    }
+    for (const jg of judges) {
+      jg.paddleTarget = 0;
+      jg.paddleTimer = 0;
+    }
+  };
+
+  const startTractorCourse = () => {
+    activeCourse = 'tractor_course';
+    elapsedCourse = 0;
+    nextGateIdx = 0;
+    tractorCornCount = 0;
+    tractorTrackPrimed = false;
+    regrowAllCorn();
+    for (const j of jumps) {
+      j.markerRing.visible = false;
+      j.markerArrow.visible = false;
+    }
+    for (const g of tractorGates) {
+      g.group.visible = true;
+    }
+  };
+
+  const cancelCourse = () => {
+    activeCourse = null;
+    horseTrackPrimed = false;
+    tractorTrackPrimed = false;
+    for (const j of jumps) {
+      j.markerRing.visible = false;
+      j.markerArrow.visible = false;
+    }
+    for (const g of tractorGates) g.group.visible = false;
+  };
+
+  const getHud = (): ActiveFarmMiniGameHud | null => {
+    if (!activeCourse) return null;
+    if (activeCourse === 'horse_jumping') {
+      const next = jumps[nextJumpIdx];
+      return {
+        kind: 'horse_jumping',
+        title: 'Show-Jumping Arena',
+        subtitle: next
+          ? `Next: ${next.name} · Faults ${totalFaults}`
+          : 'Finishing course...',
+        progress: nextJumpIdx,
+        total: jumps.length,
+        timeRemainingSec: Math.max(0, 90 - elapsedCourse),
+      };
+    }
+    return {
+      kind: 'tractor_course',
+      title: 'Tractor Obstacle Course',
+      subtitle: `Corn Harvested: ${tractorCornCount} · Weave the golden gates!`,
+      progress: nextGateIdx,
+      total: tractorGates.length,
+      timeRemainingSec: Math.max(0, TRACTOR_COURSE_LIMIT_SEC - elapsedCourse),
+    };
+  };
+
+  const getNearestTarget = (_pos: THREE.Vector3): { x: number; z: number; label: string } | null => {
+    if (activeCourse === 'horse_jumping') {
+      const j = jumps[nextJumpIdx];
+      return j ? { x: j.x, z: j.z, label: j.name } : null;
+    }
+    if (activeCourse === 'tractor_course') {
+      const g = tractorGates[nextGateIdx];
+      return g ? { x: g.x, z: g.z, label: `Gate ${nextGateIdx + 1}` } : null;
+    }
+    return null;
+  };
+
+  const update = (
+    time: number,
+    dt: number,
+    horse: {
+      active: boolean;
+      x: number;
+      y: number;
+      z: number;
+      grounded: boolean;
+      speed: number;
+    },
+    tractor: {
+      active: boolean;
+      x: number;
+      z: number;
+      speed: number;
+    },
+    callbacks: {
+      onHorseJump?: (ev: HorseJumpEvent) => void;
+      onHorseCourseFinish?: (res: HorseScorecardResult) => void;
+      onTractorGate?: (cleared: number, total: number) => void;
+      onTractorCourseFinish?: (res: TractorCourseResult) => void;
+    },
+  ) => {
+    // 1. Gently regrow harvested corn stalks over time
+    let cornChanged = false;
+    for (const s of cornStalks) {
+      if (s.harvested) {
+        s.regrowTimer -= dt;
+        if (s.regrowTimer <= 0) {
+          s.harvested = false;
+          s.growFactor = 0.08;
+          cornChanged = true;
+        }
+      } else if (s.growFactor < 0.999) {
+        s.growFactor = Math.min(1, s.growFactor + dt * 0.55);
+        cornChanged = true;
+      }
+    }
+    if (cornChanged) {
+      for (const s of cornStalks) updateCornInstance(s, 0);
+      stalkMesh.instanceMatrix.needsUpdate = true;
+      leafMesh.instanceMatrix.needsUpdate = true;
+      cobMesh.instanceMatrix.needsUpdate = true;
+      stubbleMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 2. Animate jump pole wobble when rubbed
+    for (const j of jumps) {
+      if (j.wobbleTimer > 0) {
+        j.wobbleTimer = Math.max(0, j.wobbleTimer - dt);
+        j.railsGroup.rotation.x = Math.sin(j.wobbleTimer * 28) * 0.16 * j.wobbleTimer;
+        j.railsGroup.position.y = Math.abs(Math.sin(j.wobbleTimer * 20)) * 0.08 * j.wobbleTimer;
+      } else if (j.railsGroup.rotation.x !== 0) {
+        j.railsGroup.rotation.x = 0;
+        j.railsGroup.position.y = 0;
+      }
+    }
+
+    // 3. Animate the 3 Bunny Judges raising/lowering their score paddles
+    for (let i = 0; i < judges.length; i += 1) {
+      const jg = judges[i];
+      if (jg.paddleTimer > 0) {
+        jg.paddleTimer = Math.max(0, jg.paddleTimer - dt);
+        if (jg.paddleTimer <= 0) jg.paddleTarget = 0;
+      }
+      jg.paddleRaise = THREE.MathUtils.damp(jg.paddleRaise, jg.paddleTarget, 7.5, dt);
+      jg.armGroup.rotation.x = THREE.MathUtils.lerp(1.15, -0.08, jg.paddleRaise);
+      jg.group.position.y = 1.1 + Math.sin(time * 2.2 + i * 1.1) * 0.03 + jg.paddleRaise * 0.06;
+    }
+
+    // 4. Active Horse Show-Jumping Course progression
+    if (activeCourse === 'horse_jumping') {
+      elapsedCourse += dt;
+      for (let i = 0; i < jumps.length; i += 1) {
+        const isNext = i === nextJumpIdx;
+        jumps[i].markerRing.visible = isNext;
+        jumps[i].markerArrow.visible = isNext;
+        if (isNext) {
+          const pulse = 1 + Math.sin(time * 6) * 0.1;
+          jumps[i].markerRing.scale.set(pulse, pulse, 1);
+          jumps[i].markerArrow.position.y = 3.0 + Math.sin(time * 4.5) * 0.25;
+          jumps[i].markerArrow.rotation.y = time * 1.8;
+        }
+      }
+
+      if (horse.active) {
+        if (!horseTrackPrimed) {
+          lastHorseX = horse.x;
+          lastHorseZ = horse.z;
+          horseTrackPrimed = true;
+        } else {
+          const targetJump = jumps[nextJumpIdx];
+          if (targetJump) {
+            // Check jump-line crossing in jump local coords (forgiving wide lane!)
+            const c = Math.cos(targetJump.yaw);
+            const s = Math.sin(targetJump.yaw);
+            const prevDx = lastHorseX - targetJump.x;
+            const prevDz = lastHorseZ - targetJump.z;
+            const curDx = horse.x - targetJump.x;
+            const curDz = horse.z - targetJump.z;
+
+            const prevLocalZ = prevDx * s + prevDz * c;
+            const curLocalZ = curDx * s + curDz * c;
+            const curLocalX = curDx * c - curDz * s;
+
+            const crossed =
+              Math.abs(curLocalX) <= targetJump.halfSpan + 1.15 &&
+              prevLocalZ * curLocalZ <= 0 &&
+              Math.abs(curLocalZ - prevLocalZ) < 4.5;
+
+            if (crossed) {
+              const heightAboveGround = Math.max(0, horse.y - targetJump.groundY);
+              const clean = !horse.grounded || heightAboveGround >= 0.65;
+              let s1: number;
+              let s2: number;
+              let s3: number;
+              if (clean) {
+                cleanJumps += 1;
+                clearHeightSum += Math.max(0.85, heightAboveGround);
+                const formBonus = heightAboveGround >= 1.65 ? 10 : heightAboveGround >= 1.15 ? 9 : 8;
+                s1 = 10;
+                s2 = formBonus;
+                s3 = elapsedCourse <= 65 ? 9 : 8;
+              } else {
+                totalFaults += 4;
+                targetJump.wobbleTimer = 0.85;
+                s1 = 6;
+                s2 = 7;
+                s3 = 7;
+              }
+              setJudgeScore(judges[0], s1);
+              setJudgeScore(judges[1], s2);
+              setJudgeScore(judges[2], s3);
+
+              callbacks.onHorseJump?.({
+                jumpIndex: nextJumpIdx,
+                jumpName: targetJump.name,
+                clean,
+                heightAboveGround,
+                judgeScores: [s1, s2, s3],
+              });
+
+              nextJumpIdx += 1;
+              if (nextJumpIdx >= jumps.length) {
+                const parTimeSec = 65;
+                const avgClearHeight =
+                  cleanJumps > 0 ? clearHeightSum / cleanJumps : 0;
+                const accScore = Math.max(
+                  6.0,
+                  Math.min(10, Number((10 - (totalFaults / 4) * 0.85).toFixed(1))),
+                );
+                const styleScore = Math.max(
+                  6.0,
+                  Math.min(
+                    10,
+                    Number(
+                      (
+                        6.8 +
+                        (cleanJumps / jumps.length) * 2.2 +
+                        Math.min(1.0, avgClearHeight * 0.5)
+                      ).toFixed(1),
+                    ),
+                  ),
+                );
+                const rhythmPenalty = Math.max(0, (elapsedCourse - parTimeSec) * 0.08);
+                const rhythmScore = Math.max(
+                  6.0,
+                  Math.min(10, Number((9.6 - rhythmPenalty + (cleanJumps === jumps.length ? 0.4 : 0)).toFixed(1))),
+                );
+                const totalScore = Math.max(
+                  200,
+                  Math.round(cleanJumps * 110 + (accScore + styleScore + rhythmScore) * 18 - totalFaults * 20),
+                );
+                const isNewBest = totalScore > horseBestScore;
+                if (isNewBest) horseBestScore = totalScore;
+
+                const avg = (accScore + styleScore + rhythmScore) / 3;
+                let ribbon = 'Green Ribbon · Finisher';
+                let ribbonColor = '#2e9e5c';
+                let xpReward = 55;
+                let carrotReward = 6;
+                let goldenCarrotReward = 0;
+
+                if (totalFaults === 0 && avg >= 9.0) {
+                  ribbon = 'Blue Ribbon · Grand Champion';
+                  ribbonColor = '#2563eb';
+                  xpReward = 135;
+                  carrotReward = 16;
+                  goldenCarrotReward = 2;
+                } else if (totalFaults <= 4 && avg >= 8.0) {
+                  ribbon = 'Red Ribbon · Reserve Champion';
+                  ribbonColor = '#dc2626';
+                  xpReward = 100;
+                  carrotReward = 12;
+                  goldenCarrotReward = 1;
+                } else if (totalFaults <= 8) {
+                  ribbon = 'Yellow Ribbon · Classic Clear';
+                  ribbonColor = '#d97706';
+                  xpReward = 75;
+                  carrotReward = 9;
+                  goldenCarrotReward = 1;
+                }
+
+                // Celebration paddle raise from all 3 judges!
+                setJudgeScore(judges[0], Math.round(accScore), 5.5);
+                setJudgeScore(judges[1], Math.round(styleScore), 5.5);
+                setJudgeScore(judges[2], Math.round(rhythmScore), 5.5);
+
+                const res: HorseScorecardResult = {
+                  totalJumps: jumps.length,
+                  cleanJumps,
+                  faults: totalFaults,
+                  elapsedSec: Number(elapsedCourse.toFixed(1)),
+                  parTimeSec,
+                  avgClearHeight: Number(avgClearHeight.toFixed(2)),
+                  totalScore,
+                  ribbon,
+                  ribbonColor,
+                  xpReward,
+                  carrotReward,
+                  goldenCarrotReward,
+                  isNewBest,
+                  judges: [
+                    {
+                      name: judges[0].name,
+                      role: judges[0].role,
+                      coatColor: judges[0].coatHex,
+                      accentColor: judges[0].accentHex,
+                      score: accScore,
+                      comment:
+                        totalFaults === 0
+                          ? 'Spotless clear round! Every single pole stayed up!'
+                          : totalFaults <= 4
+                            ? 'Lovely clean lines with just one gentle rub.'
+                            : 'Brave effort—jump a little earlier next round!',
+                    },
+                    {
+                      name: judges[1].name,
+                      role: judges[1].role,
+                      coatColor: judges[1].coatHex,
+                      accentColor: judges[1].accentHex,
+                      score: styleScore,
+                      comment:
+                        avgClearHeight >= 1.5
+                          ? 'Breathtaking arc and crisp hooves over the rails!'
+                          : avgClearHeight >= 1.0
+                            ? 'Steady, balanced form over the jumps.'
+                            : 'Tuck up higher with Space as you approach each rail.',
+                    },
+                    {
+                      name: judges[2].name,
+                      role: judges[2].role,
+                      coatColor: judges[2].coatHex,
+                      accentColor: judges[2].accentHex,
+                      score: rhythmScore,
+                      comment:
+                        elapsedCourse <= 48
+                          ? 'Sparkling gallop pace from start to finale!'
+                          : elapsedCourse <= parTimeSec
+                            ? 'Smooth, relaxed rhythm well inside par time.'
+                            : 'Nice control—hold Shift to gallop between jumps!',
+                    },
+                  ],
+                };
+                cancelCourse();
+                callbacks.onHorseCourseFinish?.(res);
+              }
+            }
+          }
+          lastHorseX = horse.x;
+          lastHorseZ = horse.z;
+        }
+      }
+    }
+
+    // 5. Active Tractor Obstacle Course progression
+    if (activeCourse === 'tractor_course') {
+      elapsedCourse += dt;
+      for (let i = 0; i < tractorGates.length; i += 1) {
+        const g = tractorGates[i];
+        const isNext = i === nextGateIdx;
+        const isPassed = i < nextGateIdx;
+        g.group.visible = !isPassed;
+        g.markerRing.visible = isNext;
+        g.beacon.visible = isNext;
+        if (isNext) {
+          const pulse = 1 + Math.sin(time * 6) * 0.1;
+          g.markerRing.scale.set(pulse, pulse, 1);
+          g.beacon.rotation.y = time * 2.2;
+          g.beacon.position.y = 4.2 + Math.sin(time * 4) * 0.25;
+          g.archMat.emissiveIntensity = 0.55 + Math.sin(time * 6) * 0.25;
+        } else {
+          g.archMat.emissiveIntensity = 0.12;
+        }
+      }
+
+      if (elapsedCourse >= TRACTOR_COURSE_LIMIT_SEC) {
+        const cleared = nextGateIdx;
+        const corn = tractorCornCount;
+        cancelCourse();
+        callbacks.onTractorCourseFinish?.({
+          gatesCleared: cleared,
+          totalGates: tractorGates.length,
+          cornHarvested: corn,
+          elapsedSec: TRACTOR_COURSE_LIMIT_SEC,
+          won: false,
+          xpReward: 20,
+          carrotReward: 3,
+          goldenCarrotReward: 0,
+          isNewBest: false,
+        });
+      } else if (tractor.active) {
+        if (!tractorTrackPrimed) {
+          lastTractorX = tractor.x;
+          lastTractorZ = tractor.z;
+          tractorTrackPrimed = true;
+        } else {
+          const g = tractorGates[nextGateIdx];
+          if (g) {
+            const d = Math.hypot(tractor.x - g.x, tractor.z - g.z);
+            if (d <= g.halfWidth + 1.1) {
+              nextGateIdx += 1;
+              callbacks.onTractorGate?.(nextGateIdx, tractorGates.length);
+              if (nextGateIdx >= tractorGates.length) {
+                const finishSec = Number(elapsedCourse.toFixed(1));
+                const isNewBest = finishSec < tractorBestTime;
+                if (isNewBest) tractorBestTime = finishSec;
+                const corn = tractorCornCount;
+                const bonusCarrots = Math.min(18, Math.floor(corn / 4));
+                cancelCourse();
+                callbacks.onTractorCourseFinish?.({
+                  gatesCleared: tractorGates.length,
+                  totalGates: tractorGates.length,
+                  cornHarvested: corn,
+                  elapsedSec: finishSec,
+                  won: true,
+                  xpReward: 95 + Math.min(60, corn),
+                  carrotReward: 10 + bonusCarrots,
+                  goldenCarrotReward: 1,
+                  isNewBest,
+                });
+              }
+            }
+          }
+          lastTractorX = tractor.x;
+          lastTractorZ = tractor.z;
+        }
+      }
+    }
+  };
+
+  void cfCenterY;
+  void lastTractorX;
+  void lastTractorZ;
+
+  return {
+    group,
+    isCourseActive: () => activeCourse !== null,
+    getActiveCourseKind: () => activeCourse,
+    startHorseJumping,
+    startTractorCourse,
+    cancelCourse,
+    regrowAllCorn,
+    getHud,
+    getNearestTarget,
+    harvestCornAt,
+    update,
+    dispose: () => {
+      for (const d of disposables) d.dispose();
+    },
+  };
+}

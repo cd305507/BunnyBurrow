@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { isPointInRiverOrLake } from './riverData';
 import { getTerrainHeight, MEADOW_BARN_POS } from './worldData';
 
-export type FarmMiniGameKind = 'egg_scramble' | 'sheep_roundup';
+export type FarmMiniGameKind =
+  | 'egg_scramble'
+  | 'sheep_roundup'
+  | 'horse_jumping'
+  | 'tractor_course';
 
 export interface ActiveFarmMiniGameHud {
   kind: FarmMiniGameKind;

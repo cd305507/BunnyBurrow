@@ -1,4 +1,5 @@
 import {
+  Award,
   Compass,
   Eye,
   Flag,
@@ -9,6 +10,7 @@ import {
   Trophy,
   Users,
   Waves,
+  Wheat,
   X,
 } from 'lucide-react';
 import { HudSnapshot } from '../game/types';
@@ -18,6 +20,8 @@ export type LaunchableMiniGameId =
   | 'brigade'
   | 'egg_scramble'
   | 'sheep_roundup'
+  | 'horse_jumping'
+  | 'tractor_course'
   | 'ring_toss'
   | 'river_race'
   | 'hide_and_seek'
@@ -182,6 +186,76 @@ export function MiniGamesHubModal({
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   Play Sheep Roundup
+                </button>
+              </div>
+
+              {/* 3b. Horse Show-Jumping Arena */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#b7e3c9] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e7f7ee] text-[#1e7e4c]">
+                        <Award className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Horse Show-Jumping
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#1e7e4c]">
+                          7 Jumps · 3 Bunny Judges
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#e7f7ee] px-2 py-0.5 text-[11px] font-extrabold text-[#1e7e4c]">
+                      Scorecard
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Leap cross-rails, an oxer, stone wall, water-tray &amp; brush box while 3 judges raise official score cards!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('horse_jumping')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1e7e4c] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#17663d] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Start Jumping Course
+                </button>
+              </div>
+
+              {/* 3c. Cornfield Tractor Course */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#fcd2a4] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fff1e2] text-[#d96b14]">
+                        <Wheat className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Tractor Cornfield Course
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#c25b0c]">
+                          8 Gates · Live Harvest
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#fff1e2] px-2 py-0.5 text-[11px] font-extrabold text-[#b45309]">
+                      +Carrots
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Drive the red tractor through slalom gates as golden corn stalks vanish behind you into bonus rewards!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('tractor_course')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#d96b14] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#ba5a0e] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Drive Tractor Course
                 </button>
               </div>
 

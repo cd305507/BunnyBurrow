@@ -7,6 +7,7 @@ import { CostumeUnlockToast } from './components/CostumeUnlockToast';
 import { CustomizeModal } from './components/CustomizeModal';
 import { FishingOverlay } from './components/FishingOverlay';
 import { GardenModal } from './components/GardenModal';
+import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
 import { MerchantCartModal } from './components/MerchantCartModal';
 import { LaunchableMiniGameId, MiniGamesHubModal } from './components/MiniGamesHubModal';
@@ -36,6 +37,7 @@ import {
   saveUserCloudState,
   syncLeaderboardMilestone,
 } from './game/cloudSync';
+import { HorseScorecardResult } from './game/coursesAndCorn';
 import { resolveTouchControlsEnabled, useDeviceInfo } from './game/device';
 import { BunnyburrowEngine, SaveMilestoneReason, mountBunnyburrowEngine } from './game/engine';
 import { isFullSunflowerGarden } from './game/garden';
@@ -107,6 +109,7 @@ export default function App() {
   const [activeToast, setActiveToast] = useState<HudToast | null>(null);
   const [activeCostumeUnlock, setActiveCostumeUnlock] = useState<CostumeUnlockEvent | null>(null);
   const [activeNpcChat, setActiveNpcChat] = useState<ActiveNpcChat | null>(null);
+  const [horseScorecard, setHorseScorecard] = useState<HorseScorecardResult | null>(null);
   const [miniMapMinimized, setMiniMapMinimized] = useState(false);
   const [journalInitialPage, setJournalInitialPage] = useState<
     'bunnies' | 'fish' | 'garden' | 'levels'
@@ -447,6 +450,9 @@ export default function App() {
       onOpenGardenPatch: (patchId) => {
         setSelectedGardenPatchId(patchId);
         setActiveModal('garden');
+      },
+      onHorseScorecard: (result) => {
+        setHorseScorecard(result);
       },
       onContextLost: (lost) => {
         setContextLost(lost);
@@ -1431,6 +1437,17 @@ export default function App() {
           hud={hud}
           onLaunchMiniGame={handleLaunchMiniGame}
           onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {horseScorecard && (
+        <HorseScorecardModal
+          result={horseScorecard}
+          onRideAgain={() => {
+            setHorseScorecard(null);
+            engineRef.current?.launchMiniGame('horse_jumping');
+          }}
+          onClose={() => setHorseScorecard(null)}
         />
       )}
 

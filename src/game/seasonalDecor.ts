@@ -1,12 +1,8 @@
 import * as THREE from 'three';
 import { PINECREST_TOWN_POS, RIVER_BRIDGES, RIVER_WATER_Y, TOAD_TACKLE_POS } from './riverData';
 import {
-  BRIDGE_X,
-  BRIDGE_Z,
   BUILDINGS,
   MEADOW_BARN_POS,
-  NORTH_BRIDGE_X,
-  NORTH_BRIDGE_Z,
   WORLD_LAYOUT,
   getTerrainHeight,
 } from './worldData';
@@ -504,52 +500,62 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
     });
 
     // -------------------------------------------------------------------------
-    // 3. Festive Lights Along Wooden Creek & River Bridges
+    // 3. Festive Lights Following Exact Arched Handrails of All 6 River Bridges
     // -------------------------------------------------------------------------
-    const woodenBridges: Array<{
-      x: number;
-      z: number;
-      len: number;
-      halfW: number;
-      rotY: number;
-      railY: number;
-    }> = [
-      {
-        x: BRIDGE_X,
-        z: BRIDGE_Z,
-        len: 9.0,
-        halfW: 2.3,
-        rotY: 0,
-        railY: getTerrainHeight(BRIDGE_X, BRIDGE_Z) + 1.55,
-      },
-      {
-        x: NORTH_BRIDGE_X,
-        z: NORTH_BRIDGE_Z,
-        len: 9.0,
-        halfW: 2.3,
-        rotY: 0,
-        railY: getTerrainHeight(NORTH_BRIDGE_X, NORTH_BRIDGE_Z) + 1.55,
-      },
-      ...RIVER_BRIDGES.map((rb) => ({
-        x: rb.x,
-        z: rb.z,
-        len: rb.span * 1.6,
-        halfW: rb.halfWidth,
-        rotY: rb.yaw,
-        railY: RIVER_WATER_Y + rb.deckHeightAboveWater + 1.05,
-      })),
-    ];
-    woodenBridges.forEach((br, bi) => {
-      const by = br.railY;
-      const cosR = Math.cos(br.rotY);
-      const sinR = Math.sin(br.rotY);
-      const hl = br.len * 0.5;
-      for (const side of [-br.halfW, br.halfW]) {
-        const x1 = br.x + (-hl * cosR + side * sinR);
-        const z1 = br.z + (hl * sinR + side * cosR);
-        const x2 = br.x + (hl * cosR + side * sinR);
-        const z2 = br.z + (-hl * sinR + side * cosR);
-        addLightStrand(x1, by, z1, x2, by, z2, 11, 0.22, bi * 3, 0.125);
+    RIVER_BRIDGES.forEach((br, bi) => {
+      const cosY = Math.cos(br.yaw);
+      const sinY = Math.sin(br.yaw);
+      const endSpan = br.span + 2.6;
+      const endNegX = br.x - cosY * endSpan;
+      const endNegZ = br.z + sinY * endSpan;
+      const endPosX = br.x + cosY * endSpan;
+      const endPosZ = br.z - sinY * endSpan;
+      const bankYNeg = Math.min(RIVER_WATER_Y + 0.65, getTerrainHeight(endNegX, endNegZ) - 0.1);
+      const bankYPos = Math.min(RIVER_WATER_Y + 0.65, getTerrainHeight(endPosX, endPosZ) - 0.1);
+      const centerY = RIVER_WATER_Y + br.deckHeightAboveWater;
+
+      const bridgeArchY = (lx: number) => {
+        const f = Math.max(0, Math.min(1, (lx + endSpan) / (endSpan * 2)));
+        const baseEndY = bankYNeg + (bankYPos - bankYNeg) * f;
+        const normX = Math.min(1, Math.abs(lx) / endSpan);
+        const arch = Math.cos(normX * Math.PI * 0.5);
+        return baseEndY + (centerY - baseEndY) * Math.pow(arch, 0.72);
+      };
+
+      // Exact post-to-post handrail span matching riverWorld.ts (±(br.span + 1.2) / 4.2 * 4)
+      const postSpanX = (4 / 4.2) * (br.span + 1.2);
+      const samples = 14;
+      const sideOffset = br.halfWidth - 0.18;
+
+      // Exact Three.js Y-rotation local->world transform: (lx*cos + lz*sin, y, -lx*sin + lz*cos)
+      for (const lz of [-sideOffset, sideOffset]) {
+        let prevX = 0;
+        let prevY = 0;
+        let prevZ = 0;
+        for (let i = 0; i <= samples; i++) {
+          const t = i / samples;
+          const lx = -postSpanX + t * postSpanX * 2;
+          // Follow top handrail (y + 0.94) closely with tiny cozy drape between posts
+          const drape = Math.abs(Math.sin(t * 8 * Math.PI)) * 0.04;
+          const ly = bridgeArchY(lx) + 0.94 - drape;
+          const wx = br.x + lx * cosY + lz * sinY;
+          const wz = br.z - lx * sinY + lz * cosY;
+          const bulbScale = 0.11;
+          if (i > 0) {
+            wireSegments.push(
+              prevX,
+              prevY + bulbScale * 0.65,
+              prevZ,
+              wx,
+              ly + bulbScale * 0.65,
+              wz,
+            );
+          }
+          prevX = wx;
+          prevY = ly;
+          prevZ = wz;
+          pushBulb(wx, ly - bulbScale * 0.45, wz, bi * 3 + i + (lz > 0 ? 1 : 0), bulbScale);
+        }
       }
     });
 
