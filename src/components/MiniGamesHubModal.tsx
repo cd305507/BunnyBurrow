@@ -237,7 +237,7 @@ export function MiniGamesHubModal({
                           Tractor Cornfield Course
                         </h3>
                         <p className="text-[11px] font-bold text-[#c25b0c]">
-                          8 Gates · Live Harvest
+                          12 Gates · Dense Corn Harvest
                         </p>
                       </div>
                     </div>
@@ -246,7 +246,7 @@ export function MiniGamesHubModal({
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
-                    Drive the red tractor through slalom gates as golden corn stalks vanish behind you into bonus rewards!
+                    Drive the red tractor across the huge cornfield through 12 slalom gates as dense stalks vanish behind you!
                   </p>
                 </div>
                 <button

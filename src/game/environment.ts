@@ -5254,36 +5254,39 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     group.add(dpGroup);
   }
 
-  // Buttercup Farm Split-Rail Horse Corral & Hay Manger (open front entrance!)
+  // Buttercup Farm Split-Rail Horse Corral & Hay Manger (wide-open NORTH exit facing the Show-Jumping Arena!)
   {
     const corGroup = new THREE.Group();
     const corY = getTerrainHeight(FARM_HORSE_CORRAL_POS.x, FARM_HORSE_CORRAL_POS.z);
     corGroup.position.set(FARM_HORSE_CORRAL_POS.x, corY, FARM_HORSE_CORRAL_POS.z);
     const fenceMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8f6239, roughness: 0.88 }));
+    const capWhiteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.55 }));
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.5, 8));
-    const railGeo = trackGeo(new THREE.BoxGeometry(3.2, 0.12, 0.1));
-    // Back rail (z = -5.5), Left rail (x = -6), Right rail (x = +6) — front completely wide open!
-    [-6, -3, 0, 3, 6].forEach((px) => {
+    const railGeo = trackGeo(new THREE.BoxGeometry(3.4, 0.12, 0.1));
+    const capGeo = trackGeo(new THREE.SphereGeometry(0.16, 10, 8));
+    // Solid SOUTH back rail (z = +5.5) — exact match to worldData.ts colliders!
+    [-6.5, -3.25, 0, 3.25, 6.5].forEach((px) => {
       const post = new THREE.Mesh(postGeo, fenceMat);
-      post.position.set(px, 0.75, -5.5);
+      post.position.set(px, 0.75, 5.5);
       post.castShadow = true;
       corGroup.add(post);
     });
-    [-4.5, -1.5, 1.5, 4.5].forEach((rx) => {
+    [-4.875, -1.625, 1.625, 4.875].forEach((rx) => {
       [0.55, 1.15].forEach((ry) => {
         const rail = new THREE.Mesh(railGeo, fenceMat);
-        rail.position.set(rx, ry, -5.5);
+        rail.position.set(rx, ry, 5.5);
         corGroup.add(rail);
       });
     });
-    [-6, 6].forEach((sx) => {
-      [-2.5, 0.5, 3.5].forEach((pz) => {
+    // Left (x = -6.5) & Right (x = +6.5) side rails — NORTH side (z < -4.1) completely 100% open (13m wide!)
+    [-6.5, 6.5].forEach((sx) => {
+      [2.3, -0.9, -4.1].forEach((pz) => {
         const post = new THREE.Mesh(postGeo, fenceMat);
         post.position.set(sx, 0.75, pz);
         post.castShadow = true;
         corGroup.add(post);
       });
-      [-4, -1, 2].forEach((rz) => {
+      [3.9, 0.7, -2.5].forEach((rz) => {
         [0.55, 1.15].forEach((ry) => {
           const rail = new THREE.Mesh(railGeo, fenceMat);
           rail.rotation.y = Math.PI / 2;
@@ -5291,15 +5294,19 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
           corGroup.add(rail);
         });
       });
+      // White equestrian finial caps marking the wide NORTH exit toward the Show-Jumping Arena!
+      const cap = new THREE.Mesh(capGeo, capWhiteMat);
+      cap.position.set(sx, 1.58, -4.1);
+      corGroup.add(cap);
     });
-    // Hay manger box
-    const trough = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.4, 0.75, 0.95)), fenceMat);
-    trough.position.set(0, 0.42, -4.4);
+    // Hay manger box tucked neatly against the SOUTH back rail
+    const trough = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.75, 0.95)), fenceMat);
+    trough.position.set(0, 0.42, 4.4);
     const hayFill = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(2.15, 0.32, 0.75)),
+      trackGeo(new THREE.BoxGeometry(2.3, 0.32, 0.75)),
       trackMat(new THREE.MeshStandardMaterial({ color: 0xe6bf47, roughness: 0.92 })),
     );
-    hayFill.position.set(0, 0.82, -4.4);
+    hayFill.position.set(0, 0.82, 4.4);
     corGroup.add(trough, hayFill);
     group.add(corGroup);
   }

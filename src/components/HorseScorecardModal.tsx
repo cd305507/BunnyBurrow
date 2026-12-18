@@ -146,6 +146,53 @@ export function HorseScorecardModal({
             </div>
           </div>
 
+          {/* Jump-by-Jump Execution Breakdown */}
+          {result.jumpBreakdown && result.jumpBreakdown.length > 0 && (
+            <div>
+              <div className="mb-2 text-xs font-extrabold uppercase tracking-wider text-[#4d6653]">
+                Jump-by-Jump Points ({result.perfectJumps} Perfect)
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {result.jumpBreakdown.map((jb) => {
+                  const badgeCls =
+                    jb.grade === 'PERFECT'
+                      ? 'bg-amber-100 text-amber-800 border-amber-300'
+                      : jb.grade === 'GREAT'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : jb.grade === 'CLEAN'
+                          ? 'bg-sky-100 text-sky-800 border-sky-300'
+                          : 'bg-rose-100 text-rose-800 border-rose-300';
+                  return (
+                    <div
+                      key={jb.jumpNumber}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#e9e0c9] bg-white px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-extrabold text-[#1e3525]">
+                          {jb.jumpNumber}. {jb.jumpName}
+                        </div>
+                        <div className="text-[10px] font-semibold text-[#617867]">
+                          {jb.centeredPct}% center · {jb.heightM.toFixed(2)}m lift
+                          {jb.faults > 0 ? ` · +${jb.faults} faults` : ''}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-black tracking-wide ${badgeCls}`}
+                        >
+                          {jb.grade}
+                        </span>
+                        <span className="font-mono font-black text-[#1d3624]">
+                          +{jb.points}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Rewards Strip */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#cde8d5] bg-[#eefaf1] px-4 py-2.5 text-xs font-extrabold text-[#1f5936]">
             <span className="flex items-center gap-1.5">

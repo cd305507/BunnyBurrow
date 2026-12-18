@@ -4401,10 +4401,13 @@ export function mountBunnyburrowEngine(
     nextZ: number,
     radius: number,
     isAirborneHorse = false,
-  ): { x: number; z: number; blocked: boolean } => {
+  ): { x: number; z: number; blocked: boolean; slideRatio: number } => {
     let x = nextX;
     let z = nextZ;
     let blocked = false;
+    const reqDx = nextX - curX;
+    const reqDz = nextZ - curZ;
+    const reqLen = Math.hypot(reqDx, reqDz);
 
     const pushCircle = (cx: number, cz: number, cr: number) => {
       const dx = x - cx;
@@ -4419,15 +4422,18 @@ export function mountBunnyburrowEngine(
       }
     };
 
-    for (const col of WORLD_LAYOUT.colliders) {
-      // Airborne horses smoothly leap right over low-to-medium world props & fences!
-      if (isAirborneHorse && col.jumpable) continue;
-      pushCircle(col.x, col.z, col.radius);
+    // 3 smooth iterative passes so horses & tractors glide cleanly around corners & clustered posts without snagging!
+    for (let iter = 0; iter < 3; iter += 1) {
+      for (const col of WORLD_LAYOUT.colliders) {
+        // Airborne horses smoothly leap right over low-to-medium world props & fences!
+        if (isAirborneHorse && col.jumpable) continue;
+        pushCircle(col.x, col.z, col.radius);
+      }
+      for (const col of builtProjectColliders) {
+        pushCircle(col.x, col.z, col.radius);
+      }
+      pushCircle(ROCK_PILLAR.x, ROCK_PILLAR.z, ROCK_PILLAR.radius);
     }
-    for (const col of builtProjectColliders) {
-      pushCircle(col.x, col.z, col.radius);
-    }
-    pushCircle(ROCK_PILLAR.x, ROCK_PILLAR.z, ROCK_PILLAR.radius);
 
     // Prevent driving/riding into deep river or deep pond (wooden bridges remain seamlessly crossable!)
     if (!isMountOnBridge(x, z)) {
@@ -4450,7 +4456,11 @@ export function mountBunnyburrowEngine(
       blocked = true;
     }
 
-    return { x, z, blocked };
+    // Preserve momentum smoothly when glancing/sliding along an obstacle instead of slamming to a halt!
+    const actLen = Math.hypot(x - curX, z - curZ);
+    const slideRatio = reqLen > 0.001 ? Math.min(1, actLen / reqLen) : 1;
+
+    return { x, z, blocked, slideRatio };
   };
 
   const mountTractor = () => {
@@ -6928,9 +6938,9 @@ export function mountBunnyburrowEngine(
 
           const nx = tractorState.x + Math.sin(tractorState.yaw) * tractorState.speed * dt;
           const nz = tractorState.z + Math.cos(tractorState.yaw) * tractorState.speed * dt;
-          const resolved = resolveMountPosition(tractorState.x, tractorState.z, nx, nz, 1.85);
+          const resolved = resolveMountPosition(tractorState.x, tractorState.z, nx, nz, 1.55);
           if (resolved.blocked) {
-            tractorState.speed *= 0.4;
+            tractorState.speed *= 0.65 + 0.25 * resolved.slideRatio;
           }
           tractorState.x = resolved.x;
           tractorState.z = resolved.z;
@@ -6992,17 +7002,17 @@ export function mountBunnyburrowEngine(
             if (inputMag > 0.08) {
               const desiredYaw = Math.atan2(_moveDir.x, _moveDir.z);
               const err = normalizeAngle(desiredYaw - horse.yaw);
-              const turnStep = 4.4 * dt;
+              const turnStep = 5.2 * dt;
               horse.yaw = normalizeAngle(horse.yaw + THREE.MathUtils.clamp(err, -turnStep, turnStep));
-              const alignFactor = Math.abs(err) < 1.45 ? 1 : 0.45;
+              const alignFactor = Math.abs(err) < 1.7 ? 1 : 0.65;
               horse.speed = THREE.MathUtils.damp(
                 horse.speed,
                 maxSpd * inputMag * alignFactor,
-                7.2,
+                8.2,
                 dt,
               );
             } else {
-              horse.speed = THREE.MathUtils.damp(horse.speed, 0, 9.5, dt);
+              horse.speed = THREE.MathUtils.damp(horse.speed, 0, 10.5, dt);
             }
 
             const nx = horse.x + Math.sin(horse.yaw) * horse.speed * dt;
@@ -7012,11 +7022,12 @@ export function mountBunnyburrowEngine(
               horse.z,
               nx,
               nz,
-              1.12,
+              0.82,
               !horse.grounded,
             );
             if (resolved.blocked) {
-              horse.speed *= 0.45;
+              // Gently slide around obstacles instead of losing all speed or wedging!
+              horse.speed *= 0.62 + 0.28 * resolved.slideRatio;
             }
             horse.x = resolved.x;
             horse.z = resolved.z;
@@ -8488,17 +8499,23 @@ export function mountBunnyburrowEngine(
             onHorseJump: (ev) => {
               if (ev.clean) {
                 bunnyAudio.playCozyChime();
-                collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.5, playerPos.z, 'golden_carrot', 10);
+                collectibles.spawnEffectBurst(
+                  playerPos.x,
+                  playerPos.y + 0.5,
+                  playerPos.z,
+                  'golden_carrot',
+                  ev.grade === 'PERFECT' ? 16 : 10,
+                );
                 emitToast({
                   kind: 'trial',
-                  title: `Clean Clear · ${ev.jumpName}!`,
-                  subtitle: `Judges: ${ev.judgeScores.join(' · ')}`,
+                  title: `${ev.grade}! +${ev.points} pts · ${ev.jumpName}`,
+                  subtitle: `${ev.centeredPct}% center · Judges: ${ev.judgeScores.join(' · ')} · Total ${ev.runningScore}`,
                 });
               } else {
                 bunnyAudio.playSqueak();
                 emitToast({
                   kind: 'info',
-                  title: `Rail Rub (+4 faults) · ${ev.jumpName}`,
+                  title: `Rail Rub +${ev.points} pts (+4 faults) · ${ev.jumpName}`,
                   subtitle: `Judges: ${ev.judgeScores.join(' · ')} · Jump earlier with Space!`,
                 });
               }

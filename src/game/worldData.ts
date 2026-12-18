@@ -684,15 +684,56 @@ export const RIDGE_CHALET_POS = { x: -108, z: 108 };
 export const WINDMILL_POS = { x: 116, z: -64 };
 // Buttercup Farm expanded landmarks & interactive mini-game stations
 export const FARM_BUNNY_HUT_POS = { x: 102, z: 45 };
-// Wide-open, flat Golden Cornfield parcel east of Buttercup Barn — uncluttered for tractor harvesting & obstacle course!
-export const CORNFIELD_ZONE = { x: 148, z: 48, halfW: 16, halfD: 13 };
-export const FARM_TRACTOR_POS = { x: 148, z: 36.5 };
+// Wide-open, flat 48x44m Golden Cornfield well east of Duck Pond (132,36) — verified 0 water/building overlap!
+export const CORNFIELD_ZONE = { x: 176, z: 32, halfW: 24, halfD: 22 };
+export const FARM_TRACTOR_POS = { x: 176, z: 12.5 };
 export const FARM_DUCK_POND_POS = { x: 132, z: 36 };
 export const FARM_HORSE_CORRAL_POS = { x: 128, z: 4 };
-// Dedicated Equestrian Show-Jumping Arena right north of the Horse Corral!
-export const HORSE_ARENA_ZONE = { x: 142, z: -26, halfW: 18, halfD: 13 };
+// Spacious 52x36m Equestrian Show-Jumping Arena directly north of the Horse Corral exit!
+export const HORSE_ARENA_ZONE = { x: 146, z: -30, halfW: 26, halfD: 18 };
 export const FARM_EGG_GAME_POS = { x: 82, z: 48 };
 export const FARM_SHEEP_GAME_POS = { x: 98, z: 34 };
+
+/**
+ * Guard helper to verify any proposed world zone stays completely clear of ponds,
+ * rivers, buildings, landmarks, the horse corral, and the outer playable rim.
+ */
+export function isZoneClearOfWaterAndFeatures(
+  cx: number,
+  cz: number,
+  halfW: number,
+  halfD: number,
+  margin = 3,
+): { clear: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  for (let x = cx - halfW - margin; x <= cx + halfW + margin; x += 2) {
+    for (let z = cz - halfD - margin; z <= cz + halfD + margin; z += 2) {
+      if (Math.hypot(x, z) > WORLD_PLAYABLE_RADIUS - 6) {
+        reasons.push('playable_rim');
+        break;
+      }
+      if (Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z) < POND_RADIUS + 4) {
+        reasons.push('main_pond');
+        break;
+      }
+      if (Math.hypot(x - FARM_DUCK_POND_POS.x, z - FARM_DUCK_POND_POS.z) < 10) {
+        reasons.push('duck_pond');
+        break;
+      }
+      if (getRiverDepthAt(x, z) > 0.05) {
+        reasons.push('river');
+        break;
+      }
+    }
+  }
+  for (const b of BUILDINGS) {
+    const pad = (b.scale ?? 1) * 4.5 + 4;
+    if (Math.abs(b.x - cx) < halfW + pad && Math.abs(b.z - cz) < halfD + pad) {
+      reasons.push(`building:${b.id}`);
+    }
+  }
+  return { clear: reasons.length === 0, reasons: Array.from(new Set(reasons)) };
+}
 
 export interface AppleTreeDef {
   id: string;
@@ -792,8 +833,9 @@ export const FARM_ANIMALS: FarmAnimalDef[] = [
   { id: 'animal_chicken_henny', name: 'Henny Penny', kind: 'chicken', x: 111.5, z: 26.5, rotY: -0.9, soundHint: 'Bawk bawk!' },
   { id: 'animal_pig_rosie', name: 'Rosie the Piglet', kind: 'pig', x: 90.0, z: 50.5, rotY: -2.2, soundHint: 'Oink oink!' },
   // Buttercup Farm rideable horses, goats & pond ducks (strictly separated from all Hop Dash gates & stalls!)
-  { id: 'animal_horse_maple', name: 'Maple the Pony', kind: 'horse', x: 124.0, z: 7.5, rotY: -0.8, soundHint: 'Neigh!' },
-  { id: 'animal_horse_chestnut', name: 'Chestnut the Shire', kind: 'horse', x: 133.5, z: 2.0, rotY: -2.1, soundHint: 'Whinny!' },
+  // Both horses neatly inside the Horse Corral facing NORTH straight out the wide exit toward the Arena!
+  { id: 'animal_horse_maple', name: 'Maple the Pony', kind: 'horse', x: 125.5, z: 2.5, rotY: Math.PI, soundHint: 'Neigh!' },
+  { id: 'animal_horse_chestnut', name: 'Chestnut the Shire', kind: 'horse', x: 130.5, z: 2.5, rotY: Math.PI, soundHint: 'Whinny!' },
   { id: 'animal_goat_bramble', name: 'Bramble the Billy Goat', kind: 'goat', x: 103.5, z: 11.5, rotY: 0.9, soundHint: 'Meeeh!' },
   { id: 'animal_goat_clover', name: 'Sprout the Kid Goat', kind: 'goat', x: 109.5, z: 7.5, rotY: -1.4, soundHint: 'Baa-bleat!' },
   { id: 'animal_duck_puddles', name: 'Puddles the Duck', kind: 'duck', x: 127.5, z: 33.5, rotY: 0.5, soundHint: 'Quack quack!' },
@@ -3220,15 +3262,17 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   colliders.push({ x: MEADOW_BARN_POS.x, z: MEADOW_BARN_POS.z, radius: 4.55 });
   colliders.push({ x: MEADOW_BARN_POS.x + 5.2, z: MEADOW_BARN_POS.z - 2.2, radius: 2.4 });
   colliders.push({ x: FARM_BUNNY_HUT_POS.x, z: FARM_BUNNY_HUT_POS.z, radius: 3.5 });
-  colliders.push({ x: FARM_EGG_GAME_POS.x, z: FARM_EGG_GAME_POS.z, radius: 1.1 });
-  colliders.push({ x: FARM_SHEEP_GAME_POS.x, z: FARM_SHEEP_GAME_POS.z, radius: 1.1 });
-  // Horse Corral solid perimeter posts (leaving wide open south/west gate — AND jumpable on horseback!)
-  for (let fi = -3; fi <= 3; fi++) {
-    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z - 6.6, radius: 0.65, jumpable: true });
-    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65, jumpable: true });
-    if (fi < -1 || fi > 1) {
-      colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z + 6.6, radius: 0.65, jumpable: true });
-      colliders.push({ x: FARM_HORSE_CORRAL_POS.x - 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65, jumpable: true });
+  colliders.push({ x: FARM_EGG_GAME_POS.x, z: FARM_EGG_GAME_POS.z, radius: 1.0, jumpable: true });
+  colliders.push({ x: FARM_SHEEP_GAME_POS.x, z: FARM_SHEEP_GAME_POS.z, radius: 1.0, jumpable: true });
+  // Horse Corral perimeter posts — EXACT match to environment.ts with WIDE-OPEN NORTH EXIT facing the Arena!
+  // South back rail (z = +5.5)
+  for (let px = -6.5; px <= 6.51; px += 3.25) {
+    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + px, z: FARM_HORSE_CORRAL_POS.z + 5.5, radius: 0.42, jumpable: true });
+  }
+  // West (x = -6.5) & East (x = +6.5) side rails — NORTH side (z < -4.2) completely wide open (13m!)
+  for (const sx of [-6.5, 6.5]) {
+    for (const pz of [2.3, -0.9, -4.1]) {
+      colliders.push({ x: FARM_HORSE_CORRAL_POS.x + sx, z: FARM_HORSE_CORRAL_POS.z + pz, radius: 0.42, jumpable: true });
     }
   }
   for (const [hx, hz] of MEADOW_HAY_COORDS) {
@@ -3853,7 +3897,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     { id: 'bouncer_outer_r1', x: -86, z: 78, scale: 1.85, color: 'amber' },
     { id: 'bouncer_far_west1', x: -118, z: 18, scale: 1.85, color: 'red' },
     { id: 'bouncer_far_west2', x: -116, z: 96, scale: 1.8, color: 'amber' },
-    { id: 'bouncer_rim_east', x: 168, z: -18, scale: 1.9, color: 'red' },
+    { id: 'bouncer_rim_east', x: 179, z: -18, scale: 1.9, color: 'red' },
     { id: 'bouncer_rim_south', x: 12, z: 168, scale: 1.9, color: 'amber' },
     { id: 'bouncer_rim_west', x: -172, z: 36, scale: 1.9, color: 'red' },
     { id: 'bouncer_rim_north', x: -12, z: -168, scale: 1.9, color: 'amber' },
