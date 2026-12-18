@@ -18,6 +18,7 @@ import { TRIAL_COURSES } from '../game/worldData';
 
 export type LaunchableMiniGameId =
   | 'brigade'
+  | 'hop_run'
   | 'egg_scramble'
   | 'sheep_roundup'
   | 'horse_jumping'
@@ -116,6 +117,41 @@ export function MiniGamesHubModal({
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   Play Bunny Brigade
+                </button>
+              </div>
+
+              {/* 1b. Grand Hop-Run Championship */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#f4b9c2] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffeef1] text-[#d63f58]">
+                        <Trophy className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Grand Hop-Run
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#c43a51]">
+                          Full-Screen 3D Course · Judges
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-[11px] font-extrabold text-[#9a5c07]">
+                      NEW
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Dash down a 3-lane behind-the-bunny obstacle track, chain close calls, and get scored live by the 3-Bunny Judges&apos; Stand!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('hop_run')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#d63f58] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#bc3249] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Enter Hop-Run
                 </button>
               </div>
 

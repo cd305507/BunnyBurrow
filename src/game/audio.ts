@@ -447,6 +447,64 @@ class BunnyAudio {
     }
   }
 
+  public playRunnerLaneSwoosh(): void {
+    this.unlock();
+    this.playFilteredNoise(0.085, 'bandpass', 1400, 620, 0.085, 0);
+    this.playTone(260, 390, 0.065, 'sine', 0.045, 0);
+  }
+
+  public playRunnerCleanJump(combo = 1): void {
+    this.unlock();
+    const lift = Math.min(1.45, 1 + combo * 0.035);
+    this.playTone(523.25 * lift, 659.25 * lift, 0.14, 'triangle', 0.11, 0);
+    this.playTone(783.99 * lift, 1046.5 * lift, 0.2, 'sine', 0.09, 0.055);
+  }
+
+  public playRunnerCloseCall(): void {
+    this.unlock();
+    this.playFilteredNoise(0.14, 'bandpass', 2200, 900, 0.11, 0);
+    this.playTone(620, 980, 0.16, 'triangle', 0.12, 0.01);
+    this.playTone(930, 1245, 0.18, 'sine', 0.09, 0.07);
+  }
+
+  public playRunnerStumble(): void {
+    this.unlock();
+    this.playTone(170, 62, 0.2, 'sawtooth', 0.11, 0);
+    this.playFilteredNoise(0.14, 'lowpass', 620, 180, 0.14, 0);
+    this.playTone(135, 78, 0.12, 'triangle', 0.09, 0.07);
+  }
+
+  public playRunnerMudSplash(): void {
+    this.unlock();
+    this.playFilteredNoise(0.22, 'bandpass', 920, 320, 0.15, 0);
+    this.playTone(190, 88, 0.15, 'sine', 0.11, 0.01);
+  }
+
+  public playPaddleFlip(score: number): void {
+    this.unlock();
+    this.playFilteredNoise(0.06, 'bandpass', 1800, 2900, 0.08, 0);
+    const base = 420 + Math.max(0, Math.min(10, score)) * 48;
+    this.playTone(base, base * 1.12, 0.18, 'triangle', 0.12, 0.04);
+    if (score >= 8.5) {
+      this.playTone(base * 1.5, base * 1.52, 0.26, 'sine', 0.09, 0.1);
+    }
+  }
+
+  public playMedalFanfare(tier: 'bronze' | 'silver' | 'gold' | 'champion'): void {
+    this.unlock();
+    const notes =
+      tier === 'champion'
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+        : tier === 'gold'
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : tier === 'silver'
+            ? [440, 554.37, 659.25, 880]
+            : [392, 493.88, 587.33];
+    notes.forEach((n, idx) => {
+      this.playTone(n, n * 1.006, 0.32, idx % 2 === 0 ? 'triangle' : 'sine', 0.12, idx * 0.085);
+    });
+  }
+
   public dispose(): void {
     if (this.ambienceTimer !== null) {
       clearTimeout(this.ambienceTimer);

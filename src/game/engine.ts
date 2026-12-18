@@ -153,6 +153,7 @@ import {
   FARM_TRACTOR_POS,
   HOLLOW_LOG,
   HOP_ROCKS,
+  HOP_RUN_BOOTH_POS,
   HOUSE_DOORS,
   HouseDoorDef,
   LAND_CHESTS,
@@ -184,6 +185,7 @@ import {
 } from './worldData';
 import { MerchantTradeOffer, createWorldEventsSystem } from './worldEvents';
 import { BRIGADE_UPGRADE_COSTS } from '../components/BunnyBrigadeModal';
+import type { HopRunRewardPayload } from './hopRun/types';
 
 export type EngineShortcutAction =
   | 'pause'
@@ -193,6 +195,7 @@ export type EngineShortcutAction =
   | 'board'
   | 'journal'
   | 'brigade'
+  | 'hop_run'
   | 'orders'
   | 'projects'
   | 'merchant'
@@ -223,6 +226,7 @@ export interface EngineCallbacks {
 
 export interface BunnyburrowEngine {
   setPaused: (paused: boolean) => void;
+  setSuspended: (suspended: boolean) => void;
   setAppearance: (appearance: BunnyAppearance) => void;
   setSettings: (settings: GameSettings) => void;
   setVirtualMove: (x: number, y: number, sprint?: boolean) => void;
@@ -237,6 +241,7 @@ export interface BunnyburrowEngine {
   deliverAllReadyOrders: () => { count: number; xp: number; score: number };
   selectActiveOrder: (order: CountrysideOrder) => void;
   recordBrigadeResult: (scoreEarned: number, xpEarned: number, bonusCarrots?: number) => void;
+  recordHopRunResult: (reward: HopRunRewardPayload) => void;
   buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => boolean;
   buildVillageProject: (projectId: VillageProjectId) => boolean;
   upgradeVillageProject: (projectId: VillageProjectId) => boolean;
@@ -1369,6 +1374,7 @@ export function mountBunnyburrowEngine(
   let petalCooldown = 0;
   let wasInWater = false;
   let paused = false;
+  let suspended = false;
   let disposed = false;
 
   let activeTrialRuntime: {
@@ -5057,6 +5063,25 @@ export function mountBunnyburrowEngine(
       });
     }
 
+    const dHopRun = Math.hypot(playerPos.x - HOP_RUN_BOOTH_POS.x, playerPos.z - HOP_RUN_BOOTH_POS.z);
+    if (dHopRun <= 4.7) {
+      addCandidate(dHopRun, 0.85, {
+        info: {
+          id: 'hop_run_booth',
+          kind: 'hop_run_booth',
+          label: 'Hop-Run Registration Booth',
+          actionShort: 'Enter Hop-Run',
+          description: 'Full-screen 3D obstacle-course championship & judges!',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('hop_run');
+        },
+      });
+    }
+
     const dOrders = Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z);
     if (dOrders <= 4.6) {
       addCandidate(dOrders, 1.0, {
@@ -5679,7 +5704,7 @@ export function mountBunnyburrowEngine(
   // 6. Input & Resize Listeners
   // ---------------------------------------------------------------------------
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.repeat) return;
+    if (e.repeat || suspended) return;
     if (e.code === 'Escape') {
       if (document.pointerLockElement === renderer.domElement) {
         document.exitPointerLock();
@@ -6004,6 +6029,23 @@ export function mountBunnyburrowEngine(
           document.exitPointerLock();
         }
         callbacks.onShortcut('brigade');
+      },
+      2,
+    );
+
+    consider(
+      HOP_RUN_BOOTH_POS.x,
+      getWalkableHeight(HOP_RUN_BOOTH_POS.x, HOP_RUN_BOOTH_POS.z) + 1.85,
+      HOP_RUN_BOOTH_POS.z,
+      2.65,
+      7.6,
+      'Hop-Run Registration Booth',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('hop_run');
       },
       2,
     );
@@ -6629,7 +6671,7 @@ export function mountBunnyburrowEngine(
   pushHudSnapshot(false);
 
   const tick = () => {
-    if (disposed) return;
+    if (disposed || suspended) return;
     const rawDt = clock.getDelta();
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     const elapsed = clock.elapsedTime;
@@ -7897,6 +7939,7 @@ export function mountBunnyburrowEngine(
       const keepOutZones: BabyKeepOutZone[] = [
         { x: ORDER_BOARD_POS.x, z: ORDER_BOARD_POS.z, radius: 4.15 },
         { x: BRIGADE_POST_POS.x, z: BRIGADE_POST_POS.z, radius: 3.6 },
+        { x: HOP_RUN_BOOTH_POS.x, z: HOP_RUN_BOOTH_POS.z, radius: 3.3 },
         { x: REGROW_BELL_POS.x, z: REGROW_BELL_POS.z, radius: 2.4 },
         { x: PROJECTS_STAND_POS.x, z: PROJECTS_STAND_POS.z, radius: 3.6 },
         { x: GARDEN_CENTER.x, z: GARDEN_CENTER.z, radius: 5.5 },
@@ -8791,6 +8834,35 @@ export function mountBunnyburrowEngine(
         lookTouchId = null;
       }
     },
+    setSuspended: (nextSuspended) => {
+      if (suspended === nextSuspended) return;
+      suspended = nextSuspended;
+      if (suspended) {
+        if (isSoftwareGl) {
+          window.clearTimeout(frameId);
+        } else {
+          cancelAnimationFrame(frameId);
+        }
+        frameId = 0;
+        keys.clear();
+        virtualMoveX = 0;
+        virtualMoveY = 0;
+        virtualSprint = false;
+        virtualBoost = false;
+        isDragging = false;
+        lookTouchId = null;
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+      } else if (!disposed) {
+        clock.getDelta();
+        if (isSoftwareGl) {
+          afterDraw(tick);
+        } else {
+          frameId = requestAnimationFrame(tick);
+        }
+      }
+    },
     setAppearance: (appearance) => {
       saveState.appearance = { ...appearance };
       bunny.applyAppearance(appearance);
@@ -8872,6 +8944,33 @@ export function mountBunnyburrowEngine(
         kind: 'trial',
         title: isNewBest ? `Bunny Brigade Record: ${safeScore}!` : `Bunny Brigade Complete!`,
         subtitle: `+${safeXp} XP · +${safeScore} pts${safeCarrots > 0 ? ` · +${safeCarrots} Carrots` : ''} · Squad: ${totalSquad}`,
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+    },
+    recordHopRunResult: (reward: HopRunRewardPayload) => {
+      const safeScore = Math.max(0, Math.round(reward.scoreEarned));
+      const safeXp = Math.max(0, Math.round(reward.xpEarned));
+      const safeCarrots = Math.max(0, Math.round(reward.carrotsEarned));
+      const safeGolden = Math.max(0, Math.round(reward.goldenCarrotsEarned));
+      if (safeCarrots > 0) saveState.carrots += safeCarrots;
+      if (safeGolden > 0) saveState.goldenCarrots += safeGolden;
+      if (safeScore > 0) awardScore(safeScore);
+      if (safeXp > 0) awardXp(safeXp, true);
+      const medalLabel =
+        reward.medalTier === 'champion'
+          ? 'Ribbon Champion'
+          : reward.medalTier === 'gold'
+            ? 'Gold Medal'
+            : reward.medalTier === 'silver'
+              ? 'Silver Medal'
+              : 'Bronze Medal';
+      emitToast({
+        kind: 'trial',
+        title: reward.isNewBest
+          ? `Hop-Run Record: ${medalLabel}!`
+          : `Hop-Run Complete · ${medalLabel}`,
+        subtitle: `Judges ${reward.judgeAverage.toFixed(1)}/10 · +${safeXp} XP · +${safeScore} pts · +${safeCarrots} Carrots${safeGolden > 0 ? ` · +${safeGolden} Golden` : ''}`,
       });
       persistProgress(true);
       pushHudSnapshot(false);
@@ -9252,6 +9351,10 @@ export function mountBunnyburrowEngine(
       }
       if (gameId === 'brigade') {
         callbacks.onShortcut('brigade');
+        return;
+      }
+      if (gameId === 'hop_run') {
+        callbacks.onShortcut('hop_run');
         return;
       }
       if (currentInterior) {

@@ -71,6 +71,7 @@ export const BottomBar = React.memo(function BottomBar({
       nearby.kind === 'trial' ||
       nearby.kind === 'regrow' ||
       nearby.kind === 'brigade_post' ||
+      nearby.kind === 'hop_run_booth' ||
       nearby.kind === 'costume_bubble' ||
       nearby.kind === 'tackle_shop' ||
       nearby.kind === 'pie_ferry' ||
@@ -196,6 +197,8 @@ export const BottomBar = React.memo(function BottomBar({
               <ShoppingBag className="h-5 w-5" />
             ) : nearby.kind === 'brigade_post' ? (
               <Users className="h-5 w-5" />
+            ) : nearby.kind === 'hop_run_booth' ? (
+              <Flag className="h-5 w-5" />
             ) : nearby.kind === 'trial' ? (
               <Flag className="h-5 w-5" />
             ) : nearby.kind === 'regrow' ? (

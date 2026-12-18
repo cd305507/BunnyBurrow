@@ -2150,6 +2150,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   let brigadeEmblemPivot: THREE.Group | null = null;
   const brigadeTrainingBunnies: Array<{ group: THREE.Group; phase: number; baseY: number }> = [];
   let brigadeRingMat: THREE.MeshBasicMaterial | null = null;
+  let hopRunEmblemPivot: THREE.Group | null = null;
+  let hopRunRingMat: THREE.MeshBasicMaterial | null = null;
+  const hopRunFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
 
   interface DeliveryArcProp {
     group: THREE.Group;
@@ -3621,6 +3624,220 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     group.add(g);
   };
 
+  const buildHopRunBooth = (b: BuildingPlacement) => {
+    const g = new THREE.Group();
+    const creamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff8ea, roughness: 0.72 }));
+    const timberMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8b5a34, roughness: 0.85 }));
+    const darkWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c381f, roughness: 0.88 }));
+    const redMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe64a55, roughness: 0.55 }));
+    const mintMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x35b36d, roughness: 0.55 }));
+    const goldMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xffcf40, roughness: 0.28, metalness: 0.7 }),
+    );
+    const paperMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfffef5, roughness: 0.8 }));
+    const carrotMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xff8a24, roughness: 0.55 }));
+
+    // Stone-trimmed wooden floor pad
+    const floorBase = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.8, 0.16, 2.7)),
+      materials.woodPlank,
+    );
+    floorBase.position.y = 0.08;
+    floorBase.receiveShadow = true;
+    g.add(floorBase);
+
+    // Registration counter desk
+    const desk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.9, 1.05, 0.85)), timberMat);
+    desk.position.set(0, 0.62, 0.45);
+    desk.castShadow = true;
+    desk.receiveShadow = true;
+    const deskTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.16, 0.14, 1.06)), creamMat);
+    deskTop.position.set(0, 1.18, 0.45);
+    deskTop.castShadow = true;
+    g.add(desk, deskTop);
+
+    // Checkered front skirt panel on counter
+    const skirtCanvas = document.createElement('canvas');
+    skirtCanvas.width = 256;
+    skirtCanvas.height = 96;
+    const skCtx = skirtCanvas.getContext('2d')!;
+    skCtx.fillStyle = '#fff8e8';
+    skCtx.fillRect(0, 0, 256, 96);
+    const sq = 32;
+    for (let ry = 0; ry < 3; ry++) {
+      for (let cx = 0; cx < 8; cx++) {
+        if ((ry + cx) % 2 === 0) {
+          skCtx.fillStyle = '#e64a55';
+          skCtx.fillRect(cx * sq, ry * sq, sq, sq);
+        }
+      }
+    }
+    const skirtTex = new THREE.CanvasTexture(skirtCanvas);
+    skirtTex.colorSpace = THREE.SRGBColorSpace;
+    const skirt = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(2.74, 0.72)),
+      trackMat(new THREE.MeshStandardMaterial({ map: skirtTex, roughness: 0.7 })),
+    );
+    skirt.position.set(0, 0.62, 0.89);
+    g.add(skirt);
+
+    // Clipboard & Registration Sheet on desk
+    const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.04, 0.62)), darkWoodMat);
+    board.position.set(-0.78, 1.27, 0.48);
+    board.rotation.y = 0.22;
+    const sheet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.02, 0.5)), paperMat);
+    sheet.position.set(-0.78, 1.3, 0.49);
+    sheet.rotation.y = 0.22;
+    const clip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.04, 0.08)), goldMat);
+    clip.position.set(-0.82, 1.32, 0.25);
+    clip.rotation.y = 0.22;
+    g.add(board, sheet, clip);
+
+    // Shiny mini trophy cup on right corner of counter
+    const cupBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.2, 0.14, 12)), darkWoodMat);
+    cupBase.position.set(0.95, 1.32, 0.48);
+    const cupStem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.045, 0.06, 0.22, 10)), goldMat);
+    cupStem.position.set(0.95, 1.48, 0.48);
+    const cupBowl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.11, 0.3, 14)), goldMat);
+    cupBowl.position.set(0.95, 1.68, 0.48);
+    cupBowl.castShadow = true;
+    g.add(cupBase, cupStem, cupBowl);
+
+    // Four stout timber corner posts supporting striped awning
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 3.05, 10));
+    [
+      [-1.55, 0.72],
+      [1.55, 0.72],
+      [-1.55, -0.82],
+      [1.55, -0.82],
+    ].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(postGeo, timberMat);
+      post.position.set(px, 1.62, pz);
+      post.castShadow = true;
+      g.add(post);
+    });
+
+    // Striped red-and-cream pitched awning roof
+    const awningCanvas = document.createElement('canvas');
+    awningCanvas.width = 256;
+    awningCanvas.height = 128;
+    const awCtx = awningCanvas.getContext('2d')!;
+    for (let i = 0; i < 8; i++) {
+      awCtx.fillStyle = i % 2 === 0 ? '#e64a55' : '#fff8ea';
+      awCtx.fillRect(i * 32, 0, 32, 128);
+    }
+    const awningTex = new THREE.CanvasTexture(awningCanvas);
+    awningTex.colorSpace = THREE.SRGBColorSpace;
+    const awningMat = trackMat(new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.62 }));
+    const awningRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.85, 0.22, 2.25)), awningMat);
+    awningRoof.position.set(0, 3.16, -0.05);
+    awningRoof.rotation.x = 0.16;
+    awningRoof.castShadow = true;
+    g.add(awningRoof);
+
+    // Scalloped front awning valance
+    const scallopGeo = trackGeo(new THREE.SphereGeometry(0.24, 10, 8));
+    for (let i = 0; i < 8; i++) {
+      const sc = new THREE.Mesh(scallopGeo, i % 2 === 0 ? redMat : creamMat);
+      sc.scale.set(1.0, 0.75, 0.45);
+      sc.position.set(-1.68 + i * 0.48, 2.94, 1.02);
+      g.add(sc);
+    }
+
+    // Bold double-sided "HOP-RUN! MINI-GAME" overhead sign
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 160;
+    const ctx = signCanvas.getContext('2d')!;
+    ctx.fillStyle = '#fff9e6';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#1d8c52';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, 492, 140);
+    ctx.fillStyle = '#e04250';
+    ctx.font = 'bold 58px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HOP-RUN!', 256, 62);
+    ctx.fillStyle = '#1a5c38';
+    ctx.font = 'bold 30px system-ui, sans-serif';
+    ctx.fillText('★ MINI-GAME · ENTER ★', 256, 118);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.15, 1.02, 0.16)), darkWoodMat);
+    signFrame.position.set(0, 3.68, 0.55);
+    signFrame.castShadow = true;
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(2.98, 0.88, 0.18)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.42 })),
+    );
+    signBoard.position.set(0, 3.68, 0.55);
+    g.add(signFrame, signBoard);
+
+    // Triangular pennant bunting across the front beam
+    const buntGeo = trackGeo(new THREE.ConeGeometry(0.18, 0.34, 3));
+    const buntColors = [goldMat, mintMat, redMat, creamMat];
+    for (let i = 0; i < 7; i++) {
+      const flag = new THREE.Mesh(buntGeo, buntColors[i % buntColors.length]);
+      flag.rotation.z = Math.PI;
+      flag.scale.set(1, 1, 0.2);
+      flag.position.set(-1.35 + i * 0.45, 2.72 - Math.sin((i / 6) * Math.PI) * 0.14, 0.82);
+      g.add(flag);
+    }
+
+    // Twin fluttering race flagpoles flanking the booth
+    const poleGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.075, 4.9, 10));
+    const flagGeo = trackGeo(new THREE.BoxGeometry(1.05, 0.46, 0.04));
+    flagGeo.translate(0.525, 0, 0);
+    [-2.05, 2.05].forEach((fx, idx) => {
+      const pole = new THREE.Mesh(poleGeo, creamMat);
+      pole.position.set(fx, 2.45, 0.45);
+      pole.castShadow = true;
+      const finial = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.13, 10, 8)), goldMat);
+      finial.position.set(fx, 4.95, 0.45);
+      const pennant = new THREE.Mesh(flagGeo, idx === 0 ? goldMat : mintMat);
+      pennant.position.set(fx, 4.55, 0.45);
+      g.add(pole, finial, pennant);
+      hopRunFlags.push({ mesh: pennant, phase: idx * 1.7, baseY: 4.55 });
+    });
+
+    // Floating spinning golden carrot-ribbon emblem overhead
+    const emblemPivot = new THREE.Group();
+    emblemPivot.position.set(0, 4.88, 0.55);
+    const outerRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.56, 0.08, 10, 24)), goldMat);
+    const innerDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.49, 0.49, 0.07, 18)), mintMat);
+    innerDisc.rotation.x = Math.PI / 2;
+    const carrotBody = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.19, 0.62, 10)), carrotMat);
+    carrotBody.rotation.z = Math.PI;
+    carrotBody.position.set(0, -0.04, 0.08);
+    const carrotBack = carrotBody.clone();
+    carrotBack.position.z = -0.08;
+    const carrotLeaf = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.13, 0.22, 7)), mintMat);
+    carrotLeaf.position.set(0, 0.34, 0);
+    emblemPivot.add(outerRing, innerDisc, carrotBody, carrotBack, carrotLeaf);
+    g.add(emblemPivot);
+    hopRunEmblemPivot = emblemPivot;
+
+    // Pulsing mint-gold ground beacon ring
+    const ringMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffc83d,
+        transparent: true,
+        opacity: 0.58,
+        side: THREE.DoubleSide,
+      }),
+    );
+    hopRunRingMat = ringMat;
+    const padRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.55, 2.9, 32)), ringMat);
+    padRing.rotation.x = -Math.PI / 2;
+    padRing.position.y = 0.06;
+    g.add(padRing);
+
+    g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
+    g.rotation.y = b.rotation;
+    group.add(g);
+  };
+
   for (const b of BUILDINGS) {
     if (b.kind === 'burrow') buildBurrow(b);
     else if (b.kind === 'cottage') buildCottage(b);
@@ -3630,6 +3847,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     else if (b.kind === 'order_board') buildOrderBoard(b);
     else if (b.kind === 'regrow_bell') buildRegrowBell(b);
     else if (b.kind === 'brigade_post') buildBrigadePost(b);
+    else if (b.kind === 'hop_run_booth') buildHopRunBooth(b);
     else if (b.kind === 'windmill') buildWindmill(b);
   }
 
@@ -8220,6 +8438,18 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     }
     if (brigadeRingMat) {
       brigadeRingMat.opacity = 0.42 + Math.sin(time * 3.2) * 0.16;
+    }
+    if (hopRunEmblemPivot) {
+      hopRunEmblemPivot.rotation.y = time * 1.45;
+      hopRunEmblemPivot.position.y = 4.88 + Math.sin(time * 2.5) * 0.16;
+    }
+    if (hopRunRingMat) {
+      hopRunRingMat.opacity = 0.42 + Math.sin(time * 3.6 + 0.8) * 0.2;
+    }
+    for (let i = 0; i < hopRunFlags.length; i++) {
+      const f = hopRunFlags[i];
+      f.mesh.rotation.y = Math.sin(time * 4.2 + f.phase) * 0.28;
+      f.mesh.position.y = f.baseY + Math.sin(time * 2.4 + f.phase) * 0.03;
     }
 
     if (regrowBellMesh) {

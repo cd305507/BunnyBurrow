@@ -7,6 +7,7 @@ import { CostumeUnlockToast } from './components/CostumeUnlockToast';
 import { CustomizeModal } from './components/CustomizeModal';
 import { FishingOverlay } from './components/FishingOverlay';
 import { GardenModal } from './components/GardenModal';
+import { HopRunOverlay } from './components/HopRunOverlay';
 import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
 import { MerchantCartModal } from './components/MerchantCartModal';
@@ -40,6 +41,7 @@ import {
 import { HorseScorecardResult } from './game/coursesAndCorn';
 import { resolveTouchControlsEnabled, useDeviceInfo } from './game/device';
 import { BunnyburrowEngine, SaveMilestoneReason, mountBunnyburrowEngine } from './game/engine';
+import type { HopRunRewardPayload } from './game/hopRun/types';
 import { isFullSunflowerGarden } from './game/garden';
 import {
   SeasonalDecorPreference,
@@ -111,6 +113,7 @@ export default function App() {
   const [activeCostumeUnlock, setActiveCostumeUnlock] = useState<CostumeUnlockEvent | null>(null);
   const [activeNpcChat, setActiveNpcChat] = useState<ActiveNpcChat | null>(null);
   const [horseScorecard, setHorseScorecard] = useState<HorseScorecardResult | null>(null);
+  const [hopRunActive, setHopRunActive] = useState(false);
   const [miniMapMinimized, setMiniMapMinimized] = useState(false);
   const [journalInitialPage, setJournalInitialPage] = useState<
     'bunnies' | 'fish' | 'garden' | 'levels'
@@ -444,6 +447,13 @@ export default function App() {
         }
         if (action === 'seed_shop') {
           setSelectedGardenPatchId(null);
+        }
+        if (action === 'hop_run') {
+          setActiveNpcChat(null);
+          setActiveModal('none');
+          engineRef.current?.setSuspended(true);
+          setHopRunActive(true);
+          return;
         }
         setActiveNpcChat(null);
         setActiveModal((current) => (current === action ? 'none' : action));
@@ -795,11 +805,11 @@ export default function App() {
 
   // Pause movement physics when a modal is open (never re-fetch user doc on menu switches!)
   useEffect(() => {
-    engineRef.current?.setPaused(activeModal !== 'none');
-    if (activeModal !== 'none') {
+    engineRef.current?.setPaused(activeModal !== 'none' || hopRunActive);
+    if (activeModal !== 'none' || hopRunActive) {
       setActiveNpcChat(null);
     }
-  }, [activeModal]);
+  }, [activeModal, hopRunActive]);
 
   // Auto-expire single HUD toast cleanly
   useEffect(() => {
@@ -1176,14 +1186,38 @@ export default function App() {
       setActiveModal('brigade');
       return;
     }
+    if (gameId === 'hop_run') {
+      setActiveNpcChat(null);
+      setActiveModal('none');
+      engineRef.current?.setSuspended(true);
+      setHopRunActive(true);
+      return;
+    }
     setActiveModal('none');
     engineRef.current?.launchMiniGame(gameId);
   }, []);
 
+  const handleHopRunReward = useCallback((reward: HopRunRewardPayload) => {
+    engineRef.current?.recordHopRunResult(reward);
+  }, []);
+
+  const handleExitHopRun = useCallback(() => {
+    setHopRunActive(false);
+    engineRef.current?.setSuspended(false);
+  }, []);
+
+  const handleToggleHopRunMute = useCallback(() => {
+    setSettings((prev) => {
+      const next = { ...prev, soundEnabled: !prev.soundEnabled };
+      engineRef.current?.setSettings(next);
+      return next;
+    });
+  }, []);
+
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#a7dcf2]">
-      {/* Dedicated isolated WebGL canvas container */}
-      <div ref={canvasMountRef} className="h-full w-full" />
+      {/* Dedicated isolated WebGL canvas container (cleanly hidden during full-screen Hop-Run) */}
+      <div ref={canvasMountRef} className={`h-full w-full ${hopRunActive ? 'invisible' : ''}`} />
 
       {/* Smooth warm fade overlay when stepping through cottage/burrow doors */}
       <div
@@ -1206,8 +1240,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Semantic HUD Overlay (hidden during active fishing to reduce clutter) */}
-      {!hud.activeFishing && (
+      {/* Semantic HUD Overlay (hidden during active fishing or full-screen Hop-Run) */}
+      {!hud.activeFishing && !hopRunActive && (
         <TopHud
           hud={hud}
           isTouchMode={isTouchMode}
@@ -1233,7 +1267,7 @@ export default function App() {
           - Desktop: larger centered banner at top-[76px] (high enough not to block view, low enough to be super noticeable)
           - Horizontal iPhone (compact landscape): slim centered toast tucked cleanly into top-center gap
           - Mobile Portrait: centered below TopHud so it NEVER overlaps top-right buttons */}
-      {activeModal === 'none' && (activeCostumeUnlock || activeToast) && (
+      {activeModal === 'none' && !hopRunActive && (activeCostumeUnlock || activeToast) && (
         <div
           className={`pointer-events-none fixed inset-x-0 z-35 flex justify-center ${
             viewport.isCompactLandscape
@@ -1259,39 +1293,40 @@ export default function App() {
       )}
 
       {/* Desktop radar & keyboard bar OR Mobile touch thumbstick & buttons */}
-      {isTouchMode ? (
-        activeModal === 'none' && (
-          <TouchControls
-            hud={hud}
-            onMove={handleTouchMove}
-            onJump={handleTouchJump}
-            onBoostChange={handleTouchBoost}
-            onInteract={handleTouchInteract}
-            onStartFishing={handleStartFishing}
-          />
-        )
-      ) : (
-        <>
-          {!hud.currentInteriorId && !hud.activeFishing && (
-            <MiniMap
+      {!hopRunActive &&
+        (isTouchMode ? (
+          activeModal === 'none' && (
+            <TouchControls
               hud={hud}
-              minimized={miniMapMinimized}
-              onToggleMinimize={() => setMiniMapMinimized((v) => !v)}
-              onOpenFullMap={() => setActiveModal('map')}
+              onMove={handleTouchMove}
+              onJump={handleTouchJump}
+              onBoostChange={handleTouchBoost}
+              onInteract={handleTouchInteract}
+              onStartFishing={handleStartFishing}
             />
-          )}
-          <BottomBar
-            hud={hud}
-            miniMapVisible={!hud.currentInteriorId && !miniMapMinimized}
-            onSqueak={handleTouchSqueak}
-            onInteract={handleTouchInteract}
-            onStartFishing={handleStartFishing}
-          />
-        </>
-      )}
+          )
+        ) : (
+          <>
+            {!hud.currentInteriorId && !hud.activeFishing && (
+              <MiniMap
+                hud={hud}
+                minimized={miniMapMinimized}
+                onToggleMinimize={() => setMiniMapMinimized((v) => !v)}
+                onOpenFullMap={() => setActiveModal('map')}
+              />
+            )}
+            <BottomBar
+              hud={hud}
+              miniMapVisible={!hud.currentInteriorId && !miniMapMinimized}
+              onSqueak={handleTouchSqueak}
+              onInteract={handleTouchInteract}
+              onStartFishing={handleStartFishing}
+            />
+          </>
+        ))}
 
       {/* Active Fishing HUD Overlay & Catch Card */}
-      {activeModal === 'none' && hud.activeFishing && (
+      {activeModal === 'none' && !hopRunActive && hud.activeFishing && (
         <FishingOverlay
           hud={hud}
           isTouch={isTouchMode}
@@ -1304,7 +1339,7 @@ export default function App() {
         />
       )}
 
-      {activeModal === 'none' && activeNpcChat && (
+      {activeModal === 'none' && !hopRunActive && activeNpcChat && (
         <NpcChatCard
           chat={activeNpcChat}
           isTouchMode={isTouchMode}
@@ -1520,6 +1555,17 @@ export default function App() {
           onSaveNow={handleSaveNow}
           onResetProgress={handleResetProgress}
           onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {hopRunActive && (
+        <HopRunOverlay
+          appearance={appearance}
+          settings={settings}
+          isTouchMode={isTouchMode}
+          onRewardEarned={handleHopRunReward}
+          onExit={handleExitHopRun}
+          onToggleMute={handleToggleHopRunMute}
         />
       )}
     </main>

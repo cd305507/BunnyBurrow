@@ -149,6 +149,7 @@ export function TouchControls({
       nearby.kind === 'trial' ||
       nearby.kind === 'regrow' ||
       nearby.kind === 'brigade_post' ||
+      nearby.kind === 'hop_run_booth' ||
       nearby.kind === 'costume_bubble');
 
   return (
@@ -278,6 +279,8 @@ export function TouchControls({
                   <ShoppingBag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'brigade_post' ? (
                   <Users className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'hop_run_booth' ? (
+                  <Flag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'trial' ? (
                   <Flag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'regrow' ? (
