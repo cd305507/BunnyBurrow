@@ -3462,12 +3462,18 @@ export function mountBunnyburrowEngine(
       ringsCollected: 0,
     };
     worldEnv.setActiveTrial(course.id, 0);
+    const firstRing = course.rings[0];
+    if (firstRing) {
+      const startYaw = Math.atan2(firstRing.x - playerPos.x, firstRing.z - playerPos.z);
+      playerYaw = startYaw;
+      targetCameraYaw = startYaw + Math.PI;
+    }
     bunny.triggerActionAnim('wish');
     bunnyAudio.playInteract();
     emitToast({
       kind: 'trial',
       title: `${course.name} Started!`,
-      subtitle: `Hop through all ${course.rings.length} golden rings in ${course.timeLimitSec}s!`,
+      subtitle: `Follow the golden arrow through ${course.rings.length} rings in ${course.timeLimitSec}s!`,
     });
   };
 
@@ -6476,16 +6482,36 @@ export function mountBunnyburrowEngine(
       worldEnv.setWaypoint(null, null);
     }
 
-    const activeTrial: ActiveTrialState | null = activeTrialRuntime
-      ? {
-          courseId: activeTrialRuntime.course.id,
-          name: activeTrialRuntime.course.name,
-          timeLeft: activeTrialRuntime.timeLeft,
-          elapsed: activeTrialRuntime.elapsed,
-          ringsCollected: activeTrialRuntime.ringsCollected,
-          totalRings: activeTrialRuntime.course.rings.length,
+    const activeTrial: ActiveTrialState | null = (() => {
+      if (!activeTrialRuntime) return null;
+      let nextRingDist: number | undefined;
+      let nextRingArrowDeg: number | undefined;
+      for (let i = 0; i < activeTrialRuntime.course.rings.length; i++) {
+        if ((activeTrialRuntime.collectedMask & (1 << i)) === 0) {
+          const r = activeTrialRuntime.course.rings[i];
+          const dx = r.x - playerPos.x;
+          const dz = r.z - playerPos.z;
+          nextRingDist = Math.hypot(dx, dz);
+          const toRingYaw = Math.atan2(dx, dz);
+          const forwardYaw = cameraYaw - Math.PI;
+          let rel = toRingYaw - forwardYaw;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          nextRingArrowDeg = (-rel * 180) / Math.PI;
+          break;
         }
-      : null;
+      }
+      return {
+        courseId: activeTrialRuntime.course.id,
+        name: activeTrialRuntime.course.name,
+        timeLeft: activeTrialRuntime.timeLeft,
+        elapsed: activeTrialRuntime.elapsed,
+        ringsCollected: activeTrialRuntime.ringsCollected,
+        totalRings: activeTrialRuntime.course.rings.length,
+        nextRingDist,
+        nextRingArrowDeg,
+      };
+    })();
 
     const nearbyShore = fishingRuntime.active ? null : findNearbyFishingShore();
     const sunflowerBonus = isFullSunflowerGarden(saveState.garden, Date.now());

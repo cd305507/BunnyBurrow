@@ -853,56 +853,75 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     wreathBow.position.set(0, 1.32, 4.15);
     g.add(knobPlate, knob, wreath, wreathBow);
 
-    // 4. Four Extravagant Glowing Round Bay Windows with Cross-Mullions, Shutters & Overflowing Flowerboxes (Front, Sides & Back!)
+    // 4. Five Unmistakably Window-Shaped Rectangular 6-Pane Cottage Windows (Raised above door height with sills, curtains & flowerboxes!)
+    const curtainMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.9 }));
     const windowAngles = [
-      { angle: 0.56, r: 4.18, y: 1.48 },  // Front-right
-      { angle: -0.56, r: 4.18, y: 1.48 }, // Front-left
-      { angle: 1.72, r: 4.38, y: 1.42 },  // East side
-      { angle: -1.72, r: 4.38, y: 1.42 }, // West side
-      { angle: Math.PI, r: 4.22, y: 1.48 }, // Rear garden window!
+      { angle: 0.62, r: 4.18, y: 1.88 },  // Front-right
+      { angle: -0.62, r: 4.18, y: 1.88 }, // Front-left
+      { angle: 1.72, r: 4.38, y: 1.86 },  // East side
+      { angle: -1.72, r: 4.38, y: 1.86 }, // West side
+      { angle: Math.PI, r: 4.22, y: 1.88 }, // Rear garden window!
     ];
     windowAngles.forEach(({ angle, r, y: wy }) => {
       const wg = new THREE.Group();
       wg.position.set(Math.sin(angle) * r, wy, Math.cos(angle) * r);
       wg.rotation.y = angle;
 
+      // Crisp rectangular outer wood casing & painted cream frame (clearly wider than tall)
       const winCasing = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.62, 0.66, 0.34, 18)),
+        trackGeo(new THREE.BoxGeometry(1.38, 0.96, 0.34)),
         materials.woodTimber,
       );
-      winCasing.rotation.x = Math.PI / 2;
-      winCasing.position.z = -0.08;
-      const winFrame = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(0.54, 0.08, 10, 20)),
-        materials.woodPlank,
-      );
-      winFrame.position.z = 0.08;
-      const winGlass = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.5, 18)), glowMat);
-      winGlass.position.z = 0.07;
-      // Window cross-mullions
-      const mH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.98, 0.055, 0.05)), materials.woodTimber);
-      mH.position.z = 0.1;
-      const mV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.98, 0.05)), materials.woodTimber);
-      mV.position.z = 0.1;
+      winCasing.position.z = -0.06;
+      const winGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.14, 0.74)), glowMat);
+      winGlass.position.z = 0.12;
 
-      // Painted emerald wooden shutters flanking each window
-      [-0.68, 0.68].forEach((sx) => {
-        const shutter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 0.88, 0.07)), shutterMat);
-        shutter.position.set(sx, 0, 0.06);
-        shutter.rotation.y = sx < 0 ? 0.22 : -0.22;
+      // Top lintel & protruding carved stone windowsill ledge
+      const lintel = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(1.52, 0.14, 0.4)),
+        materials.woodTimber,
+      );
+      lintel.position.set(0, 0.5, 0.01);
+      const sill = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(1.48, 0.13, 0.42)),
+        materials.stone,
+      );
+      sill.position.set(0, -0.49, 0.08);
+
+      // Subtle tied-back cream curtains flanking inner glass corners
+      [-0.44, 0.44].forEach((cx) => {
+        const curtain = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.7, 0.03)), curtainMat);
+        curtain.position.set(cx, 0, 0.132);
+        wg.add(curtain);
+      });
+
+      // Classic 3×2 cottage muntin bars (1 horizontal, 2 vertical)
+      const mH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.055, 0.05)), materials.woodTimber);
+      mH.position.z = 0.145;
+      [-0.19, 0.19].forEach((vx) => {
+        const mV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.76, 0.05)), materials.woodTimber);
+        mV.position.set(vx, 0, 0.145);
+        wg.add(mV);
+      });
+
+      // Painted emerald wooden shutters flanking each rectangular window
+      [-0.84, 0.84].forEach((sx) => {
+        const shutter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.3, 0.84, 0.07)), shutterMat);
+        shutter.position.set(sx, 0, 0.09);
+        shutter.rotation.y = sx < 0 ? 0.24 : -0.24;
         wg.add(shutter);
       });
 
-      // Overflowing wooden window flowerbox beneath each window!
-      const fBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.12, 0.24, 0.32)), materials.woodPlank);
-      fBox.position.set(0, -0.64, 0.16);
-      wg.add(winCasing, winFrame, winGlass, mH, mV, fBox);
-      [-0.36, -0.12, 0.12, 0.36].forEach((fx, fi) => {
+      // Overflowing wooden window flowerbox tucked beneath the stone windowsill!
+      const fBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.22, 0.22, 0.3)), materials.woodPlank);
+      fBox.position.set(0, -0.66, 0.18);
+      wg.add(winCasing, winGlass, lintel, sill, mH, fBox);
+      [-0.4, -0.14, 0.14, 0.4].forEach((fx, fi) => {
         const fl = new THREE.Mesh(
-          trackGeo(new THREE.SphereGeometry(0.12, 8, 6)),
+          trackGeo(new THREE.SphereGeometry(0.11, 8, 6)),
           roofFlowerMats[fi % roofFlowerMats.length],
         );
-        fl.position.set(fx, -0.46, 0.2);
+        fl.position.set(fx, -0.49, 0.22);
         wg.add(fl);
       });
       g.add(wg);
@@ -1088,8 +1107,17 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.9 }),
     );
     const stepCoords: Array<[number, number, number]> = [
-      [0.0, 11.4, 1.05],
-      [0.32, 9.8, 0.92],
+      // Continuous flagstone walkway straight from Home Burrow door (0, 27.3) north to Cloverfield Square (0, -1.4)
+      [0.0, 25.4, 1.06],
+      [0.24, 23.8, 0.96],
+      [-0.22, 22.1, 1.02],
+      [0.2, 20.4, 0.95],
+      [-0.24, 18.7, 1.0],
+      [0.22, 17.0, 0.96],
+      [-0.2, 15.3, 1.02],
+      [0.24, 13.6, 0.95],
+      [0.0, 11.8, 1.04],
+      [0.32, 9.9, 0.92],
       [-0.26, 8.2, 1.0],
       [0.24, 6.6, 0.94],
       [-0.22, 5.0, 1.02],
@@ -1097,11 +1125,13 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       [-0.18, 1.8, 1.0],
       [0.14, 0.2, 0.96],
       [-0.1, -1.4, 1.04],
-      // Side spur leading right to Your Burrow Garden archway
-      [-1.75, 13.0, 0.88],
-      [-3.35, 14.3, 0.92],
-      [-4.85, 15.8, 0.95],
-      [-6.05, 17.2, 0.96],
+      // Curved side spur leading directly from the burrow porch to Your Burrow Garden east archway (-14.25, 32.0)
+      [-2.0, 25.8, 0.92],
+      [-4.0, 26.7, 0.94],
+      [-6.0, 27.8, 0.92],
+      [-8.0, 29.0, 0.96],
+      [-10.1, 30.2, 0.94],
+      [-12.1, 31.3, 0.98],
     ];
     stepCoords.forEach(([sx, sz, sscale], idx) => {
       const stone = new THREE.Mesh(stepStoneGeo, stepStoneMat);
@@ -5703,6 +5733,27 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const trialGateStars: Array<{ mesh: THREE.Mesh; baseY: number }> = [];
   const trialRingGroups = new Map<string, TrialRingActor[]>();
 
+  // Floating 3D directional guidance arrow hovering over the bunny pointing straight at the next Dash Race ring!
+  const trialGuideArrow = new THREE.Group();
+  const guideArrowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffe45e,
+      emissive: 0x2de085,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    }),
+  );
+  const guideShaft = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 0.14, 0.72)), guideArrowMat);
+  guideShaft.position.set(0, 0, 0.05);
+  const guideHead = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.36, 0.62, 4)), guideArrowMat);
+  guideHead.rotation.x = Math.PI / 2;
+  guideHead.rotation.y = Math.PI / 4;
+  guideHead.scale.set(1, 1, 0.42);
+  guideHead.position.set(0, 0, 0.66);
+  trialGuideArrow.add(guideShaft, guideHead);
+  trialGuideArrow.visible = false;
+  group.add(trialGuideArrow);
+
   for (const course of TRIAL_COURSES) {
     const gate = new THREE.Group();
     const gy = getTerrainHeight(course.startX, course.startZ);
@@ -8187,6 +8238,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
 
     if (activeTrialId) {
       const actors = trialRingGroups.get(activeTrialId);
+      const activeCourse = TRIAL_COURSES.find((c) => c.id === activeTrialId);
       if (actors) {
         actors.forEach((actor, idx) => {
           if ((activeTrialMask & (1 << idx)) === 0) {
@@ -8194,8 +8246,8 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
             actor.torus.rotation.y = time * (isNext ? 1.8 : 1.1) + idx * 0.5;
             actor.innerTorus.rotation.y = -time * 2.1 + idx * 0.5;
             const pulse = isNext
-              ? 1.18 + Math.sin(time * 5.2) * 0.1
-              : 0.96 + Math.sin(time * 3.5 + idx) * 0.06;
+              ? 1.24 + Math.sin(time * 5.2) * 0.12
+              : 0.88 + Math.sin(time * 3.5 + idx) * 0.05;
             actor.torus.scale.setScalar(pulse);
             actor.innerTorus.scale.setScalar(pulse);
             if (isNext) {
@@ -8210,6 +8262,24 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
           });
         });
       }
+      const nextRing = activeCourse?.rings[activeTrialNextIndex];
+      if (nextRing) {
+        const dx = nextRing.x - px;
+        const dz = nextRing.z - pz;
+        trialGuideArrow.visible = true;
+        trialGuideArrow.position.set(
+          px,
+          getTerrainHeight(px, pz) + 2.65 + Math.sin(time * 5.2) * 0.14,
+          pz,
+        );
+        trialGuideArrow.rotation.y = Math.atan2(dx, dz);
+        const s = 1.0 + Math.sin(time * 6.0) * 0.09;
+        trialGuideArrow.scale.setScalar(s);
+      } else {
+        trialGuideArrow.visible = false;
+      }
+    } else {
+      trialGuideArrow.visible = false;
     }
 
     for (const c of cloudGroups) {

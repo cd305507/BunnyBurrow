@@ -897,17 +897,17 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onResolveCatch('keep')}
-                  className="min-h-[42px] rounded-xl bg-[#2a8a52] px-4 text-xs font-bold text-white shadow-sm active:scale-95 cursor-pointer"
-                >
-                  Keep
-                </button>
-                <button
-                  type="button"
                   onClick={() => onResolveCatch('release')}
                   className="min-h-[42px] rounded-xl bg-[#1d7889] px-3.5 text-xs font-bold text-white shadow-sm active:scale-95 cursor-pointer"
                 >
                   Release
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onResolveCatch('keep')}
+                  className="min-h-[42px] rounded-xl bg-[#2a8a52] px-4 text-xs font-bold text-white shadow-sm active:scale-95 cursor-pointer"
+                >
+                  Keep
                 </button>
               </div>
             </div>
@@ -940,9 +940,9 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
                     {caught.sizeCm.toFixed(1)} cm · {caught.sizeTier} · {WATER_BODY_LABELS[caught.waterBody]}
                   </p>
                   <p className="mt-1 text-[11.5px] font-medium text-[#6b5a45]">
-                    Keep: +{caught.xpEarned} XP, +{caught.carrotsEarned} Carrots
+                    Release: +{Math.round(caught.xpEarned * 1.25)} XP
+                    {' · '}Keep: +{caught.xpEarned} XP, +{caught.carrotsEarned} Carrots
                     {caught.goldenCarrotsEarned > 0 ? `, +${caught.goldenCarrotsEarned} Golden` : ''}
-                    {' · '}Release: +{Math.round(caught.xpEarned * 1.25)} XP
                   </p>
                 </div>
               </div>
@@ -950,17 +950,17 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
               <div className="grid grid-cols-2 gap-2.5 border-t border-[#e5d9c3] bg-[#f3ead8] px-4 py-3">
                 <button
                   type="button"
-                  onClick={() => onResolveCatch('keep')}
-                  className="min-h-[48px] rounded-xl bg-[#2a8a52] px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#227444] active:scale-[0.98] cursor-pointer"
-                >
-                  Keep
-                </button>
-                <button
-                  type="button"
                   onClick={() => onResolveCatch('release')}
                   className="min-h-[48px] rounded-xl bg-[#1d7889] px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#166270] active:scale-[0.98] cursor-pointer"
                 >
                   Release
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onResolveCatch('keep')}
+                  className="min-h-[48px] rounded-xl bg-[#2a8a52] px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#227444] active:scale-[0.98] cursor-pointer"
+                >
+                  Keep
                 </button>
               </div>
             </div>

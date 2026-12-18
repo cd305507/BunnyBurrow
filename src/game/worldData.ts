@@ -410,7 +410,7 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: 15.5, z: 9.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
   { x: 17.5, z: -14.5, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
   { x: -21.0, z: -39.0, innerR: 5.8, outerR: 11.0 }, // Baby Bunny Playground Plot
-  { x: 22.0, z: -46.0, innerR: 5.4, outerR: 10.4 }, // Hazel's Bakery Cafe Patio Plot
+  { x: 13.5, z: -36.5, innerR: 5.4, outerR: 10.4 }, // Hazel's Bakery Cafe Patio Plot
   { x: -48.0, z: 28.0, innerR: 5.8, outerR: 11.0 }, // Butterfly Conservatory Plot
   { x: 62.0, z: 52.0, innerR: 6.2, outerR: 12.0 }, // Buttercup Meadow Bandstand Plot
   { x: -108.0, z: 18.0, innerR: 6.0, outerR: 12.0 }, // Westbank Riverside Gazebo Plot
@@ -778,18 +778,18 @@ export interface LandChestDef {
 }
 
 export const LAND_CHESTS: LandChestDef[] = [
-  { id: 'chest_village_south', name: 'Cloverfield Trail Chest', region: 'village', x: -16.5, z: 33.0, rotY: 0.4, reward: { carrots: 6, clovers: 2 }, xpReward: 45, scoreReward: 150 },
+  { id: 'chest_village_south', name: 'Cloverfield Trail Chest', region: 'village', x: -10.5, z: 42.5, rotY: 0.4, reward: { carrots: 6, clovers: 2 }, xpReward: 45, scoreReward: 150 },
   { id: 'chest_meadow_barn', name: 'Red Barn Hayloft Chest', region: 'meadows', x: 94.0, z: 42.0, rotY: -0.6, reward: { carrots: 8, berries: 4 }, xpReward: 55, scoreReward: 180 },
   { id: 'chest_meadow_cottage', name: 'Buttercup Porch Chest', region: 'meadows', x: 126.0, z: 24.0, rotY: 1.2, reward: { goldenCarrots: 1, clovers: 3 }, xpReward: 70, scoreReward: 220 },
   { id: 'chest_meadow_south', name: 'Sunflower Glade Chest', region: 'meadows', x: 86.0, z: 86.0, rotY: 0.8, reward: { carrots: 10, berries: 3 }, xpReward: 60, scoreReward: 200 },
   { id: 'chest_woods_log', name: 'Hollow Log Stash', region: 'woods', x: -64.0, z: -42.0, rotY: -0.4, reward: { mushrooms: 5, clovers: 2 }, xpReward: 55, scoreReward: 180 },
-  { id: 'chest_woods_deep', name: 'Deep Grove Reliquary', region: 'woods', x: -98.0, z: -68.0, rotY: 0.9, reward: { goldenCarrots: 1, mushrooms: 4 }, xpReward: 75, scoreReward: 240 },
+  { id: 'chest_woods_deep', name: 'Deep Grove Reliquary', region: 'woods', x: -86.0, z: -78.0, rotY: 0.9, reward: { goldenCarrots: 1, mushrooms: 4 }, xpReward: 75, scoreReward: 240 },
   { id: 'chest_orchard_north', name: 'Orchard Cider Chest', region: 'orchard', x: 106.0, z: -62.0, rotY: -0.8, reward: { apples: 6, berries: 4 }, xpReward: 65, scoreReward: 210 },
   { id: 'chest_orchard_hill', name: 'Windmill Crest Chest', region: 'orchard', x: 86.0, z: -98.0, rotY: 0.3, reward: { goldenCarrots: 1, apples: 4 }, xpReward: 75, scoreReward: 230 },
-  { id: 'chest_ridge_west', name: 'West River Bluff Chest', region: 'ridge', x: -116.0, z: 42.0, rotY: 1.5, reward: { clovers: 4, mushrooms: 4 }, xpReward: 65, scoreReward: 210 },
+  { id: 'chest_ridge_west', name: 'West River Bluff Chest', region: 'ridge', x: -102.0, z: 46.0, rotY: 1.5, reward: { clovers: 4, mushrooms: 4 }, xpReward: 65, scoreReward: 210 },
   { id: 'chest_ridge_chalet', name: 'Alpine Chalet Chest', region: 'ridge', x: -116.0, z: 118.0, rotY: 0.5, reward: { goldenCarrots: 2, clovers: 3 }, xpReward: 85, scoreReward: 280 },
   { id: 'chest_pinecrest_dock', name: 'Pinecrest Cabin Trunk', region: 'mountain', x: -146.0, z: -124.0, rotY: -0.7, reward: { goldenCarrots: 1, apples: 5 }, xpReward: 80, scoreReward: 260 },
-  { id: 'chest_far_west', name: 'Far-Bank Explorer Chest', region: 'woods', x: -124.0, z: -24.0, rotY: 0.2, reward: { carrots: 12, goldenCarrots: 1 }, xpReward: 80, scoreReward: 250 },
+  { id: 'chest_far_west', name: 'Far-Bank Explorer Chest', region: 'woods', x: -108.0, z: -26.0, rotY: 0.2, reward: { carrots: 12, goldenCarrots: 1 }, xpReward: 80, scoreReward: 250 },
   // 8 Outer Borderland Rim Treasure Chests (20 total, safely within Firestore limits)
   { id: 'chest_rim_nw', name: 'Alpine Summit Strongbox', region: 'mountain', x: -178.0, z: -90.0, rotY: 0.5, reward: { goldenCarrots: 2, mushrooms: 5 }, xpReward: 105, scoreReward: 340 },
   { id: 'chest_rim_n', name: 'Crystal Shrine Coffer', region: 'mountain', x: -12.0, z: -194.0, rotY: -0.3, reward: { goldenCarrots: 2, clovers: 5 }, xpReward: 105, scoreReward: 340 },
@@ -815,7 +815,7 @@ export const MEADOW_HAY_COORDS: Array<[number, number, number]> = [
   [74, 32, 0.3],
   [77, 45, 1.1],
   [92, 30, -0.5],
-  [56, 38, 0.7],
+  [59, 32, 0.7],
   [68, 52, 0.2],
   [98, 58, -0.8],
   [48, 66, 0.45],
@@ -3396,6 +3396,22 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   const isNearBabySpot = (x: number, z: number, pad = 2.8) =>
     BABY_BUNNIES.some((baby) => Math.hypot(x - baby.x, z - baby.z) < pad);
 
+  const isNearAnyBridgeCorridor = (x: number, z: number, padAlong = 6.5, padSide = 3.2) => {
+    for (let i = 0; i < RIVER_BRIDGES.length; i++) {
+      const br = RIVER_BRIDGES[i];
+      const dx = x - br.x;
+      const dz = z - br.z;
+      const cos = Math.cos(br.yaw);
+      const sin = Math.sin(br.yaw);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      if (Math.abs(lx) <= br.span + padAlong && Math.abs(lz) <= br.halfWidth + padSide) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const isNearScenicSpot = (x: number, z: number, pad = 6.2) => {
     if (Math.hypot(x - HOLLOW_LOG.x, z - HOLLOW_LOG.z) < pad + 1.5) return true;
     if (isPointInRiverOrLake(x, z, 4.0)) return true;
@@ -3403,9 +3419,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     for (let i = 0; i < RIVER_DOCKS.length; i++) {
       if (Math.hypot(x - RIVER_DOCKS[i].x, z - RIVER_DOCKS[i].z) < 11.0) return true;
     }
-    for (let i = 0; i < RIVER_BRIDGES.length; i++) {
-      if (Math.hypot(x - RIVER_BRIDGES[i].x, z - RIVER_BRIDGES[i].z) < 8.5) return true;
-    }
+    if (isNearAnyBridgeCorridor(x, z, 6.8, 3.2)) return true;
     for (const wf of WATERFALLS) {
       if (Math.hypot(x - wf.x, z - wf.z) < pad + 1.5) return true;
       if (Math.hypot(x - wf.poolX, z - wf.poolZ) < pad) return true;
@@ -3884,7 +3898,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     // Rooftop & deep-grove helper bouncy toadstools positioned cleanly to the SIDE (never blocking doors or in water!)
     { id: 'bouncer_roof_burrow', x: -7.8, z: 30.0, scale: 1.55, color: 'red' },
     { id: 'bouncer_roof_poppy', x: -44.0, z: 3.5, scale: 1.75, color: 'amber' },
-    { id: 'bouncer_roof_hazel', x: 11.5, z: -47.5, scale: 1.75, color: 'red' },
+    { id: 'bouncer_roof_hazel', x: 3.5, z: -56.5, scale: 1.75, color: 'red' },
     { id: 'bouncer_roof_millhouse', x: 72.5, z: -36.0, scale: 1.75, color: 'amber' },
     { id: 'bouncer_roof_observatory', x: -57.0, z: 54.5, scale: 1.75, color: 'red' },
     { id: 'bouncer_grove_costume', x: -62, z: -58, scale: 1.85, color: 'red' },
@@ -3903,8 +3917,9 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     { id: 'bouncer_rim_north', x: -12, z: -168, scale: 1.9, color: 'amber' },
   ];
   starterBouncers.forEach((sb, i) => {
-    // Strictly never allow any bouncy mushroom inside water or blocking a cottage doorway!
+    // Strictly never allow any bouncy mushroom inside water, blocking a bridge ramp, or blocking a cottage doorway!
     if (isInAnyWater(sb.x, sb.z, 3.8)) return;
+    if (isNearAnyBridgeCorridor(sb.x, sb.z, 6.8, 3.4)) return;
     if (HOUSE_DOORS.some((d) => Math.hypot(sb.x - d.outsideX, sb.z - d.outsideZ) < 6.8)) return;
     mushrooms.push({
       id: sb.id ?? `bouncer_trail_${i}`,

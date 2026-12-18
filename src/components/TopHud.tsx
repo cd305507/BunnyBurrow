@@ -130,11 +130,15 @@ export const TopHud = React.memo(function TopHud({
     });
   }
   if (hud.activeTrial) {
+    const distPart =
+      typeof hud.activeTrial.nextRingDist === 'number'
+        ? ` · ${Math.round(hud.activeTrial.nextRingDist)}m`
+        : '';
     activeAlerts.push({
       id: 'trial',
       kind: 'trial',
-      title: hud.activeTrial.name,
-      detail: `${hud.activeTrial.ringsCollected}/${hud.activeTrial.totalRings} Rings`,
+      title: `${hud.activeTrial.name}${distPart}`,
+      detail: `${hud.activeTrial.ringsCollected}/${hud.activeTrial.totalRings} Rings${distPart}`,
       timeText: `${hud.activeTrial.timeLeft.toFixed(1)}s`,
     });
   }
@@ -354,6 +358,20 @@ export const TopHud = React.memo(function TopHud({
                       className="flex min-w-0 flex-1 items-center gap-1 px-2 py-1 text-left sm:gap-1.5 sm:px-2.5 sm:py-1.5"
                     >
                       {renderAlertIcon(primaryAlert.kind)}
+                      {primaryAlert.kind === 'trial' &&
+                        typeof hud.activeTrial?.nextRingArrowDeg === 'number' && (
+                          <span
+                            className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/25"
+                            title="Direction to next ring"
+                          >
+                            <Navigation
+                              className="h-2.5 w-2.5 fill-white text-white transition-transform duration-100"
+                              style={{
+                                transform: `rotate(${Math.round(hud.activeTrial.nextRingArrowDeg)}deg)`,
+                              }}
+                            />
+                          </span>
+                        )}
                       <span className="truncate text-[9.5px] font-extrabold leading-tight sm:text-[10.5px]">
                         {primaryAlert.title}
                       </span>

@@ -209,6 +209,8 @@ export interface ActiveTrialState {
   elapsed: number;
   ringsCollected: number;
   totalRings: number;
+  nextRingDist?: number;
+  nextRingArrowDeg?: number;
 }
 
 export type VillageProjectId =
