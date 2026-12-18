@@ -4,6 +4,7 @@ import {
   BunnyAppearance,
   EYE_COLORS,
   FUR_PALETTES,
+  FishingPhase,
   SCARF_PALETTES,
 } from './types';
 
@@ -36,6 +37,14 @@ export interface BunnyRig {
     isSwimming?: boolean;
     isBoating?: boolean;
     boatTilt?: number;
+    fishing?: {
+      phase: FishingPhase;
+      charge: number;
+      castWhip: number;
+      tension: number;
+      isReeling: boolean;
+      thrashing: boolean;
+    } | null;
   }) => void;
   dispose: () => void;
 }
@@ -1607,6 +1616,7 @@ export function createBunnyRig(
     isSwimming = false,
     isBoating = false,
     boatTilt = 0,
+    fishing = null,
   }) => {
     const moveFactor = THREE.MathUtils.clamp(speed / 9, 0, 1.3);
 
@@ -1772,6 +1782,76 @@ export function createBunnyRig(
       rightBackLeg.rotation.x = 0.82 + kick * (isMovingSwim ? 0.76 : 0.35);
       leftEarPivot.rotation.x -= isMovingSwim ? 0.24 : 0.08;
       rightEarPivot.rotation.x -= isMovingSwim ? 0.24 : 0.08;
+    } else if (fishing) {
+      // Expressive lakeside angler postures: wind-up cast, attentive wait, startled bite, tugging reel, joyful catch!
+      const fPhase = fishing.phase;
+      leftBackLeg.rotation.x = 0.06;
+      rightBackLeg.rotation.x = -0.06;
+      if (fPhase === 'charging') {
+        const c = fishing.charge;
+        bodyPivot.position.y = idleBreath - c * 0.04;
+        bodyPivot.rotation.x = THREE.MathUtils.damp(bodyPivot.rotation.x, -0.24 * c, 14, dt);
+        bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, -0.09 * c, 12, dt);
+        headGroup.rotation.x = -0.14 * c;
+        rightFrontArm.rotation.x = -1.1 - c * 0.72;
+        leftFrontArm.rotation.x = -0.82 - c * 0.45;
+        leftEarPivot.rotation.x -= 0.16 * c;
+        rightEarPivot.rotation.x -= 0.16 * c;
+      } else if (fPhase === 'casting') {
+        const w = fishing.castWhip;
+        bodyPivot.position.y = idleBreath + w * 0.11;
+        bodyPivot.rotation.x = THREE.MathUtils.damp(bodyPivot.rotation.x, 0.28 * w, 18, dt);
+        bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, 0.06 * w, 14, dt);
+        headGroup.rotation.x = -0.1 * w;
+        rightFrontArm.rotation.x = -0.55 - (1 - w) * 0.35;
+        leftFrontArm.rotation.x = -0.52;
+        leftEarPivot.rotation.x += 0.22 * w;
+        rightEarPivot.rotation.x += 0.22 * w;
+      } else if (fPhase === 'bite') {
+        // Startled excited perk!
+        const jolt = Math.abs(Math.sin(time * 16)) * 0.12;
+        bodyPivot.position.y = 0.06 + jolt;
+        bodyPivot.rotation.x = THREE.MathUtils.damp(bodyPivot.rotation.x, -0.12, 16, dt);
+        bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, Math.sin(time * 24) * 0.07, 16, dt);
+        headGroup.rotation.x = -0.12;
+        rightFrontArm.rotation.x = -1.32;
+        leftFrontArm.rotation.x = -1.08;
+        leftEarPivot.rotation.x -= 0.26;
+        rightEarPivot.rotation.x -= 0.26;
+      } else if (fPhase === 'reeling') {
+        // Lean back bracing paws against line tension + lively cranking motion!
+        const tug = fishing.tension;
+        const braceBack = -0.12 - tug * 0.34 - (fishing.thrashing ? 0.08 : 0);
+        const strainShake = fishing.thrashing ? Math.sin(time * 28) * 0.055 : 0;
+        const crank = fishing.isReeling ? Math.sin(time * 18) * 0.32 : Math.sin(time * 4) * 0.06;
+        bodyPivot.position.y = idleBreath - tug * 0.05 + (fishing.isReeling ? Math.abs(Math.sin(time * 9)) * 0.035 : 0);
+        bodyPivot.rotation.x = THREE.MathUtils.damp(bodyPivot.rotation.x, braceBack, 14, dt);
+        bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, strainShake, 14, dt);
+        headGroup.rotation.x = -braceBack * 0.65;
+        rightFrontArm.rotation.x = -1.25 - tug * 0.35 + crank * 0.25;
+        leftFrontArm.rotation.x = -0.95 + crank;
+        leftEarPivot.rotation.x -= 0.12 + tug * 0.22;
+        rightEarPivot.rotation.x -= 0.12 + tug * 0.22;
+      } else if (fPhase === 'caught') {
+        // Joyful in-world catch celebration! Proudly holding the fish up with cheerful hops & ear wiggles
+        const cheerBounce = Math.abs(Math.sin(time * 6.4)) * 0.22;
+        bodyPivot.position.y = cheerBounce;
+        bodyPivot.rotation.x = THREE.MathUtils.damp(bodyPivot.rotation.x, -0.06, 10, dt);
+        bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, Math.sin(time * 3.2) * 0.08, 10, dt);
+        headGroup.rotation.x = -0.1 + Math.sin(time * 6.4) * 0.06;
+        rightFrontArm.rotation.x = -1.48 + Math.sin(time * 6.4) * 0.14;
+        leftFrontArm.rotation.x = -1.48 + Math.sin(time * 6.4) * 0.14;
+        leftEarPivot.rotation.x += Math.sin(time * 12) * 0.18;
+        rightEarPivot.rotation.x -= Math.sin(time * 12) * 0.18;
+      } else {
+        // Ready / Waiting attentive lakeside stance
+        const waitLean = fPhase === 'waiting' ? 0.08 : 0.03;
+        bodyPivot.position.y = idleBreath;
+        bodyPivot.rotation.x = THREE.MathUtils.damp(bodyPivot.rotation.x, waitLean, 10, dt);
+        bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, Math.sin(time * 1.6) * 0.025, 8, dt);
+        rightFrontArm.rotation.x = -0.96 + Math.sin(time * 2.1) * 0.04;
+        leftFrontArm.rotation.x = -0.68 + Math.sin(time * 2.1 + 0.5) * 0.04;
+      }
     } else {
       bodyPivot.rotation.z = THREE.MathUtils.damp(bodyPivot.rotation.z, 0, 12, dt);
       const legSwing = Math.sin(hopPhase) * 0.62 * Math.min(1.1, moveFactor);
@@ -1783,7 +1863,7 @@ export function createBunnyRig(
         actionTimer > 0 ? actionArmRight : isGrounded ? legSwing * 0.75 : -0.4;
     }
 
-    tail.rotation.y = Math.sin(time * 7) * (speed > 0.5 || actionTimer > 0 ? 0.25 : 0.07);
+    tail.rotation.y = Math.sin(time * 7) * (speed > 0.5 || actionTimer > 0 || fishing?.phase === 'caught' ? 0.3 : 0.07);
     tail.position.y = 0.36 + Math.abs(Math.sin(time * 5)) * 0.015;
   };
 

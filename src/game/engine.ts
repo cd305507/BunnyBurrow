@@ -468,12 +468,20 @@ export function mountBunnyburrowEngine(
     perfectHook: boolean;
     reelProgress: number;
     reelTension: number;
+    greenZoneMin: number;
+    greenZoneMax: number;
+    greenZoneTargetCenter: number;
+    greenZoneWidth: number;
+    inGreenZone: boolean;
     overTensionTimer: number;
     fishThrashing: boolean;
     thrashTimer: number;
     reelTickCooldown: number;
     fishShadowAngle: number;
     hookedFightStrength: number;
+    fishFightStyle: 'gentle' | 'darter' | 'heavy';
+    thrashWakeCooldown: number;
+    canvasFishingHeld: boolean;
     hookedPreviewCatch: FishingCatchResult | null;
     pendingCatch: FishingCatchResult | null;
     statusMessage: string;
@@ -507,15 +515,23 @@ export function mountBunnyburrowEngine(
     perfectHook: false,
     reelProgress: 0,
     reelTension: 0,
+    greenZoneMin: 0.34,
+    greenZoneMax: 0.68,
+    greenZoneTargetCenter: 0.51,
+    greenZoneWidth: 0.34,
+    inGreenZone: false,
     overTensionTimer: 0,
     fishThrashing: false,
     thrashTimer: 1.0,
     reelTickCooldown: 0,
     fishShadowAngle: 0,
     hookedFightStrength: 0.45,
+    fishFightStyle: 'darter',
+    thrashWakeCooldown: 0,
+    canvasFishingHeld: false,
     hookedPreviewCatch: null,
     pendingCatch: null,
-    statusMessage: 'Hold Cast to charge your throw!',
+    statusMessage: 'Hold to cast',
     aimInWater: true,
     aimInHotspot: false,
     aimDistance: 8,
@@ -630,9 +646,10 @@ export function mountBunnyburrowEngine(
     return { direction: 'none', label: 'Aim toward open water to cast', distance: null };
   };
 
-  const resetFishingToReady = (msg = 'Hold Cast to charge your throw!') => {
+  const resetFishingToReady = (msg = 'Hold to cast') => {
     fishingRuntime.phase = 'ready';
     fishingRuntime.actionHeld = false;
+    fishingRuntime.canvasFishingHeld = false;
     fishingRuntime.charge = 0;
     fishingRuntime.castWhip = 0;
     fishingRuntime.phaseTimer = 0;
@@ -640,11 +657,18 @@ export function mountBunnyburrowEngine(
     fishingRuntime.perfectHook = false;
     fishingRuntime.reelProgress = 0;
     fishingRuntime.reelTension = 0;
+    fishingRuntime.greenZoneMin = 0.34;
+    fishingRuntime.greenZoneMax = 0.68;
+    fishingRuntime.greenZoneTargetCenter = 0.51;
+    fishingRuntime.greenZoneWidth = 0.34;
+    fishingRuntime.inGreenZone = false;
     fishingRuntime.overTensionTimer = 0;
     fishingRuntime.fishThrashing = false;
+    fishingRuntime.thrashWakeCooldown = 0;
     fishingRuntime.hookedPreviewCatch = null;
     fishingRuntime.pendingCatch = null;
     fishingRuntime.statusMessage = msg;
+    fishingVisuals.clearCaughtShowcase();
     fishingVisuals.setBobberState({
       visible: false,
       x: 0,
@@ -652,9 +676,11 @@ export function mountBunnyburrowEngine(
       z: 0,
       lineStart: _rodTipPos,
       submerge: 0,
+      tension: 0,
       showBiteAlert: false,
       showFishShadow: false,
       fishShadowAngle: 0,
+      fishThrashing: false,
       time: 0,
     });
   };
@@ -663,6 +689,7 @@ export function mountBunnyburrowEngine(
     if (!fishingRuntime.active) return;
     fishingRuntime.active = false;
     resetFishingToReady();
+    fishingVisuals.clearCaughtShowcase();
     fishingVisuals.setRodVisible(false);
     fishingVisuals.setAimPreview(false, _rodTipPos, 0, 0, false, false, 0);
     pushHudSnapshot(false);
@@ -692,6 +719,9 @@ export function mountBunnyburrowEngine(
     pushHudSnapshot(false);
     return true;
   };
+
+  const getFishingShoulderOffset = () =>
+    camera.aspect < 0.85 ? 0.22 : camera.aspect < 1.15 ? 0.40 : 0.58;
 
   const enterFishingMode = (): boolean => {
     if (paused) return false;
@@ -733,7 +763,11 @@ export function mountBunnyburrowEngine(
     fishingRuntime.waterBody = shore.waterBody;
     resetFishingToReady(`Aiming at ${shore.label} — hold Cast to throw!`);
     playerYaw = shore.aimYaw;
-    targetCameraYaw = shore.aimYaw + Math.PI;
+    // Aspect-aware over-the-shoulder angle keeps the bunny on the left foreground and
+    // leaves the line, bobber, ripples, and splashes completely unobstructed on every screen!
+    const shoulderOffset = getFishingShoulderOffset();
+    targetCameraYaw = normalizeAngle(shore.aimYaw + Math.PI + shoulderOffset);
+    cameraPitch = Math.max(cameraPitch, camera.aspect < 0.85 ? 0.50 : 0.44);
     manualLookCooldown = 0.25;
     fishingVisuals.setRodStyle(saveState.fishing.equippedRod);
     fishingVisuals.setRodVisible(true);
@@ -751,19 +785,19 @@ export function mountBunnyburrowEngine(
     if (pressed && !wasHeld) {
       if (fishingRuntime.phase === 'ready') {
         fishingRuntime.phase = 'charging';
-        fishingRuntime.charge = 0.12;
+        fishingRuntime.charge = 0.14;
         fishingRuntime.phaseTimer = 0;
-        fishingRuntime.statusMessage = 'Charging cast... release to launch!';
+        fishingRuntime.statusMessage = 'Release to cast';
         pushHudSnapshot(false);
       } else if (fishingRuntime.phase === 'waiting') {
         // Pulled line back early
         fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, false);
         bunnyAudio.playFishSplash(false);
-        resetFishingToReady('Reeled in early! Wait for the big splash & "!" bite.');
+        resetFishingToReady('Reeled back — wait for the splash');
         pushHudSnapshot(false);
       } else if (fishingRuntime.phase === 'bite') {
         // Hooked the fish!
-        const perfectCutoff = isTouchPlayer ? 0.94 : 0.72;
+        const perfectCutoff = isTouchPlayer ? 0.96 : 0.76;
         const isPerfect = fishingRuntime.phaseTimer <= perfectCutoff;
         fishingRuntime.perfectHook = isPerfect;
         const baitId = getActiveBaitForFishing();
@@ -776,19 +810,40 @@ export function mountBunnyburrowEngine(
           existingRecords: saveState.fishing.records,
         });
         const spec = FISH_BY_ID[rolled.speciesId];
+        const fight = spec?.fightStrength ?? 0.45;
+        const shape = spec?.visual.shape ?? 'trout';
+        const fightStyle: 'gentle' | 'darter' | 'heavy' =
+          fight <= 0.36 || shape === 'duck' || shape === 'boot' || shape === 'bottle'
+            ? 'gentle'
+            : fight >= 0.66 || shape === 'carp' || shape === 'catfish' || shape === 'sturgeon'
+              ? 'heavy'
+              : 'darter';
+
+        const rod = FISHING_RODS[saveState.fishing.equippedRod] ?? FISHING_RODS.twig_rod;
+        const baseWidth = fightStyle === 'gentle' ? 0.36 : fightStyle === 'darter' ? 0.31 : 0.27;
+        const zoneWidth = Math.min(0.44, baseWidth + (rod.tensionEase - 1) * 0.14);
+        const startCenter = 0.5;
+
         fishingRuntime.hookedPreviewCatch = rolled;
-        fishingRuntime.hookedFightStrength = spec?.fightStrength ?? 0.45;
+        fishingRuntime.hookedFightStrength = fight;
+        fishingRuntime.fishFightStyle = fightStyle;
         fishingRuntime.phase = 'reeling';
         fishingRuntime.phaseTimer = 0;
-        fishingRuntime.reelProgress = isPerfect ? 0.18 : 0.06;
-        fishingRuntime.reelTension = 0.22;
+        fishingRuntime.reelProgress = isPerfect ? 0.2 : 0.08;
+        fishingRuntime.reelTension = startCenter - 0.03; // Starts cleanly in the green sweet spot!
+        fishingRuntime.greenZoneWidth = zoneWidth;
+        fishingRuntime.greenZoneTargetCenter = startCenter;
+        fishingRuntime.greenZoneMin = startCenter - zoneWidth * 0.5;
+        fishingRuntime.greenZoneMax = startCenter + zoneWidth * 0.5;
+        fishingRuntime.inGreenZone = true;
         fishingRuntime.overTensionTimer = 0;
         fishingRuntime.fishThrashing = false;
-        fishingRuntime.thrashTimer = 1.05;
+        fishingRuntime.thrashTimer = fightStyle === 'darter' ? 0.85 : fightStyle === 'heavy' ? 1.05 : 1.35;
+        fishingRuntime.thrashWakeCooldown = 0;
         fishingRuntime.reelTickCooldown = 0;
         fishingRuntime.statusMessage = isPerfect
-          ? 'PERFECT HOOK! Hold to reel, ease off if red!'
-          : 'Fish hooked! Hold to reel, release to ease tension!';
+          ? 'Perfect hook! Keep it in the green'
+          : 'Hold & release to keep it in the green';
         fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, true);
         if (isPerfect) {
           bunnyAudio.playFishPerfectHook();
@@ -807,11 +862,15 @@ export function mountBunnyburrowEngine(
         fishingRuntime.castStartZ = _rodTipPos.z;
         fishingRuntime.castTargetX = playerPos.x + Math.sin(playerYaw) * castDist;
         fishingRuntime.castTargetZ = playerPos.z + Math.cos(playerYaw) * castDist;
-        fishingRuntime.castDuration = 0.34 + fishingRuntime.charge * 0.22;
+        fishingRuntime.castDuration = 0.34 + fishingRuntime.charge * 0.2;
         fishingRuntime.castWhip = 1.0;
         fishingRuntime.phase = 'casting';
         fishingRuntime.phaseTimer = 0;
-        fishingRuntime.statusMessage = 'Casting bobber...';
+        fishingRuntime.statusMessage = 'Casting…';
+        if (!saveState.fishing.tutorialSeen) {
+          saveState.fishing.tutorialSeen = true;
+          persistProgress(false);
+        }
         bunnyAudio.playFishCast();
         pushHudSnapshot(false);
       }
@@ -910,7 +969,12 @@ export function mountBunnyburrowEngine(
       perfectHook: fishingRuntime.perfectHook,
       reelProgress: fishingRuntime.reelProgress,
       reelTension: fishingRuntime.reelTension,
+      greenZoneMin: fishingRuntime.greenZoneMin,
+      greenZoneMax: fishingRuntime.greenZoneMax,
+      inGreenZone: fishingRuntime.inGreenZone,
       fishThrashing: fishingRuntime.fishThrashing,
+      isReelingHeld: fishingRuntime.actionHeld,
+      fishFightStyle: fishingRuntime.fishFightStyle,
       statusMessage: fishingRuntime.statusMessage,
       biggerFishDirection: bigger.direction,
       biggerFishLabel: bigger.label,
@@ -2001,21 +2065,77 @@ export function mountBunnyburrowEngine(
       );
     }
 
+    const isFishingCam = fishingRuntime.active && !currentInterior;
+    const isCatchShowcase = isFishingCam && fishingRuntime.phase === 'caught';
+    const fishingLookWater =
+      isFishingCam &&
+      (fishingRuntime.phase === 'waiting' ||
+        fishingRuntime.phase === 'bite' ||
+        fishingRuntime.phase === 'reeling' ||
+        fishingRuntime.phase === 'casting');
+    const fishingBobberDist = fishingLookWater
+      ? Math.hypot(fishingRuntime.bobberX - playerPos.x, fishingRuntime.bobberZ - playerPos.z)
+      : 0;
     const baseDist = currentInterior
       ? Math.min(cameraDistance, 6.2)
-      : THREE.MathUtils.lerp(cameraDistance + boatPullback, 2.75, hollowLogCamBlend);
+      : isCatchShowcase
+        ? 4.9
+        : isFishingCam
+          ? Math.max(
+              6.8,
+              Math.min(10.2, Math.max(cameraDistance, 6.9 + fishingBobberDist * 0.16)),
+            )
+          : THREE.MathUtils.lerp(cameraDistance + boatPullback, 2.75, hollowLogCamBlend);
 
-    // ALWAYS keep target right on the bunny so you always see your bunny clearly!
-    outTarget.set(playerPos.x, playerPos.y + (boatHud ? 1.45 : 1.15), playerPos.z);
+    // Frame the bunny cleanly — during fishing, use an over-the-shoulder three-quarter sightline
+    // so the bunny sits on the left foreground and the bobber/water ripples are NEVER covered!
+    if (isCatchShowcase) {
+      outTarget.set(
+        playerPos.x + Math.sin(playerYaw) * 0.45,
+        playerPos.y + 1.05,
+        playerPos.z + Math.cos(playerYaw) * 0.45,
+      );
+    } else if (isFishingCam) {
+      const fwdX = Math.sin(playerYaw);
+      const fwdZ = Math.cos(playerYaw);
+      // Scale focus blend by cast length so short casts center both, and far casts keep both bunny + bobber in frame
+      const focusT = fishingLookWater
+        ? Math.min(0.44, 3.8 / Math.max(3.8, fishingBobberDist))
+        : 0;
+      const focusX = fishingLookWater
+        ? THREE.MathUtils.lerp(playerPos.x, fishingRuntime.bobberX, focusT)
+        : playerPos.x + fwdX * 2.75;
+      const focusZ = fishingLookWater
+        ? THREE.MathUtils.lerp(playerPos.z, fishingRuntime.bobberZ, focusT)
+        : playerPos.z + fwdZ * 2.75;
+      const focusY = fishingLookWater
+        ? THREE.MathUtils.lerp(playerPos.y + 0.55, RIVER_WATER_Y + 0.35, 0.35)
+        : playerPos.y + 0.82;
+      outTarget.set(focusX, focusY, focusZ);
+    } else {
+      outTarget.set(playerPos.x, playerPos.y + (boatHud ? 1.45 : 1.15), playerPos.z);
+    }
 
     const bridgePitched = THREE.MathUtils.lerp(cameraPitch, Math.min(cameraPitch, 0.15), bridgeCamBlend);
     const effectivePitch = currentInterior
       ? cameraPitch
-      : THREE.MathUtils.lerp(bridgePitched, 0.08, hollowLogCamBlend);
+      : isCatchShowcase
+        ? 0.24
+        : isFishingCam
+          ? Math.max(
+              fishingRuntime.phase === 'waiting' ||
+                fishingRuntime.phase === 'bite' ||
+                fishingRuntime.phase === 'reeling'
+                ? 0.42
+                : 0.36,
+              Math.min(0.62, cameraPitch),
+            )
+          : THREE.MathUtils.lerp(bridgePitched, 0.08, hollowLogCamBlend);
     const cosP = Math.max(0.2, Math.cos(effectivePitch));
     const sinP = Math.sin(effectivePitch);
-    const hx = Math.sin(cameraYaw);
-    const hz = Math.cos(cameraYaw);
+    const fishYaw = isCatchShowcase ? playerYaw + Math.PI * 0.68 : cameraYaw;
+    const hx = Math.sin(fishYaw);
+    const hz = Math.cos(fishYaw);
 
     let targetSpringDist = baseDist;
 
@@ -4429,10 +4549,10 @@ export function mountBunnyburrowEngine(
       }
       if (fishingRuntime.active) {
         if (fishingRuntime.phase === 'caught' && fishingRuntime.pendingCatch) {
-          resolveFishingCatch('keep');
-        } else {
-          exitFishingMode();
+          // Wait for an explicit Keep or Release choice — never auto-resolve irreversibly
+          return;
         }
+        exitFishingMode();
         return;
       }
       callbacks.onShortcut('pause');
@@ -4886,13 +5006,33 @@ export function mountBunnyburrowEngine(
       dragMovedDist += Math.hypot(dx, dy);
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
-      targetCameraYaw -= dx * sens * 1.25;
-      cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * sens * 1.25 * ySign, 0.06, 1.05);
-      manualLookCooldown = 0.55;
-      if (dragMovedDist >= 6) {
-        renderer.domElement.style.cursor = 'grabbing';
+      // If the player started holding on canvas during ready/charging and drags > 10px, switch smoothly to aiming!
+      if (
+        fishingRuntime.active &&
+        fishingRuntime.canvasFishingHeld &&
+        fishingRuntime.phase === 'charging' &&
+        dragMovedDist > 10
+      ) {
+        fishingRuntime.canvasFishingHeld = false;
+        fishingRuntime.actionHeld = false;
+        fishingRuntime.phase = 'ready';
+        fishingRuntime.charge = 0;
+        fishingRuntime.statusMessage = 'Hold to cast';
+        pushHudSnapshot(false);
+      }
+      if (!fishingRuntime.canvasFishingHeld) {
+        targetCameraYaw -= dx * sens * 1.25;
+        cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * sens * 1.25 * ySign, 0.06, 1.05);
+        manualLookCooldown = 0.55;
+        if (dragMovedDist >= 6) {
+          renderer.domElement.style.cursor = 'grabbing';
+        }
       }
     } else if (e.target === renderer.domElement) {
+      if (fishingRuntime.active) {
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
       const now = performance.now();
       if (now - lastHoverCheckMs >= 75) {
         lastHoverCheckMs = now;
@@ -4914,11 +5054,31 @@ export function mountBunnyburrowEngine(
     dragMovedDist = 0;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
+
+    // Direct in-world fishing: left-click & hold right on the water/canvas to cast, hook, or reel!
+    if (
+      e.button === 0 &&
+      e.target === renderer.domElement &&
+      fishingRuntime.active &&
+      fishingRuntime.phase !== 'caught' &&
+      fishingRuntime.phase !== 'waiting'
+    ) {
+      fishingRuntime.canvasFishingHeld = true;
+      setFishingActionPressed(true);
+    }
   };
 
   const onMouseUp = (e: MouseEvent) => {
+    const wasFishingPress = fishingRuntime.canvasFishingHeld;
+    if (wasFishingPress) {
+      fishingRuntime.canvasFishingHeld = false;
+      setFishingActionPressed(false);
+    }
+
     const wasCleanClick =
       !paused &&
+      !wasFishingPress &&
+      !fishingRuntime.active &&
       mouseDownOnCanvas &&
       e.button === 0 &&
       e.target === renderer.domElement &&
@@ -4928,7 +5088,7 @@ export function mountBunnyburrowEngine(
 
     isDragging = false;
     mouseDownOnCanvas = false;
-    renderer.domElement.style.cursor = 'grab';
+    renderer.domElement.style.cursor = fishingRuntime.active ? 'pointer' : 'grab';
 
     if (wasCleanClick) {
       const hit = pickWorldInteractableAt(e.clientX, e.clientY);
@@ -5035,6 +5195,9 @@ export function mountBunnyburrowEngine(
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    if (fishingRuntime.active && fishingRuntime.phase !== 'caught') {
+      targetCameraYaw = normalizeAngle(playerYaw + Math.PI + getFishingShoulderOffset());
+    }
   };
 
   const onContextLost = (e: Event) => {
@@ -5481,15 +5644,16 @@ export function mountBunnyburrowEngine(
 
         const rqFoot = !currentInterior ? getRiverQuery(playerPos.x, playerPos.z) : null;
         if (fishingRuntime.active && !currentInterior) {
-          // Smooth over-the-shoulder aiming while standing calmly on shore with fishing rod
+          // Smooth aspect-aware over-the-shoulder aiming while standing calmly on shore with fishing rod
+          const FISH_SHOULDER = getFishingShoulderOffset();
           const aimTurn = -moveRight;
           if (fishingRuntime.phase === 'ready' || fishingRuntime.phase === 'charging') {
             if (isDragging || lookTouchId !== null) {
-              playerYaw = dampAngle(playerYaw, normalizeAngle(cameraYaw + Math.PI), 11, dt);
+              playerYaw = dampAngle(playerYaw, normalizeAngle(cameraYaw - Math.PI - FISH_SHOULDER), 11, dt);
             } else if (Math.abs(aimTurn) > 0.05) {
               playerYaw = normalizeAngle(playerYaw + aimTurn * 1.85 * dt);
               if (manualLookCooldown <= 0) {
-                targetCameraYaw = dampAngle(targetCameraYaw, playerYaw + Math.PI, 4.5, dt);
+                targetCameraYaw = dampAngle(targetCameraYaw, normalizeAngle(playerYaw + Math.PI + FISH_SHOULDER), 4.5, dt);
               }
             }
           }
@@ -6146,6 +6310,16 @@ export function mountBunnyburrowEngine(
         isSwimming,
         isBoating: Boolean(activeBoat),
         boatTilt: boatSeatRoll,
+        fishing: fishingRuntime.active
+          ? {
+              phase: fishingRuntime.phase,
+              charge: fishingRuntime.charge,
+              castWhip: fishingRuntime.castWhip,
+              tension: fishingRuntime.reelTension,
+              isReeling: fishingRuntime.actionHeld && fishingRuntime.phase === 'reeling',
+              thrashing: fishingRuntime.fishThrashing,
+            }
+          : null,
       });
 
       if (!currentInterior) {
@@ -6302,7 +6476,7 @@ export function mountBunnyburrowEngine(
           fishingRuntime.castWhip = Math.max(0, fishingRuntime.castWhip - dt * 3.8);
           fishingRuntime.submerge = Math.max(0, fishingRuntime.submerge - dt * 1.4);
 
-          fishingVisuals.setRodVisible(true);
+          fishingVisuals.setRodVisible(fishingRuntime.phase !== 'caught');
           fishingVisuals.setRodPose(
             playerPos,
             playerYaw,
@@ -6310,21 +6484,27 @@ export function mountBunnyburrowEngine(
             fishingRuntime.castWhip,
             fishingRuntime.phase === 'reeling' ? fishingRuntime.reelTension : 0,
             elapsed,
+            fishingRuntime.phase === 'reeling' && fishingRuntime.actionHeld,
+            fishingRuntime.phase === 'waiting' || fishingRuntime.phase === 'bite'
+              ? fishingRuntime.submerge
+              : 0,
           );
           fishingVisuals.getRodTipWorld(_rodTipPos);
 
-          if (fishingRuntime.phase === 'ready' || fishingRuntime.phase === 'charging') {
+          if (fishingRuntime.phase === 'caught') {
+            fishingVisuals.setAimPreview(false, _rodTipPos, 0, 0, false, false, elapsed);
+            fishingVisuals.updateCaughtShowcase(playerPos, playerYaw, elapsed, dt);
+          } else if (fishingRuntime.phase === 'ready' || fishingRuntime.phase === 'charging') {
             if (fishingRuntime.phase === 'charging') {
               fishingRuntime.phaseTimer += dt;
               if (fishingRuntime.charge < 1) {
-                fishingRuntime.charge = Math.min(1, fishingRuntime.charge + dt * 0.9);
+                fishingRuntime.charge = Math.min(1, fishingRuntime.charge + dt * 0.96);
               } else {
-                // Gentle breath near max charge so holding too long never auto-fails
                 fishingRuntime.charge = 0.96 + Math.sin(fishingRuntime.phaseTimer * 7) * 0.04;
               }
             }
             const previewRatio =
-              fishingRuntime.phase === 'charging' ? fishingRuntime.charge : 0.42;
+              fishingRuntime.phase === 'charging' ? fishingRuntime.charge : 0.44;
             const previewDist = 4.2 + (rod.castMaxRange - 4.2) * previewRatio;
             const tx = playerPos.x + Math.sin(playerYaw) * previewDist;
             const tz = playerPos.z + Math.cos(playerYaw) * previewDist;
@@ -6352,9 +6532,11 @@ export function mountBunnyburrowEngine(
               z: tz,
               lineStart: _rodTipPos,
               submerge: 0,
+              tension: 0,
               showBiteAlert: false,
               showFishShadow: false,
               fishShadowAngle: 0,
+              fishThrashing: false,
               time: elapsed,
             });
           } else {
@@ -6367,7 +6549,7 @@ export function mountBunnyburrowEngine(
                 fishingRuntime.castTargetX - fishingRuntime.castStartX,
                 fishingRuntime.castTargetZ - fishingRuntime.castStartZ,
               );
-              const peakH = Math.max(2.2, Math.min(6.2, castDist * 0.34));
+              const peakH = Math.max(2.1, Math.min(6.0, castDist * 0.32));
               fishingRuntime.bobberX =
                 fishingRuntime.castStartX +
                 (fishingRuntime.castTargetX - fishingRuntime.castStartX) * u;
@@ -6386,14 +6568,15 @@ export function mountBunnyburrowEngine(
                 z: fishingRuntime.bobberZ,
                 lineStart: _rodTipPos,
                 submerge: 0,
+                tension: 0,
                 showBiteAlert: false,
                 showFishShadow: false,
                 fishShadowAngle: 0,
+                fishThrashing: false,
                 time: elapsed,
               });
 
               if (u >= 1) {
-                // Forgiving landing check (center or +-0.85m along cast ray)
                 const fwdX = Math.sin(playerYaw);
                 const fwdZ = Math.cos(playerYaw);
                 const landWb =
@@ -6409,7 +6592,7 @@ export function mountBunnyburrowEngine(
 
                 if (!landWb) {
                   bunnyAudio.playFootstep('grass');
-                  resetFishingToReady('Landed on shore — aim toward open water & cast again!');
+                  resetFishingToReady('Aim toward open water');
                   pushHudSnapshot(false);
                 } else {
                   fishingRuntime.waterBody = landWb;
@@ -6427,39 +6610,38 @@ export function mountBunnyburrowEngine(
                   bunnyAudio.playFishSplash(Boolean(hs));
                   fishingRuntime.phase = 'waiting';
                   fishingRuntime.phaseTimer = 0;
-                  fishingRuntime.nibblesLeft = 1 + Math.floor(Math.random() * 2); // 1 or 2 gentle nibbles before bite
-                  const speedUp = bait.biteSpeedMult * (hs ? 1.18 : 1.0);
-                  fishingRuntime.nextNibbleIn = (1.15 + Math.random() * 1.15) / speedUp;
-                  fishingRuntime.statusMessage = hs
-                    ? 'Hotspot cast! Watch the bobber closely...'
-                    : `Bobber floating in ${WATER_BODY_LABELS[landWb]}... wait for a bite!`;
+                  // Snappy, lively pacing — 1 or 2 crisp nibbles, no boring long waits!
+                  fishingRuntime.nibblesLeft = Math.random() < 0.55 ? 1 : 2;
+                  const speedUp = bait.biteSpeedMult * (hs ? 1.22 : 1.0);
+                  fishingRuntime.nextNibbleIn = (0.85 + Math.random() * 0.7) / speedUp;
+                  fishingRuntime.statusMessage = hs ? 'Hotspot! Watch the bobber…' : 'Watch the bobber…';
                   pushHudSnapshot(false);
                 }
               }
             } else if (fishingRuntime.phase === 'waiting') {
               fishingRuntime.phaseTimer += dt;
               fishingRuntime.nextNibbleIn -= dt;
-              fishingRuntime.fishShadowAngle += dt * 1.5;
+              fishingRuntime.fishShadowAngle += dt * 1.85;
               if (fishingRuntime.nextNibbleIn <= 0) {
                 if (fishingRuntime.nibblesLeft > 0) {
                   fishingRuntime.nibblesLeft -= 1;
                   fishingRuntime.nibblePulse += 1;
-                  fishingRuntime.submerge = 0.55;
-                  const speedUp = bait.biteSpeedMult * (fishingRuntime.inHotspot ? 1.15 : 1.0);
-                  fishingRuntime.nextNibbleIn = (0.95 + Math.random() * 0.95) / speedUp;
+                  fishingRuntime.submerge = 0.58;
+                  const speedUp = bait.biteSpeedMult * (fishingRuntime.inHotspot ? 1.18 : 1.0);
+                  fishingRuntime.nextNibbleIn = (0.65 + Math.random() * 0.45) / speedUp;
                   fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, false);
                   bunnyAudio.playFishNibble();
-                  fishingRuntime.statusMessage = 'Nibble... get ready!';
+                  fishingRuntime.statusMessage = 'Nibble…';
                   pushHudSnapshot(false);
                 } else {
-                  // REAL BITE!
+                  // Unmistakable REAL BITE in the water!
                   fishingRuntime.phase = 'bite';
                   fishingRuntime.phaseTimer = 0;
                   fishingRuntime.biteWindow = isTouchPlayer ? 2.25 : 1.75;
                   fishingRuntime.submerge = 1.0;
                   fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, true);
                   bunnyAudio.playFishBite();
-                  fishingRuntime.statusMessage = 'BITE! Tap Reel / Space NOW!';
+                  fishingRuntime.statusMessage = 'Bite! Hook now!';
                   pushHudSnapshot(false);
                 }
               }
@@ -6470,94 +6652,174 @@ export function mountBunnyburrowEngine(
                 z: fishingRuntime.bobberZ,
                 lineStart: _rodTipPos,
                 submerge: fishingRuntime.submerge,
+                tension: 0.06,
                 showBiteAlert: false,
-                showFishShadow: fishingRuntime.nibblesLeft === 0 || fishingRuntime.submerge > 0.1,
+                showFishShadow: fishingRuntime.nibblesLeft === 0 || fishingRuntime.submerge > 0.08,
                 fishShadowAngle: fishingRuntime.fishShadowAngle,
+                fishThrashing: false,
                 time: elapsed,
               });
             } else if (fishingRuntime.phase === 'bite') {
               fishingRuntime.phaseTimer += dt;
-              fishingRuntime.fishShadowAngle += dt * 4.5;
+              fishingRuntime.fishShadowAngle += dt * 5.2;
               fishingVisuals.setBobberState({
                 visible: true,
-                x: fishingRuntime.bobberX + Math.sin(elapsed * 26) * 0.08,
-                y: RIVER_WATER_Y + 0.02,
-                z: fishingRuntime.bobberZ + Math.cos(elapsed * 24) * 0.08,
+                x: fishingRuntime.bobberX + Math.sin(elapsed * 28) * 0.1,
+                y: RIVER_WATER_Y + 0.01,
+                z: fishingRuntime.bobberZ + Math.cos(elapsed * 26) * 0.1,
                 lineStart: _rodTipPos,
-                submerge: 0.92,
+                submerge: 0.96,
+                tension: 0.35,
                 showBiteAlert: true,
                 showFishShadow: true,
                 fishShadowAngle: fishingRuntime.fishShadowAngle,
+                fishThrashing: true,
                 time: elapsed,
               });
               if (fishingRuntime.phaseTimer >= fishingRuntime.biteWindow) {
                 bunnyAudio.playFishEscape();
-                resetFishingToReady('It got away! Cast again for another bite.');
+                resetFishingToReady('Got away — cast again');
                 pushHudSnapshot(false);
               }
             } else if (fishingRuntime.phase === 'reeling') {
               fishingRuntime.phaseTimer += dt;
               fishingRuntime.thrashTimer -= dt;
+              const style = fishingRuntime.fishFightStyle;
+              const halfZone = fishingRuntime.greenZoneWidth * 0.5;
               if (fishingRuntime.thrashTimer <= 0) {
                 fishingRuntime.fishThrashing = !fishingRuntime.fishThrashing;
-                fishingRuntime.thrashTimer = fishingRuntime.fishThrashing
-                  ? 0.65 + Math.random() * 0.55
-                  : 1.35 + Math.random() * 0.85;
                 if (fishingRuntime.fishThrashing) {
-                  fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, false);
-                  fishingRuntime.statusMessage = 'Fish is splashing! Ease off briefly if tension turns red!';
+                  fishingRuntime.thrashTimer =
+                    style === 'gentle'
+                      ? 0.55 + Math.random() * 0.3
+                      : style === 'darter'
+                        ? 0.7 + Math.random() * 0.4
+                        : 0.9 + Math.random() * 0.45;
+                  // Subtle sweet-spot shift on livelier fish so keeping it in the green feels dynamic & fun
+                  if (style !== 'gentle') {
+                    const minC = Math.max(0.36, halfZone + 0.16);
+                    const maxC = Math.min(0.64, 0.8 - halfZone);
+                    fishingRuntime.greenZoneTargetCenter =
+                      minC + Math.random() * Math.max(0.04, maxC - minC);
+                  }
+                  fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, style === 'heavy');
                 } else {
-                  fishingRuntime.statusMessage = 'Fish tired out — hold to reel it in!';
+                  fishingRuntime.thrashTimer =
+                    style === 'gentle'
+                      ? 1.45 + Math.random() * 0.45
+                      : style === 'darter'
+                        ? 1.05 + Math.random() * 0.45
+                        : 1.2 + Math.random() * 0.45;
+                  if (style === 'darter') {
+                    const minC = Math.max(0.38, halfZone + 0.18);
+                    const maxC = Math.min(0.62, 0.78 - halfZone);
+                    fishingRuntime.greenZoneTargetCenter =
+                      minC + Math.random() * Math.max(0.04, maxC - minC);
+                  }
+                }
+              }
+
+              // Smoothly glide the green sweet spot toward its target center
+              const curCenter = (fishingRuntime.greenZoneMin + fishingRuntime.greenZoneMax) * 0.5;
+              const nextCenter =
+                curCenter + (fishingRuntime.greenZoneTargetCenter - curCenter) * Math.min(1, dt * 1.9);
+              fishingRuntime.greenZoneMin = Math.max(0.18, nextCenter - halfZone);
+              fishingRuntime.greenZoneMax = Math.min(0.81, nextCenter + halfZone);
+
+              // Spawn lively surface wake ripples while the fish is surging
+              if (fishingRuntime.fishThrashing) {
+                fishingRuntime.thrashWakeCooldown -= dt;
+                if (fishingRuntime.thrashWakeCooldown <= 0) {
+                  fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, false);
+                  fishingRuntime.thrashWakeCooldown = style === 'darter' ? 0.34 : 0.45;
                 }
               }
 
               const fight = fishingRuntime.hookedFightStrength;
+              const rodEaseFactor = 0.85 + rod.tensionEase * 0.15;
+              // Holding pushes the gauge pointer clockwise; releasing eases it counterclockwise.
+              // When the fish surges/thrashes, it adds extra pull upward so the player feathers hold/release!
+              const surgePush = fishingRuntime.fishThrashing
+                ? (style === 'heavy' ? 0.28 : style === 'darter' ? 0.22 : 0.12) * (0.72 + fight * 0.45)
+                : 0;
               if (fishingRuntime.actionHeld) {
-                const pullRate =
-                  (fishingRuntime.fishThrashing ? 0.17 : 0.36) * (0.92 + rod.tensionEase * 0.12);
-                fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + pullRate * dt);
-                const tensionRate =
-                  ((fishingRuntime.fishThrashing ? 0.54 : 0.2) * (0.65 + fight * 0.5)) /
-                  rod.tensionEase;
-                fishingRuntime.reelTension = Math.min(1, fishingRuntime.reelTension + tensionRate * dt);
+                const climbRate = (0.54 + surgePush) / Math.max(0.95, rod.tensionEase * 0.92);
+                fishingRuntime.reelTension = Math.min(1, fishingRuntime.reelTension + climbRate * dt);
+              } else {
+                // Releasing drops the pointer back smoothly; slight fish tug resists a bit during heavy surges
+                const fallRate = Math.max(0.28, 0.58 * rodEaseFactor - surgePush * 0.42);
+                fishingRuntime.reelTension = Math.max(0, fishingRuntime.reelTension - fallRate * dt);
+              }
+
+              // Check if pointer is inside the green sweet spot!
+              const inGreen =
+                fishingRuntime.reelTension >= fishingRuntime.greenZoneMin &&
+                fishingRuntime.reelTension <= fishingRuntime.greenZoneMax;
+              fishingRuntime.inGreenZone = inGreen;
+
+              if (inGreen) {
+                const greenReelRate =
+                  (style === 'gentle' ? 0.44 : style === 'heavy' ? 0.34 : 0.39) *
+                  (0.92 + rod.tensionEase * 0.12);
+                fishingRuntime.reelProgress = Math.min(
+                  1,
+                  fishingRuntime.reelProgress + greenReelRate * dt,
+                );
                 fishingRuntime.reelTickCooldown -= dt;
                 if (fishingRuntime.reelTickCooldown <= 0) {
                   bunnyAudio.playFishReelTick(fishingRuntime.reelTension);
-                  fishingRuntime.reelTickCooldown = 0.12;
+                  fishingRuntime.reelTickCooldown = 0.115;
                 }
+                fishingRuntime.statusMessage = 'In the green — reeling in!';
+              } else if (fishingRuntime.reelTension >= 0.84) {
+                fishingRuntime.statusMessage = 'Release — too tight!';
+              } else if (fishingRuntime.reelTension < fishingRuntime.greenZoneMin) {
+                if (fishingRuntime.reelTension < 0.14) {
+                  fishingRuntime.reelProgress = Math.max(0.02, fishingRuntime.reelProgress - dt * 0.035);
+                } else {
+                  fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + dt * 0.035);
+                }
+                fishingRuntime.statusMessage = 'Hold to climb into green';
               } else {
-                fishingRuntime.reelTension = Math.max(
-                  0,
-                  fishingRuntime.reelTension - dt * (0.62 * rod.tensionEase),
-                );
-                if (fishingRuntime.fishThrashing) {
-                  fishingRuntime.reelProgress = Math.max(0.02, fishingRuntime.reelProgress - dt * 0.04);
-                }
+                // Narrow buffer between green max and red danger zone
+                fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + dt * 0.05);
+                fishingRuntime.statusMessage = 'Ease off back to green';
               }
 
-              if (fishingRuntime.reelTension >= 0.97) {
+              if (fishingRuntime.reelTension >= 0.94) {
                 fishingRuntime.overTensionTimer += dt;
-                if (fishingRuntime.overTensionTimer >= 0.88) {
+                if (fishingRuntime.overTensionTimer >= 1.15) {
                   bunnyAudio.playFishEscape();
-                  resetFishingToReady('Line snapped! Release briefly when tension hits red.');
+                  resetFishingToReady('Line snapped — stay in the green');
                   pushHudSnapshot(false);
                 }
               } else {
-                fishingRuntime.overTensionTimer = Math.max(0, fishingRuntime.overTensionTimer - dt * 2.0);
+                fishingRuntime.overTensionTimer = Math.max(0, fishingRuntime.overTensionTimer - dt * 2.2);
               }
 
-              // Glide bobber & fighting fish shadow smoothly toward the shoreline as reelProgress grows
-              const shoreStopX = playerPos.x + Math.sin(playerYaw) * 2.4;
-              const shoreStopZ = playerPos.z + Math.cos(playerYaw) * 2.4;
+              // Species-distinct lateral darting & pulling motion in the water!
+              const shoreStopX = playerPos.x + Math.sin(playerYaw) * 2.2;
+              const shoreStopZ = playerPos.z + Math.cos(playerYaw) * 2.2;
               const pullT = fishingRuntime.reelProgress;
-              const wiggle = fishingRuntime.fishThrashing ? Math.sin(elapsed * 22) * 0.45 : Math.sin(elapsed * 7) * 0.16;
+              const dartAmp =
+                style === 'darter'
+                  ? fishingRuntime.fishThrashing
+                    ? 0.82
+                    : 0.25
+                  : style === 'heavy'
+                    ? fishingRuntime.fishThrashing
+                      ? 0.52
+                      : 0.18
+                    : 0.22;
+              const dartFreq = style === 'darter' ? 14 : style === 'heavy' ? 6.5 : 9;
+              const wiggle = Math.sin(elapsed * dartFreq) * dartAmp;
               const perpX = Math.cos(playerYaw);
               const perpZ = -Math.sin(playerYaw);
               fishingRuntime.bobberX =
                 fishingRuntime.castTargetX + (shoreStopX - fishingRuntime.castTargetX) * pullT + perpX * wiggle;
               fishingRuntime.bobberZ =
                 fishingRuntime.castTargetZ + (shoreStopZ - fishingRuntime.castTargetZ) * pullT + perpZ * wiggle;
-              fishingRuntime.fishShadowAngle += dt * (fishingRuntime.fishThrashing ? 7.5 : 3.2);
+              fishingRuntime.fishShadowAngle += dt * (fishingRuntime.fishThrashing ? 8.2 : 3.4);
 
               fishingVisuals.setBobberState({
                 visible: true,
@@ -6565,15 +6827,16 @@ export function mountBunnyburrowEngine(
                 y: RIVER_WATER_Y + 0.02,
                 z: fishingRuntime.bobberZ,
                 lineStart: _rodTipPos,
-                submerge: fishingRuntime.fishThrashing ? 0.72 : 0.38,
+                submerge: fishingRuntime.fishThrashing ? 0.78 : 0.36,
+                tension: fishingRuntime.reelTension,
                 showBiteAlert: false,
                 showFishShadow: true,
                 fishShadowAngle: fishingRuntime.fishShadowAngle,
+                fishThrashing: fishingRuntime.fishThrashing,
                 time: elapsed,
               });
 
               if (fishingRuntime.reelProgress >= 1 && fishingRuntime.hookedPreviewCatch) {
-                // LANDED THE CATCH!
                 const caught = fishingRuntime.hookedPreviewCatch;
                 const usedBait = getActiveBaitForFishing();
                 if (usedBait !== 'none') {
@@ -6589,14 +6852,20 @@ export function mountBunnyburrowEngine(
                 fishingRuntime.pendingCatch = caught;
                 fishingRuntime.phase = 'caught';
                 fishingRuntime.actionHeld = false;
-                fishingRuntime.statusMessage = `Landed ${caught.name}!`;
+                fishingRuntime.canvasFishingHeld = false;
+                fishingRuntime.statusMessage = `Caught ${caught.name}!`;
                 fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, true);
+                fishingVisuals.startCaughtShowcase({
+                  speciesId: caught.speciesId,
+                  startX: fishingRuntime.bobberX,
+                  startZ: fishingRuntime.bobberZ,
+                });
                 collectibles.spawnEffectBurst(
-                  playerPos.x + Math.sin(playerYaw) * 1.4,
-                  playerPos.y + 1.1,
-                  playerPos.z + Math.cos(playerYaw) * 1.4,
+                  playerPos.x + Math.sin(playerYaw) * 1.25,
+                  playerPos.y + 1.25,
+                  playerPos.z + Math.cos(playerYaw) * 1.25,
                   caught.rarity === 'legendary' || caught.rarity === 'epic' ? 'golden_carrot' : 'clover',
-                  16,
+                  14,
                 );
                 bunnyAudio.playFishCatch(caught.rarity, caught.speciesId === 'squeaky_duck');
                 fishingVisuals.setBobberState({
@@ -6606,9 +6875,11 @@ export function mountBunnyburrowEngine(
                   z: 0,
                   lineStart: _rodTipPos,
                   submerge: 0,
+                  tension: 0,
                   showBiteAlert: false,
                   showFishShadow: false,
                   fishShadowAngle: 0,
+                  fishThrashing: false,
                   time: elapsed,
                 });
                 pushHudSnapshot(false);
@@ -6616,6 +6887,7 @@ export function mountBunnyburrowEngine(
             }
           }
         } else {
+          fishingVisuals.clearCaughtShowcase();
           fishingVisuals.setRodVisible(false);
           fishingVisuals.setAimPreview(false, _rodTipPos, 0, 0, false, false, elapsed);
         }

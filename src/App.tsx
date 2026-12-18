@@ -886,36 +886,44 @@ export default function App() {
         </div>
       )}
 
-      {/* Semantic HUD Overlay + In-Flow Zero-Overlap Alert Slot */}
-      <TopHud
-        hud={hud}
-        isTouchMode={isTouchMode}
-        user={user}
-        alertSlot={
-          activeModal === 'none' && activeCostumeUnlock ? (
-            <CostumeUnlockToast
-              event={activeCostumeUnlock}
-              appearance={appearance}
-              onWearNow={handleWearUnlockedCostume}
-              onDismiss={() => setActiveCostumeUnlock(null)}
-            />
-          ) : !activeCostumeUnlock && activeToast ? (
+      {/* Semantic HUD Overlay + In-Flow Zero-Overlap Alert Slot (hidden during active fishing to reduce clutter) */}
+      {!hud.activeFishing ? (
+        <TopHud
+          hud={hud}
+          isTouchMode={isTouchMode}
+          user={user}
+          alertSlot={
+            activeModal === 'none' && activeCostumeUnlock ? (
+              <CostumeUnlockToast
+                event={activeCostumeUnlock}
+                appearance={appearance}
+                onWearNow={handleWearUnlockedCostume}
+                onDismiss={() => setActiveCostumeUnlock(null)}
+              />
+            ) : !activeCostumeUnlock && activeToast ? (
+              <ToastFeed toast={activeToast} />
+            ) : null
+          }
+          onOpenBackpack={() => setActiveModal((m) => (m === 'backpack' ? 'none' : 'backpack'))}
+          onOpenJournal={() => {
+            setJournalInitialPage('bunnies');
+            setActiveModal((m) => (m === 'journal' ? 'none' : 'journal'));
+          }}
+          onOpenMap={() => setActiveModal((m) => (m === 'map' ? 'none' : 'map'))}
+          onOpenProjects={() => setActiveModal((m) => (m === 'projects' ? 'none' : 'projects'))}
+          onOpenCustomize={() =>
+            setActiveModal((m) => (m === 'customize' ? 'none' : 'customize'))
+          }
+          onOpenPause={() => setActiveModal((m) => (m === 'pause' ? 'none' : 'pause'))}
+          onTrackGoal={(goalId) => engineRef.current?.setTrackedGoal(goalId)}
+        />
+      ) : (
+        activeModal === 'none' && activeToast && (
+          <div className="pointer-events-none fixed right-3 top-14 z-35 flex w-[236px] max-w-[calc(100vw-24px)] flex-col items-end sm:right-4 sm:top-16 sm:w-[272px]">
             <ToastFeed toast={activeToast} />
-          ) : null
-        }
-        onOpenBackpack={() => setActiveModal((m) => (m === 'backpack' ? 'none' : 'backpack'))}
-        onOpenJournal={() => {
-          setJournalInitialPage('bunnies');
-          setActiveModal((m) => (m === 'journal' ? 'none' : 'journal'));
-        }}
-        onOpenMap={() => setActiveModal((m) => (m === 'map' ? 'none' : 'map'))}
-        onOpenProjects={() => setActiveModal((m) => (m === 'projects' ? 'none' : 'projects'))}
-        onOpenCustomize={() =>
-          setActiveModal((m) => (m === 'customize' ? 'none' : 'customize'))
-        }
-        onOpenPause={() => setActiveModal((m) => (m === 'pause' ? 'none' : 'pause'))}
-        onTrackGoal={(goalId) => engineRef.current?.setTrackedGoal(goalId)}
-      />
+          </div>
+        )
+      )}
 
       {/* Desktop radar & keyboard bar OR Mobile touch thumbstick & buttons */}
       {isTouchMode ? (
@@ -931,7 +939,7 @@ export default function App() {
         )
       ) : (
         <>
-          {!hud.currentInteriorId && (
+          {!hud.currentInteriorId && !hud.activeFishing && (
             <MiniMap
               hud={hud}
               minimized={miniMapMinimized}

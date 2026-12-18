@@ -615,8 +615,13 @@ export interface ActiveFishingState {
   biteWindow: number;
   perfectHook: boolean;
   reelProgress: number; // 0..1
-  reelTension: number; // 0..1
+  reelTension: number; // 0..1 (position along the curved gauge)
+  greenZoneMin: number; // 0..1 start of green reeling sweet spot
+  greenZoneMax: number; // 0..1 end of green reeling sweet spot
+  inGreenZone: boolean; // true when pointer is inside the green zone
   fishThrashing: boolean;
+  isReelingHeld: boolean;
+  fishFightStyle: 'gentle' | 'darter' | 'heavy';
   statusMessage: string | null;
   biggerFishDirection: 'left' | 'right' | 'ahead' | 'hotspot_locked' | 'none';
   biggerFishLabel: string;
