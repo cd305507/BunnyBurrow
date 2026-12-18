@@ -28,7 +28,8 @@ export interface InteriorActivityDef {
     | 'weave_crown'
     | 'warm_hearth'
     | 'alpine_cocoa'
-    | 'spiced_cider';
+    | 'spiced_cider'
+    | 'minigames_hub';
   cooldownSec: number;
 }
 
@@ -43,7 +44,8 @@ export const INTERIOR_ACTIVITIES: InteriorActivityDef[] = [
   // Poppy's Garden Cottage
   { id: 'garden_water', interiorId: 'poppy_cottage', label: 'Water Clover Sprouts (+1 Clover)', localX: -1.35, localZ: -6.1, kind: 'water_sprouts', cooldownSec: 32 },
   { id: 'garden_rack', interiorId: 'poppy_cottage', label: 'Smell Garden Blossoms', localX: -4.8, localZ: -5.2, kind: 'smell_flowers', cooldownSec: 12 },
-  // Oliver's Den
+  // Oliver's Den (Explorer Building + Mini-Games Arcade Hub!)
+  { id: 'explorer_minigames_hub', interiorId: 'oliver_cottage', label: 'Mini-Games Arcade Board (Play All Games)', localX: 4.9, localZ: -1.35, kind: 'minigames_hub', cooldownSec: 0 },
   { id: 'explorer_map', interiorId: 'oliver_cottage', label: 'Study Valley Map Table', localX: 0.6, localZ: -4.9, kind: 'map', cooldownSec: 0 },
   { id: 'explorer_chest', interiorId: 'oliver_cottage', label: 'Open Trail Supply Chest', localX: -4.6, localZ: -4.8, kind: 'explorer_chest', cooldownSec: 40 },
   // Windmill Millhouse
@@ -883,9 +885,47 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       addCollider(5.8, -4.8, 1.1);
       addCollider(-5.8, -5.8, 1.0);
 
+      // Explorer's Mini-Games Arcade Board & Trophy Kiosk (right wall!)
+      const arcadeGroup = new THREE.Group();
+      arcadeGroup.position.set(6.55, 0, -1.35);
+      arcadeGroup.rotation.y = -Math.PI / 2;
+      const kioskBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 1.15, 0.78)), materials.woodTimber);
+      kioskBase.position.set(0, 0.575, 0);
+      const kioskBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.72, 1.95, 0.22)), materials.woodPlank);
+      kioskBack.position.set(0, 2.05, -0.26);
+      const kioskTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.86, 0.22, 0.42)), goldGlossMat);
+      kioskTrim.position.set(0, 3.06, -0.18);
+      // 3 colorful glowing mini-game screen tiles + playful joystick knobs on counter
+      const screenColors = [0x46c978, 0x38bdf8, 0xffa834];
+      screenColors.forEach((hex, si) => {
+        const screen = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.68, 0.88, 0.08)),
+          trackMat(
+            new THREE.MeshStandardMaterial({
+              color: hex,
+              emissive: hex,
+              emissiveIntensity: 0.42,
+              roughness: 0.28,
+            }),
+          ),
+        );
+        screen.position.set((si - 1) * 0.82, 2.05, -0.13);
+        const stick = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 6)), ironMat);
+        stick.position.set((si - 1) * 0.76, 1.24, 0.14);
+        const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 8)), bookColors[si % bookColors.length]);
+        knob.position.set((si - 1) * 0.76, 1.37, 0.14);
+        arcadeGroup.add(screen, stick, knob);
+      });
+      const arcadeStar = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.24, 0)), goldGlossMat);
+      arcadeStar.position.set(0, 3.42, -0.18);
+      arcadeGroup.add(kioskBase, kioskBack, kioskTrim, arcadeStar);
+      room.add(arcadeGroup);
+      spinningProps.push({ interiorId: door.id, mesh: arcadeStar, speedY: 1.1, angleY: 0, angleZ: 0 });
+      addCollider(6.4, -1.35, 1.15);
+
       // Bookshelf & Seating Corner
       addFilledBookcase(-6.4, 0.8, Math.PI / 2);
-      addTeaTable(4.8, 2.4);
+      addTeaTable(4.8, 2.8);
 
       // Quest showcase: 'oliver_tonic'
       const tonicGroup = new THREE.Group();

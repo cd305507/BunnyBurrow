@@ -89,7 +89,7 @@ interface BulbInstance {
   y: number;
   z: number;
   scale: number;
-  colorHex: number;
+  colorIdx: number; // 0..4 festive color index
   channel: 0 | 1; // Alternating twinkle channels
 }
 
@@ -101,20 +101,24 @@ interface OrnamentInstance {
   colorHex: number;
 }
 
-const FESTIVE_BULB_COLORS = [
-  0xff4d5a, // warm holiday red
-  0xffd54f, // warm golden white
-  0x34d399, // festive emerald
-  0x60a5fa, // icy winter blue
-  0xfff3c4, // cozy candle white
+const FESTIVE_BULB_PALETTE: Array<{
+  color: number;
+  emissive: number;
+  halo: string;
+}> = [
+  { color: 0xff2b3e, emissive: 0xff1a2e, halo: 'rgba(255, 52, 74, 0.88)' }, // Ruby Red
+  { color: 0xffc41f, emissive: 0xff9f0a, halo: 'rgba(255, 206, 56, 0.88)' }, // Warm Gold
+  { color: 0x22e064, emissive: 0x10b84a, halo: 'rgba(46, 224, 108, 0.85)' }, // Festive Emerald
+  { color: 0x33b5ff, emissive: 0x1284ff, halo: 'rgba(62, 182, 255, 0.85)' }, // Frosty Ice Blue
+  { color: 0xfff0b8, emissive: 0xffcc55, halo: 'rgba(255, 238, 178, 0.88)' }, // Warm Candlelight
 ];
 
 const ORNAMENT_COLORS = [0xd92638, 0xf5c542, 0x2563eb, 0xe2e8f0, 0x16a34a];
 
 /** Verified clear plaza & landmark coordinates for featured Holiday Trees */
 export const HOLIDAY_TREE_SPOTS: Array<{ x: number; z: number; scale: number; label: string }> = [
-  { x: -10.5, z: -10.5, scale: 1.25, label: 'Cloverfield Square Grand Tree' },
-  { x: 73.5, z: 24.0, scale: 0.96, label: 'Buttercup Meadow Barn Tree' },
+  { x: -13.5, z: -13.5, scale: 1.25, label: 'Cloverfield Square Grand Tree' },
+  { x: 75.5, z: 24.0, scale: 0.96, label: 'Buttercup Meadow Barn Tree' },
   { x: -136.0, z: -116.0, scale: 1.0, label: 'Pinecrest Alpine Tree' },
 ];
 
@@ -143,6 +147,37 @@ function createCandyCaneTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createLightHaloTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+  grad.addColorStop(0.28, 'rgba(255,255,255,0.58)');
+  grad.addColorStop(0.65, 'rgba(255,255,255,0.16)');
+  grad.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Sculpted C9 vintage Christmas light bulb geometry (pointing slightly downward from socket!) */
+function createC9BulbGeometry(): THREE.BufferGeometry {
+  const pts: THREE.Vector2[] = [
+    new THREE.Vector2(0.0, -1.55), // Glass tip pointing down
+    new THREE.Vector2(0.42, -1.12),
+    new THREE.Vector2(0.76, -0.42),
+    new THREE.Vector2(0.84, 0.16),
+    new THREE.Vector2(0.66, 0.66),
+    new THREE.Vector2(0.46, 0.92),
+    new THREE.Vector2(0.0, 0.96),
+  ];
+  return new THREE.LatheGeometry(pts, 10);
+}
+
 export function createSeasonalDecorSystem(): SeasonalDecorSystem {
   const root = new THREE.Group();
   root.name = 'SeasonalDecorRoot';
@@ -164,25 +199,30 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
   let activeTheme: SeasonalThemeId = resolveEffectiveSeasonTheme(preference);
 
   let christmasGroup: THREE.Group | null = null;
-  let bulbMatA: THREE.MeshStandardMaterial | null = null;
-  let bulbMatB: THREE.MeshStandardMaterial | null = null;
+  const bulbMatsChannelA: THREE.MeshStandardMaterial[] = [];
+  const bulbMatsChannelB: THREE.MeshStandardMaterial[] = [];
+  let haloMatA: THREE.PointsMaterial | null = null;
+  let haloMatB: THREE.PointsMaterial | null = null;
   const starToppers: THREE.Object3D[] = [];
 
   const buildChristmasDecor = (): THREE.Group => {
     const group = new THREE.Group();
     group.name = 'ChristmasDecorGroup';
 
+    bulbMatsChannelA.length = 0;
+    bulbMatsChannelB.length = 0;
     const bulbs: BulbInstance[] = [];
     const ornaments: OrnamentInstance[] = [];
+    const wireSegments: number[] = [];
 
-    const pushBulb = (x: number, y: number, z: number, idx: number, scale = 0.105) => {
+    const pushBulb = (x: number, y: number, z: number, idx: number, scale = 0.125) => {
       bulbs.push({
         x,
         y,
         z,
         scale,
-        colorHex: FESTIVE_BULB_COLORS[idx % FESTIVE_BULB_COLORS.length],
-        channel: (idx % 2) as 0 | 1,
+        colorIdx: Math.abs(idx) % FESTIVE_BULB_PALETTE.length,
+        channel: (Math.abs(idx) % 2) as 0 | 1,
       });
     };
 
@@ -194,16 +234,25 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       y2: number,
       z2: number,
       count: number,
-      sag = 0.14,
+      sag = 0.18,
       offsetIdx = 0,
-      scale = 0.105,
+      scale = 0.125,
     ) => {
+      let prevX = x1;
+      let prevY = y1;
+      let prevZ = z1;
       for (let i = 0; i <= count; i++) {
         const t = count > 0 ? i / count : 0.5;
         const x = x1 + (x2 - x1) * t;
         const z = z1 + (z2 - z1) * t;
         const sagY = Math.sin(t * Math.PI) * sag;
         const y = y1 + (y2 - y1) * t - sagY;
+        if (i > 0) {
+          wireSegments.push(prevX, prevY + scale * 1.05, prevZ, x, y + scale * 1.05, z);
+        }
+        prevX = x;
+        prevY = y;
+        prevZ = z;
         pushBulb(x, y, z, i + offsetIdx, scale);
       }
     };
@@ -228,7 +277,7 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       new THREE.MeshStandardMaterial({
         color: 0xffd54f,
         emissive: 0xd98a0b,
-        emissiveIntensity: 0.58,
+        emissiveIntensity: 0.65,
         roughness: 0.22,
         metalness: 0.72,
       }),
@@ -241,6 +290,12 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
     );
     const giftPurpleMat = trackMat(
       new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.48 }),
+    );
+    const socketMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x11361f, roughness: 0.72, metalness: 0.15 }),
+    );
+    const wireMat = trackMat(
+      new THREE.LineBasicMaterial({ color: 0x153d22, transparent: true, opacity: 0.9 }),
     );
     const candyTex = createCandyCaneTexture();
     textures.push(candyTex);
@@ -314,75 +369,84 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
         localToWorld(b.x, baseY, b.z, b.rotation, s, lx, ly, lz);
 
       if (b.kind === 'cottage') {
-        // Eave perimeter lights around all 4 walls (cottage footprint ~4.8x3.8, eave y~3.15)
         const eaveY = 3.12;
-        const hw = 2.62;
-        const hd = 2.18;
+        const hw = 2.66;
+        const hd = 2.22;
         const cFL = pt(-hw, eaveY, hd);
         const cFR = pt(hw, eaveY, hd);
         const cBR = pt(hw, eaveY, -hd);
         const cBL = pt(-hw, eaveY, -hd);
-        addLightStrand(cFL[0], cFL[1], cFL[2], cFR[0], cFR[1], cFR[2], 9, 0.12, strandSeed++);
-        addLightStrand(cFR[0], cFR[1], cFR[2], cBR[0], cBR[1], cBR[2], 7, 0.12, strandSeed++);
-        addLightStrand(cBR[0], cBR[1], cBR[2], cBL[0], cBL[1], cBL[2], 9, 0.12, strandSeed++);
-        addLightStrand(cBL[0], cBL[1], cBL[2], cFL[0], cFL[1], cFL[2], 7, 0.12, strandSeed++);
+        addLightStrand(cFL[0], cFL[1], cFL[2], cFR[0], cFR[1], cFR[2], 10, 0.18, strandSeed++, 0.125);
+        addLightStrand(cFR[0], cFR[1], cFR[2], cBR[0], cBR[1], cBR[2], 8, 0.18, strandSeed++, 0.125);
+        addLightStrand(cBR[0], cBR[1], cBR[2], cBL[0], cBL[1], cBL[2], 10, 0.18, strandSeed++, 0.125);
+        addLightStrand(cBL[0], cBL[1], cBL[2], cFL[0], cFL[1], cFL[2], 8, 0.18, strandSeed++, 0.125);
 
-        // Gable roof peak fairy lights on front & back
-        const peakF = pt(0, 5.15, hd + 0.1);
-        addLightStrand(cFL[0], cFL[1], cFL[2], peakF[0], peakF[1], peakF[2], 6, 0.04, strandSeed++);
-        addLightStrand(peakF[0], peakF[1], peakF[2], cFR[0], cFR[1], cFR[2], 6, 0.04, strandSeed++);
+        const peakF = pt(0, 5.15, hd + 0.12);
+        addLightStrand(cFL[0], cFL[1], cFL[2], peakF[0], peakF[1], peakF[2], 6, 0.06, strandSeed++, 0.12);
+        addLightStrand(peakF[0], peakF[1], peakF[2], cFR[0], cFR[1], cFR[2], 6, 0.06, strandSeed++, 0.12);
 
-        // Evergreen wreath with red bow above the front doorway
-        const wPos = pt(0, 2.65, hd - 0.18);
+        const wPos = pt(0, 2.65, hd - 0.16);
         addWreath(wPos[0], wPos[1], wPos[2], b.rotation, 1.05 * s);
       } else if (b.kind === 'burrow') {
-        // Cozy Home Burrow: glowing arch around round hobbit door + grassy hill roof halo
+        let prevArch: [number, number, number] | null = null;
         for (let i = 0; i <= 12; i++) {
           const a = (i / 12) * Math.PI;
-          const lx = Math.cos(a) * 1.65;
-          const ly = 0.85 + Math.sin(a) * 1.75;
-          const [wx, wy, wz] = pt(lx, ly, 3.05);
-          pushBulb(wx, wy, wz, i + strandSeed, 0.115);
+          const lx = Math.cos(a) * 1.68;
+          const ly = 0.85 + Math.sin(a) * 1.78;
+          const cur = pt(lx, ly, 3.08);
+          if (prevArch) wireSegments.push(prevArch[0], prevArch[1] + 0.12, prevArch[2], cur[0], cur[1] + 0.12, cur[2]);
+          prevArch = cur;
+          pushBulb(cur[0], cur[1], cur[2], i + strandSeed, 0.13);
         }
+        let prevHalo: [number, number, number] | null = null;
+        let firstHalo: [number, number, number] | null = null;
         for (let i = 0; i < 18; i++) {
           const a = (i / 18) * Math.PI * 2;
-          const [wx, wy, wz] = pt(Math.cos(a) * 3.85, 2.35 + Math.sin(a * 2) * 0.22, Math.sin(a) * 3.15);
-          pushBulb(wx, wy, wz, i + 3, 0.11);
+          const cur = pt(Math.cos(a) * 3.85, 2.38 + Math.sin(a * 2) * 0.22, Math.sin(a) * 3.15);
+          if (prevHalo) wireSegments.push(prevHalo[0], prevHalo[1] + 0.12, prevHalo[2], cur[0], cur[1] + 0.12, cur[2]);
+          else firstHalo = cur;
+          prevHalo = cur;
+          pushBulb(cur[0], cur[1], cur[2], i + 3, 0.125);
+        }
+        if (prevHalo && firstHalo) {
+          wireSegments.push(prevHalo[0], prevHalo[1] + 0.12, prevHalo[2], firstHalo[0], firstHalo[1] + 0.12, firstHalo[2]);
         }
         const [rx, ry, rz] = pt(0, 2.62, 3.15);
         addWreath(rx, ry, rz, b.rotation, 1.15 * s);
       } else if (b.kind === 'well') {
-        // Stone Wishing Well roof eaves
         const eY = 2.85;
         const c1 = pt(-1.25, eY, 1.25);
         const c2 = pt(1.25, eY, 1.25);
         const c3 = pt(1.25, eY, -1.25);
         const c4 = pt(-1.25, eY, -1.25);
-        addLightStrand(c1[0], c1[1], c1[2], c2[0], c2[1], c2[2], 5, 0.08, strandSeed++);
-        addLightStrand(c2[0], c2[1], c2[2], c3[0], c3[1], c3[2], 5, 0.08, strandSeed++);
-        addLightStrand(c3[0], c3[1], c3[2], c4[0], c4[1], c4[2], 5, 0.08, strandSeed++);
-        addLightStrand(c4[0], c4[1], c4[2], c1[0], c1[1], c1[2], 5, 0.08, strandSeed++);
+        addLightStrand(c1[0], c1[1], c1[2], c2[0], c2[1], c2[2], 5, 0.12, strandSeed++, 0.115);
+        addLightStrand(c2[0], c2[1], c2[2], c3[0], c3[1], c3[2], 5, 0.12, strandSeed++, 0.115);
+        addLightStrand(c3[0], c3[1], c3[2], c4[0], c4[1], c4[2], 5, 0.12, strandSeed++, 0.115);
+        addLightStrand(c4[0], c4[1], c4[2], c1[0], c1[1], c1[2], 5, 0.12, strandSeed++, 0.115);
       } else if (b.kind === 'stall' || b.kind === 'order_board' || b.kind === 'brigade_post') {
-        // Canopy front & side string lights
         const eY = b.kind === 'brigade_post' ? 3.2 : 2.95;
-        const hw = b.kind === 'brigade_post' ? 1.45 : 2.15;
-        const hd = b.kind === 'brigade_post' ? 1.0 : 1.35;
+        const hw = b.kind === 'brigade_post' ? 1.48 : 2.18;
+        const hd = b.kind === 'brigade_post' ? 1.02 : 1.38;
         const fL = pt(-hw, eY, hd);
         const fR = pt(hw, eY, hd);
         const bR = pt(hw, eY, -hd);
         const bL = pt(-hw, eY, -hd);
-        addLightStrand(fL[0], fL[1], fL[2], fR[0], fR[1], fR[2], 7, 0.1, strandSeed++);
-        addLightStrand(bL[0], bL[1], bL[2], bR[0], bR[1], bR[2], 7, 0.1, strandSeed++);
+        addLightStrand(fL[0], fL[1], fL[2], fR[0], fR[1], fR[2], 8, 0.14, strandSeed++, 0.12);
+        addLightStrand(bL[0], bL[1], bL[2], bR[0], bR[1], bR[2], 8, 0.14, strandSeed++, 0.12);
         const wPos = pt(0, eY - 0.1, hd + 0.08);
         addWreath(wPos[0], wPos[1], wPos[2], b.rotation, 0.85);
       } else if (b.kind === 'windmill') {
-        // Twinkling spiral lights around the Blossom Windmill tower
-        for (let i = 0; i < 24; i++) {
-          const t = i / 23;
+        let prevW: [number, number, number] | null = null;
+        for (let i = 0; i < 28; i++) {
+          const t = i / 27;
           const a = t * Math.PI * 4.5;
-          const r = (2.35 - t * 0.72) * s;
-          const y = baseY + (1.2 + t * 5.6) * s;
-          pushBulb(b.x + Math.cos(a) * r, y, b.z + Math.sin(a) * r, i, 0.12);
+          const r = (2.38 - t * 0.72) * s;
+          const wx = b.x + Math.cos(a) * r;
+          const wy = baseY + (1.2 + t * 5.6) * s;
+          const wz = b.z + Math.sin(a) * r;
+          if (prevW) wireSegments.push(prevW[0], prevW[1] + 0.12, prevW[2], wx, wy + 0.12, wz);
+          prevW = [wx, wy, wz];
+          pushBulb(wx, wy, wz, i, 0.135);
         }
       }
     }
@@ -394,22 +458,20 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       const bx = MEADOW_BARN_POS.x;
       const bz = MEADOW_BARN_POS.z;
       const by = getTerrainHeight(bx, bz);
-      // Barn roof eaves & front gambrel lights
-      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 14, 0.14, 1, 0.13);
-      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz - 4.4, 14, 0.14, 2, 0.13);
-      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx - 4.4, by + 3.8, bz + 4.4, 12, 0.14, 3, 0.13);
-      addLightStrand(bx + 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz + 4.4, 12, 0.14, 4, 0.13);
-      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx, by + 6.8, bz + 4.4, 8, 0.05, 5, 0.13);
-      addLightStrand(bx, by + 6.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 8, 0.05, 6, 0.13);
+      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 15, 0.2, 1, 0.145);
+      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz - 4.4, 15, 0.2, 2, 0.145);
+      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx - 4.4, by + 3.8, bz + 4.4, 13, 0.2, 3, 0.145);
+      addLightStrand(bx + 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz + 4.4, 13, 0.2, 4, 0.145);
+      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx, by + 6.8, bz + 4.4, 8, 0.08, 5, 0.145);
+      addLightStrand(bx, by + 6.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 8, 0.08, 6, 0.145);
       addWreath(bx, by + 4.5, bz + 4.35, 0, 1.65);
 
-      // Silo crown lights
       const sx = bx + 5.2;
       const sz = bz - 2.2;
       const sy = getTerrainHeight(sx, sz);
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2;
-        pushBulb(sx + Math.cos(a) * 2.05, sy + 6.8, sz + Math.sin(a) * 2.05, i, 0.12);
+        pushBulb(sx + Math.cos(a) * 2.08, sy + 6.8, sz + Math.sin(a) * 2.08, i, 0.135);
       }
     }
 
@@ -418,10 +480,10 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       const tx = TOAD_TACKLE_POS.x;
       const tz = TOAD_TACKLE_POS.z;
       const ty = getTerrainHeight(tx, tz);
-      addLightStrand(tx - 2.6, ty + 3.1, tz + 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 9, 0.1, 2);
-      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz - 2.2, 9, 0.1, 4);
-      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx - 2.6, ty + 3.1, tz + 2.2, 7, 0.1, 1);
-      addLightStrand(tx + 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 7, 0.1, 3);
+      addLightStrand(tx - 2.6, ty + 3.1, tz + 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 9, 0.14, 2, 0.125);
+      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz - 2.2, 9, 0.14, 4, 0.125);
+      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx - 2.6, ty + 3.1, tz + 2.2, 7, 0.14, 1, 0.125);
+      addLightStrand(tx + 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 7, 0.14, 3, 0.125);
       addWreath(tx, ty + 2.75, tz + 2.25, 0, 1.0);
     }
 
@@ -434,10 +496,10 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
     pinecrestCabins.forEach(([cx, cz], ci) => {
       const cy = getTerrainHeight(cx, cz);
       const r = 2.65;
-      addLightStrand(cx - r, cy + 3.0, cz + r, cx + r, cy + 3.0, cz + r, 8, 0.1, ci);
-      addLightStrand(cx - r, cy + 3.0, cz - r, cx + r, cy + 3.0, cz - r, 8, 0.1, ci + 2);
-      addLightStrand(cx - r, cy + 3.0, cz - r, cx - r, cy + 3.0, cz + r, 8, 0.1, ci + 1);
-      addLightStrand(cx + r, cy + 3.0, cz - r, cx + r, cy + 3.0, cz + r, 8, 0.1, ci + 3);
+      addLightStrand(cx - r, cy + 3.0, cz + r, cx + r, cy + 3.0, cz + r, 8, 0.14, ci, 0.125);
+      addLightStrand(cx - r, cy + 3.0, cz - r, cx + r, cy + 3.0, cz - r, 8, 0.14, ci + 2, 0.125);
+      addLightStrand(cx - r, cy + 3.0, cz - r, cx - r, cy + 3.0, cz + r, 8, 0.14, ci + 1, 0.125);
+      addLightStrand(cx + r, cy + 3.0, cz - r, cx + r, cy + 3.0, cz + r, 8, 0.14, ci + 3, 0.125);
       addWreath(cx, cy + 2.5, cz + r + 0.05, 0, 1.05);
     });
 
@@ -487,7 +549,7 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
         const z1 = br.z + (hl * sinR + side * cosR);
         const x2 = br.x + (hl * cosR + side * sinR);
         const z2 = br.z + (-hl * sinR + side * cosR);
-        addLightStrand(x1, by, z1, x2, by, z2, 10, 0.16, bi * 3, 0.11);
+        addLightStrand(x1, by, z1, x2, by, z2, 11, 0.22, bi * 3, 0.125);
       }
     });
 
@@ -505,7 +567,6 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       const baseY = getTerrainHeight(spot.x, spot.z);
       const s = spot.scale;
 
-      // Trunk & snowy tree skirt
       const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.44, 1.35, 10)), trunkMat);
       trunk.position.y = 0.68;
       trunk.castShadow = true;
@@ -516,7 +577,6 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       skirtTrim.position.y = 0.1;
       tg.add(trunk, skirt, skirtTrim);
 
-      // 5 lush layered spruce tiers with frosty tips
       const tiers: Array<[number, number, number]> = [
         [2.35, 1.95, 1.9],
         [1.92, 1.75, 3.05],
@@ -534,7 +594,6 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
         cone.receiveShadow = true;
         tg.add(cone);
 
-        // Soft snow frosting collar ring near bottom of each bough tier
         const snowCap = new THREE.Mesh(
           trackGeo(new THREE.TorusGeometry(r * 0.88, 0.08, 6, 16)),
           snowMat,
@@ -544,14 +603,12 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
         tg.add(snowCap);
       });
 
-      // Rotating golden star topper
       const star = new THREE.Mesh(starGeo, goldMat);
       star.scale.set(1.0, 1.25, 0.45);
       star.position.y = 6.72;
       tg.add(star);
       starToppers.push(star);
 
-      // Wrapped colorful presents tucked beneath the tree
       for (let g = 0; g < 6; g++) {
         const a = (g / 6) * Math.PI * 2 + tIdx * 0.6;
         const dist = 1.25 + (g % 2) * 0.42;
@@ -572,13 +629,20 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       tg.scale.setScalar(s);
       group.add(tg);
 
-      // Spiraled twinkling lights & shiny ornaments on this holiday tree (added to global instanced pools)
-      for (let i = 0; i < 48; i++) {
-        const t = i / 47;
-        const angle = t * Math.PI * 9.5 + tIdx;
-        const r = (2.15 * (1 - t * 0.8) + 0.14) * s;
-        const y = baseY + (1.2 + t * 5.05) * s;
-        pushBulb(spot.x + Math.cos(angle) * r, y, spot.z + Math.sin(angle) * r, i, 0.115 * s);
+      // Spiraled festive C9 garland lights with wire & shiny ornaments on this holiday tree
+      let prevTreePt: [number, number, number] | null = null;
+      for (let i = 0; i < 52; i++) {
+        const t = i / 51;
+        const angle = t * Math.PI * 10.0 + tIdx;
+        const r = (2.18 * (1 - t * 0.8) + 0.16) * s;
+        const bx = spot.x + Math.cos(angle) * r;
+        const by = baseY + (1.2 + t * 5.08) * s;
+        const bz = spot.z + Math.sin(angle) * r;
+        if (prevTreePt) {
+          wireSegments.push(prevTreePt[0], prevTreePt[1] + 0.11 * s, prevTreePt[2], bx, by + 0.11 * s, bz);
+        }
+        prevTreePt = [bx, by, bz];
+        pushBulb(bx, by, bz, i, 0.135 * s);
       }
       for (let o = 0; o < 26; o++) {
         const t = (o + 0.5) / 26;
@@ -589,7 +653,7 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
           x: spot.x + Math.cos(angle) * r,
           y,
           z: spot.z + Math.sin(angle) * r,
-          scale: 0.16 * s,
+          scale: 0.165 * s,
           colorHex: ORNAMENT_COLORS[o % ORNAMENT_COLORS.length],
         });
       }
@@ -624,14 +688,13 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       cg.rotation.y = rotY;
       group.add(cg);
 
-      // Hanging glowing star bulb at the candy cane tip
       const tipX = cx + Math.cos(rotY) * 0.64;
       const tipZ = cz - Math.sin(rotY) * 0.64;
-      pushBulb(tipX, cy + 2.66, tipZ, ci, 0.17);
+      pushBulb(tipX, cy + 2.66, tipZ, ci, 0.19);
     });
 
     // -------------------------------------------------------------------------
-    // 6. Twinkling Christmas Lights & Ornaments on Valley Trees (Batched InstancedMesh!)
+    // 6. Twinkling Christmas Lights & Ornaments on Valley Trees
     // -------------------------------------------------------------------------
     const sortedTrees = [...WORLD_LAYOUT.trees]
       .filter((t) => {
@@ -641,25 +704,28 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
         return dVillage < 78 || dBarn < 38 || dPine < 38;
       })
       .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))
-      .slice(0, 72);
+      .slice(0, 68);
 
     sortedTrees.forEach((tr, ti) => {
       const baseY = getTerrainHeight(tr.x, tr.z);
       const s = tr.scale;
       const isPine = tr.kind === 'pine';
-      const baseR = (isPine ? 1.8 : 2.05) * s;
+      const baseR = (isPine ? 1.84 : 2.08) * s;
       const minY = (isPine ? 1.9 : 2.8) * s;
       const heightSpan = (isPine ? 4.2 : 2.3) * s;
 
-      // 8 glowing bulbs spiraled around the canopy
+      let prevTr: [number, number, number] | null = null;
       for (let i = 0; i < 8; i++) {
         const frac = i / 7;
         const ang = frac * Math.PI * 3.4 + ti * 1.1;
         const r = isPine ? baseR * (1 - frac * 0.72) : baseR * Math.sin(0.35 + frac * 2.2);
-        const y = baseY + minY + frac * heightSpan;
-        pushBulb(tr.x + Math.cos(ang) * r, y, tr.z + Math.sin(ang) * r, ti + i, 0.125);
+        const bx = tr.x + Math.cos(ang) * r;
+        const by = baseY + minY + frac * heightSpan;
+        const bz = tr.z + Math.sin(ang) * r;
+        if (prevTr) wireSegments.push(prevTr[0], prevTr[1] + 0.12, prevTr[2], bx, by + 0.12, bz);
+        prevTr = [bx, by, bz];
+        pushBulb(bx, by, bz, ti + i, 0.14);
       }
-      // 4 colorful baubles on each decorated tree
       for (let o = 0; o < 4; o++) {
         const frac = (o + 0.5) / 4;
         const ang = o * 1.9 + ti * 0.7;
@@ -676,75 +742,148 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
     });
 
     // -------------------------------------------------------------------------
-    // 7. Build Batched InstancedMeshes for Bulbs (2 twinkle channels) & Ornaments
+    // 7. Render Dark-Green Wire Strands, Screw Sockets, Colored C9 Teardrop Bulbs & Glowing Halos!
     // -------------------------------------------------------------------------
-    const bulbGeo = trackGeo(new THREE.SphereGeometry(1, 8, 6));
+    if (wireSegments.length > 0) {
+      const wireGeo = trackGeo(new THREE.BufferGeometry());
+      wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wireSegments, 3));
+      const wireLines = new THREE.LineSegments(wireGeo, wireMat);
+      wireLines.frustumCulled = false;
+      group.add(wireLines);
+    }
+
+    const c9BulbGeo = trackGeo(createC9BulbGeometry());
+    const socketGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.52, 0.62, 7));
     const ornamentGeo = trackGeo(new THREE.SphereGeometry(1, 10, 8));
-
-    bulbMatA = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xffffff,
-        emissiveIntensity: 1.05,
-        roughness: 0.2,
-      }),
-    );
-    bulbMatB = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xffffff,
-        emissiveIntensity: 0.75,
-        roughness: 0.2,
-      }),
-    );
-    const ornamentMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.18,
-        metalness: 0.62,
-      }),
-    );
-
-    const bulbsA = bulbs.filter((b) => b.channel === 0);
-    const bulbsB = bulbs.filter((b) => b.channel === 1);
     const dummy = new THREE.Object3D();
     const tmpColor = new THREE.Color();
 
-    if (bulbsA.length > 0) {
-      const meshA = new THREE.InstancedMesh(bulbGeo, bulbMatA, bulbsA.length);
-      meshA.frustumCulled = false;
-      bulbsA.forEach((b, i) => {
-        dummy.position.set(b.x, b.y, b.z);
-        dummy.scale.setScalar(b.scale);
+    // Instanced dark-green bulb sockets right above every bulb
+    if (bulbs.length > 0) {
+      const socketMesh = new THREE.InstancedMesh(socketGeo, socketMat, bulbs.length);
+      socketMesh.frustumCulled = false;
+      for (let i = 0; i < bulbs.length; i++) {
+        const b = bulbs[i];
+        dummy.position.set(b.x, b.y + b.scale * 0.92, b.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(b.scale * 0.95);
         dummy.updateMatrix();
-        meshA.setMatrixAt(i, dummy.matrix);
-        meshA.setColorAt(i, tmpColor.setHex(b.colorHex));
-      });
-      meshA.instanceMatrix.needsUpdate = true;
-      if (meshA.instanceColor) meshA.instanceColor.needsUpdate = true;
-      group.add(meshA);
+        socketMesh.setMatrixAt(i, dummy.matrix);
+      }
+      socketMesh.instanceMatrix.needsUpdate = true;
+      group.add(socketMesh);
     }
 
-    if (bulbsB.length > 0) {
-      const meshB = new THREE.InstancedMesh(bulbGeo, bulbMatB, bulbsB.length);
-      meshB.frustumCulled = false;
-      bulbsB.forEach((b, i) => {
-        dummy.position.set(b.x, b.y, b.z);
-        dummy.scale.setScalar(b.scale);
-        dummy.updateMatrix();
-        meshB.setMatrixAt(i, dummy.matrix);
-        meshB.setColorAt(i, tmpColor.setHex(b.colorHex));
-      });
-      meshB.instanceMatrix.needsUpdate = true;
-      if (meshB.instanceColor) meshB.instanceColor.needsUpdate = true;
-      group.add(meshB);
-    }
+    // 5 True Colored Emissive Materials × 2 Twinkle Channels (no white-wash emissive bug!)
+    FESTIVE_BULB_PALETTE.forEach((pal, colorIdx) => {
+      const matA = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: pal.color,
+          emissive: pal.emissive,
+          emissiveIntensity: 1.65,
+          roughness: 0.14,
+          metalness: 0.08,
+        }),
+      );
+      const matB = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: pal.color,
+          emissive: pal.emissive,
+          emissiveIntensity: 1.15,
+          roughness: 0.14,
+          metalness: 0.08,
+        }),
+      );
+      bulbMatsChannelA.push(matA);
+      bulbMatsChannelB.push(matB);
+
+      const listA = bulbs.filter((b) => b.colorIdx === colorIdx && b.channel === 0);
+      if (listA.length > 0) {
+        const meshA = new THREE.InstancedMesh(c9BulbGeo, matA, listA.length);
+        meshA.frustumCulled = false;
+        listA.forEach((b, i) => {
+          dummy.position.set(b.x, b.y, b.z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(b.scale);
+          dummy.updateMatrix();
+          meshA.setMatrixAt(i, dummy.matrix);
+        });
+        meshA.instanceMatrix.needsUpdate = true;
+        group.add(meshA);
+      }
+
+      const listB = bulbs.filter((b) => b.colorIdx === colorIdx && b.channel === 1);
+      if (listB.length > 0) {
+        const meshB = new THREE.InstancedMesh(c9BulbGeo, matB, listB.length);
+        meshB.frustumCulled = false;
+        listB.forEach((b, i) => {
+          dummy.position.set(b.x, b.y, b.z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(b.scale);
+          dummy.updateMatrix();
+          meshB.setMatrixAt(i, dummy.matrix);
+        });
+        meshB.instanceMatrix.needsUpdate = true;
+        group.add(meshB);
+      }
+    });
+
+    // Soft Festive Colored Glow Halos (Points with AdditiveBlending so lights genuinely sparkle!)
+    const haloTex = createLightHaloTexture();
+    textures.push(haloTex);
+
+    const buildHaloPoints = (channel: 0 | 1) => {
+      const list = bulbs.filter((b) => b.channel === channel);
+      if (list.length === 0) return null;
+      const positions = new Float32Array(list.length * 3);
+      const colors = new Float32Array(list.length * 3);
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        positions[i * 3] = b.x;
+        positions[i * 3 + 1] = b.y - b.scale * 0.28;
+        positions[i * 3 + 2] = b.z;
+        tmpColor.setHex(FESTIVE_BULB_PALETTE[b.colorIdx].color);
+        colors[i * 3] = tmpColor.r;
+        colors[i * 3 + 1] = tmpColor.g;
+        colors[i * 3 + 2] = tmpColor.b;
+      }
+      const geo = trackGeo(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = trackMat(
+        new THREE.PointsMaterial({
+          map: haloTex,
+          size: 0.78,
+          sizeAttenuation: true,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.62,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      group.add(pts);
+      return mat;
+    };
+    haloMatA = buildHaloPoints(0);
+    haloMatB = buildHaloPoints(1);
+
+    const ornamentMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.16,
+        metalness: 0.68,
+      }),
+    );
 
     if (ornaments.length > 0) {
       const ornMesh = new THREE.InstancedMesh(ornamentGeo, ornamentMat, ornaments.length);
       ornMesh.frustumCulled = false;
       ornaments.forEach((o, i) => {
         dummy.position.set(o.x, o.y, o.z);
+        dummy.rotation.set(0, 0, 0);
         dummy.scale.setScalar(o.scale);
         dummy.updateMatrix();
         ornMesh.setMatrixAt(i, dummy.matrix);
@@ -782,13 +921,19 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
 
   const update = (time: number) => {
     if (activeTheme !== 'christmas' || !christmasGroup || !christmasGroup.visible) return;
-    // Gentle warm dual-channel Christmas lights twinkle & star rotation (zero allocations)
-    if (bulbMatA) {
-      bulbMatA.emissiveIntensity = 0.78 + Math.sin(time * 2.8) * 0.34;
+    // Lively alternating festive Christmas twinkle across all 5 rich colored channels (zero allocations)
+    const waveA = 0.5 + 0.5 * Math.sin(time * 3.1);
+    const waveB = 0.5 + 0.5 * Math.sin(time * 3.1 + Math.PI);
+    for (let i = 0; i < bulbMatsChannelA.length; i++) {
+      const phaseShift = 0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.15);
+      bulbMatsChannelA[i].emissiveIntensity = 1.05 + waveA * 0.95 + phaseShift * 0.25;
     }
-    if (bulbMatB) {
-      bulbMatB.emissiveIntensity = 0.78 + Math.sin(time * 2.8 + Math.PI) * 0.34;
+    for (let i = 0; i < bulbMatsChannelB.length; i++) {
+      const phaseShift = 0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.15 + 1.4);
+      bulbMatsChannelB[i].emissiveIntensity = 1.05 + waveB * 0.95 + phaseShift * 0.25;
     }
+    if (haloMatA) haloMatA.opacity = 0.38 + waveA * 0.42;
+    if (haloMatB) haloMatB.opacity = 0.38 + waveB * 0.42;
     for (let i = 0; i < starToppers.length; i++) {
       starToppers[i].rotation.y = time * 0.75 + i;
     }

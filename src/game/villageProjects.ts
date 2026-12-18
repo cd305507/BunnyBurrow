@@ -27,8 +27,142 @@ export interface VillageProjectDef {
   levelUpgrades: ProjectLevelUpgrade[];
 }
 
-export const PROJECTS_STAND_POS = { x: 12.5, z: 6.5 };
+export const PROJECTS_STAND_POS = { x: 15.5, z: 9.5 };
 export const MAX_PROJECT_LEVEL = 5;
+
+export interface ProjectPlatformSpec {
+  id: VillageProjectId;
+  x: number;
+  z: number;
+  /** Walkable raised floor deck height above terrain (if > 0, bunny smoothly steps ON TOP instead of clipping inside!) */
+  deckRadius?: number;
+  deckHeight?: number;
+  /** Solid obstacle colliders relative to (x, z) so bunny never clips into pillars, tables, slide, press, or fountain! */
+  localColliders: Array<{ dx: number; dz: number; r: number }>;
+}
+
+/**
+ * Authoritative solid-collision + walk-on-deck definitions for every built Village Project.
+ * Guarantees the player bunny NEVER sinks beneath wooden platforms or clips inside props/pillars.
+ */
+export function getBuiltProjectPlatformSpecs(): ProjectPlatformSpec[] {
+  const specs: ProjectPlatformSpec[] = [];
+  for (const p of VILLAGE_PROJECTS) {
+    if (p.id === 'meadow_bandstand') {
+      const posts: Array<{ dx: number; dz: number; r: number }> = [{ dx: 0, dz: 0, r: 0.72 }];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        posts.push({ dx: Math.cos(a) * 3.15, dz: Math.sin(a) * 3.15, r: 0.34 });
+      }
+      specs.push({ id: p.id, x: p.x, z: p.z, deckRadius: 3.95, deckHeight: 0.56, localColliders: posts });
+    } else if (p.id === 'riverside_gazebo') {
+      const posts: Array<{ dx: number; dz: number; r: number }> = [{ dx: 0, dz: 0, r: 0.65 }];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        posts.push({ dx: Math.cos(a) * 2.95, dz: Math.sin(a) * 2.95, r: 0.34 });
+      }
+      specs.push({ id: p.id, x: p.x, z: p.z, deckRadius: 3.65, deckHeight: 0.52, localColliders: posts });
+    } else if (p.id === 'orchard_cider_press') {
+      specs.push({
+        id: p.id,
+        x: p.x,
+        z: p.z,
+        deckRadius: 3.45,
+        deckHeight: 0.36,
+        localColliders: [
+          { dx: 0, dz: 0, r: 1.15 },
+          { dx: -1.65, dz: 0.75, r: 0.78 },
+          { dx: 1.75, dz: -0.65, r: 0.78 },
+          { dx: -2.25, dz: -2.25, r: 0.36 },
+          { dx: 2.25, dz: -2.25, r: 0.36 },
+          { dx: -2.25, dz: 2.25, r: 0.36 },
+          { dx: 2.25, dz: 2.25, r: 0.36 },
+        ],
+      });
+    } else if (p.id === 'starlight_pavilion') {
+      const posts: Array<{ dx: number; dz: number; r: number }> = [{ dx: 0, dz: 0, r: 0.85 }];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        posts.push({ dx: Math.cos(a) * 3.15, dz: Math.sin(a) * 3.15, r: 0.38 });
+      }
+      specs.push({ id: p.id, x: p.x, z: p.z, deckRadius: 3.85, deckHeight: 0.48, localColliders: posts });
+    } else if (p.id === 'bakery_patio') {
+      specs.push({
+        id: p.id,
+        x: p.x,
+        z: p.z,
+        deckRadius: 3.65,
+        deckHeight: 0.24,
+        localColliders: [
+          { dx: -1.4, dz: 0.4, r: 0.85 },
+          { dx: 1.4, dz: 0.4, r: 0.85 },
+          { dx: -2.4, dz: -1.6, r: 0.34 },
+          { dx: 2.4, dz: -1.6, r: 0.34 },
+          { dx: -2.4, dz: 1.6, r: 0.34 },
+          { dx: 2.4, dz: 1.6, r: 0.34 },
+        ],
+      });
+    } else if (p.id === 'bunny_playground') {
+      specs.push({
+        id: p.id,
+        x: p.x,
+        z: p.z,
+        localColliders: [
+          { dx: -1.8, dz: -0.9, r: 1.45 }, // Slide tower
+          { dx: 2.0, dz: 0.5, r: 1.15 }, // Seesaw
+          { dx: 0.1, dz: -2.5, r: 0.95 }, // Sandbox / swing post
+        ],
+      });
+    } else if (p.id === 'butterfly_garden') {
+      specs.push({
+        id: p.id,
+        x: p.x,
+        z: p.z,
+        localColliders: [
+          { dx: -2.2, dz: 0, r: 0.62 },
+          { dx: 2.2, dz: 0, r: 0.62 },
+          { dx: 0, dz: -2.2, r: 0.9 },
+        ],
+      });
+    }
+  }
+  return specs;
+}
+
+export function getBuiltProjectDeckHeight(
+  x: number,
+  z: number,
+  builtProjects: readonly VillageProjectId[],
+): number | null {
+  if (!builtProjects.length) return null;
+  let best: number | null = null;
+  for (const spec of getBuiltProjectPlatformSpecs()) {
+    if (!spec.deckRadius || !spec.deckHeight) continue;
+    if (!builtProjects.includes(spec.id)) continue;
+    const d = Math.hypot(x - spec.x, z - spec.z);
+    if (d <= spec.deckRadius + 0.35) {
+      const base = getTerrainHeight(spec.x, spec.z);
+      const edgeBlend = d <= spec.deckRadius - 0.1 ? 1 : Math.max(0, (spec.deckRadius + 0.35 - d) / 0.45);
+      const deckY = base + spec.deckHeight * edgeBlend;
+      best = best === null ? deckY : Math.max(best, deckY);
+    }
+  }
+  return best;
+}
+
+export function getBuiltProjectColliders(
+  builtProjects: readonly VillageProjectId[],
+): Array<{ x: number; z: number; radius: number }> {
+  if (!builtProjects.length) return [];
+  const out: Array<{ x: number; z: number; radius: number }> = [];
+  for (const spec of getBuiltProjectPlatformSpecs()) {
+    if (!builtProjects.includes(spec.id)) continue;
+    for (const c of spec.localColliders) {
+      out.push({ x: spec.x + c.dx, z: spec.z + c.dz, radius: c.r });
+    }
+  }
+  return out;
+}
 
 export function getProjectUpgradeCost(project: VillageProjectDef, nextLevel: number): QuestCost {
   const mult =
@@ -62,8 +196,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A sunny wooden slide, pastel seesaw, stepping logs & festive bunting for the babies.',
     perkLabel: '+15% XP from all activities (+6% per upgrade)',
     locationName: 'North Village Lawn',
-    x: -18.0,
-    z: -36.0,
+    x: -21.0,
+    z: -39.0,
     cost: { carrots: 22, berries: 6, clovers: 3 },
     xpReward: 140,
     scoreReward: 380,
@@ -102,9 +236,9 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     name: "Hazel's Bakery Café Patio",
     tagline: 'A striped berry-and-cream awning with cozy café tables, carrot pies & fairy lights.',
     perkLabel: '+25% Order Board XP & Score (+12% per upgrade)',
-    locationName: "Beside Hazel's Bakery",
-    x: 13.5,
-    z: -36.5,
+    locationName: "East of Hazel's Bakery",
+    x: 22.0,
+    z: -46.0,
     cost: { carrots: 26, berries: 10, mushrooms: 4 },
     xpReward: 150,
     scoreReward: 420,
@@ -143,9 +277,9 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     name: 'Butterfly Conservatory',
     tagline: 'Floral vine archways, nectar flowerbeds & fluttering rainbow butterflies.',
     perkLabel: '+1 bonus Clover or Berry on Orders & Events (scales up!)',
-    locationName: 'West Cloverfield Lawn',
-    x: -44.0,
-    z: 24.0,
+    locationName: 'Southwest Village Green',
+    x: -48.0,
+    z: 28.0,
     cost: { clovers: 6, berries: 8, carrots: 18 },
     xpReward: 155,
     scoreReward: 440,
@@ -307,9 +441,9 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     name: 'Buttercup Meadow Bandstand',
     tagline: 'A scalloped cream-and-buttercup wooden music gazebo with brass chimes & festival pennants.',
     perkLabel: 'Ring the Bandstand for a cheerful Meadow Sprint Boost!',
-    locationName: 'Buttercup Meadows',
-    x: 68,
-    z: 36,
+    locationName: 'Buttercup Meadows Lawn',
+    x: 62,
+    z: 52,
     cost: { carrots: 28, apples: 6, clovers: 4 },
     xpReward: 175,
     scoreReward: 480,
@@ -389,9 +523,9 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     name: 'Orchard Apple Cider Press',
     tagline: 'A rustic timber cider press with stacked apple barrels and warm autumn garlands.',
     perkLabel: 'Press crisp orchard cider anytime for bonus Apples & XP!',
-    locationName: 'Blossom Orchard',
-    x: 72,
-    z: -48,
+    locationName: 'Blossom Orchard Heart',
+    x: 86,
+    z: -86,
     cost: { apples: 10, carrots: 24, berries: 6 },
     xpReward: 185,
     scoreReward: 500,

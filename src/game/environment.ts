@@ -10,6 +10,7 @@ import {
   BABY_HIDING_BUSHES,
   BRIDGE_X,
   BRIDGE_Z,
+  BUILDING_TERRACES,
   BUILDINGS,
   BuildingPlacement,
   CELEBRATION_CAKE_POS,
@@ -43,6 +44,7 @@ import {
   getPondWaterY,
   getRegionAt,
   getRockPillarTopY,
+  getSnowWeight,
   getStreamCenterX,
   getStreamDepth,
   getTerrainHeight,
@@ -59,6 +61,8 @@ export interface WorldEnvironment {
   triggerCakeCelebrate: () => void;
   triggerAnimalHeart: (animalId: string) => void;
   triggerOutdoorSpot: (spotId: string) => void;
+  setTractorState: (x: number, y: number, z: number, yaw: number, speed: number, steer: number, driving: boolean, honkTimer: number) => void;
+  setHorseState: (horseId: string, x: number, y: number, z: number, yaw: number, speed: number, ridden: boolean, airborne: boolean) => void;
   setFarmHutCount: (count: number) => void;
   triggerFarmHutWave: () => void;
   setOpenedLandChests: (openedIds: string[]) => void;
@@ -307,9 +311,66 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   }
 
   // ---------------------------------------------------------------------------
-  // 1. High-Resolution Sculpted Countryside Terrain + 5 Region Tints
+  // 1. High-Resolution Sculpted Countryside Terrain + Smooth Biomes + Detailed Snow!
   // ---------------------------------------------------------------------------
-  const segs = 180;
+  const createSnowDetailTexture = (): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext('2d')!;
+    // Base crisp sunlit alpine snow with cool sky-shadow undertone
+    ctx.fillStyle = '#f3f8ff';
+    ctx.fillRect(0, 0, 512, 512);
+    // Soft wind-sculpted sastrugi snowdrift ripples
+    for (let i = 0; i < 42; i++) {
+      const y = (i / 42) * 512;
+      const grad = ctx.createLinearGradient(0, y - 14, 0, y + 18);
+      grad.addColorStop(0, 'rgba(205, 224, 245, 0)');
+      grad.addColorStop(0.45, 'rgba(186, 212, 238, 0.26)');
+      grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.42)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      for (let x = 0; x <= 512; x += 32) {
+        const wy = y + Math.sin(x * 0.024 + i * 0.9) * 8 + Math.cos(x * 0.049 - i * 0.4) * 3;
+        ctx.lineTo(x, wy);
+      }
+      ctx.lineTo(512, y + 22);
+      ctx.lineTo(0, y + 22);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Fine powdery snow grain + cool ice-blue dimples + crisp white crystal sparkles
+    let seed = 41291;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 4200; i++) {
+      const sx = rnd() * 512;
+      const sy = rnd() * 512;
+      const r = 0.6 + rnd() * 2.2;
+      ctx.fillStyle =
+        i % 5 === 0
+          ? 'rgba(255, 255, 255, 0.92)'
+          : i % 3 === 0
+            ? 'rgba(176, 204, 234, 0.22)'
+            : 'rgba(222, 236, 250, 0.3)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 1);
+    return trackTex(tex);
+  };
+  const snowDetailMap = createSnowDetailTexture();
+
+  const segs = 196;
   const terrainGeo = trackGeo(
     new THREE.PlaneGeometry(WORLD_MESH_SIZE, WORLD_MESH_SIZE, segs, segs),
   );
@@ -318,6 +379,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(posAttr.count * 3);
   const rockMask = new Float32Array(posAttr.count);
+  const snowMask = new Float32Array(posAttr.count);
 
   const grassVillage = new THREE.Color('#6ec05b');
   const villageCobble = new THREE.Color('#dfd3be');
@@ -332,10 +394,22 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const ridgePebble = new THREE.Color('#7d8184');
   const grassMountain = new THREE.Color('#4a8769');
   const mountainSlate = new THREE.Color('#97948c');
+  const snowPowder = new THREE.Color('#f6faff');
+  const snowShadow = new THREE.Color('#dce9f8');
   const pathDirt = new THREE.Color('#d4ac76');
   const pathEdge = new THREE.Color('#b69e66');
   const streamSand = new THREE.Color('#c8ae82');
   const tmpColor = new THREE.Color();
+  const cWoods = new THREE.Color();
+  const cMeadow = new THREE.Color();
+  const cOrchard = new THREE.Color();
+  const cRidge = new THREE.Color();
+  const cMountain = new THREE.Color();
+
+  const smoothB = (e0: number, e1: number, v: number) => {
+    const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
 
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
@@ -343,38 +417,69 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     const y = getTerrainHeight(x, z);
     posAttr.setY(i, y);
 
-    const region = getRegionAt(x, z).id;
     const pathFactor = getPathFactor(x, z);
     const streamDepth = getStreamDepth(x, z);
 
     const wave = Math.sin(x * 0.13) * Math.cos(z * 0.13) * 0.06;
     const patchNoise = Math.sin(x * 0.19 + 0.7) * Math.cos(z * 0.17 - 0.5) * 0.5 + 0.5;
     const pebbleGrain = Math.sin(x * 0.78 + z * 0.62) * Math.cos(x * 0.53 - z * 0.84) * 0.5 + 0.5;
-    let rMask = 0;
+    const biomeWarp = Math.sin(x * 0.045) * 6.5 + Math.cos(z * 0.045) * 6.5;
 
-    if (region === 'mountain') {
-      const rockiness = Math.min(1, Math.max(0, (y - 1.0) * 0.18) + patchNoise * 0.45);
-      tmpColor.copy(grassMountain).lerp(mountainSlate, rockiness);
-      if (pebbleGrain > 0.55) tmpColor.lerp(ridgePebble, (pebbleGrain - 0.55) * 0.7);
-      rMask = Math.min(1, Math.max(0, (rockiness - 0.25) * 1.45));
-    } else if (region === 'woods') {
-      tmpColor.copy(grassWoods).lerp(woodsMoss, patchNoise * 0.55);
-    } else if (region === 'meadows') {
-      tmpColor.copy(grassMeadow).lerp(meadowGolden, patchNoise * 0.42);
-    } else if (region === 'orchard') {
-      tmpColor.copy(grassOrchard);
-      if (patchNoise > 0.62) {
-        tmpColor.lerp(orchardPetal, (patchNoise - 0.62) * 1.15);
-      }
-    } else if (region === 'ridge') {
-      // Natural warm granite, slate, and flat hand-laid stone surface instead of gray grass
-      tmpColor.copy(grassRidge).lerp(ridgeStone, Math.min(1, Math.max(0.28, (y - 1.2) * 0.16) + patchNoise * 0.5));
-      tmpColor.lerp(ridgePebble, pebbleGrain * 0.34);
-      rMask = 0.94;
-    } else {
-      tmpColor.copy(grassVillage);
+    // Smooth continuous biome weights — eliminates ALL harsh straight color strips!
+    const wRidge = smoothB(-18, -38, x + biomeWarp * 0.6) * smoothB(28, 46, z + biomeWarp * 0.6);
+    const wMountain = Math.max(
+      smoothB(-54, -84, x + biomeWarp * 0.5) * smoothB(-72, -104, z + biomeWarp * 0.5),
+      1 - smoothB(36, 56, Math.hypot(x - -132, z - -124)),
+    );
+    const wWoodsRaw = Math.max(
+      smoothB(-40, -64, x + biomeWarp * 0.55) * (1 - smoothB(26, 44, z + biomeWarp * 0.55)),
+      smoothB(-22, -44, x + biomeWarp * 0.45) * smoothB(-40, -62, z + biomeWarp * 0.45),
+    );
+    const wWoods = wWoodsRaw * (1 - wMountain * 0.85) * (1 - wRidge * 0.9);
+    const wOrchard = smoothB(18, 38, x + biomeWarp * 0.55) * smoothB(-16, -36, z + biomeWarp * 0.55);
+    const wMeadow = Math.max(
+      smoothB(18, 40, x + biomeWarp * 0.55) * (1 - smoothB(-18, -36, z + biomeWarp * 0.55)),
+      smoothB(32, 54, z + biomeWarp * 0.55) * (1 - smoothB(-18, -38, x + biomeWarp * 0.55)),
+    );
+
+    cMountain.copy(grassMountain);
+    const mRockiness = Math.min(1, Math.max(0, (y - 1.0) * 0.18) + patchNoise * 0.42);
+    cMountain.lerp(mountainSlate, mRockiness);
+    if (pebbleGrain > 0.55) cMountain.lerp(ridgePebble, (pebbleGrain - 0.55) * 0.65);
+
+    cWoods.copy(grassWoods).lerp(woodsMoss, patchNoise * 0.55);
+    cMeadow.copy(grassMeadow).lerp(meadowGolden, patchNoise * 0.42);
+    cOrchard.copy(grassOrchard);
+    if (patchNoise > 0.62) cOrchard.lerp(orchardPetal, (patchNoise - 0.62) * 1.15);
+
+    cRidge.copy(grassRidge).lerp(ridgeStone, Math.min(1, Math.max(0.28, (y - 1.2) * 0.16) + patchNoise * 0.5));
+    cRidge.lerp(ridgePebble, pebbleGrain * 0.34);
+
+    // Blend softly from village base through each organic region weight
+    tmpColor.copy(grassVillage);
+    if (wMeadow > 0.001) tmpColor.lerp(cMeadow, wMeadow);
+    if (wOrchard > 0.001) tmpColor.lerp(cOrchard, wOrchard);
+    if (wWoods > 0.001) tmpColor.lerp(cWoods, wWoods);
+    if (wMountain > 0.001) tmpColor.lerp(cMountain, wMountain);
+    if (wRidge > 0.001) tmpColor.lerp(cRidge, wRidge);
+
+    let rMask = Math.min(
+      1,
+      wRidge * 0.94 + wMountain * Math.max(0, (mRockiness - 0.25) * 1.25),
+    );
+
+    tmpColor.offsetHSL(wave * 0.1, 0.02, wave * 0.28);
+
+    // Organic high-detail alpine & winter snow blend (Pinecrest Mountain Town, Northern Highlands, Starlight Peak)
+    let sMask = getSnowWeight(x, z, y);
+    if (streamDepth > 0.06) {
+      sMask *= Math.max(0, 1 - streamDepth * 2.8);
     }
-    tmpColor.offsetHSL(wave * 0.12, 0.02, wave * 0.32);
+    if (sMask > 0.01) {
+      const snowTint = snowPowder.clone().lerp(snowShadow, (1 - patchNoise) * 0.42 + (1 - pebbleGrain) * 0.16);
+      tmpColor.lerp(snowTint, sMask);
+      rMask *= 1 - sMask * 0.92;
+    }
 
     if (streamDepth > 0.04) {
       tmpColor.lerp(streamSand, Math.min(1, streamDepth * 1.15));
@@ -387,47 +492,54 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         tmpColor.lerp(villageCobble, Math.min(1, pathFactor * 0.92));
         rMask = Math.max(rMask, Math.min(0.85, pathFactor * 0.9));
       } else if (pathFactor < 0.35) {
-        tmpColor.lerp(pathEdge, pathFactor / 0.35);
+        tmpColor.lerp(pathEdge, (pathFactor / 0.35) * (1 - sMask * 0.45));
       } else {
-        tmpColor.lerp(pathDirt, Math.min(1, (pathFactor - 0.12) * 1.05));
+        tmpColor.lerp(pathDirt, Math.min(1, (pathFactor - 0.12) * 1.05) * (1 - sMask * 0.55));
       }
+      sMask *= Math.max(0.2, 1 - pathFactor * 0.72);
     }
 
     colors[i * 3] = tmpColor.r;
     colors[i * 3 + 1] = tmpColor.g;
     colors[i * 3 + 2] = tmpColor.b;
     rockMask[i] = rMask;
+    snowMask[i] = sMask;
   }
 
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   terrainGeo.setAttribute('aRockMask', new THREE.BufferAttribute(rockMask, 1));
+  terrainGeo.setAttribute('aSnowMask', new THREE.BufferAttribute(snowMask, 1));
   terrainGeo.computeVertexNormals();
 
   const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: materials.grassTurfMap,
       bumpMap: materials.terrainBumpMap,
-      bumpScale: 0.075,
+      bumpScale: 0.085,
       vertexColors: true,
-      roughness: 0.9,
+      roughness: 0.88,
       metalness: 0.0,
     }),
   );
-  // Seamlessly replace grass clover turf with crisp hand-laid slate flagstones & rock slabs in Starlight Ridge, Mountain rock & Village Cobble!
+  // Seamlessly blend clover turf, hand-laid slate flagstones, AND powdery sparkling alpine snow!
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uStoneMap = { value: materials.stone.map };
+    shader.uniforms.uSnowMap = { value: snowDetailMap };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
         attribute float aRockMask;
+        attribute float aSnowMask;
         varying float vRockMask;
+        varying float vSnowMask;
         varying vec2 vTerrainXZ;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vRockMask = aRockMask;
+        vSnowMask = aSnowMask;
         vTerrainXZ = position.xz;`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -435,7 +547,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         '#include <common>',
         `#include <common>
         uniform sampler2D uStoneMap;
+        uniform sampler2D uSnowMap;
         varying float vRockMask;
+        varying float vSnowMask;
         varying vec2 vTerrainXZ;`,
       )
       .replace(
@@ -443,8 +557,15 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         `#ifdef USE_MAP
           vec4 sampledGrass = texture2D( map, vMapUv );
           vec4 sampledStone = texture2D( uStoneMap, vTerrainXZ * 0.19 );
-          vec4 blendedTex = mix( sampledGrass, sampledStone * 1.18, clamp(vRockMask, 0.0, 1.0) );
+          vec4 sampledSnow = texture2D( uSnowMap, vTerrainXZ * 0.085 );
+          vec4 baseTex = mix( sampledGrass, sampledStone * 1.18, clamp(vRockMask, 0.0, 1.0) );
+          float snowAmt = smoothstep(0.08, 0.72, vSnowMask);
+          vec4 blendedTex = mix( baseTex, sampledSnow * 1.08, snowAmt );
+          // Crisp sunlit snow crystal micro-sparkles across real snow drifts
+          float sparkleCell = fract(sin(dot(floor(vTerrainXZ * 4.8), vec2(12.9898, 78.233))) * 43758.5453);
+          float sparkle = smoothstep(0.955, 0.996, sparkleCell) * snowAmt * 0.36;
           diffuseColor *= blendedTex;
+          diffuseColor.rgb += vec3(sparkle * 0.92, sparkle * 0.97, sparkle * 1.05);
         #endif`,
       );
   };
@@ -452,7 +573,49 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // Scatter flat beveled 3D slate flagstones across Starlight Ridge rocky ground so it reads unmistakably as stone!
+  // Scatter sculpted 3D powdery snowdrift mounds & frosted snowbanks across snowy alpine terrain!
+  {
+    const driftGeo = trackGeo(new THREE.SphereGeometry(1.0, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52));
+    const driftMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf4f9ff,
+        map: snowDetailMap,
+        roughness: 0.72,
+        metalness: 0.04,
+      }),
+    );
+    const driftMatrices: THREE.Matrix4[] = [];
+    const driftDummy = new THREE.Object3D();
+    for (let i = 0; i < 160; i++) {
+      const angle = (i * 2.39996) % (Math.PI * 2);
+      const rad = 74 + ((i * 37.3) % 148);
+      const sx = Math.cos(angle) * rad;
+      const sz = Math.sin(angle) * rad;
+      const sy = getTerrainHeight(sx, sz);
+      if (getSnowWeight(sx, sz, sy) < 0.52) continue;
+      if (getPathFactor(sx, sz) > 0.2 || getStreamDepth(sx, sz) > 0.05 || isPointInRiverOrLake(sx, sz, 4.5)) continue;
+      if (HOUSE_DOORS.some((d) => Math.hypot(sx - d.outsideX, sz - d.outsideZ) < 8.0)) continue;
+      if (BUILDING_TERRACES.some((p) => Math.hypot(sx - p.x, sz - p.z) < p.innerR + 2.5)) continue;
+      const rx = 2.0 + (i % 5) * 0.72;
+      const ry = 0.32 + (i % 4) * 0.14;
+      const rz = 1.6 + ((i + 2) % 4) * 0.65;
+      driftDummy.position.set(sx, sy - 0.08, sz);
+      driftDummy.rotation.set(0, (i * 0.91) % Math.PI, 0);
+      driftDummy.scale.set(rx, ry, rz);
+      driftDummy.updateMatrix();
+      driftMatrices.push(driftDummy.matrix.clone());
+    }
+    if (driftMatrices.length > 0) {
+      const driftInst = new THREE.InstancedMesh(driftGeo, driftMat, driftMatrices.length);
+      driftMatrices.forEach((m, idx) => driftInst.setMatrixAt(idx, m));
+      driftInst.receiveShadow = true;
+      driftInst.instanceMatrix.needsUpdate = true;
+      driftInst.computeBoundingSphere();
+      group.add(driftInst);
+    }
+  }
+
+  // Scatter flat beveled 3D slate flagstones across non-snowy Starlight Ridge rocky ground!
   {
     const slabGeo = trackGeo(new THREE.CylinderGeometry(1.15, 1.32, 0.14, 7));
     const slabMatrices: THREE.Matrix4[] = [];
@@ -461,9 +624,10 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       const sx = -120 + ((i * 37.7) % 86);
       const sz = 44 + ((i * 53.3) % 76);
       if (getRegionAt(sx, sz).id !== 'ridge') continue;
+      const sy = getTerrainHeight(sx, sz);
+      if (getSnowWeight(sx, sz, sy) > 0.45) continue;
       if (getStreamDepth(sx, sz) > 0.05 || isPointInRiverOrLake(sx, sz, 4.2)) continue;
       if (HOUSE_DOORS.some((d) => Math.hypot(sx - d.outsideX, sz - d.outsideZ) < 6.2)) continue;
-      const sy = getTerrainHeight(sx, sz);
       slabDummy.position.set(sx, sy + 0.02, sz);
       slabDummy.rotation.set(0, ((i * 1.37) % Math.PI), 0);
       slabDummy.scale.set(0.8 + (i % 4) * 0.34, 1, 0.68 + ((i + 2) % 3) * 0.35);
@@ -4457,12 +4621,17 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   );
   const farmAnimalActors: Array<{
     id: string;
+    kind: string;
     group: THREE.Group;
     head: THREE.Object3D;
     heart: THREE.Mesh;
     baseY: number;
     phase: number;
     happyTimer: number;
+    ridden?: boolean;
+    stridePhase?: number;
+    horseLegs?: THREE.Group[];
+    horseTail?: THREE.Object3D;
   }> = [];
   // Shared plush storybook eye/hoof/horn/bell materials for realistic adorable farm animals
   const animalEyeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x171412, roughness: 0.14, metalness: 0.12 }));
@@ -4474,6 +4643,8 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const animalBeakMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59c24, roughness: 0.55 }));
   const sheepFaceMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x45352d, roughness: 0.78 }));
   const pigDarkPinkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe88ca0, roughness: 0.62 }));
+  const saddleLeatherMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3018, roughness: 0.68 }));
+  const saddleBlanketMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc93b42, roughness: 0.82 }));
 
   const addPlushEyes = (parent: THREE.Group, xOff: number, y: number, z: number, r = 0.055) => {
     [-xOff, xOff].forEach((ex) => {
@@ -4488,6 +4659,8 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   FARM_ANIMALS.forEach((fa, idx) => {
     const ag = new THREE.Group();
     const headPivot = new THREE.Group();
+    let horseLegs: THREE.Group[] | undefined;
+    let horseTail: THREE.Object3D | undefined;
     if (fa.kind === 'cow') {
       // Plush rounded storybook dairy cow (soft capsule body, organic spots, horns, floppy ears, pink muzzle, cowbell & tufted tail!)
       const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.46, 0.74, 12, 20)), cowWhiteMat);
@@ -4678,9 +4851,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       headPivot.add(head, snout);
       ag.add(headPivot);
     } else if (fa.kind === 'horse') {
-      // Storybook Buttercup Pony / Shire Horse (rich chestnut coat, flowing mane & tail, white blaze, tall legs & hooves!)
+      // Rideable Storybook Buttercup Pony / Shire Horse (rich chestnut coat, saddle & blanket, animated galloping legs, flowing mane & tail!)
       const horseCoatMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0x9c5a32 : 0x6b3a1f, roughness: 0.8 }),
+        new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0x9c5a32 : 0x6b3a1f, roughness: 0.78 }),
       );
       const horseManeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1b12, roughness: 0.88 }));
       const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.46, 0.92, 12, 18)), horseCoatMat);
@@ -4690,19 +4863,49 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       body.castShadow = true;
       ag.add(body);
 
-      [[-0.27, -0.52], [0.27, -0.52], [-0.27, 0.52], [0.27, 0.52]].forEach(([lx, lz]) => {
-        const leg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.085, 0.68, 8, 10)), horseCoatMat);
-        leg.position.set(lx, 0.48, lz);
-        leg.castShadow = true;
-        const hoof = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.095, 0.11, 0.14, 10)), animalHoofMat);
-        hoof.position.set(lx, 0.07, lz);
-        ag.add(leg, hoof);
+      // Cozy red saddle blanket + sculpted brown leather riding saddle + brass stirrups
+      const blanket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.96, 0.38, 0.72)), saddleBlanketMat);
+      blanket.position.set(0, 1.44, -0.04);
+      const saddleSeat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.72, 0.14, 0.56)), saddleLeatherMat);
+      saddleSeat.position.set(0, 1.65, -0.04);
+      const saddlePommel = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), saddleLeatherMat);
+      saddlePommel.scale.set(1.4, 0.9, 0.65);
+      saddlePommel.position.set(0, 1.72, 0.22);
+      const saddleCantle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.17, 10, 8)), saddleLeatherMat);
+      saddleCantle.scale.set(1.5, 0.9, 0.65);
+      saddleCantle.position.set(0, 1.73, -0.3);
+      ag.add(blanket, saddleSeat, saddlePommel, saddleCantle);
+      [-0.48, 0.48].forEach((sx) => {
+        const strap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.48, 0.05)), saddleLeatherMat);
+        strap.position.set(sx, 1.24, 0.02);
+        const stirrup = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.065, 0.018, 6, 12)), animalBellMat);
+        stirrup.position.set(sx, 0.98, 0.02);
+        ag.add(strap, stirrup);
       });
 
+      // 4 Articulated hip-pivoted horse legs for smooth trotting/galloping!
+      horseLegs = [];
+      [[-0.27, 0.52], [0.27, 0.52], [-0.27, -0.52], [0.27, -0.52]].forEach(([lx, lz]) => {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(lx, 0.92, lz);
+        const leg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.085, 0.68, 8, 10)), horseCoatMat);
+        leg.position.set(0, -0.44, 0);
+        leg.castShadow = true;
+        const hoof = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.095, 0.11, 0.14, 10)), animalHoofMat);
+        hoof.position.set(0, -0.85, 0);
+        legPivot.add(leg, hoof);
+        ag.add(legPivot);
+        horseLegs!.push(legPivot);
+      });
+
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 1.22, -0.82);
       const tail = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.11, 0.66, 8, 10)), horseManeMat);
-      tail.position.set(0, 0.92, -0.96);
+      tail.position.set(0, -0.3, -0.14);
       tail.rotation.x = -0.32;
-      ag.add(tail);
+      tailPivot.add(tail);
+      ag.add(tailPivot);
+      horseTail = tailPivot;
 
       headPivot.position.set(0, 1.48, 0.72);
       const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.24, 0.48, 10, 12)), horseCoatMat);
@@ -4718,6 +4921,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       const blaze = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.08, 0.38)), cowWhiteMat);
       blaze.position.set(0, 0.54, 0.42);
       blaze.rotation.x = 0.26;
+      const bridle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.21, 0.022, 6, 14)), saddleLeatherMat);
+      bridle.position.set(0, 0.37, 0.52);
+      bridle.rotation.x = Math.PI * 0.42;
       const muzzle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.19, 12, 10)), cowWhiteMat);
       muzzle.scale.set(0.95, 0.85, 1.0);
       muzzle.position.set(0, 0.34, 0.66);
@@ -4728,7 +4934,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         headPivot.add(ear);
       });
       addPlushEyes(headPivot, 0.16, 0.48, 0.44, 0.052);
-      headPivot.add(neck, mane, head, blaze, muzzle);
+      headPivot.add(neck, mane, head, blaze, bridle, muzzle);
       ag.add(headPivot);
     } else if (fa.kind === 'goat') {
       // Friendly Buttercup Farm Goat (ivory coat, swept horns, goatee beard, brass collar bell & perky tail!)
@@ -4897,7 +5103,20 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     ag.position.set(safeX, ay, safeZ);
     ag.rotation.y = fa.rotY;
     group.add(ag);
-    farmAnimalActors.push({ id: fa.id, group: ag, head: headPivot, heart, baseY: ay, phase: idx * 1.3, happyTimer: 0 });
+    farmAnimalActors.push({
+      id: fa.id,
+      kind: fa.kind,
+      group: ag,
+      head: headPivot,
+      heart,
+      baseY: ay,
+      phase: idx * 1.3,
+      happyTimer: 0,
+      ridden: false,
+      stridePhase: 0,
+      horseLegs,
+      horseTail,
+    });
   });
 
   // =========================================================================
@@ -5809,7 +6028,36 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
 
   // ---------------------------------------------------------------------------
   // 7. Wind-Swaying Grass Tufts + Real Multi-Petal Daisies & Buttercups
+  //    Strictly excluded from slate/stone ground, cobblestone square, patios, building pads & snow!
   // ---------------------------------------------------------------------------
+  const isNoGrassSurface = (x: number, z: number, y: number): boolean => {
+    if (getPathFactor(x, z) > 0.16 || getStreamDepth(x, z) > 0.04) return true;
+    if (isPointInRiverOrLake(x, z, 2.4)) return true;
+    // Never sprout grass on Starlight Ridge slate ground, snowfields, or Village Cobblestone Square!
+    if (getRegionAt(x, z).id === 'ridge') return true;
+    if (getSnowWeight(x, z, y) > 0.25) return true;
+    if (Math.hypot(x, z + 7) < 18.5) return true;
+    // Never sprout grass through cottage stone foundations, patios, village projects, or activity pads!
+    for (let bi = 0; bi < BUILDING_TERRACES.length; bi++) {
+      const p = BUILDING_TERRACES[bi];
+      const padR = p.innerR + 1.4;
+      if ((x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < padR * padR) return true;
+    }
+    for (let pi = 0; pi < VILLAGE_PROJECTS.length; pi++) {
+      const vp = VILLAGE_PROJECTS[pi];
+      if ((x - vp.x) * (x - vp.x) + (z - vp.z) * (z - vp.z) < 6.8 * 6.8) return true;
+    }
+    for (let si = 0; si < OUTDOOR_ACTIVITY_SPOTS.length; si++) {
+      const sp = OUTDOOR_ACTIVITY_SPOTS[si];
+      if ((x - sp.x) * (x - sp.x) + (z - sp.z) * (z - sp.z) < 5.2 * 5.2) return true;
+    }
+    for (let di = 0; di < HOUSE_DOORS.length; di++) {
+      const hd = HOUSE_DOORS[di];
+      if ((x - hd.outsideX) * (x - hd.outsideX) + (z - hd.outsideZ) * (z - hd.outsideZ) < 5.6 * 5.6) return true;
+    }
+    return false;
+  };
+
   const grassBladeGeo = trackGeo(new THREE.ConeGeometry(0.08, 0.44, 5));
   grassBladeGeo.translate(0, 0.22, 0);
   const grassBladeMat = trackMat(
@@ -5819,11 +6067,11 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const maxGrass = 2200;
   const grassInst = new THREE.InstancedMesh(grassBladeGeo, grassBladeMat, maxGrass);
   let gPlaced = 0;
-  for (let i = 0; i < 4200 && gPlaced < maxGrass; i++) {
+  for (let i = 0; i < 5200 && gPlaced < maxGrass; i++) {
     const gx = Math.sin(i * 41.37 + 0.5) * 124;
     const gz = Math.cos(i * 93.19 + 1.1) * 124;
-    if (getPathFactor(gx, gz) > 0.22 || getStreamDepth(gx, gz) > 0.05) continue;
     const gy = getTerrainHeight(gx, gz);
+    if (isNoGrassSurface(gx, gz, gy)) continue;
     dummy.position.set(gx, gy - 0.02, gz);
     dummy.rotation.set(0, (i % 11) * 0.57, 0);
     dummy.scale.set(0.9 + (i % 3) * 0.2, 0.78 + (i % 5) * 0.18, 0.9 + (i % 3) * 0.2);
@@ -5837,9 +6085,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
           ? 0x79cb4f
           : reg === 'orchard'
             ? 0x72c863
-            : reg === 'ridge'
-              ? 0x5ea67a
-              : 0x67b654,
+            : 0x67b654,
     );
     cTmp.offsetHSL(0, 0, ((i % 5) - 2) * 0.03);
     grassInst.setColorAt(gPlaced, cTmp);
@@ -5911,11 +6157,11 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
 
   let dPlaced = 0;
   let bPlaced = 0;
-  for (let i = 0; i < 2000 && (dPlaced < daisyCount || bPlaced < buttercupCount); i++) {
+  for (let i = 0; i < 2800 && (dPlaced < daisyCount || bPlaced < buttercupCount); i++) {
     const fx = Math.sin(i * 12.9898) * 116;
     const fz = Math.cos(i * 78.233) * 116;
-    if (getPathFactor(fx, fz) > 0.3 || getStreamDepth(fx, fz) > 0.05) continue;
     const fy = getTerrainHeight(fx, fz);
+    if (isNoGrassSurface(fx, fz, fy)) continue;
     dummy.position.set(fx, fy, fz);
     dummy.rotation.set(((i % 5) - 2) * 0.05, (i % 7) * 0.9, ((i % 3) - 1) * 0.05);
     dummy.scale.setScalar(0.82 + (i % 5) * 0.14);
@@ -6267,6 +6513,16 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     onTrigger: () => void;
   }
   const outdoorSpotRuntimes = new Map<string, OutdoorSpotRuntime>();
+  let tractorRootGroup: THREE.Group | null = null;
+  let tractorBodyGroup: THREE.Group | null = null;
+  let tractorExhaustPuff: THREE.Mesh | null = null;
+  let tractorSteeringWheel: THREE.Mesh | null = null;
+  const tractorRearWheels: THREE.Group[] = [];
+  const tractorFrontWheelPivots: THREE.Group[] = [];
+  const tractorFrontWheels: THREE.Group[] = [];
+  let tractorWheelSpin = 0;
+  let tractorDrivingNow = false;
+  let tractorHonkNow = 0;
 
   const spotWoodMat = materials.woodTimber;
   const spotPlankMat = materials.woodPlank;
@@ -6932,38 +7188,124 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       };
       outdoorSpotRuntimes.set(spot.id, rt);
     } else if (spot.id === 'farm_tractor') {
-      // Cherry-Red Buttercup Farm Tractor with big treaded tires, smokestack & hay trailer!
-      const tireMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.9 }));
+      // Drivable Cherry-Red Buttercup Farm Tractor with open seat, steering wheel, brass headlights, spinning treaded wheels & puffing smokestack!
+      const tireMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.92 }));
       const chromeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9e1e8, roughness: 0.25, metalness: 0.78 }));
+      const headlightMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xfff4c2,
+          emissive: 0xffd266,
+          emissiveIntensity: 0.85,
+          roughness: 0.2,
+        }),
+      );
+      const seatMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2619, roughness: 0.76 }));
       const tractorBody = new THREE.Group();
-      const chassis = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.45, 0.85, 2.45)), spotRedMat);
-      chassis.position.set(0, 1.05, 0.2);
-      chassis.castShadow = true;
-      const cab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.38, 0.95, 1.15)), spotRedMat);
-      cab.position.set(0, 1.85, -0.45);
-      const roof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.55, 0.14, 1.35)), spotGoldMat);
-      roof.position.set(0, 2.55, -0.45);
-      const exhaust = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.1, 8)), chromeMat);
-      exhaust.position.set(0.45, 1.92, 0.95);
+      tractorRootGroup = sg;
+      tractorBodyGroup = tractorBody;
+
+      // Engine hood & radiator nose
+      const engineHood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.16, 0.82, 1.55)), spotRedMat);
+      engineHood.position.set(0, 1.24, 0.65);
+      engineHood.castShadow = true;
+      const hoodCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.56, 0.58, 1.52, 14)), spotRedMat);
+      hoodCap.rotation.x = Math.PI / 2;
+      hoodCap.scale.set(1.0, 1.0, 0.48);
+      hoodCap.position.set(0, 1.62, 0.65);
+      const grille = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.66, 0.12)), spotGoldMat);
+      grille.position.set(0, 1.24, 1.44);
+      const lowerFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.04, 0.34, 2.35)), tireMat);
+      lowerFrame.position.set(0, 0.72, 0.08);
+
+      // Pair of round brass headlights
+      [-0.56, 0.56].forEach((hx) => {
+        const lampHousing = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.12, 0.18, 10)), chromeMat);
+        lampHousing.rotation.x = Math.PI / 2;
+        lampHousing.position.set(hx, 1.38, 1.36);
+        const lampLens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.12, 10)), headlightMat);
+        lampLens.position.set(hx, 1.38, 1.46);
+        tractorBody.add(lampHousing, lampLens);
+      });
+
+      // Open driver platform, cozy cushioned tractor seat, steering column & wheel, rear fenders & golden sun canopy!
+      const floorPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.12, 1.15)), tireMat);
+      floorPlate.position.set(0, 0.94, -0.58);
+      const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.74, 0.14, 0.64)), seatMat);
+      seatBase.position.set(0, 1.38, -0.68);
+      const seatBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.72, 0.48, 0.14)), seatMat);
+      seatBack.position.set(0, 1.62, -0.96);
+      const dash = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.96, 0.44, 0.28)), spotRedMat);
+      dash.position.set(0, 1.36, -0.02);
+      const steerCol = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.045, 0.05, 0.55, 8)), chromeMat);
+      steerCol.position.set(0, 1.64, -0.14);
+      steerCol.rotation.x = -0.58;
+      const steerWheel = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.24, 0.038, 8, 16)), tireMat);
+      steerWheel.position.set(0, 1.84, -0.28);
+      steerWheel.rotation.x = Math.PI * 0.34;
+      tractorSteeringWheel = steerWheel;
+
+      // Four open canopy posts & sunny golden roof so the bunny is clearly visible while driving!
+      const roof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 0.12, 1.32)), spotGoldMat);
+      roof.position.set(0, 2.74, -0.64);
+      roof.castShadow = true;
+      [
+        [-0.68, -0.08],
+        [0.68, -0.08],
+        [-0.68, -1.2],
+        [0.68, -1.2],
+      ].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.04, 0.045, 1.76, 6)), chromeMat);
+        post.position.set(px, 1.84, pz);
+        tractorBody.add(post);
+      });
+
+      // Side rear wheel fenders
+      [-0.86, 0.86].forEach((fx) => {
+        const fender = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.12, 1.15)), spotRedMat);
+        fender.position.set(fx, 1.56, -0.56);
+        tractorBody.add(fender);
+      });
+
+      // Chrome smokestack & puff cloud
+      const exhaust = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.075, 0.095, 1.12, 8)), chromeMat);
+      exhaust.position.set(0.46, 2.02, 0.96);
       const puff = new THREE.Mesh(
         trackGeo(new THREE.SphereGeometry(0.28, 10, 8)),
         trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 })),
       );
-      puff.position.set(0.45, 2.7, 0.95);
+      puff.position.set(0.46, 2.74, 0.96);
       puff.visible = false;
-      tractorBody.add(chassis, cab, roof, exhaust, puff);
-      // Giant rear wheels + front steering wheels
-      [-0.86, 0.86].forEach((wx) => {
-        const rear = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.76, 0.76, 0.36, 16)), tireMat);
-        rear.rotation.z = Math.PI / 2;
-        rear.position.set(wx, 0.76, -0.52);
-        const hub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.34, 0.34, 0.4, 12)), spotGoldMat);
-        hub.rotation.z = Math.PI / 2;
-        hub.position.set(wx, 0.76, -0.52);
-        const front = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.26, 14)), tireMat);
-        front.rotation.z = Math.PI / 2;
-        front.position.set(wx * 0.85, 0.46, 1.05);
-        tractorBody.add(rear, hub, front);
+      tractorExhaustPuff = puff;
+      tractorBody.add(engineHood, hoodCap, grille, lowerFrame, floorPlate, seatBase, seatBack, dash, steerCol, steerWheel, roof, exhaust, puff);
+
+      // Giant spinning rear treaded wheels + steering front wheels
+      [-0.92, 0.92].forEach((wx) => {
+        const rearPivot = new THREE.Group();
+        rearPivot.position.set(wx, 0.78, -0.58);
+        const rearTire = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.78, 0.78, 0.4, 18)), tireMat);
+        rearTire.rotation.z = Math.PI / 2;
+        rearTire.castShadow = true;
+        const rearHub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.44, 12)), spotGoldMat);
+        rearHub.rotation.z = Math.PI / 2;
+        const lugBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.14, 0.64)), chromeMat);
+        rearPivot.add(rearTire, rearHub, lugBar);
+        tractorBody.add(rearPivot);
+        tractorRearWheels.push(rearPivot);
+
+        const frontSteerPivot = new THREE.Group();
+        frontSteerPivot.position.set(wx * 0.84, 0.48, 1.12);
+        const frontSpinGroup = new THREE.Group();
+        const frontTire = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.28, 14)), tireMat);
+        frontTire.rotation.z = Math.PI / 2;
+        frontTire.castShadow = true;
+        const frontHub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.31, 10)), spotGoldMat);
+        frontHub.rotation.z = Math.PI / 2;
+        const frontSpoke = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.33, 0.1, 0.38)), chromeMat);
+        frontSpinGroup.add(frontTire, frontHub, frontSpoke);
+        frontSteerPivot.add(frontSpinGroup);
+        tractorBody.add(frontSteerPivot);
+        tractorFrontWheelPivots.push(frontSteerPivot);
+        tractorFrontWheels.push(frontSpinGroup);
       });
       sg.add(tractorBody);
       const rt: OutdoorSpotRuntime = {
@@ -6971,16 +7313,18 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         timer: 0,
         level: 0,
         onTrigger: () => {
-          rt.timer = 2.8;
+          rt.timer = 2.4;
         },
         update: (time, dt) => {
-          if (rt.timer > 0) {
-            rt.timer = Math.max(0, rt.timer - dt);
-            tractorBody.position.y = Math.abs(Math.sin(time * 22)) * 0.12 * Math.min(1, rt.timer);
+          if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
+          const chugActive = tractorDrivingNow || rt.timer > 0 || tractorHonkNow > 0;
+          if (chugActive) {
+            const amp = tractorHonkNow > 0 ? 0.11 : tractorDrivingNow ? 0.045 : 0.1 * Math.min(1, rt.timer);
+            tractorBody.position.y = Math.abs(Math.sin(time * 24)) * amp;
             puff.visible = true;
-            const cyc = (time * 3.5) % 1;
-            puff.position.y = 2.6 + cyc * 1.4;
-            puff.scale.setScalar(0.5 + cyc * 1.4);
+            const cyc = (time * 3.8) % 1;
+            puff.position.y = 2.68 + cyc * 1.35;
+            puff.scale.setScalar(0.45 + cyc * 1.35);
           } else {
             tractorBody.position.y = 0;
             puff.visible = false;
@@ -7351,6 +7695,99 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     if (found) found.happyTimer = 2.4;
   };
 
+  const setTractorState: WorldEnvironment['setTractorState'] = (
+    x,
+    y,
+    z,
+    yaw,
+    speed,
+    steer,
+    driving,
+    honkTimer,
+  ) => {
+    tractorDrivingNow = driving;
+    tractorHonkNow = honkTimer;
+    if (!tractorRootGroup) return;
+    tractorRootGroup.position.set(x, y, z);
+    tractorRootGroup.rotation.y = yaw;
+    tractorWheelSpin += speed * 0.042;
+    for (let i = 0; i < tractorRearWheels.length; i++) {
+      tractorRearWheels[i].rotation.x = tractorWheelSpin;
+    }
+    for (let i = 0; i < tractorFrontWheels.length; i++) {
+      tractorFrontWheels[i].rotation.x = tractorWheelSpin * 1.55;
+    }
+    const steerAngle = THREE.MathUtils.clamp(steer * 0.45, -0.45, 0.45);
+    for (let i = 0; i < tractorFrontWheelPivots.length; i++) {
+      tractorFrontWheelPivots[i].rotation.y = steerAngle;
+    }
+    if (tractorSteeringWheel) {
+      tractorSteeringWheel.rotation.z = -steer * 0.85;
+    }
+    if (tractorBodyGroup && driving) {
+      tractorBodyGroup.rotation.z = -steer * Math.min(1, Math.abs(speed) / 14) * 0.055;
+    } else if (tractorBodyGroup) {
+      tractorBodyGroup.rotation.z = 0;
+    }
+    if (tractorExhaustPuff && !driving && honkTimer <= 0) {
+      const rt = outdoorSpotRuntimes.get('farm_tractor');
+      if (!rt || rt.timer <= 0) tractorExhaustPuff.visible = false;
+    }
+  };
+
+  const setHorseState: WorldEnvironment['setHorseState'] = (
+    horseId,
+    x,
+    y,
+    z,
+    yaw,
+    speed,
+    ridden,
+    airborne,
+  ) => {
+    const fa = farmAnimalActors.find((a) => a.id === horseId);
+    if (!fa) return;
+    fa.ridden = ridden;
+    fa.baseY = y;
+    fa.group.position.set(x, y, z);
+    fa.group.rotation.y = yaw;
+    const absSpeed = Math.abs(speed);
+    let stride = fa.stridePhase ?? 0;
+    if (absSpeed > 0.25) {
+      stride += 0.14 + absSpeed * 0.024;
+      fa.stridePhase = stride;
+    }
+    if (fa.horseLegs && fa.horseLegs.length === 4) {
+      if (airborne) {
+        // Graceful equestrian jump tuck!
+        fa.horseLegs[0].rotation.x = -0.68;
+        fa.horseLegs[1].rotation.x = -0.56;
+        fa.horseLegs[2].rotation.x = 0.62;
+        fa.horseLegs[3].rotation.x = 0.54;
+      } else if (absSpeed > 0.25) {
+        const amp = Math.min(0.68, 0.2 + absSpeed * 0.032);
+        fa.horseLegs[0].rotation.x = Math.sin(stride) * amp;
+        fa.horseLegs[1].rotation.x = Math.sin(stride + 0.55) * amp;
+        fa.horseLegs[2].rotation.x = Math.sin(stride + Math.PI) * amp;
+        fa.horseLegs[3].rotation.x = Math.sin(stride + Math.PI + 0.55) * amp;
+      } else {
+        for (let i = 0; i < 4; i++) {
+          fa.horseLegs[i].rotation.x *= 0.8;
+        }
+      }
+    }
+    if (fa.horseTail) {
+      fa.horseTail.rotation.x = absSpeed > 0.4 ? 0.28 + Math.sin(stride * 1.4) * 0.18 : 0;
+      fa.horseTail.rotation.z = Math.sin(stride * 0.8 + fa.phase) * 0.14;
+    }
+    if (ridden) {
+      fa.head.rotation.x = airborne ? -0.22 : Math.sin(stride) * Math.min(0.16, absSpeed * 0.01);
+      fa.group.rotation.x = airborne ? -0.12 : 0;
+    } else {
+      fa.group.rotation.x = 0;
+    }
+  };
+
   const setOpenedLandChests = (openedIds: string[]) => {
     for (const ch of landChestActors) {
       ch.opened = openedIds.includes(ch.id);
@@ -7504,6 +7941,15 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     // Animated farm animals (gentle grazing bob + happy heart hop when petted, distance-culled)
     for (let i = 0; i < farmAnimalActors.length; i++) {
       const fa = farmAnimalActors[i];
+      if (fa.ridden) {
+        fa.heart.visible = fa.happyTimer > 0;
+        if (fa.happyTimer > 0) {
+          fa.happyTimer = Math.max(0, fa.happyTimer - dt);
+          fa.heart.rotation.y = time * 3.5;
+          fa.heart.position.y = 2.2 + Math.sin(time * 6) * 0.14;
+        }
+        continue;
+      }
       if (fa.happyTimer > 0) {
         fa.happyTimer = Math.max(0, fa.happyTimer - dt);
         const hop = Math.abs(Math.sin(time * 11 + fa.phase)) * 0.28;
@@ -7899,6 +8345,8 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     triggerCakeCelebrate,
     triggerAnimalHeart,
     triggerOutdoorSpot,
+    setTractorState,
+    setHorseState,
     setFarmHutCount,
     triggerFarmHutWave,
     setOpenedLandChests,

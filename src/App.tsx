@@ -9,6 +9,7 @@ import { FishingOverlay } from './components/FishingOverlay';
 import { GardenModal } from './components/GardenModal';
 import { JournalModal } from './components/JournalModal';
 import { MerchantCartModal } from './components/MerchantCartModal';
+import { LaunchableMiniGameId, MiniGamesHubModal } from './components/MiniGamesHubModal';
 import { MiniMap } from './components/MiniMap';
 import { NpcChatCard } from './components/NpcChatCard';
 import { OrderBoardModal } from './components/OrderBoardModal';
@@ -20,6 +21,7 @@ import { TopHud } from './components/TopHud';
 import { TouchControls } from './components/TouchControls';
 import { VillageProjectsModal } from './components/VillageProjectsModal';
 import { WorldMapModal } from './components/WorldMapModal';
+import { useViewportLayout } from './hooks/useViewportLayout';
 import { auth, onAuthStateChanged, signInWithGoogle, signOutGoogle } from './firebase';
 import {
   INITIAL_USER_DOC_META,
@@ -83,7 +85,8 @@ type ActiveModal =
   | 'merchant'
   | 'garden'
   | 'seed_shop'
-  | 'tackle_shop';
+  | 'tackle_shop'
+  | 'minigames_hub';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -134,6 +137,7 @@ export default function App() {
   const hasUnsavedChangesRef = useRef<boolean>(false);
   const autosaveTimerRef = useRef<number | null>(null);
   const flushInFlightRef = useRef<boolean>(false);
+  const pullInFlightRef = useRef<Promise<boolean> | null>(null);
   const pendingFlushRef = useRef<{ updateLeaderboard: boolean } | null>(null);
   const lastHiddenAtRef = useRef<number>(0);
   const lastCloudPullAtRef = useRef<number>(0);
@@ -146,6 +150,7 @@ export default function App() {
   const TAB_RETURN_PULL_COOLDOWN_MS = 60 * 1000; // At most 1 background-return read per minute
 
   const deviceInfo = useDeviceInfo();
+  const viewport = useViewportLayout();
   const isTouchMode = resolveTouchControlsEnabled(settings.controlScheme, deviceInfo);
 
   const [hud, setHud] = useState<HudSnapshot>(() => ({
@@ -207,6 +212,7 @@ export default function App() {
     activeHideAndSeek: null,
     activeWorldEvent: null,
     activeBoat: null,
+    activeMount: null,
     activeRiverRace: null,
     activePieFerry: null,
     activeFishing: null,
@@ -266,15 +272,16 @@ export default function App() {
         slotsOverride?: CloudSaveSlotMeta[];
         forceOverwrite?: boolean;
       },
-    ): Promise<boolean> => {
+    ): Promise<{ ok: boolean; queued?: boolean; errorMessage: string | null }> => {
       if (flushInFlightRef.current) {
-        // Never drop a milestone/level-up save while another write is in flight — queue it!
+        // Never drop a milestone/level-up save while another write is in flight — queue it,
+        // and return ok: true (queued) so callers never misreport a queued write as a sync error!
         pendingFlushRef.current = {
           updateLeaderboard: Boolean(
             pendingFlushRef.current?.updateLeaderboard || options?.updateLeaderboard,
           ),
         };
-        return false;
+        return { ok: true, queued: true, errorMessage: null };
       }
 
       flushInFlightRef.current = true;
@@ -355,7 +362,7 @@ export default function App() {
         }
       }
 
-      return saveOk;
+      return { ok: saveOk, errorMessage: saveOk ? null : errMessage };
     },
     [applyCloudSaveLocally],
   );
@@ -500,86 +507,117 @@ export default function App() {
         notifyIfPulled?: boolean;
       },
     ): Promise<boolean> => {
-      if (flushInFlightRef.current) return false;
-      setSyncStatus('syncing');
+      // Deduplicate concurrent pulls so auth init, tab focus, and manual clicks never race into false errors
+      if (pullInFlightRef.current) {
+        if (!options?.forcePush) {
+          return pullInFlightRef.current;
+        }
+        try {
+          await pullInFlightRef.current;
+        } catch {
+          // Continue with fresh manual sync
+        }
+      }
 
-      const localNow = engineRef.current?.getSaveData() ?? initialSaveRef.current;
-      const localRegion = getRegionAt(localNow.playerPos.x, localNow.playerPos.z).name;
+      const runPull = async (): Promise<boolean> => {
+        setSyncStatus('syncing');
 
-      let synced = false;
-      let errMessage: string | null = null;
+        const localNow = engineRef.current?.getSaveData() ?? initialSaveRef.current;
+        const localRegion = getRegionAt(localNow.playerPos.x, localNow.playerPos.z).name;
 
-      try {
-        const loaded = await loadUserCloudState(u, true);
-        if (userRef.current?.uid !== u.uid) return false;
+        let synced = false;
+        let errMessage: string | null = null;
 
-        userDocMetaRef.current = loaded.meta;
-        cloudSlotsRef.current = loaded.slots;
-        setCloudSlots(loaded.slots);
-        lastCloudPullAtRef.current = Date.now();
+        try {
+          const loaded = await loadUserCloudState(u, true);
+          if (userRef.current?.uid !== u.uid) return true;
 
-        if (!loaded.activeSave) {
-          // Brand-new cloud account: seed single users/{uid} doc once with local progress
-          synced = await flushUserDocToCloud(u, localNow, localRegion, {
-            updateLeaderboard: options?.updateLeaderboard,
-          });
-        } else {
-          // Progress-preserving smart merge: NEVER lets a lower-level device downlevel a higher-level device!
-          const reconciled = reconcileSameSlotSaves(localNow, loaded.activeSave);
-          const mergedRegion = getRegionAt(
-            reconciled.merged.playerPos.x,
-            reconciled.merged.playerPos.z,
-          ).name;
+          userDocMetaRef.current = loaded.meta;
+          cloudSlotsRef.current = loaded.slots;
+          setCloudSlots(loaded.slots);
+          lastCloudPullAtRef.current = Date.now();
 
-          if (reconciled.shouldApplyLocally) {
-            applyCloudSaveLocally(reconciled.merged);
-            updateLocalSlotsPreview(reconciled.merged, mergedRegion);
-            if (options?.notifyIfPulled && reconciled.cloudWasAhead) {
-              const lvl = getLevelInfo(
-                reconciled.merged.xp,
-                reconciled.merged.rescuedBabies.length,
-              ).level;
-              setActiveToast({
-                id: `cloud_pull_${Date.now()}`,
-                kind: 'info',
-                title: `Synced from Other Device · Lv.${lvl}`,
-                subtitle: `${reconciled.merged.score.toLocaleString()} pts loaded safely!`,
-                createdAt: Date.now(),
-              });
-            }
-          }
-
-          const needsCloudWrite =
-            options?.forcePush || reconciled.shouldPushToCloud || loaded.migratedFromLegacy;
-
-          if (needsCloudWrite) {
-            synced = await flushUserDocToCloud(u, reconciled.merged, mergedRegion, {
-              slotsOverride: loaded.slots,
+          if (!loaded.activeSave) {
+            // Brand-new cloud account: seed single users/{uid} doc once with local progress
+            const flushRes = await flushUserDocToCloud(u, localNow, localRegion, {
               updateLeaderboard: options?.updateLeaderboard,
             });
+            synced = flushRes.ok;
+            if (!flushRes.ok && flushRes.errorMessage) {
+              errMessage = flushRes.errorMessage;
+            }
           } else {
-            hasUnsavedChangesRef.current = false;
-            synced = true;
-            if (options?.updateLeaderboard) {
-              try {
-                await syncLeaderboardMilestone(u, reconciled.merged, true);
-                const cached = getCachedLeaderboard();
-                if (cached) setLeaderboard(cached.entries);
-              } catch {
-                // Logged via handleFirestoreError
+            // Progress-preserving smart merge: NEVER lets a lower-level device downlevel a higher-level device!
+            const reconciled = reconcileSameSlotSaves(localNow, loaded.activeSave);
+            const mergedRegion = getRegionAt(
+              reconciled.merged.playerPos.x,
+              reconciled.merged.playerPos.z,
+            ).name;
+
+            if (reconciled.shouldApplyLocally) {
+              applyCloudSaveLocally(reconciled.merged);
+              updateLocalSlotsPreview(reconciled.merged, mergedRegion);
+              if (options?.notifyIfPulled && reconciled.cloudWasAhead) {
+                const lvl = getLevelInfo(
+                  reconciled.merged.xp,
+                  reconciled.merged.rescuedBabies.length,
+                ).level;
+                setActiveToast({
+                  id: `cloud_pull_${Date.now()}`,
+                  kind: 'info',
+                  title: `Synced from Other Device · Lv.${lvl}`,
+                  subtitle: `${reconciled.merged.score.toLocaleString()} pts loaded safely!`,
+                  createdAt: Date.now(),
+                });
+              }
+            }
+
+            const needsCloudWrite =
+              options?.forcePush || reconciled.shouldPushToCloud || loaded.migratedFromLegacy;
+
+            if (needsCloudWrite) {
+              const flushRes = await flushUserDocToCloud(u, reconciled.merged, mergedRegion, {
+                slotsOverride: loaded.slots,
+                updateLeaderboard: options?.updateLeaderboard,
+              });
+              synced = flushRes.ok;
+              if (!flushRes.ok && flushRes.errorMessage) {
+                errMessage = flushRes.errorMessage;
+              }
+            } else {
+              hasUnsavedChangesRef.current = false;
+              synced = true;
+              if (options?.updateLeaderboard) {
+                try {
+                  await syncLeaderboardMilestone(u, reconciled.merged, true);
+                  const cached = getCachedLeaderboard();
+                  if (cached) setLeaderboard(cached.entries);
+                } catch {
+                  // Logged via handleFirestoreError
+                }
               }
             }
           }
+        } catch (err) {
+          errMessage = describeSyncError(err);
         }
-      } catch (err) {
-        errMessage = describeSyncError(err);
-      }
 
-      if (!flushInFlightRef.current) {
-        setSyncStatus(synced ? 'synced' : 'error');
-        setSyncErrorMsg(synced ? null : errMessage);
-      }
-      return synced;
+        if (!flushInFlightRef.current) {
+          setSyncStatus(synced ? 'synced' : 'error');
+          setSyncErrorMsg(
+            synced ? null : (errMessage ?? 'Could not reach cloud save — tap Sync Now to retry.'),
+          );
+        }
+        return synced;
+      };
+
+      const promise = runPull().finally(() => {
+        if (pullInFlightRef.current === promise) {
+          pullInFlightRef.current = null;
+        }
+      });
+      pullInFlightRef.current = promise;
+      return promise;
     },
     [applyCloudSaveLocally, flushUserDocToCloud, updateLocalSlotsPreview],
   );
@@ -1083,6 +1121,15 @@ export default function App() {
     return engineRef.current?.unlockGardenPatches() ?? false;
   }, []);
 
+  const handleLaunchMiniGame = useCallback((gameId: LaunchableMiniGameId) => {
+    if (gameId === 'brigade') {
+      setActiveModal('brigade');
+      return;
+    }
+    setActiveModal('none');
+    engineRef.current?.launchMiniGame(gameId);
+  }, []);
+
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#a7dcf2]">
       {/* Dedicated isolated WebGL canvas container */}
@@ -1109,24 +1156,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Semantic HUD Overlay + In-Flow Zero-Overlap Alert Slot (hidden during active fishing to reduce clutter) */}
-      {!hud.activeFishing ? (
+      {/* Semantic HUD Overlay (hidden during active fishing to reduce clutter) */}
+      {!hud.activeFishing && (
         <TopHud
           hud={hud}
           isTouchMode={isTouchMode}
           user={user}
-          alertSlot={
-            activeModal === 'none' && activeCostumeUnlock ? (
-              <CostumeUnlockToast
-                event={activeCostumeUnlock}
-                appearance={appearance}
-                onWearNow={handleWearUnlockedCostume}
-                onDismiss={() => setActiveCostumeUnlock(null)}
-              />
-            ) : !activeCostumeUnlock && activeToast ? (
-              <ToastFeed toast={activeToast} />
-            ) : null
-          }
           onOpenBackpack={() => setActiveModal((m) => (m === 'backpack' ? 'none' : 'backpack'))}
           onOpenJournal={() => {
             setJournalInitialPage('bunnies');
@@ -1142,12 +1177,35 @@ export default function App() {
           onCycleNextGoal={() => engineRef.current?.cycleNextGoal()}
           onCancelFarmMiniGame={() => engineRef.current?.cancelFarmMiniGame()}
         />
-      ) : (
-        activeModal === 'none' && activeToast && (
-          <div className="pointer-events-none fixed right-3 top-14 z-35 flex w-[236px] max-w-[calc(100vw-24px)] flex-col items-end sm:right-4 sm:top-16 sm:w-[272px]">
-            <ToastFeed toast={activeToast} />
-          </div>
-        )
+      )}
+
+      {/* Dedicated Centered Responsive Alert Layer:
+          - Desktop: larger centered banner at top-[76px] (high enough not to block view, low enough to be super noticeable)
+          - Horizontal iPhone (compact landscape): slim centered toast tucked cleanly into top-center gap
+          - Mobile Portrait: centered below TopHud so it NEVER overlaps top-right buttons */}
+      {activeModal === 'none' && (activeCostumeUnlock || activeToast) && (
+        <div
+          className={`pointer-events-none fixed inset-x-0 z-35 flex justify-center ${
+            viewport.isCompactLandscape
+              ? 'top-[max(0.45rem,env(safe-area-inset-top))] px-24'
+              : viewport.isDesktop
+                ? 'top-[76px] px-4'
+                : 'top-[106px] px-3'
+          }`}
+        >
+          {activeCostumeUnlock ? (
+            <div className="pointer-events-auto max-w-[360px]">
+              <CostumeUnlockToast
+                event={activeCostumeUnlock}
+                appearance={appearance}
+                onWearNow={handleWearUnlockedCostume}
+                onDismiss={() => setActiveCostumeUnlock(null)}
+              />
+            </div>
+          ) : (
+            <ToastFeed toast={activeToast} viewport={viewport} />
+          )}
+        </div>
       )}
 
       {/* Desktop radar & keyboard bar OR Mobile touch thumbstick & buttons */}
@@ -1364,6 +1422,14 @@ export default function App() {
           onBuyFishingBait={handleBuyFishingBait}
           onSelectFishingBait={handleSelectFishingBait}
           onOpenFishJournal={handleOpenFishJournal}
+          onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {activeModal === 'minigames_hub' && (
+        <MiniGamesHubModal
+          hud={hud}
+          onLaunchMiniGame={handleLaunchMiniGame}
           onClose={() => setActiveModal('none')}
         />
       )}

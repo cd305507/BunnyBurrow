@@ -806,11 +806,23 @@ export interface NearbyInteractable {
     | 'free_rod_stand'
     | 'farm_bunny_hut'
     | 'farm_egg_game'
-    | 'farm_sheep_game';
+    | 'farm_sheep_game'
+    | 'tractor_drive'
+    | 'horse_ride'
+    | 'mount_exit'
+    | 'minigames_hub';
   label: string;
   actionShort: string;
   description: string;
   canAct?: boolean;
+}
+
+export interface ActiveMountHudState {
+  kind: 'tractor' | 'horse';
+  mountId: string;
+  name: string;
+  speedKmh: number;
+  actionLabel: string;
 }
 
 export interface HudSnapshot {
@@ -856,6 +868,7 @@ export interface HudSnapshot {
   boating: BoatingSaveState;
   fishing: FishingSaveState;
   activeBoat: ActiveBoatHudState | null;
+  activeMount: ActiveMountHudState | null;
   activeRiverRace: ActiveRiverRaceState | null;
   activePieFerry: ActivePieFerryState | null;
   activeFishing: ActiveFishingState | null;
@@ -1151,7 +1164,7 @@ export function getLevelInfo(totalXp: number, rescuedBabiesCount = 0): LevelInfo
       needed = 60 + (level - 1) * 35;
     } else {
       const over = level - 50;
-      needed = 1775 + over * 95 + Math.round(over * over * 2.4);
+      needed = 1775 + over * 225 + Math.round(over * over * 9.5);
     }
   }
 

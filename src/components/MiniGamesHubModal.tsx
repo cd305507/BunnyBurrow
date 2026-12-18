@@ -1,0 +1,356 @@
+import {
+  Compass,
+  Eye,
+  Flag,
+  Gamepad2,
+  Play,
+  Sparkles,
+  Target,
+  Trophy,
+  Users,
+  Waves,
+  X,
+} from 'lucide-react';
+import { HudSnapshot } from '../game/types';
+import { TRIAL_COURSES } from '../game/worldData';
+
+export type LaunchableMiniGameId =
+  | 'brigade'
+  | 'egg_scramble'
+  | 'sheep_roundup'
+  | 'ring_toss'
+  | 'river_race'
+  | 'hide_and_seek'
+  | `trial:${string}`;
+
+interface MiniGamesHubModalProps {
+  hud: HudSnapshot;
+  onLaunchMiniGame: (gameId: LaunchableMiniGameId) => void;
+  onClose: () => void;
+}
+
+export function MiniGamesHubModal({
+  hud,
+  onLaunchMiniGame,
+  onClose,
+}: MiniGamesHubModalProps) {
+  const canPlayHideAndSeek = hud.rescuedBabies.length >= 3;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 sm:p-5"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-[28px] border-2 border-[#a8e2ba] bg-[#fdfaf2] text-[#1d3526] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-[#e5dec9] bg-gradient-to-r from-[#effbf2] via-[#fdf9ea] to-[#eef7ff] px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1f8a52] text-white shadow-md">
+              <Gamepad2 className="h-6 w-6" />
+            </div>
+            <div>
+              <h2 className="font-display text-xl font-extrabold text-[#163623]">
+                Explorer&apos;s Mini-Games Board
+              </h2>
+              <p className="text-xs font-semibold text-[#4d6e58]">
+                Jump straight into any Bunnyburrow arcade game, farm challenge, or race!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Mini-Games Board"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#d6decb] bg-white text-[#35523f] shadow-sm transition hover:bg-[#f2f8f3]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Mini-Games Grid */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+          {/* Featured Arcade & Adventure Mini-Games */}
+          <div>
+            <div className="mb-2.5 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#3b6e4e]">
+              <Sparkles className="h-3.5 w-3.5 text-[#e59217]" />
+              Featured Mini-Games
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* 1. Bunny Brigade */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#b9e8c8] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e7f9ee] text-[#1c8a4c]">
+                        <Users className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Bunny Brigade
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#1f8a52]">
+                          Arcade Runner · Squad {hud.brigadeStartingSquad}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#fff5db] px-2 py-0.5 text-[11px] font-extrabold text-[#9a5c07]">
+                      Best {hud.brigadeBestScore.toLocaleString()}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Lead your rescued baby bunnies through multiplier gates, dodge rolling logs, and storm the Carrot Castle!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('brigade')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#22a055] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#1b8a47] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Play Bunny Brigade
+                </button>
+              </div>
+
+              {/* 2. Golden Egg Scramble */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#fde09c] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fff4d6] text-[#d97706]">
+                        <Sparkles className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Golden Egg Scramble
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#b45309]">
+                          Buttercup Farm · 40s Dash
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-[11px] font-extrabold text-[#9a5c07]">
+                      +135 XP
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Zoom around Buttercup Farm to scoop up 10 glowing farm eggs before the barnyard timer runs out!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('egg_scramble')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#e58e15] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#cc7b0c] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Play Egg Scramble
+                </button>
+              </div>
+
+              {/* 3. Sunny Sheep Roundup */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#c6e4ff] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e6f3ff] text-[#0284c7]">
+                        <Compass className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Sunny Sheep Roundup
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#0369a1]">
+                          Buttercup Farm · 50s Herding
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#e6f3ff] px-2 py-0.5 text-[11px] font-extrabold text-[#0369a1]">
+                      +150 XP
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Guide 5 bouncy golden-halo lambs across the farm pasture and safely into the glowing green Barn Pen!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('sheep_roundup')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0284c7] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0369a1] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Play Sheep Roundup
+                </button>
+              </div>
+
+              {/* 4. Bramble River Boat Race */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#a5e2f5] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e1f7ff] text-[#0e7490]">
+                        <Waves className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Bramble River Boat Race
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#0e7490]">
+                          Rapids &amp; Jump Ramps · Time Trial
+                        </p>
+                      </div>
+                    </div>
+                    {hud.boating.bestRiverRaceTime != null && (
+                      <span className="rounded-lg bg-[#e1f7ff] px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#0e7490]">
+                        {hud.boating.bestRiverRaceTime.toFixed(1)}s
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Launch straight into your favorite boat and carve through checkpoints, splash ramps, and river rapids!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('river_race')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0e7490] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0c5e75] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Launch Boat Race
+                </button>
+              </div>
+
+              {/* 5. Carrot-Hoop Carnival Toss */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#ffc8b8] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#fff0eb] text-[#d94826]">
+                        <Target className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Carrot-Hoop Carnival Toss
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#c2410c]">
+                          Meadow Carnival · Ring Toss
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#fff0eb] px-2 py-0.5 text-[11px] font-extrabold text-[#c2410c]">
+                      +Carrots
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Step right up to the Meadow Carnival booth and toss golden hoops onto crisp carrot pegs for prizes!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('ring_toss')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#e05729] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#c7481e] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Play Ring Toss
+                </button>
+              </div>
+
+              {/* 6. Cozy Village Hide & Seek */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#e3c8ff] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f4ebff] text-[#7c3aed]">
+                        <Eye className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                          Village Hide &amp; Seek
+                        </h3>
+                        <p className="text-[11px] font-bold text-[#6d28d9]">
+                          Wins: {hud.hideAndSeekWins}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#f4ebff] px-2 py-0.5 text-[11px] font-extrabold text-[#6d28d9]">
+                      3+ Babies
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Your rescued baby bunnies scatter into wiggly bushes around Cloverfield—spot them all before time runs out!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canPlayHideAndSeek}
+                  onClick={() => onLaunchMiniGame('hide_and_seek')}
+                  className={`mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold shadow-sm transition ${
+                    canPlayHideAndSeek
+                      ? 'bg-[#7c3aed] text-white hover:bg-[#6d28d9] active:scale-[0.98]'
+                      : 'cursor-not-allowed bg-[#ece9f2] text-[#8d859c]'
+                  }`}
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  {canPlayHideAndSeek
+                    ? 'Start Hide & Seek'
+                    : `Rescue ${3 - hud.rescuedBabies.length} More Babies`}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Hop Dash Time Trials */}
+          <div>
+            <div className="mb-2.5 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#3b6e4e]">
+              <Trophy className="h-3.5 w-3.5 text-[#d97706]" />
+              Hop Dash Ring Courses
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {TRIAL_COURSES.map((course) => {
+                const best = hud.bestTrialTimes[course.id];
+                return (
+                  <div
+                    key={course.id}
+                    className="flex flex-col justify-between rounded-2xl border border-[#e3dec8] bg-white p-3.5 shadow-sm"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#1c3e2a]">
+                          <Flag className="h-3.5 w-3.5 text-[#ea580c]" />
+                          {course.name}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-[#5a7563]">
+                        <span>{course.rings.length} rings</span>
+                        <span>·</span>
+                        <span>{course.timeLimitSec}s limit</span>
+                        {best != null && (
+                          <>
+                            <span>·</span>
+                            <span className="font-mono font-extrabold text-[#1c8a4c]">
+                              Best {best.toFixed(1)}s
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onLaunchMiniGame(`trial:${course.id}`)}
+                      className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#f5c782] bg-[#fff7e6] px-3 py-1.5 text-xs font-extrabold text-[#9c4c07] transition hover:bg-[#ffedd0] active:scale-[0.98]"
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      Start Course
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

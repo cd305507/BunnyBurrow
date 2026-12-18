@@ -139,12 +139,12 @@ export function getPathFactor(x: number, z: number): number {
     x >= -44 && x <= 84 ? Math.abs(z - meadowSplineZ) : 999;
   const pathEastWest = Math.max(0, 1 - distToEastWestPath / 3.2);
 
-  // Wide village radial spurs to Brigade Arena (-30, 14), Workshop (12.5, 6.5), Hazel's Bakery (4, -44), and Oliver's Den (-44, -36)
-  const dBrigadeSpur = distToSegment(x, z, -8, 2, -30, 14);
+  // Wide organized village avenues to Brigade Arena (-33, 15), Workshop (15.5, 9.5), Hazel's Bakery (4, -48), and Oliver's Den (-46, -38)
+  const dBrigadeSpur = distToSegment(x, z, -8, 2, -33, 15);
   const pathBrigade = Math.max(0, 1 - dBrigadeSpur / 2.7);
-  const dWorkshopSpur = distToSegment(x, z, 2, 1, 12.5, 6.5);
+  const dWorkshopSpur = distToSegment(x, z, 2, 1, 15.5, 9.5);
   const pathWorkshop = Math.max(0, 1 - dWorkshopSpur / 2.6);
-  const dBakerySpur = distToSegment(x, z, 2, -16, 4, -40);
+  const dBakerySpur = distToSegment(x, z, 0, -16, 4, -44);
   const pathBakery = Math.max(0, 1 - dBakerySpur / 2.6);
   const dGardenSpur = distToSegment(x, z, -2, 26, -19, 30);
   const pathGarden = Math.max(0, 1 - dGardenSpur / 2.4);
@@ -158,10 +158,12 @@ export function getPathFactor(x: number, z: number): number {
   const distWoodsPath = Math.hypot(x - px, z - pz);
   const pathWoods = Math.max(0, 1 - distWoodsPath / 2.7);
 
-  // Path 4: Northeast path across North Bridge into Blossom Orchard & Windmill
+  // Path 4: Northeast scenic path across North Bridge into spacious Blossom Orchard, Millhouse & Windmill Hill
   const dOrchard1 = distToSegment(x, z, 11, -16, NORTH_BRIDGE_X, NORTH_BRIDGE_Z);
-  const dOrchard2 = distToSegment(x, z, NORTH_BRIDGE_X, NORTH_BRIDGE_Z, 80, -44);
-  const pathOrchard = Math.max(0, 1 - Math.min(dOrchard1, dOrchard2) / 2.7);
+  const dOrchard2 = distToSegment(x, z, NORTH_BRIDGE_X, NORTH_BRIDGE_Z, 74, -44);
+  const dOrchard3 = distToSegment(x, z, 74, -44, 114, -64);
+  const dOrchard4 = distToSegment(x, z, 74, -44, 86, -86);
+  const pathOrchard = Math.max(0, 1 - Math.min(dOrchard1, dOrchard2, dOrchard3, dOrchard4) / 2.7);
 
   // Path 5: Southwest path from village toward Starlight Ridge & Observatory
   const dRidge = distToSegment(x, z, -14, 16, -54, 62);
@@ -290,9 +292,9 @@ export interface RooftopPadDef {
 
 export const ROOFTOP_PADS: RooftopPadDef[] = [
   { id: 'roof_burrow', buildingId: 'player_burrow', x: 0, z: 32.6, radius: 3.1, roofHeight: 3.85 },
-  { id: 'roof_poppy', buildingId: 'poppy_cottage', x: -48.0, z: -3.0, radius: 2.75, roofHeight: 6.25 },
-  { id: 'roof_hazel', buildingId: 'hazel_bakery', x: 4.0, z: -44.0, radius: 2.9, roofHeight: 6.55 },
-  { id: 'roof_millhouse', buildingId: 'millhouse_loft', x: 78, z: -42, radius: 2.9, roofHeight: 6.55 },
+  { id: 'roof_poppy', buildingId: 'poppy_cottage', x: -50.0, z: -4.0, radius: 2.75, roofHeight: 6.25 },
+  { id: 'roof_hazel', buildingId: 'hazel_bakery', x: 4.0, z: -48.0, radius: 2.9, roofHeight: 6.55 },
+  { id: 'roof_millhouse', buildingId: 'millhouse_loft', x: 74, z: -44, radius: 2.9, roofHeight: 6.55 },
   {
     id: 'roof_observatory',
     buildingId: 'starlight_observatory',
@@ -356,13 +358,13 @@ function getBaseTerrainHeight(x: number, z: number): number {
   const ridgeHill = Math.max(0, 1 - ridgeDist / 36);
   const ridgeBump = ridgeHill * ridgeHill * 6.2;
 
-  // Blossom Orchard gentle sunlit terrace on northeast + Windmill Hill crest
-  const orchardDist = Math.hypot(x - 74, z - -48);
-  const orchardHill = Math.max(0, 1 - orchardDist / 34);
-  const orchardBump = orchardHill * orchardHill * 2.8;
+  // Blossom Orchard gentle sunlit terrace on northeast + spacious Windmill Hill crest
+  const orchardDist = Math.hypot(x - 94, z - -74);
+  const orchardHill = Math.max(0, 1 - orchardDist / 48);
+  const orchardBump = orchardHill * orchardHill * 2.5;
 
-  const windmillCrestDist = Math.hypot(x - 96, z - -60);
-  const windmillCrest = Math.max(0, 1 - windmillCrestDist / 12.5);
+  const windmillCrestDist = Math.hypot(x - 116, z - -64);
+  const windmillCrest = Math.max(0, 1 - windmillCrestDist / 16.0);
   const windmillCrestBump = windmillCrest * windmillCrest * 3.85;
 
   // Northern Alpine Highlands framing Pinecrest Lake & Highland Waterfall
@@ -396,31 +398,35 @@ export function getPondWaterY(): number {
   return RIVER_WATER_Y;
 }
 
-// Smooth level grassy plateaus under hillside houses, windmill, barn, burrow garden, tackle shop, and Pinecrest town
-const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: number }> = [
+// Smooth level plateaus under hillside houses, windmill, barn, burrow garden, tackle shop, buildable project plots, and Pinecrest town
+export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: number }> = [
   { x: 0, z: 32, innerR: 6.2, outerR: 12.5 }, // Home Burrow
   { x: -19.0, z: 32.0, innerR: 6.4, outerR: 12.0 }, // Your Burrow Garden
-  { x: -48.0, z: -3.0, innerR: 5.8, outerR: 12.0 }, // Poppy's Garden Cottage
-  { x: 4.0, z: -44.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
-  { x: -44.0, z: -36.0, innerR: 5.8, outerR: 12.0 }, // Oliver's Den
-  { x: -30.0, z: 14.0, innerR: 5.5, outerR: 11.0 }, // Bunny Brigade Rally Arena
-  { x: 12.5, z: 6.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
-  { x: 15.5, z: -14.5, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
-  { x: -18.0, z: -36.0, innerR: 5.5, outerR: 10.5 }, // Baby Bunny Playground
-  { x: 13.5, z: -36.5, innerR: 5.0, outerR: 9.8 }, // Hazel's Bakery Cafe Patio
-  { x: -44.0, z: 24.0, innerR: 5.5, outerR: 10.5 }, // Butterfly Conservatory
+  { x: -50.0, z: -4.0, innerR: 5.8, outerR: 12.0 }, // Poppy's Garden Cottage
+  { x: 4.0, z: -48.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
+  { x: -46.0, z: -38.0, innerR: 5.8, outerR: 12.0 }, // Oliver's Den
+  { x: -33.0, z: 15.0, innerR: 5.5, outerR: 11.0 }, // Bunny Brigade Rally Arena
+  { x: 15.5, z: 9.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
+  { x: 17.5, z: -14.5, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
+  { x: -21.0, z: -39.0, innerR: 5.8, outerR: 11.0 }, // Baby Bunny Playground Plot
+  { x: 22.0, z: -46.0, innerR: 5.4, outerR: 10.4 }, // Hazel's Bakery Cafe Patio Plot
+  { x: -48.0, z: 28.0, innerR: 5.8, outerR: 11.0 }, // Butterfly Conservatory Plot
+  { x: 62.0, z: 52.0, innerR: 6.2, outerR: 12.0 }, // Buttercup Meadow Bandstand Plot
+  { x: -108.0, z: 18.0, innerR: 6.0, outerR: 12.0 }, // Westbank Riverside Gazebo Plot
+  { x: 86.0, z: -86.0, innerR: 6.2, outerR: 12.5 }, // Orchard Apple Cider Press Plot
+  { x: -88.0, z: 92.0, innerR: 6.4, outerR: 13.0 }, // Starlight Stargazing Pavilion Plot
   { x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, innerR: 4.5, outerR: 9.2 }, // Toad's Tackle Shop
   { x: PINECREST_TOWN_POS.x, z: PINECREST_TOWN_POS.z, innerR: 15.0, outerR: 26.0 }, // Pinecrest Mountain Town
-  { x: 78, z: -42, innerR: 6.0, outerR: 13.0 }, // Windmill Millhouse
+  { x: 74, z: -44, innerR: 6.2, outerR: 13.0 }, // Windmill Millhouse
   { x: -54, z: 62, innerR: 6.5, outerR: 14.5 }, // Barnaby's Observatory & front terrace
-  { x: 92, z: -52, innerR: 5.8, outerR: 13.0 }, // Distant Windmill
+  { x: 116, z: -64, innerR: 6.5, outerR: 14.0 }, // Distant Windmill
   { x: 84, z: 36, innerR: 8.5, outerR: 17.0 }, // Meadow Barn & Silo
   { x: 102, z: 45, innerR: 6.5, outerR: 13.0 }, // Farm Bunny Hut
   { x: 128, z: 4, innerR: 8.5, outerR: 15.0 }, // Farm Horse Corral
   { x: 132, z: 36, innerR: 6.5, outerR: 12.5 }, // Farm Duck Pond
   { x: 116, z: 18, innerR: 6.2, outerR: 13.5 }, // Buttercup Meadow Cottage
   { x: -108, z: 108, innerR: 6.5, outerR: 14.5 }, // Starlight Alpine Chalet
-  { x: HOLLOW_LOG.x, z: HOLLOW_LOG.z, innerR: 4.8, outerR: 9.8 }, // Hollow Mossy Log glade
+  { x: HOLLOW_LOG.x, z: HOLLOW_LOG.z, innerR: 5.0, outerR: 10.2 }, // Hollow Mossy Log glade
   // 8 Outer Borderland Landmark Pads
   { x: -168, z: -102, innerR: 6.5, outerR: 14.0 }, // Alpine Summit Gazebo
   { x: -24, z: -188, innerR: 6.5, outerR: 14.0 }, // Crystal Waterfall Shrine
@@ -594,24 +600,68 @@ export function getWalkableHeight(x: number, z: number, actorY?: number): number
     h = Math.max(h, sandMoundY);
   }
 
+  // Walkable mossy outer arch top of Hollow Mossy Log (so jumping onto the log stands cleanly on top, never clipping through!)
+  {
+    const hdx = x - HOLLOW_LOG.x;
+    const hdz = z - HOLLOW_LOG.z;
+    const cosH = Math.cos(-HOLLOW_LOG.rotation);
+    const sinH = Math.sin(-HOLLOW_LOG.rotation);
+    const localLogX = hdx * cosH - hdz * sinH;
+    const localLogZ = hdx * sinH + hdz * cosH;
+    if (Math.abs(localLogX) <= HOLLOW_LOG.length * 0.5 + 0.15 && Math.abs(localLogZ) <= HOLLOW_LOG.radius + 0.42) {
+      const logBaseY = getTerrainHeight(HOLLOW_LOG.x, HOLLOW_LOG.z);
+      const archNorm = Math.min(1, Math.abs(localLogZ) / (HOLLOW_LOG.radius + 0.45));
+      const logTopY = logBaseY + 0.56 + Math.sqrt(Math.max(0.05, 1 - archNorm * archNorm)) * (HOLLOW_LOG.radius + 0.42);
+      if (actorY !== undefined && actorY >= logBaseY + 1.55) {
+        h = Math.max(h, logTopY);
+      }
+    }
+  }
+
   return h;
+}
+
+function smoothStep(edge0: number, edge1: number, v: number): number {
+  const t = Math.max(0, Math.min(1, (v - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Organic procedural snow coverage (0..1) across Pinecrest Mountain Town, Northern Alpine Highlands, high Starlight Ridge peaks & outer mountain crests. */
+export function getSnowWeight(x: number, z: number, y?: number): number {
+  const h = y ?? getTerrainHeight(x, z);
+  const warp =
+    Math.sin(x * 0.036 + 0.8) * 10.5 +
+    Math.cos(z * 0.041 - 0.5) * 9.5 +
+    Math.sin((x + z) * 0.075) * 4.5;
+
+  // 1. Pinecrest Mountain Town & Northern Alpine Highlands (snowy pine wonderland!)
+  const northAlpine = smoothStep(-82, -118, z + warp * 0.85) * smoothStep(48, -18, x + warp * 0.6);
+  // 2. Pinecrest Lake snowy basin halo
+  const dPineTown = Math.hypot(x - PINECREST_TOWN_POS.x, z - PINECREST_TOWN_POS.z);
+  const pineTownSnow = 1 - smoothStep(34, 66, dPineTown + warp * 0.45);
+  // 3. Upper Starlight Alpine Chalet & SW Snowy Peak
+  const dChalet = Math.hypot(x - -114, z - 122);
+  const chaletSnow = 1 - smoothStep(26, 62, dChalet + warp * 0.5);
+  // 4. High elevation snowy ridges & outer alpine rim
+  const highPeakSnow = smoothStep(7.8, 12.2, h + warp * 0.08);
+  // 5. Gentle winter snow patches dusting the northern Whispering Woods edge
+  const northWoodsFrost = smoothStep(-68, -108, z + warp) * smoothStep(-10, -52, x);
+
+  return Math.min(1, Math.max(northAlpine, pineTownSnow, chaletSnow, highPeakSnow, northWoodsFrost * 0.82));
 }
 
 export function getRegionAt(x: number, z: number): { id: RegionId; name: string } {
   if ((x < -64 && z < -82) || Math.hypot(x - PINECREST_LAKE_CENTER.x, z - PINECREST_LAKE_CENTER.z) < 42) {
     return { id: 'mountain', name: 'Pinecrest Mountain Town' };
   }
-  if (x < -56 && z < 28) {
-    return { id: 'woods', name: 'Whispering Woods' };
+  if (x < -26 && z > 36) {
+    return { id: 'ridge', name: 'Starlight Ridge' };
   }
-  if (x < -28 && z < -48) {
+  if ((x < -52 && z <= 36) || (x < -28 && z < -48)) {
     return { id: 'woods', name: 'Whispering Woods' };
   }
   if (x > 22 && z < -24) {
     return { id: 'orchard', name: 'Blossom Orchard' };
-  }
-  if (x < -26 && z > 36) {
-    return { id: 'ridge', name: 'Starlight Ridge' };
   }
   if (x > 26 || (z > 39 && x >= -26)) {
     return { id: 'meadows', name: 'Buttercup Meadows' };
@@ -619,16 +669,18 @@ export function getRegionAt(x: number, z: number): { id: RegionId; name: string 
   return { id: 'village', name: 'Cloverfield Village' };
 }
 
-export const ORDER_BOARD_POS = { x: 15.5, z: -14.5 };
-export const REGROW_BELL_POS = { x: -11.5, z: 5.5 };
-export const BRIGADE_POST_POS = { x: -30.0, z: 14.0 };
-export const CELEBRATION_CAKE_POS = { x: 5.5, z: -22.5 };
+export const MIN_STRUCTURE_SEPARATION = 16.0;
+
+export const ORDER_BOARD_POS = { x: 17.5, z: -14.5 };
+export const REGROW_BELL_POS = { x: -16.0, z: 4.0 };
+export const BRIGADE_POST_POS = { x: -33.0, z: 15.0 };
+export const CELEBRATION_CAKE_POS = { x: 0.0, z: -24.0 };
 export const RIDGE_CRYSTAL_ARCH_POS = { x: -62, z: 74 };
 export const MEADOW_BARN_POS = { x: 84, z: 36 };
 export const MEADOW_COTTAGE_POS = { x: 116, z: 18 };
 export const PINECREST_CABIN_POS = { x: -138, z: -122 };
 export const RIDGE_CHALET_POS = { x: -108, z: 108 };
-export const WINDMILL_POS = { x: 92, z: -52 };
+export const WINDMILL_POS = { x: 116, z: -64 };
 // Buttercup Farm expanded landmarks & interactive mini-game stations
 export const FARM_BUNNY_HUT_POS = { x: 102, z: 45 };
 export const FARM_TRACTOR_POS = { x: 96, z: 22 };
@@ -645,22 +697,26 @@ export interface AppleTreeDef {
 }
 
 export const APPLE_ORCHARD_TREES: AppleTreeDef[] = [
-  { id: 'apple_tree_0', x: 52, z: -54, scale: 1.04 },
-  { id: 'apple_tree_1', x: 64, z: -55, scale: 0.98 },
-  { id: 'apple_tree_2', x: 76, z: -57, scale: 1.08 },
-  { id: 'apple_tree_3', x: 88, z: -60, scale: 1.0 },
-  { id: 'apple_tree_4', x: 51, z: -68, scale: 1.0 },
-  { id: 'apple_tree_5', x: 64, z: -70, scale: 1.12 },
-  { id: 'apple_tree_6', x: 77, z: -72, scale: 0.96 },
-  { id: 'apple_tree_7', x: 90, z: -74, scale: 1.06 },
-  { id: 'apple_tree_8', x: 53, z: -83, scale: 1.08 },
-  { id: 'apple_tree_9', x: 66, z: -85, scale: 1.0 },
-  { id: 'apple_tree_10', x: 79, z: -86, scale: 1.1 },
-  { id: 'apple_tree_11', x: 93, z: -88, scale: 0.98 },
-  { id: 'apple_tree_12', x: 45, z: -36, scale: 0.96 },
-  { id: 'apple_tree_13', x: 62, z: -42, scale: 1.04 },
-  { id: 'apple_tree_14', x: 102, z: -48, scale: 1.02 },
-  { id: 'apple_tree_15', x: 106, z: -72, scale: 1.06 },
+  // Row 1 (South-West & Central Blossom Orchard — generously spaced away from Millhouse 74,-44 & Windmill 116,-64!)
+  { id: 'apple_tree_0', x: 54, z: -62, scale: 1.04 },
+  { id: 'apple_tree_1', x: 68, z: -66, scale: 0.98 },
+  { id: 'apple_tree_2', x: 92, z: -56, scale: 1.08 },
+  { id: 'apple_tree_3', x: 104, z: -44, scale: 1.0 },
+  // Row 2 (Mid Blossom Orchard flanking Cider Press 86,-86 with wide breathing room)
+  { id: 'apple_tree_4', x: 58, z: -82, scale: 1.02 },
+  { id: 'apple_tree_5', x: 70, z: -96, scale: 1.12 },
+  { id: 'apple_tree_6', x: 102, z: -86, scale: 0.98 },
+  { id: 'apple_tree_7', x: 124, z: -86, scale: 1.06 },
+  // Row 3 (Upper Northern Orchard terraces stretching out into outer NE!)
+  { id: 'apple_tree_8', x: 64, z: -112, scale: 1.08 },
+  { id: 'apple_tree_9', x: 84, z: -114, scale: 1.02 },
+  { id: 'apple_tree_10', x: 104, z: -112, scale: 1.1 },
+  { id: 'apple_tree_11', x: 124, z: -112, scale: 1.0 },
+  // Row 4 (Outer Eastern Orchard vistas)
+  { id: 'apple_tree_12', x: 138, z: -52, scale: 0.98 },
+  { id: 'apple_tree_13', x: 142, z: -74, scale: 1.06 },
+  { id: 'apple_tree_14', x: 140, z: -94, scale: 1.04 },
+  { id: 'apple_tree_15', x: 112, z: -130, scale: 1.08 },
 ];
 
 export interface LandChestDef {
@@ -722,23 +778,23 @@ export const MEADOW_HAY_COORDS: Array<[number, number, number]> = [
 ];
 
 export const FARM_ANIMALS: FarmAnimalDef[] = [
-  { id: 'animal_cow_bella', name: 'Bella the Cow', kind: 'cow', x: 71.5, z: 44.5, rotY: 0.8, soundHint: 'Mooo!' },
-  { id: 'animal_cow_clover', name: 'Clover the Calf', kind: 'cow', x: 96.5, z: 27.5, rotY: -1.1, soundHint: 'Mooo!' },
-  { id: 'animal_sheep_cotton', name: 'Cotton the Sheep', kind: 'sheep', x: 61.5, z: 29.0, rotY: 1.4, soundHint: 'Baaa!' },
-  { id: 'animal_sheep_cloud', name: 'Cloud the Lamb', kind: 'sheep', x: 105.0, z: 22.0, rotY: -0.6, soundHint: 'Baaa!' },
-  { id: 'animal_chicken_peep', name: 'Peep the Hen', kind: 'chicken', x: 78.0, z: 39.5, rotY: 0.3, soundHint: 'Cluck cluck!' },
-  { id: 'animal_chicken_sunny', name: 'Sunny the Chick', kind: 'chicken', x: 83.0, z: 44.5, rotY: 2.1, soundHint: 'Cheep!' },
-  { id: 'animal_chicken_henny', name: 'Henny Penny', kind: 'chicken', x: 111.5, z: 24.0, rotY: -0.9, soundHint: 'Bawk bawk!' },
-  { id: 'animal_pig_rosie', name: 'Rosie the Piglet', kind: 'pig', x: 92.5, z: 38.5, rotY: -2.2, soundHint: 'Oink oink!' },
-  // New Buttercup Farm animal friends!
-  { id: 'animal_horse_maple', name: 'Maple the Pony', kind: 'horse', x: 124.0, z: 8.0, rotY: -0.8, soundHint: 'Neigh!' },
-  { id: 'animal_horse_chestnut', name: 'Chestnut the Shire', kind: 'horse', x: 133.5, z: 2.5, rotY: -2.1, soundHint: 'Whinny!' },
-  { id: 'animal_goat_bramble', name: 'Bramble the Billy Goat', kind: 'goat', x: 104.0, z: 14.0, rotY: 0.9, soundHint: 'Meeeh!' },
-  { id: 'animal_goat_clover', name: 'Sprout the Kid Goat', kind: 'goat', x: 109.5, z: 10.5, rotY: -1.4, soundHint: 'Baa-bleat!' },
-  { id: 'animal_duck_puddles', name: 'Puddles the Duck', kind: 'duck', x: 128.0, z: 34.0, rotY: 0.5, soundHint: 'Quack quack!' },
-  { id: 'animal_duck_quackers', name: 'Quackers the Duckling', kind: 'duck', x: 135.5, z: 39.0, rotY: -1.8, soundHint: 'Quack!' },
-  { id: 'animal_pig_truffle', name: 'Truffle the Spotted Pig', kind: 'pig', x: 88.5, z: 24.5, rotY: 1.7, soundHint: 'Snort oink!' },
-  { id: 'animal_rooster_barnaby', name: 'Barnaby the Rooster', kind: 'chicken', x: 75.5, z: 39.5, rotY: -0.4, soundHint: 'Cock-a-doodle-doo!' },
+  { id: 'animal_cow_bella', name: 'Bella the Cow', kind: 'cow', x: 71.0, z: 43.0, rotY: 0.8, soundHint: 'Mooo!' },
+  { id: 'animal_cow_clover', name: 'Clover the Calf', kind: 'cow', x: 87.5, z: 14.5, rotY: -1.1, soundHint: 'Mooo!' },
+  { id: 'animal_sheep_cotton', name: 'Cotton the Sheep', kind: 'sheep', x: 63.5, z: 32.0, rotY: 1.4, soundHint: 'Baaa!' },
+  { id: 'animal_sheep_cloud', name: 'Cloud the Lamb', kind: 'sheep', x: 112.5, z: 35.0, rotY: -0.6, soundHint: 'Baaa!' },
+  { id: 'animal_chicken_peep', name: 'Peep the Hen', kind: 'chicken', x: 71.5, z: 35.0, rotY: 0.3, soundHint: 'Cluck cluck!' },
+  { id: 'animal_chicken_sunny', name: 'Sunny the Chick', kind: 'chicken', x: 75.0, z: 56.0, rotY: 2.1, soundHint: 'Cheep!' },
+  { id: 'animal_chicken_henny', name: 'Henny Penny', kind: 'chicken', x: 111.5, z: 26.5, rotY: -0.9, soundHint: 'Bawk bawk!' },
+  { id: 'animal_pig_rosie', name: 'Rosie the Piglet', kind: 'pig', x: 90.0, z: 50.5, rotY: -2.2, soundHint: 'Oink oink!' },
+  // Buttercup Farm rideable horses, goats & pond ducks (strictly separated from all Hop Dash gates & stalls!)
+  { id: 'animal_horse_maple', name: 'Maple the Pony', kind: 'horse', x: 124.0, z: 7.5, rotY: -0.8, soundHint: 'Neigh!' },
+  { id: 'animal_horse_chestnut', name: 'Chestnut the Shire', kind: 'horse', x: 133.5, z: 2.0, rotY: -2.1, soundHint: 'Whinny!' },
+  { id: 'animal_goat_bramble', name: 'Bramble the Billy Goat', kind: 'goat', x: 103.5, z: 11.5, rotY: 0.9, soundHint: 'Meeeh!' },
+  { id: 'animal_goat_clover', name: 'Sprout the Kid Goat', kind: 'goat', x: 109.5, z: 7.5, rotY: -1.4, soundHint: 'Baa-bleat!' },
+  { id: 'animal_duck_puddles', name: 'Puddles the Duck', kind: 'duck', x: 127.5, z: 33.5, rotY: 0.5, soundHint: 'Quack quack!' },
+  { id: 'animal_duck_quackers', name: 'Quackers the Duckling', kind: 'duck', x: 136.0, z: 39.5, rotY: -1.8, soundHint: 'Quack!' },
+  { id: 'animal_pig_truffle', name: 'Truffle the Spotted Pig', kind: 'pig', x: 88.5, z: 25.5, rotY: 1.7, soundHint: 'Snort oink!' },
+  { id: 'animal_rooster_barnaby', name: 'Barnaby the Rooster', kind: 'chicken', x: 73.5, z: 48.0, rotY: -0.4, soundHint: 'Cock-a-doodle-doo!' },
 ];
 
 export const LANDMARKS: LandmarkDef[] = [
@@ -1172,8 +1228,8 @@ export const OUTDOOR_ACTIVITY_SPOTS: OutdoorActivitySpotDef[] = [
     name: 'Buttercup Honeybee Apiary',
     actionLabel: 'Harvest Golden Honey',
     region: 'meadows',
-    x: 56,
-    z: -8,
+    x: 58,
+    z: -26,
     rotY: -0.4,
     interactRadius: 5.4,
     colliderRadius: 2.2,
@@ -1227,8 +1283,8 @@ export const OUTDOOR_ACTIVITY_SPOTS: OutdoorActivitySpotDef[] = [
     name: 'Orchard Cider Stand',
     actionLabel: 'Pour Sparkling Cider',
     region: 'orchard',
-    x: 140,
-    z: -96,
+    x: 152,
+    z: -106,
     rotY: -2.2,
     interactRadius: 5.6,
     colliderRadius: 2.3,
@@ -1255,17 +1311,17 @@ export const OUTDOOR_ACTIVITY_SPOTS: OutdoorActivitySpotDef[] = [
     interactRadius: 6.0,
     colliderRadius: 2.2,
   },
-  // Buttercup Farm Red Tractor
+  // Buttercup Farm Drivable Red Tractor
   {
     id: 'farm_tractor',
     name: 'Buttercup Red Farm Tractor',
-    actionLabel: 'Honk Tractor Horn & Rev!',
+    actionLabel: 'Drive Red Farm Tractor!',
     region: 'meadows',
     x: FARM_TRACTOR_POS.x,
     z: FARM_TRACTOR_POS.z,
     rotY: -0.65,
     interactRadius: 5.8,
-    colliderRadius: 2.4,
+    colliderRadius: 0,
   },
   // 8 Borderland Activity Spots
   {
@@ -1371,8 +1427,8 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'poppy_cottage',
     kind: 'cottage',
-    x: -48.0,
-    z: -3.0,
+    x: -50.0,
+    z: -4.0,
     rotation: Math.PI * 0.44,
     scale: 1,
     roofColor: '#c96f4b',
@@ -1382,7 +1438,7 @@ export const BUILDINGS: BuildingPlacement[] = [
     id: 'hazel_bakery',
     kind: 'cottage',
     x: 4.0,
-    z: -44.0,
+    z: -48.0,
     rotation: -Math.PI * 0.08,
     scale: 1.05,
     roofColor: '#b55650',
@@ -1391,8 +1447,8 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'oliver_cottage',
     kind: 'cottage',
-    x: -44.0,
-    z: -36.0,
+    x: -46.0,
+    z: -38.0,
     rotation: Math.PI * 0.24,
     scale: 0.95,
     roofColor: '#568c69',
@@ -1401,8 +1457,8 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'millhouse_loft',
     kind: 'cottage',
-    x: 78,
-    z: -42,
+    x: 74,
+    z: -44,
     rotation: -Math.PI * 0.72,
     scale: 1.05,
     roofColor: '#d47c4a',
@@ -1437,8 +1493,8 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'village_signpost',
     kind: 'signpost',
-    x: -11.0,
-    z: -16.0,
+    x: -9.0,
+    z: -15.0,
     rotation: 0.35,
     scale: 1,
   },
@@ -2190,38 +2246,38 @@ export const TRIAL_COURSES: TrialCourseDef[] = [
     id: 'trial_meadow',
     name: 'Buttercup Meadow Dash',
     region: 'meadows',
-    startX: 52,
-    startZ: 4,
+    startX: 44,
+    startZ: 14,
     timeLimitSec: 45,
     xpReward: 85,
     scoreReward: 350,
     rings: [
-      { x: 60, z: 6, yOffset: 1.3 },
-      { x: 69, z: 10, yOffset: 1.5 },
-      { x: 72, z: 18, yOffset: 1.4 },
-      { x: 67, z: 24, yOffset: 1.6 },
-      { x: 56, z: 24, yOffset: 1.4 },
-      { x: 47, z: 18, yOffset: 1.4 },
-      { x: 48, z: 10, yOffset: 1.3 },
+      { x: 52, z: 12, yOffset: 1.3 },
+      { x: 62, z: 10, yOffset: 1.35 },
+      { x: 70, z: 4, yOffset: 1.35 },
+      { x: 69, z: -6, yOffset: 1.35 },
+      { x: 62, z: -15, yOffset: 1.35 },
+      { x: 50, z: -15, yOffset: 1.3 },
+      { x: 42, z: -3, yOffset: 1.3 },
     ],
   },
   {
     id: 'trial_orchard',
     name: 'Blossom Windmill Sprint',
     region: 'orchard',
-    startX: 46,
-    startZ: -42,
-    timeLimitSec: 48,
+    startX: 52,
+    startZ: -44,
+    timeLimitSec: 54,
     xpReward: 95,
     scoreReward: 400,
     rings: [
-      { x: 54, z: -40, yOffset: 1.3 },
-      { x: 65.5, z: -40.5, yOffset: 1.5 },
-      { x: 74, z: -48, yOffset: 1.6 },
-      { x: 84, z: -56, yOffset: 1.6 },
-      { x: 74, z: -64, yOffset: 1.4 },
-      { x: 60, z: -58, yOffset: 1.4 },
-      { x: 50, z: -50, yOffset: 1.3 },
+      { x: 62, z: -52, yOffset: 1.35 },
+      { x: 80, z: -56, yOffset: 1.4 },
+      { x: 98, z: -64, yOffset: 1.5 },
+      { x: 112, z: -78, yOffset: 1.5 },
+      { x: 96, z: -96, yOffset: 1.45 },
+      { x: 74, z: -84, yOffset: 1.4 },
+      { x: 60, z: -70, yOffset: 1.35 },
     ],
   },
   {
@@ -3144,38 +3200,47 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     }
   }
 
-  // Carpenter's Village Workshop Pavilion collider (12.5, 6.5)
-  colliders.push({ x: 12.5, z: 6.5, radius: 2.0 });
+  // Carpenter's Village Workshop Pavilion collider (15.5, 9.5)
+  colliders.push({ x: 15.5, z: 9.5, radius: 2.25 });
 
   // Toad's Tackle & Boat Shop collider
-  colliders.push({ x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, radius: 2.3 });
+  colliders.push({ x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, radius: 2.45 });
 
   // Pinecrest Mountain Town alpine cabins colliders
-  colliders.push({ x: PINECREST_TOWN_POS.x - 4, z: PINECREST_TOWN_POS.z - 6, radius: 3.4 });
-  colliders.push({ x: PINECREST_TOWN_POS.x + 2, z: PINECREST_TOWN_POS.z + 9, radius: 3.2 });
-  colliders.push({ x: PINECREST_TOWN_POS.x - 10, z: PINECREST_TOWN_POS.z + 6, radius: 3.0 });
+  colliders.push({ x: PINECREST_TOWN_POS.x - 4, z: PINECREST_TOWN_POS.z - 6, radius: 3.55 });
+  colliders.push({ x: PINECREST_TOWN_POS.x + 2, z: PINECREST_TOWN_POS.z + 9, radius: 3.35 });
+  colliders.push({ x: PINECREST_TOWN_POS.x - 10, z: PINECREST_TOWN_POS.z + 6, radius: 3.15 });
 
-  // Buttercup Meadows Red Barn, Silo, Bunny Hut, Farm Stations & Rolled Hay Bales colliders
-  colliders.push({ x: MEADOW_BARN_POS.x, z: MEADOW_BARN_POS.z, radius: 4.5 });
-  colliders.push({ x: MEADOW_BARN_POS.x + 5.2, z: MEADOW_BARN_POS.z - 2.2, radius: 2.3 });
-  colliders.push({ x: FARM_BUNNY_HUT_POS.x, z: FARM_BUNNY_HUT_POS.z, radius: 3.3 });
-  colliders.push({ x: FARM_EGG_GAME_POS.x, z: FARM_EGG_GAME_POS.z, radius: 1.05 });
-  colliders.push({ x: FARM_SHEEP_GAME_POS.x, z: FARM_SHEEP_GAME_POS.z, radius: 1.05 });
+  // Buttercup Meadows Red Barn, Silo, Bunny Hut, Corral Fences (open front gate!), Duck Pond rim, Farm Stations & Rolled Hay Bales
+  colliders.push({ x: MEADOW_BARN_POS.x, z: MEADOW_BARN_POS.z, radius: 4.55 });
+  colliders.push({ x: MEADOW_BARN_POS.x + 5.2, z: MEADOW_BARN_POS.z - 2.2, radius: 2.4 });
+  colliders.push({ x: FARM_BUNNY_HUT_POS.x, z: FARM_BUNNY_HUT_POS.z, radius: 3.5 });
+  colliders.push({ x: FARM_EGG_GAME_POS.x, z: FARM_EGG_GAME_POS.z, radius: 1.1 });
+  colliders.push({ x: FARM_SHEEP_GAME_POS.x, z: FARM_SHEEP_GAME_POS.z, radius: 1.1 });
+  // Horse Corral solid perimeter posts (leaving wide open south/west gate so riders trot in and out smoothly!)
+  for (let fi = -3; fi <= 3; fi++) {
+    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z - 6.6, radius: 0.65 });
+    colliders.push({ x: FARM_HORSE_CORRAL_POS.x + 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65 });
+    if (fi < -1 || fi > 1) {
+      colliders.push({ x: FARM_HORSE_CORRAL_POS.x + fi * 2.2, z: FARM_HORSE_CORRAL_POS.z + 6.6, radius: 0.65 });
+      colliders.push({ x: FARM_HORSE_CORRAL_POS.x - 6.6, z: FARM_HORSE_CORRAL_POS.z + fi * 2.2, radius: 0.65 });
+    }
+  }
   for (const [hx, hz] of MEADOW_HAY_COORDS) {
-    colliders.push({ x: hx, z: hz, radius: 1.35 });
+    colliders.push({ x: hx, z: hz, radius: 1.38 });
   }
 
-  // Giant Hollow Mossy Log thick side-wall colliders (keeps center tunnel wide & walkable!)
+  // Giant Hollow Mossy Log continuous solid outer bark side-wall colliders (zero clipping sideways into the log!)
   {
     const cosR = Math.cos(HOLLOW_LOG.rotation);
     const sinR = Math.sin(HOLLOW_LOG.rotation);
-    const wallOffsetZ = HOLLOW_LOG.radius + 0.24;
-    for (const lx of [-2.8, -0.95, 0.95, 2.8]) {
+    const wallOffsetZ = HOLLOW_LOG.radius + 0.34;
+    for (let li = -3.4; li <= 3.41; li += 1.13) {
       for (const lz of [-wallOffsetZ, wallOffsetZ]) {
         colliders.push({
-          x: HOLLOW_LOG.x + lx * cosR + lz * sinR,
-          z: HOLLOW_LOG.z - lx * sinR + lz * cosR,
-          radius: 0.56,
+          x: HOLLOW_LOG.x + li * cosR + lz * sinR,
+          z: HOLLOW_LOG.z - li * sinR + lz * cosR,
+          radius: 0.72,
         });
       }
     }
@@ -3188,16 +3253,18 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
 
   // Apple Orchard tree trunks & Land Treasure Chests colliders
   for (const at of APPLE_ORCHARD_TREES) {
-    colliders.push({ x: at.x, z: at.z, radius: 0.62 * at.scale });
+    colliders.push({ x: at.x, z: at.z, radius: 0.65 * at.scale });
   }
   for (const ch of LAND_CHESTS) {
-    colliders.push({ x: ch.x, z: ch.z, radius: 0.82 });
+    colliders.push({ x: ch.x, z: ch.z, radius: 0.86 });
   }
   for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
-    colliders.push({ x: spot.x, z: spot.z, radius: spot.colliderRadius });
+    if (spot.colliderRadius > 0) {
+      colliders.push({ x: spot.x, z: spot.z, radius: spot.colliderRadius });
+    }
   }
 
-  // Note: HOP_ROCKS and ROCK_PILLAR use 3D height-aware collision in engine.ts so bunnies can hop onto their tops!
+  // Note: HOP_ROCKS, ROCK_PILLAR, and built VILLAGE_PROJECTS use 3D height-aware solid collision in engine.ts!
 
   const isNearBuilding = (x: number, z: number, minPad = 9.0) => {
     for (const b of BUILDINGS) {
@@ -3213,11 +3280,15 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (Math.hypot(x - MEADOW_COTTAGE_POS.x, z - MEADOW_COTTAGE_POS.z) < minPad + 2.5) return true;
     if (Math.hypot(x - RIDGE_CHALET_POS.x, z - RIDGE_CHALET_POS.z) < minPad + 2.5) return true;
     if (Math.hypot(x - -19.0, z - 32.0) < minPad + 2.8) return true;
-    if (Math.hypot(x - 12.5, z - 6.5) < minPad + 2.2) return true;
-    // Keep all downtown buildable project plots clear of random trees/rocks/shrubs!
-    if (Math.hypot(x - -18.0, z - -36.0) < minPad + 2.0) return true;
-    if (Math.hypot(x - 13.5, z - -36.5) < minPad + 1.5) return true;
-    if (Math.hypot(x - -44.0, z - 24.0) < minPad + 2.0) return true;
+    if (Math.hypot(x - 15.5, z - 9.5) < minPad + 2.2) return true;
+    // Keep ALL buildable village project plots strictly clear of random trees/rocks/shrubs!
+    if (Math.hypot(x - -21.0, z - -39.0) < minPad + 2.5) return true;
+    if (Math.hypot(x - 22.0, z - -46.0) < minPad + 2.5) return true;
+    if (Math.hypot(x - -48.0, z - 28.0) < minPad + 2.5) return true;
+    if (Math.hypot(x - 62.0, z - 52.0) < minPad + 2.5) return true;
+    if (Math.hypot(x - -108.0, z - 18.0) < minPad + 2.5) return true;
+    if (Math.hypot(x - 86.0, z - -86.0) < minPad + 3.0) return true;
+    if (Math.hypot(x - -88.0, z - 92.0) < minPad + 3.0) return true;
     if (Math.hypot(x - TOAD_TACKLE_POS.x, z - TOAD_TACKLE_POS.z) < minPad + 2.2) return true;
     if (Math.hypot(x - PINECREST_TOWN_POS.x, z - PINECREST_TOWN_POS.z) < minPad + 12.0) return true;
     for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
@@ -3625,9 +3696,9 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       kind = x > 20 && z < 0 ? 'blossom' : x < -10 ? 'pine' : rand() > 0.5 ? 'oak' : 'pine';
       scale = 1.08 + rand() * 0.58;
     } else if (i < 236) {
-      // Perimeter framing ring
+      // Perimeter framing ring kept strictly inside flat playable rim (zero floating cliff-wall trees!)
       const a = rand() * Math.PI * 2;
-      const r = WORLD_PLAYABLE_RADIUS - 4 + rand() * 24;
+      const r = WORLD_PLAYABLE_RADIUS - 22 + rand() * 14;
       x = Math.cos(a) * r;
       z = Math.sin(a) * r;
       kind = rand() > 0.45 ? 'pine' : 'oak';
@@ -3640,15 +3711,19 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       kind = rand() > 0.68 ? 'blossom' : 'oak';
     }
 
+    if (Math.hypot(x, z) > WORLD_PLAYABLE_RADIUS - 8) continue;
+    const slopeX = Math.abs(getTerrainHeight(x + 2, z) - getTerrainHeight(x - 2, z));
+    const slopeZ = Math.abs(getTerrainHeight(x, z + 2) - getTerrainHeight(x, z - 2));
+    if (slopeX > 1.35 || slopeZ > 1.35) continue;
     if (getStreamDepth(x, z) > 0.1) continue;
     if (isInPondZone(x, z, 2.2)) continue;
     if (isNearBabySpot(x, z, 3.8)) continue;
     if (isNearScenicSpot(x, z, 6.2)) continue;
     // Keep the expanded Downtown Cloverfield airy & free of random clutter trees!
-    if (x > -55 && x < 22 && z > -50 && z < 38) continue;
+    if (x > -58 && x < 26 && z > -54 && z < 40) continue;
     if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 8) continue;
     if (Math.hypot(x - -36, z - -50) < 7.5) continue; // Keep Toadstool Ring glade clear
-    if (APPLE_ORCHARD_TREES.some((at) => Math.hypot(at.x - x, at.z - z) < 6.8)) continue;
+    if (APPLE_ORCHARD_TREES.some((at) => Math.hypot(at.x - x, at.z - z) < 7.2)) continue;
     if (LAND_CHESTS.some((ch) => Math.hypot(ch.x - x, ch.z - z) < 4.5)) continue;
     if (getPathFactor(x, z) > 0.35) continue;
     if (isNearBuilding(x, z, 10.2)) continue;
@@ -3741,9 +3816,9 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     { id: 'bouncer_pillar_woods', x: ROCK_PILLAR.x + 4.4, z: ROCK_PILLAR.z, scale: 1.85, color: 'red' },
     // Rooftop & deep-grove helper bouncy toadstools positioned cleanly to the SIDE (never blocking doors or in water!)
     { id: 'bouncer_roof_burrow', x: -7.8, z: 30.0, scale: 1.55, color: 'red' },
-    { id: 'bouncer_roof_poppy', x: -42.5, z: 4.5, scale: 1.75, color: 'amber' },
-    { id: 'bouncer_roof_hazel', x: 11.5, z: -43.5, scale: 1.75, color: 'red' },
-    { id: 'bouncer_roof_millhouse', x: 76.5, z: -34.0, scale: 1.75, color: 'amber' },
+    { id: 'bouncer_roof_poppy', x: -44.0, z: 3.5, scale: 1.75, color: 'amber' },
+    { id: 'bouncer_roof_hazel', x: 11.5, z: -47.5, scale: 1.75, color: 'red' },
+    { id: 'bouncer_roof_millhouse', x: 72.5, z: -36.0, scale: 1.75, color: 'amber' },
     { id: 'bouncer_roof_observatory', x: -57.0, z: 54.5, scale: 1.75, color: 'red' },
     { id: 'bouncer_grove_costume', x: -62, z: -58, scale: 1.85, color: 'red' },
     // Outer-region & borderlands bouncy toadstools for joyful traversal!

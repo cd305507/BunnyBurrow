@@ -1,5 +1,6 @@
 import { Award, Compass, Fish, Flag, Gift, Heart, Sparkles } from 'lucide-react';
 import { HudToast } from '../game/types';
+import { ViewportLayout } from '../hooks/useViewportLayout';
 import {
   AppleIcon,
   BerryIcon,
@@ -11,10 +12,14 @@ import {
 
 interface ToastFeedProps {
   toast: HudToast | null;
+  viewport?: ViewportLayout;
 }
 
-export function ToastFeed({ toast }: ToastFeedProps) {
+export function ToastFeed({ toast, viewport }: ToastFeedProps) {
   if (!toast) return null;
+
+  const isLandscape = Boolean(viewport?.isCompactLandscape);
+  const isDesktop = viewport ? viewport.isDesktop : true;
 
   const isMilestone =
     toast.kind === 'level' ||
@@ -36,32 +41,52 @@ export function ToastFeed({ toast }: ToastFeedProps) {
               ? 'border-[#fdba74] border-l-[#ff8c24] bg-[#fffaf5]'
               : 'border-[#7fd1a0] border-l-[#22a055] bg-[#f8fffb]';
 
+    const iconSize = isLandscape ? 'h-4 w-4' : isDesktop ? 'h-6 w-6' : 'h-4.5 w-4.5';
+
     return (
-      <div className="pointer-events-none flex w-full justify-end">
+      <div className="pointer-events-none flex w-full justify-center">
         <div
-          className={`animate-banner-in flex w-full max-w-[272px] items-start gap-2.5 overflow-hidden rounded-xl border border-l-4 px-3 py-2 shadow-lg ${accentBorder}`}
+          className={`animate-banner-in flex w-fit max-w-full items-center border-2 border-l-[5px] shadow-xl ${accentBorder} ${
+            isLandscape
+              ? 'gap-2 rounded-xl px-3 py-1.5'
+              : isDesktop
+                ? 'min-w-[320px] max-w-[480px] gap-3.5 rounded-2xl px-5 py-3.5'
+                : 'min-w-[230px] max-w-[350px] gap-2.5 rounded-2xl px-3.5 py-2.5'
+          }`}
         >
-          <div className="mt-0.5 shrink-0">
+          <div className="shrink-0">
             {toast.kind === 'rescue' ? (
-              <Heart className="h-4 w-4 fill-[#ec4880] text-[#ec4880]" />
+              <Heart className={`${iconSize} fill-[#ec4880] text-[#ec4880]`} />
             ) : toast.kind === 'costume' ? (
-              <Gift className="h-4 w-4 text-[#ec4880]" />
+              <Gift className={`${iconSize} text-[#ec4880]`} />
             ) : toast.kind === 'level' ? (
-              <Award className="h-4 w-4 text-[#f59e0b]" />
+              <Award className={`${iconSize} text-[#f59e0b]`} />
             ) : toast.kind === 'quest' ? (
-              <Sparkles className="h-4 w-4 text-[#7c4dff]" />
+              <Sparkles className={`${iconSize} text-[#7c4dff]`} />
             ) : toast.kind === 'trial' ? (
-              <Flag className="h-4 w-4 text-[#ff8c24]" />
+              <Flag className={`${iconSize} text-[#ff8c24]`} />
             ) : (
-              <Compass className="h-4 w-4 text-[#2da0e8]" />
+              <Compass className={`${iconSize} text-[#2da0e8]`} />
             )}
           </div>
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="font-display text-xs font-extrabold text-[#1d3526] break-words">
+            <p
+              className={`font-display font-extrabold text-[#1d3526] break-words ${
+                isLandscape ? 'text-[11px]' : isDesktop ? 'text-[16px]' : 'text-[13px]'
+              }`}
+            >
               {toast.title}
             </p>
             {toast.subtitle && (
-              <p className="mt-0.5 line-clamp-2 text-[11px] font-semibold text-[#476855] break-words">
+              <p
+                className={`mt-0.5 font-semibold text-[#476855] break-words ${
+                  isLandscape
+                    ? 'line-clamp-1 text-[10px]'
+                    : isDesktop
+                      ? 'line-clamp-2 text-[13px]'
+                      : 'line-clamp-2 text-[11px]'
+                }`}
+              >
                 {toast.subtitle}
               </p>
             )}
@@ -71,37 +96,55 @@ export function ToastFeed({ toast }: ToastFeedProps) {
     );
   }
 
+  const iconClass = isLandscape ? 'h-3.5 w-3.5 shrink-0' : isDesktop ? 'h-5 w-5 shrink-0' : 'h-4 w-4 shrink-0';
+
   const renderToastIcon = () => {
     switch (toast.kind) {
       case 'carrot':
-        return <CarrotIcon className="h-3.5 w-3.5 shrink-0" />;
+        return <CarrotIcon className={iconClass} />;
       case 'golden':
-        return <GoldenCarrotIcon className="h-3.5 w-3.5 shrink-0" />;
+        return <GoldenCarrotIcon className={iconClass} />;
       case 'berry':
-        return <BerryIcon className="h-3.5 w-3.5 shrink-0" />;
+        return <BerryIcon className={iconClass} />;
       case 'mushroom':
-        return <MushroomIcon className="h-3.5 w-3.5 shrink-0" />;
+        return <MushroomIcon className={iconClass} />;
       case 'clover':
-        return <CloverIcon className="h-3.5 w-3.5 shrink-0" />;
+        return <CloverIcon className={iconClass} />;
       case 'apple':
-        return <AppleIcon className="h-3.5 w-3.5 shrink-0" />;
+        return <AppleIcon className={iconClass} />;
       case 'fish':
-        return <Fish className="h-3.5 w-3.5 shrink-0 text-[#0284c7]" />;
+        return <Fish className={`${iconClass} text-[#0284c7]`} />;
       default:
-        return <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#2da0e8]" />;
+        return <Sparkles className={`${iconClass} text-[#2da0e8]`} />;
     }
   };
 
   return (
-    <div className="pointer-events-none flex w-full justify-end">
-      <div className="animate-toast-in flex w-fit max-w-[272px] items-center gap-2 overflow-hidden rounded-xl border border-[#8cd4a1] border-l-4 border-l-[#28a85a] bg-white/95 px-2.5 py-1.5 shadow-md">
+    <div className="pointer-events-none flex w-full justify-center">
+      <div
+        className={`animate-toast-in flex w-fit max-w-full items-center overflow-hidden border-2 border-[#8cd4a1] border-l-[5px] border-l-[#28a85a] bg-white/96 shadow-lg ${
+          isLandscape
+            ? 'gap-2 rounded-xl px-3 py-1'
+            : isDesktop
+              ? 'min-w-[260px] max-w-[450px] gap-3 rounded-2xl px-4 py-2.5'
+              : 'max-w-[330px] gap-2.5 rounded-xl px-3.5 py-2'
+        }`}
+      >
         {renderToastIcon()}
         <div className="min-w-0 leading-tight">
-          <span className="block truncate text-[11.5px] font-extrabold text-[#1d3526]">
+          <span
+            className={`block truncate font-extrabold text-[#1d3526] ${
+              isLandscape ? 'text-[11px]' : isDesktop ? 'text-[14.5px]' : 'text-[12.5px]'
+            }`}
+          >
             {toast.title}
           </span>
           {toast.subtitle && (
-            <span className="block truncate font-mono text-[10px] font-bold text-[#22964f]">
+            <span
+              className={`block truncate font-mono font-bold text-[#22964f] ${
+                isLandscape ? 'text-[9.5px]' : isDesktop ? 'text-[12px]' : 'text-[10.5px]'
+              }`}
+            >
               {toast.subtitle}
             </span>
           )}

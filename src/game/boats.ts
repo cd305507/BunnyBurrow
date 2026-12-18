@@ -317,11 +317,99 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
   const darkMetalMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c343a, metalness: 0.45, roughness: 0.5 }));
   const stripeWhiteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.45 }));
 
+  const carrotCreaseMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc95212, roughness: 0.72 }));
+  const carrotLeafDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2a943c, roughness: 0.6 }));
+  const carrotLeafBrightMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x56cf5c, roughness: 0.52 }));
+  const carrotCushionMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffe8b0, roughness: 0.75 }));
+
+  // Sculpted Giant Real Carrot Boat Geometry: organic tapered root body pointing forward (+Z) with thick rounded shoulder at stern (-Z) and carved top cockpit!
+  function createGiantCarrotHullGeo(): THREE.BufferGeometry {
+    const stations = 20;
+    const length = 4.45; // Generous giant carrot length!
+    const ringPts = 14;
+    const positions: number[] = [];
+    const indices: number[] = [];
+
+    for (let i = 0; i <= stations; i++) {
+      const t = i / stations; // 0 = plump rounded carrot shoulder (-Z), 1 = pointy carrot root tip (+Z)
+      const z = (t - 0.44) * length;
+
+      // Iconic organic real carrot silhouette: rounded crown at t=0, widest plump shoulder around t=0.14..0.28, smooth taper to crisp pointed carrot tip at t=1!
+      let radius: number;
+      if (t < 0.12) {
+        const u = t / 0.12;
+        radius = 0.42 + Math.sin(u * Math.PI * 0.5) * 0.52;
+      } else {
+        const u = (t - 0.12) / 0.88;
+        radius = Math.max(0.025, 0.94 * Math.pow(1 - u, 0.82));
+      }
+      // Subtle natural organic carrot root ripples along the body
+      const ripple = 1 + Math.sin(t * Math.PI * 11) * 0.028 * (1 - t * 0.5);
+      const rx = radius * 1.04 * ripple;
+      const ry = radius * 0.86 * ripple;
+
+      // Carved-out cockpit indentation along the upper half of the mid-section (t = 0.16..0.64)
+      const cockpitFactor =
+        t > 0.16 && t < 0.64
+          ? Math.sin(((t - 0.16) / 0.48) * Math.PI)
+          : 0;
+      const centerY = 0.56 + (t > 0.6 ? ((t - 0.6) / 0.4) * 0.24 : 0);
+
+      for (let k = 0; k < ringPts; k++) {
+        const ang = (k / ringPts) * Math.PI * 2; // 0 = right, PI/2 = top, PI = left, 3PI/2 = bottom keel
+        let px = Math.cos(ang) * rx;
+        let py = centerY + Math.sin(ang) * ry;
+
+        // Carve the top arc downward to form a cozy seated cockpit hollow inside the giant carrot!
+        if (cockpitFactor > 0.01 && Math.sin(ang) > 0.15) {
+          const topness = Math.pow((Math.sin(ang) - 0.15) / 0.85, 1.3);
+          py -= topness * cockpitFactor * 0.72;
+          px *= 1 - topness * cockpitFactor * 0.14;
+        }
+        positions.push(px, py, z);
+      }
+
+      if (i < stations) {
+        const r0 = i * ringPts;
+        const r1 = (i + 1) * ringPts;
+        for (let k = 0; k < ringPts; k++) {
+          const kNext = (k + 1) % ringPts;
+          const a = r0 + k;
+          const b = r0 + kNext;
+          const c = r1 + k;
+          const d = r1 + kNext;
+          indices.push(a, b, c, b, d, c);
+        }
+      }
+    }
+
+    // Solid rounded stern carrot crown cap (i = 0) & pointy root tip cap (i = stations)
+    const sternCenter = positions.length / 3;
+    positions.push(0, 0.56, -0.44 * length - 0.08);
+    for (let k = 0; k < ringPts; k++) {
+      const kNext = (k + 1) % ringPts;
+      indices.push(sternCenter, kNext, k);
+    }
+    const bowStart = stations * ringPts;
+    const bowCenter = positions.length / 3;
+    positions.push(0, 0.8, 0.56 * length + 0.16);
+    for (let k = 0; k < ringPts; k++) {
+      const kNext = (k + 1) % ringPts;
+      indices.push(bowCenter, bowStart + k, bowStart + kNext);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   // Pre-build reusable solid lofted boat hull geometries (one per hull class)
   const leafHullGeo = trackGeo(createSolidBoatHullGeo(3.25, 0.88, 0.56, 0.88, 0.44, 0.11));
   const walnutHullGeo = trackGeo(createSolidBoatHullGeo(2.55, 1.02, 0.66, 0.52, 0.52, 0.13));
   const canoeHullGeo = trackGeo(createSolidBoatHullGeo(3.95, 0.78, 0.56, 0.94, 0.9, 0.1));
-  const speedboatHullGeo = trackGeo(createSolidBoatHullGeo(3.85, 0.94, 0.62, 0.92, 0.14, 0.12));
+  const giantCarrotHullGeo = trackGeo(createGiantCarrotHullGeo());
 
   function buildBoatMesh(
     id: string,
@@ -344,8 +432,8 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
 
     const hullMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x43b859,
-        roughness: 0.48,
+        color: type === 'carrot_speedboat' ? 0xf56c16 : 0x43b859,
+        roughness: type === 'carrot_speedboat' ? 0.52 : 0.48,
         side: THREE.DoubleSide,
       }),
     );
@@ -362,66 +450,95 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
     const buildOar = (side: -1 | 1, mountX: number, mountY: number, mountZ: number) => {
       const pg = new THREE.Group();
       pg.position.set(side * mountX, mountY, mountZ);
-      const oarlock = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.06, 0.02, 6, 10)), brassMat);
+      const oarlock = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.065, 0.022, 6, 10)), brassMat);
       const shaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.038, 1.55, 7)), mastWoodMat);
       shaft.position.set(side * 0.28, -0.22, 0);
       shaft.rotation.z = side * 0.62;
       const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.56, 0.24)), trimMat);
       blade.position.set(side * 0.72, -0.68, 0);
       blade.rotation.z = side * 0.62;
-      pg.add(oarlock, shaft, blade);
+      const bladeTip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, 0.12, 0.25)), brassMat);
+      bladeTip.position.set(side * 0.87, -0.84, 0);
+      bladeTip.rotation.z = side * 0.62;
+      pg.add(oarlock, shaft, blade, bladeTip);
       return pg;
     };
 
+    const addBrassCleat = (cx: number, cy: number, cz: number) => {
+      const base = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.045, 0.07, 6)), brassMat);
+      base.position.set(cx, cy, cz);
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.03, 0.2)), brassMat);
+      bar.position.set(cx, cy + 0.045, cz);
+      visualGroup.add(base, bar);
+    };
+
     if (type === 'leaf') {
-      // Handcrafted Cozy Leaf Skiff: solid carved double-walled boat hull, wooden floorboards, bench seat, rudder & oars!
+      // Handcrafted Cozy Leaf Skiff: double-walled hull, raised leaf-vein ribs, slatted cedar floorboards, cushioned bench, brass cleats, rudder & oars!
       hullMesh = new THREE.Mesh(leafHullGeo, hullMat);
       hullMesh.castShadow = true;
       hullMesh.receiveShadow = true;
 
-      // Solid warm wooden cockpit floorboards
-      const floorDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.12, 0.08, 1.95)), warmFloorMat);
-      floorDeck.position.set(0, 0.22, -0.05);
+      // Slatted wooden cockpit floorboards + interior curved hull ribs
+      for (let pi = -2; pi <= 2; pi++) {
+        const slat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.06, 1.9)), pi % 2 === 0 ? warmFloorMat : mastWoodMat);
+        slat.position.set(pi * 0.22, 0.22, -0.05);
+        visualGroup.add(slat);
+      }
+      for (let ri = -1; ri <= 1; ri++) {
+        const vein = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.76 - Math.abs(ri) * 0.12, 0.03, 6, 12, Math.PI)), darkWoodMat);
+        vein.rotation.z = Math.PI;
+        vein.position.set(0, 0.56, ri * 0.62);
+        vein.scale.set(1.06, 0.52, 1);
+        visualGroup.add(vein);
+      }
 
-      // Wooden rowing bench seat + bow seat
-      const mainBench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.1, 0.44)), trimMat);
+      // Wooden rowing bench seat with soft cushion + bow deck + stern bench
+      const mainBench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.44, 0.1, 0.44)), trimMat);
       mainBench.position.set(0, 0.46, -0.18);
       mainBench.castShadow = true;
       trimMesh = mainBench;
+      const seatPad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.07, 0.34)), cushionRedMat);
+      seatPad.position.set(0, 0.54, -0.18);
 
       const bowDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.08, 0.52)), trimMat);
       bowDeck.position.set(0, 0.54, 1.05);
 
-      // Cute curled leaf-stem bowsprit + stern wooden rudder
-      const prowStem = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.14, 0.65, 8)), hullMat);
+      // Cute curled leaf-stem bowsprit, brass mooring ring, rudder & tiller handle
+      const prowStem = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.14, 0.68, 8)), hullMat);
       prowStem.rotation.x = Math.PI * 0.36;
-      prowStem.position.set(0, 0.66, 1.72);
-      const rudder = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.52, 0.36)), darkWoodMat);
+      prowStem.position.set(0, 0.68, 1.72);
+      const bowRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.08, 0.022, 6, 10)), brassMat);
+      bowRing.position.set(0, 0.62, 1.56);
+      const rudder = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.54, 0.36)), darkWoodMat);
       rudder.position.set(0, 0.26, -1.72);
+      const tiller = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.035, 0.52, 6)), brassMat);
+      tiller.rotation.x = Math.PI * 0.46;
+      tiller.position.set(0, 0.62, -1.42);
       const ropeCoil = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.16, 0.045, 6, 12)), ropeMat);
       ropeCoil.rotation.x = Math.PI / 2;
       ropeCoil.position.set(0, 0.6, 1.05);
 
+      addBrassCleat(-0.68, 0.62, 0.85);
+      addBrassCleat(0.68, 0.62, 0.85);
+
       paddleLeft = buildOar(-1, 0.84, 0.56, 0.08);
       paddleRight = buildOar(1, 0.84, 0.56, 0.08);
 
-      visualGroup.add(hullMesh, floorDeck, mainBench, bowDeck, prowStem, rudder, ropeCoil, paddleLeft, paddleRight);
+      visualGroup.add(hullMesh, mainBench, seatPad, bowDeck, prowStem, bowRing, rudder, tiller, ropeCoil, paddleLeft, paddleRight);
     } else if (type === 'walnut') {
-      // Carved Walnut Shell Coracle: thick solid oval boat bowl, oak floorboards, cushioned bench, brass cleats & rudder!
+      // Carved Walnut Shell Coracle: thick solid oval boat bowl, carved walnut ridges, oak floorboards, tufted cushion, brass cleats, mini compass & rudder!
       hullMesh = new THREE.Mesh(walnutHullGeo, hullMat);
       hullMesh.castShadow = true;
       hullMesh.receiveShadow = true;
 
-      // Exterior decorative carved walnut hull ribs
       for (let r = -2; r <= 2; r++) {
-        const rib = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.95 - Math.abs(r) * 0.08, 0.045, 6, 14, Math.PI)), darkWoodMat);
+        const rib = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.96 - Math.abs(r) * 0.08, 0.048, 6, 14, Math.PI)), darkWoodMat);
         rib.rotation.z = Math.PI;
         rib.position.set(0, 0.54, r * 0.36);
         rib.scale.set(1.04, 0.62, 1);
         visualGroup.add(rib);
       }
 
-      // Solid oak interior floor + thick timber cross bench with cozy red cushion
       const floorDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.74, 0.66, 0.09, 16)), warmFloorMat);
       floorDisc.scale.set(1.0, 1, 1.18);
       floorDisc.position.set(0, 0.26, 0);
@@ -431,27 +548,40 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       bench.castShadow = true;
       trimMesh = bench;
 
-      const cushion = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.09, 0.38)), cushionRedMat);
+      const cushion = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.1, 0.38)), cushionRedMat);
       cushion.position.set(0, 0.6, -0.05);
 
-      // Coiled mooring rope & brass bow cleat + stern rudder
+      // Decorative carved bow crest & coiled rope + brass compass
+      const bowCrest = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), brassMat);
+      bowCrest.position.set(0, 0.82, 1.24);
       const ropeCoil = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.16, 0.045, 6, 12)), ropeMat);
       ropeCoil.rotation.x = Math.PI / 2;
-      ropeCoil.position.set(0, 0.72, 0.96);
-      const rudder = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.52, 0.34)), darkWoodMat);
+      ropeCoil.position.set(0, 0.72, 0.92);
+      const rudder = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.54, 0.34)), darkWoodMat);
       rudder.position.set(0, 0.28, -1.36);
+      addBrassCleat(-0.78, 0.72, 0.55);
+      addBrassCleat(0.78, 0.72, 0.55);
 
       paddleLeft = buildOar(-1, 0.98, 0.64, 0.04);
       paddleRight = buildOar(1, 0.98, 0.64, 0.04);
 
-      visualGroup.add(hullMesh, floorDisc, bench, cushion, ropeCoil, rudder, paddleLeft, paddleRight);
+      visualGroup.add(hullMesh, floorDisc, bench, cushion, bowCrest, ropeCoil, rudder, paddleLeft, paddleRight);
     } else if (type === 'lilypad') {
-      // Handcrafted Timber-Framed Lily Pad Raft with lashed cedar logs, railings, lotus bow & 3 baby bunny seats!
+      // Handcrafted Timber-Framed Lily Pad Raft with lashed cedar logs, railings, lotus bow, wooden steering rudder & 3 baby bunny seats!
       const geo = trackGeo(new THREE.CylinderGeometry(1.72, 1.66, 0.24, 24, 1, false, 0.14, Math.PI * 1.9));
       hullMesh = new THREE.Mesh(geo, hullMat);
       hullMesh.position.y = 0.12;
       hullMesh.castShadow = true;
       hullMesh.receiveShadow = true;
+
+      // Radial lily-pad leaf veins sculpted around outer pad edge
+      for (let v = 0; v < 7; v++) {
+        const va = 0.45 + (v / 6) * (Math.PI * 1.7);
+        const vein = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.04, 1.55)), carrotLeafBrightMat);
+        vein.position.set(Math.sin(va) * 0.78, 0.25, Math.cos(va) * 0.78);
+        vein.rotation.y = va;
+        visualGroup.add(vein);
+      }
 
       // Lashed wooden log deck built across the lily pad
       const logGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 2.32, 8));
@@ -463,7 +593,6 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         visualGroup.add(log);
       }
 
-      // Crossbeam planks & rope lashings + cozy side safety rails
       const crossFront = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.12, 0.1, 0.22)), trimMat);
       crossFront.position.set(0, 0.36, 0.88);
       const crossBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.12, 0.1, 0.22)), trimMat);
@@ -479,10 +608,12 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       ].forEach(([rx, rz]) => {
         const post = new THREE.Mesh(railPostGeo, darkWoodMat);
         post.position.set(rx, 0.62, rz);
+        const postCap = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.065, 8, 6)), brassMat);
+        postCap.position.set(rx, 0.91, rz);
         const knot = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.09, 0.032, 6, 10)), ropeMat);
         knot.rotation.x = Math.PI / 2;
         knot.position.set(rx, 0.4, rz);
-        visualGroup.add(post, knot);
+        visualGroup.add(post, postCap, knot);
       });
       const sideRailGeo = trackGeo(new THREE.CylinderGeometry(0.038, 0.038, 1.82, 6));
       sideRailGeo.rotateX(Math.PI / 2);
@@ -492,7 +623,6 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         visualGroup.add(rail);
       });
 
-      // Captain cushion + blooming multi-petal lotus flower at bow
       const capSeat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.12, 0.56)), cushionRedMat);
       capSeat.position.set(0, 0.42, 0.22);
 
@@ -536,16 +666,25 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       });
       visualGroup.add(hullMesh, crossFront, crossBack, capSeat, lotusGroup, passengerGroup);
     } else if (type === 'canoe') {
-      // Classic Birchbark / Cedar Wooden Canoe: solid double-ended lofted hull, wooden ribs, 2 bench thwarts, brass bow cap & dipping paddles!
+      // Classic Birchbark / Cedar Wooden Canoe: solid double-ended lofted hull, interior cedar ribs, 2 woven seats, brass stem plates, woven basket & dipping paddles!
       hullMesh = new THREE.Mesh(canoeHullGeo, hullMat);
       hullMesh.castShadow = true;
       hullMesh.receiveShadow = true;
 
-      // Solid cedar interior floorboards
-      const floorDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.07, 2.55)), warmFloorMat);
-      floorDeck.position.set(0, 0.21, 0);
+      for (let pi = -2; pi <= 2; pi++) {
+        const slat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.055, 2.55)), pi % 2 === 0 ? warmFloorMat : mastWoodMat);
+        slat.position.set(pi * 0.18, 0.21, 0);
+        visualGroup.add(slat);
+      }
+      // Curved interior cedar hull ribs
+      for (let ri = -2; ri <= 2; ri++) {
+        const rib = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.68 - Math.abs(ri) * 0.09, 0.028, 6, 12, Math.PI)), darkWoodMat);
+        rib.rotation.z = Math.PI;
+        rib.position.set(0, 0.56, ri * 0.54);
+        rib.scale.set(1.02, 0.52, 1);
+        visualGroup.add(rib);
+      }
 
-      // Two sturdy thwart bench seats + brass bow/stern deck caps
       const seatFront = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.24, 0.1, 0.4)), trimMat);
       seatFront.position.set(0, 0.48, 0.62);
       seatFront.castShadow = true;
@@ -563,97 +702,164 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       sternCap.rotation.x = -Math.PI / 2;
       sternCap.position.set(0, 0.66, -1.56);
 
+      // Gleaming brass stem tip ornaments
+      const bowTip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 8, 6)), brassMat);
+      bowTip.position.set(0, 0.78, 1.94);
+      const sternTip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 8, 6)), brassMat);
+      sternTip.position.set(0, 0.78, -1.94);
+
       const ropeCoil = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.14, 0.04, 6, 12)), ropeMat);
       ropeCoil.rotation.x = Math.PI / 2;
       ropeCoil.position.set(0, 0.56, 1.32);
 
+      addBrassCleat(-0.56, 0.62, 1.12);
+      addBrassCleat(0.56, 0.62, 1.12);
+
       paddleLeft = buildOar(-1, 0.78, 0.58, 0.08);
       paddleRight = buildOar(1, 0.78, 0.58, 0.08);
 
-      visualGroup.add(hullMesh, floorDeck, seatFront, seatBack, bowCap, sternCap, ropeCoil, paddleLeft, paddleRight);
+      visualGroup.add(hullMesh, seatFront, seatBack, bowCap, sternCap, bowTip, sternTip, ropeCoil, paddleLeft, paddleRight);
     } else {
-      // Carrot Speedboat: sleek solid tapered runabout hull, glossy racing stripe, tinted wrap windshield, steering wheel, captain seat & detailed outboard motor!
-      hullMesh = new THREE.Mesh(speedboatHullGeo, hullMat);
+      // GIANT REAL CARROT BOAT: Unmistakable sculpted giant orange carrot hull with horizontal root-skin creases, carved cockpit saddle, wooden helm, and a huge lush feathery green carrot-top crown at the stern!
+      hullMesh = new THREE.Mesh(giantCarrotHullGeo, hullMat);
       hullMesh.castShadow = true;
       hullMesh.receiveShadow = true;
 
-      // Solid white racing foredeck + cockpit floor + racing stripes
-      const foreDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.25, 0.12, 1.25)), trimMat);
-      foreDeck.position.set(0, 0.64, 0.92);
-      trimMesh = foreDeck;
+      // Iconic organic horizontal dark-orange carrot root skin creases wrapped along the sides & tapered nose!
+      const creaseRings: Array<{ z: number; r: number; arc: number; rotZ: number; side: number }> = [
+        { z: 1.82, r: 0.27, arc: 1.4, rotZ: 0.2, side: 1 },
+        { z: 1.45, r: 0.42, arc: 1.6, rotZ: -0.35, side: -1 },
+        { z: 1.05, r: 0.57, arc: 1.8, rotZ: 0.25, side: 1 },
+        { z: 0.62, r: 0.72, arc: 1.4, rotZ: -0.15, side: -1 },
+        { z: 0.18, r: 0.84, arc: 1.2, rotZ: 0.1, side: 1 },
+        { z: -0.32, r: 0.92, arc: 1.15, rotZ: -0.2, side: -1 },
+        { z: -0.85, r: 0.94, arc: 1.25, rotZ: 0.18, side: 1 },
+        { z: -1.38, r: 0.86, arc: 1.5, rotZ: -0.22, side: -1 },
+      ];
+      creaseRings.forEach((cr) => {
+        const ring = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(cr.r, 0.032, 6, 14, cr.arc)),
+          carrotCreaseMat,
+        );
+        ring.position.set(0, 0.58 + (cr.z > 0.7 ? (cr.z - 0.7) * 0.12 : 0), cr.z);
+        ring.scale.set(1.04, 0.86, 1.0);
+        ring.rotation.z = cr.side > 0 ? -0.45 + cr.rotZ : Math.PI - 0.85 + cr.rotZ;
+        visualGroup.add(ring);
+      });
 
-      const raceStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.13, 1.65)), stripeWhiteMat);
-      raceStripe.position.set(0, 0.66, 1.02);
+      // Carved wooden cockpit rim, cozy cream saddle cushion, dashboard & brass ship-wheel helm
+      const cockpitRim = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.68, 0.068, 8, 20)),
+        trimMat,
+      );
+      cockpitRim.rotation.x = Math.PI / 2;
+      cockpitRim.scale.set(0.95, 1.45, 1);
+      cockpitRim.position.set(0, 0.96, -0.28);
+      trimMesh = cockpitRim;
 
-      const cockpitFloor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.08, 1.85)), darkMetalMat);
-      cockpitFloor.position.set(0, 0.23, -0.35);
+      const cockpitFloor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.98, 0.08, 1.65)), warmFloorMat);
+      cockpitFloor.position.set(0, 0.34, -0.28);
 
-      // Cushioned captain seat + dashboard + wooden steering wheel
-      const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.26, 0.55)), cushionRedMat);
-      seatBase.position.set(0, 0.4, -0.62);
-      const seatBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.52, 0.14)), cushionRedMat);
-      seatBack.position.set(0, 0.66, -0.88);
+      const seatBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.96, 0.22, 0.52)), carrotCushionMat);
+      seatBase.position.set(0, 0.46, -0.62);
+      const seatBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.96, 0.46, 0.14)), carrotCushionMat);
+      seatBack.position.set(0, 0.72, -0.88);
 
-      const dash = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.34, 0.28, 0.36)), darkMetalMat);
-      dash.position.set(0, 0.64, 0.35);
-      const wheelCol = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.36, 6)), chromeMat);
-      wheelCol.rotation.x = 0.72;
-      wheelCol.position.set(0, 0.74, 0.18);
-      const steerWheel = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.22, 0.036, 6, 16)), mastWoodMat);
-      steerWheel.rotation.x = -0.78;
-      steerWheel.position.set(0, 0.84, 0.06);
+      const wheelCol = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.04, 0.045, 0.42, 8)), brassMat);
+      wheelCol.rotation.x = 0.65;
+      wheelCol.position.set(0, 0.84, 0.22);
+      const steerWheel = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.22, 0.036, 8, 16)), darkWoodMat);
+      steerWheel.rotation.x = -0.72;
+      steerWheel.position.set(0, 0.96, 0.08);
+      const steerHub = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 8, 6)), brassMat);
+      steerHub.position.set(0, 0.96, 0.08);
 
-      // Wrap-around tinted glass windshield with chrome frame
-      const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.46, 0.08)), glassWindshieldMat);
-      windshield.position.set(0, 0.88, 0.52);
-      windshield.rotation.x = -0.52;
-      const wsFrameTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.06, 0.1)), chromeMat);
-      wsFrameTop.position.set(0, 1.08, 0.41);
+      // Compact curved aero windscreen perched right ahead of the carved cockpit
+      const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.96, 0.34, 0.06)), glassWindshieldMat);
+      windshield.position.set(0, 1.08, 0.46);
+      windshield.rotation.x = -0.58;
+      const wsFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.0, 0.045, 0.08)), brassMat);
+      wsFrame.position.set(0, 1.22, 0.36);
 
-      // Green carrot-leaf spoiler fins at stern
-      for (let i = -1; i <= 1; i++) {
-        const frond = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.2, 0.85, 7)), carrotGreenMat);
-        frond.position.set(i * 0.38, 0.84, -1.68);
-        frond.rotation.set(-0.56, 0, -i * 0.3);
-        visualGroup.add(frond);
-      }
+      // LUSH GIANT FEATHERY GREEN CARROT-TOP LEAFY CROWN bursting out of the rounded carrot stern!
+      const crownGroup = new THREE.Group();
+      crownGroup.position.set(0, 0.72, -1.92);
+      // Green fibrous collar where the stems sprout from the carrot top
+      const collar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.44, 0.26, 12)), carrotLeafDarkMat);
+      collar.rotation.x = Math.PI / 2;
+      crownGroup.add(collar);
 
-      // Detailed outboard motor cowling + lower shaft + spinning brass propeller + turbo flame
-      const motorHood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.48, 0.56)), darkMetalMat);
-      motorHood.position.set(0, 0.62, -2.02);
-      const motorStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.48, 0.1, 0.58)), stripeWhiteMat);
-      motorStripe.position.set(0, 0.68, -2.02);
-      const motorShaft = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.2, 0.56, 0.24)), chromeMat);
-      motorShaft.position.set(0, 0.22, -2.05);
+      // 9 lush curving multi-segment leafy carrot stalks fanning dramatically out behind the boat!
+      const frondSpecs: Array<{ yaw: number; pitch: number; len: number; scale: number; bright: boolean }> = [
+        { yaw: 0, pitch: 0.42, len: 1.48, scale: 1.12, bright: true },
+        { yaw: -0.34, pitch: 0.36, len: 1.38, scale: 1.04, bright: false },
+        { yaw: 0.34, pitch: 0.36, len: 1.38, scale: 1.04, bright: false },
+        { yaw: -0.68, pitch: 0.22, len: 1.22, scale: 0.95, bright: true },
+        { yaw: 0.68, pitch: 0.22, len: 1.22, scale: 0.95, bright: true },
+        { yaw: -0.22, pitch: 0.78, len: 1.32, scale: 0.98, bright: true },
+        { yaw: 0.22, pitch: 0.78, len: 1.32, scale: 0.98, bright: true },
+        { yaw: -0.56, pitch: 0.62, len: 1.15, scale: 0.88, bright: false },
+        { yaw: 0.56, pitch: 0.62, len: 1.15, scale: 0.88, bright: false },
+      ];
+      frondSpecs.forEach((f) => {
+        const stalkGroup = new THREE.Group();
+        stalkGroup.rotation.y = f.yaw;
+        stalkGroup.rotation.x = f.pitch;
+        const leafMat = f.bright ? carrotLeafBrightMat : carrotLeafDarkMat;
+        // Central stem
+        const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.065, f.len, 6)), carrotLeafDarkMat);
+        stem.rotation.x = Math.PI / 2;
+        stem.position.z = -f.len * 0.5;
+        stalkGroup.add(stem);
+        // Feathery fern-like carrot leaflet tufts along the stalk!
+        for (let seg = 1; seg <= 3; seg++) {
+          const zOff = -f.len * (0.28 + seg * 0.22);
+          const lSize = (0.26 - seg * 0.035) * f.scale;
+          const tuftL = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(lSize * 0.68, lSize * 2.1, 6)), leafMat);
+          tuftL.rotation.set(-Math.PI * 0.42, 0, 0.62);
+          tuftL.position.set(-lSize * 0.62, lSize * 0.14, zOff);
+          const tuftR = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(lSize * 0.68, lSize * 2.1, 6)), leafMat);
+          tuftR.rotation.set(-Math.PI * 0.42, 0, -0.62);
+          tuftR.position.set(lSize * 0.62, lSize * 0.14, zOff);
+          stalkGroup.add(tuftL, tuftR);
+        }
+        const tipLeaf = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.18 * f.scale, 0.56 * f.scale, 6)), leafMat);
+        tipLeaf.rotation.x = -Math.PI * 0.5;
+        tipLeaf.position.set(0, 0.04, -f.len - 0.16);
+        stalkGroup.add(tipLeaf);
+        crownGroup.add(stalkGroup);
+      });
+
+      // Underwater brass turbo propeller + golden boost flame tucked neatly below the leafy stern!
+      const motorShaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.07, 0.08, 0.58, 8)), brassMat);
+      motorShaft.position.set(0, 0.28, -2.06);
 
       propeller = new THREE.Group();
-      propeller.position.set(0, 0.06, -2.24);
-      const propHub = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 6)), brassMat);
+      propeller.position.set(0, 0.06, -2.18);
+      const propHub = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.09, 8, 6)), brassMat);
       propeller.add(propHub);
       for (let b = 0; b < 3; b++) {
-        const bl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.36, 0.04)), brassMat);
+        const bl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.38, 0.045)), brassMat);
         bl.rotation.z = (b / 3) * Math.PI * 2;
         propeller.add(bl);
       }
-      boostFlame = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.28, 1.05, 8)), boostFlameMat);
+      boostFlame = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.28, 1.15, 8)), boostFlameMat);
       boostFlame.rotation.x = -Math.PI / 2;
-      boostFlame.position.set(0, 0.18, -2.68);
+      boostFlame.position.set(0, 0.16, -2.68);
       boostFlame.visible = false;
 
       visualGroup.add(
         hullMesh,
-        foreDeck,
-        raceStripe,
+        cockpitRim,
         cockpitFloor,
         seatBase,
         seatBack,
-        dash,
         wheelCol,
         steerWheel,
+        steerHub,
         windshield,
-        wsFrameTop,
-        motorHood,
-        motorStripe,
+        wsFrame,
+        crownGroup,
         motorShaft,
         propeller,
         boostFlame,

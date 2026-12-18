@@ -81,6 +81,7 @@ import {
 } from './riverData';
 import {
   ActiveFishingState,
+  ActiveMountHudState,
   ActiveNpcChat,
   ActivePieFerryState,
   ActiveRiverRaceState,
@@ -125,6 +126,8 @@ import {
   PROJECTS_STAND_POS,
   VILLAGE_PROJECTS,
   createVillageProjectsSystem,
+  getBuiltProjectColliders,
+  getBuiltProjectDeckHeight,
   getProjectUpgradeCost,
 } from './villageProjects';
 import {
@@ -156,6 +159,7 @@ import {
   RIDGE_CRYSTAL_ARCH_POS,
   ROCK_PILLAR,
   ROOFTOP_PADS,
+  StaticCollider,
   TRIAL_COURSES,
   WINDMILL_POS,
   WORLD_LAYOUT,
@@ -186,7 +190,8 @@ export type EngineShortcutAction =
   | 'merchant'
   | 'garden'
   | 'seed_shop'
-  | 'tackle_shop';
+  | 'tackle_shop'
+  | 'minigames_hub';
 
 export type SaveMilestoneReason =
   | 'minor'
@@ -262,6 +267,7 @@ export interface BunnyburrowEngine {
   triggerSqueak: () => void;
   getSeasonalDecorPreference: () => SeasonalDecorPreference;
   setSeasonalDecorPreference: (pref: SeasonalDecorPreference) => SeasonalThemeId;
+  launchMiniGame: (gameId: string) => void;
   dispose: () => void;
 }
 
@@ -1151,8 +1157,104 @@ export function mountBunnyburrowEngine(
         ) < 12,
     ) ?? null;
 
-  const getGroundY = (x: number, z: number, actorY?: number) =>
-    currentInterior ? 0 : getWalkableHeight(x, z, actorY);
+  // Dynamic solid colliders & walkable decks for built Village Projects
+  let builtProjectColliders: StaticCollider[] = getBuiltProjectColliders(saveState.builtProjects);
+  const refreshBuiltProjectColliders = () => {
+    builtProjectColliders = getBuiltProjectColliders(saveState.builtProjects);
+  };
+
+  // Drivable Red Farm Tractor & Rideable Farm Horses runtime state
+  const tractorState = {
+    x: FARM_TRACTOR_POS.x,
+    z: FARM_TRACTOR_POS.z,
+    yaw: -0.55,
+    speed: 0,
+    steer: 0,
+    honkTimer: 0,
+  };
+  const horseStates = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      speed: number;
+      velY: number;
+      grounded: boolean;
+    }
+  >();
+  for (const fa of FARM_ANIMALS) {
+    if (fa.kind === 'horse') {
+      horseStates.set(fa.id, {
+        id: fa.id,
+        name: fa.name,
+        x: fa.x,
+        y: getTerrainHeight(fa.x, fa.z),
+        z: fa.z,
+        yaw: fa.rotY,
+        speed: 0,
+        velY: 0,
+        grounded: true,
+      });
+    }
+  }
+  let activeMount:
+    | { kind: 'tractor' }
+    | { kind: 'horse'; horseId: string; name: string }
+    | null = null;
+
+  // Periodic Treasure Chest Restocking (every 12 minutes, stored in localStorage to avoid Firestore overhead)
+  const CHEST_RESTOCK_STORAGE_KEY = 'bunnyburrow_chest_restock_v1';
+  const CHEST_RESTOCK_MS = 12 * 60 * 1000;
+  let chestRestockCheckTimer = 6;
+
+  const readChestRestockMap = (): Record<string, number> => {
+    try {
+      const raw = window.localStorage.getItem(CHEST_RESTOCK_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as unknown;
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  };
+  const writeChestRestockMap = (map: Record<string, number>) => {
+    try {
+      window.localStorage.setItem(CHEST_RESTOCK_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore storage quota issues
+    }
+  };
+  const recordChestOpenedAt = (chestId: string) => {
+    const map = readChestRestockMap();
+    map[`${saveState.slotId}:${chestId}`] = Date.now();
+    writeChestRestockMap(map);
+  };
+  const seedOpenedChestTimestamps = () => {
+    if (saveState.openedLandChests.length === 0) return;
+    const map = readChestRestockMap();
+    let changed = false;
+    const now = Date.now();
+    for (const id of saveState.openedLandChests) {
+      const key = `${saveState.slotId}:${id}`;
+      if (!map[key]) {
+        map[key] = now;
+        changed = true;
+      }
+    }
+    if (changed) writeChestRestockMap(map);
+  };
+  seedOpenedChestTimestamps();
+
+  const getGroundY = (x: number, z: number, actorY?: number) => {
+    if (currentInterior) return 0;
+    const base = getWalkableHeight(x, z, actorY);
+    const projDeck = getBuiltProjectDeckHeight(x, z, saveState.builtProjects);
+    return projDeck !== null ? Math.max(base, projDeck) : base;
+  };
 
   const getSurfaceAt = (x: number, y: number, z: number): 'grass' | 'wood' | 'water' | 'leaves' => {
     if (currentInterior) return 'wood';
@@ -3578,6 +3680,12 @@ export function mountBunnyburrowEngine(
       callbacks.onShortcut('map');
       return;
     }
+    if (act.kind === 'minigames_hub') {
+      bunnyAudio.playInteract();
+      if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+      callbacks.onShortcut('minigames_hub');
+      return;
+    }
 
     const rem = activityCooldowns.get(act.id) ?? 0;
     if (rem > 0) {
@@ -3813,6 +3921,7 @@ export function mountBunnyburrowEngine(
   const openLandChest = (chest: (typeof LAND_CHESTS)[number]) => {
     if (saveState.openedLandChests.includes(chest.id)) return;
     saveState.openedLandChests = [...saveState.openedLandChests, chest.id];
+    recordChestOpenedAt(chest.id);
     worldEnv.setOpenedLandChests(saveState.openedLandChests);
     grantCostReward(chest.reward);
     awardScore(chest.xpReward * 3);
@@ -4236,6 +4345,178 @@ export function mountBunnyburrowEngine(
     pushHudSnapshot(false);
   };
 
+  const isMountOnBridge = (x: number, z: number): boolean => {
+    if (
+      (Math.abs(z - BRIDGE_Z) < 2.55 && Math.abs(x - BRIDGE_X) < 6.4) ||
+      (Math.abs(z - NORTH_BRIDGE_Z) < 2.55 && Math.abs(x - NORTH_BRIDGE_X) < 6.4)
+    ) {
+      return true;
+    }
+    for (const rb of RIVER_BRIDGES) {
+      const dx = x - rb.x;
+      const dz = z - rb.z;
+      const c = Math.cos(-rb.yaw);
+      const s = Math.sin(-rb.yaw);
+      const lx = dx * c - dz * s;
+      const lz = dx * s + dz * c;
+      if (Math.abs(lx) <= rb.span * 1.05 && Math.abs(lz) <= rb.halfWidth * 1.15) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const resolveMountPosition = (
+    curX: number,
+    curZ: number,
+    nextX: number,
+    nextZ: number,
+    radius: number,
+  ): { x: number; z: number; blocked: boolean } => {
+    let x = nextX;
+    let z = nextZ;
+    let blocked = false;
+
+    const pushCircle = (cx: number, cz: number, cr: number) => {
+      const dx = x - cx;
+      const dz = z - cz;
+      const dist = Math.hypot(dx, dz);
+      const minDist = cr + radius;
+      if (dist < minDist && dist > 0.0001) {
+        const push = (minDist - dist) / dist;
+        x += dx * push;
+        z += dz * push;
+        blocked = true;
+      }
+    };
+
+    for (const col of WORLD_LAYOUT.colliders) {
+      pushCircle(col.x, col.z, col.radius);
+    }
+    for (const col of builtProjectColliders) {
+      pushCircle(col.x, col.z, col.radius);
+    }
+    pushCircle(ROCK_PILLAR.x, ROCK_PILLAR.z, ROCK_PILLAR.radius);
+
+    // Prevent driving/riding into deep river or deep pond (wooden bridges remain crossable!)
+    if (!isMountOnBridge(x, z)) {
+      const rq = getRiverQuery(x, z);
+      const inDeepRiver = rq.inWater && getTerrainHeight(x, z) < RIVER_WATER_Y - 0.52;
+      const inDeepPond = getPondOffset(x, z) < -0.42;
+      if (inDeepRiver || inDeepPond) {
+        x = curX;
+        z = curZ;
+        blocked = true;
+      }
+    }
+
+    const distCenter = Math.hypot(x, z);
+    const maxR = WORLD_PLAYABLE_RADIUS - 1.5;
+    if (distCenter > maxR && distCenter > 0.01) {
+      const scale = maxR / distCenter;
+      x *= scale;
+      z *= scale;
+      blocked = true;
+    }
+
+    return { x, z, blocked };
+  };
+
+  const mountTractor = () => {
+    if (currentInterior || boatsSystem.getActiveBoat()) return;
+    if (fishingRuntime.active) exitFishingMode();
+    activeMount = { kind: 'tractor' };
+    tractorState.speed = 0;
+    tractorState.steer = 0;
+    tractorState.honkTimer = 0.8;
+    const ty = getGroundY(tractorState.x, tractorState.z);
+    worldEnv.setTractorState(
+      tractorState.x,
+      ty,
+      tractorState.z,
+      tractorState.yaw,
+      0,
+      0,
+      true,
+      0.8,
+    );
+    worldEnv.triggerOutdoorSpot('farm_tractor');
+    bunnyAudio.playBell();
+    bunnyAudio.playHop(true);
+    emitToast({
+      kind: 'quest',
+      title: 'Driving Red Farm Tractor!',
+      subtitle: 'WASD / Stick to drive · Shift for Turbo · Space to Honk · E to Hop Off',
+    });
+    pushHudSnapshot(false);
+  };
+
+  const mountHorse = (horseId: string) => {
+    if (currentInterior || boatsSystem.getActiveBoat()) return;
+    const horse = horseStates.get(horseId);
+    if (!horse) return;
+    if (fishingRuntime.active) exitFishingMode();
+    activeMount = { kind: 'horse', horseId: horse.id, name: horse.name };
+    horse.speed = 0;
+    horse.velY = 0;
+    horse.grounded = true;
+    horse.y = getGroundY(horse.x, horse.z);
+    worldEnv.setHorseState(horse.id, horse.x, horse.y, horse.z, horse.yaw, 0, true, false);
+    worldEnv.triggerAnimalHeart(horse.id);
+    bunnyAudio.playHop(true);
+    bunnyAudio.playCozyChime();
+    emitToast({
+      kind: 'quest',
+      title: `Riding ${horse.name}!`,
+      subtitle: 'WASD / Stick to ride · Shift to Gallop · Space to Jump · E to Dismount',
+    });
+    pushHudSnapshot(false);
+  };
+
+  const dismountActiveMount = (silent = false) => {
+    if (!activeMount) return;
+    const prev = activeMount;
+    activeMount = null;
+    if (prev.kind === 'tractor') {
+      tractorState.speed = 0;
+      tractorState.steer = 0;
+      const ty = getGroundY(tractorState.x, tractorState.z);
+      worldEnv.setTractorState(
+        tractorState.x,
+        ty,
+        tractorState.z,
+        tractorState.yaw,
+        0,
+        0,
+        false,
+        0,
+      );
+      const sideX = tractorState.x + Math.cos(tractorState.yaw) * 2.55;
+      const sideZ = tractorState.z - Math.sin(tractorState.yaw) * 2.55;
+      playerPos.set(sideX, getGroundY(sideX, sideZ), sideZ);
+    } else {
+      const horse = horseStates.get(prev.horseId);
+      if (horse) {
+        horse.speed = 0;
+        horse.velY = 0;
+        horse.grounded = true;
+        horse.y = getGroundY(horse.x, horse.z);
+        worldEnv.setHorseState(horse.id, horse.x, horse.y, horse.z, horse.yaw, 0, false, false);
+        const sideX = horse.x + Math.cos(horse.yaw) * 1.9;
+        const sideZ = horse.z - Math.sin(horse.yaw) * 1.9;
+        playerPos.set(sideX, getGroundY(sideX, sideZ), sideZ);
+      }
+    }
+    verticalVel = 0;
+    isGrounded = true;
+    isSwimming = false;
+    bunny.contactShadow.visible = true;
+    if (!silent) {
+      bunnyAudio.playHop(false);
+      pushHudSnapshot(false);
+    }
+  };
+
   interface ResolvedInteraction {
     info: NonNullable<HudSnapshot['nearbyInteractable']>;
     execute: () => void;
@@ -4266,10 +4547,13 @@ export function mountBunnyburrowEngine(
         return {
           info: {
             id: indoorAct.id,
-            kind: 'quest',
+            kind: indoorAct.kind === 'minigames_hub' ? 'minigames_hub' : 'quest',
             label: rem > 0 ? `${indoorAct.label} (${Math.ceil(rem)}s)` : indoorAct.label,
             actionShort: indoorAct.label,
-            description: `Cozy activity inside ${currentInterior.name}`,
+            description:
+              indoorAct.kind === 'minigames_hub'
+                ? 'View & play all Bunnyburrow mini-games directly!'
+                : `Cozy activity inside ${currentInterior.name}`,
             canAct: rem <= 0,
           },
           execute: () => activateInteriorActivity(indoorAct),
@@ -4344,6 +4628,25 @@ export function mountBunnyburrowEngine(
         };
       }
       return null;
+    }
+
+    // Active Tractor or Horse mount overrides walking interactions with clean Hop Off / Dismount
+    if (activeMount) {
+      const isTractor = activeMount.kind === 'tractor';
+      const mountLabel = activeMount.kind === 'tractor' ? 'Red Farm Tractor' : activeMount.name;
+      return {
+        info: {
+          id: 'mount_exit',
+          kind: 'mount_exit',
+          label: isTractor ? `Hop off ${mountLabel}` : `Dismount ${mountLabel}`,
+          actionShort: isTractor ? 'Hop Off' : 'Dismount',
+          description: isTractor
+            ? 'WASD/Stick to drive · Space to Honk · E to hop off'
+            : 'WASD/Stick to gallop · Space to Jump · E to dismount',
+          canAct: true,
+        },
+        execute: () => dismountActiveMount(),
+      };
     }
 
     // Distance-sorted candidate pool so the closest interactable you walked up to ALWAYS wins
@@ -4914,10 +5217,27 @@ export function mountBunnyburrowEngine(
       }
     }
 
-    // Friendly Animated Farm Animals around Red Barn & Meadow
+    // Friendly Animated Farm Animals around Red Barn & Meadow (Horses are rideable!)
     for (const animal of FARM_ANIMALS) {
-      const d = Math.hypot(playerPos.x - animal.x, playerPos.z - animal.z);
-      if (d <= 3.1) {
+      const liveHorse = animal.kind === 'horse' ? horseStates.get(animal.id) : null;
+      const ax = liveHorse ? liveHorse.x : animal.x;
+      const az = liveHorse ? liveHorse.z : animal.z;
+      const d = Math.hypot(playerPos.x - ax, playerPos.z - az);
+      if (liveHorse && d <= 3.85) {
+        addCandidate(d, 0.95, {
+          info: {
+            id: animal.id,
+            kind: 'horse_ride',
+            label: `Mount & Ride ${animal.name} (${animal.soundHint})`,
+            actionShort: `Ride ${animal.name}`,
+            description: 'Hop into the saddle and gallop across Bunnyburrow!',
+            canAct: true,
+          },
+          execute: () => mountHorse(animal.id),
+        });
+        break;
+      }
+      if (!liveHorse && d <= 3.1) {
         addCandidate(d, 0.65, {
           info: {
             id: animal.id,
@@ -5064,6 +5384,24 @@ export function mountBunnyburrowEngine(
 
     // Buttercup Farm & Outer Borderlands interactive outdoor activity structures
     for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
+      if (spot.id === 'farm_tractor') {
+        const dTractor = Math.hypot(playerPos.x - tractorState.x, playerPos.z - tractorState.z);
+        if (dTractor <= 4.4) {
+          addCandidate(dTractor, 1.05, {
+            info: {
+              id: 'farm_tractor',
+              kind: 'tractor_drive',
+              label: 'Climb onto Red Farm Tractor & Drive!',
+              actionShort: 'Drive Tractor',
+              description: 'Hop in the seat and drive around the countryside!',
+              canAct: true,
+            },
+            execute: () => mountTractor(),
+          });
+          break;
+        }
+        continue;
+      }
       const d = Math.hypot(playerPos.x - spot.x, playerPos.z - spot.z);
       if (d <= spot.interactRadius) {
         addCandidate(d, 0.45, {
@@ -6068,6 +6406,24 @@ export function mountBunnyburrowEngine(
       canFishHere: Boolean(nearbyShore),
       nearWaterLabel: nearbyShore ? nearbyShore.label : null,
       activeBoat: currentInterior ? null : boatsSystem.getHudState(),
+      activeMount:
+        currentInterior || !activeMount
+          ? null
+          : activeMount.kind === 'tractor'
+            ? ({
+                kind: 'tractor',
+                mountId: 'farm_tractor',
+                name: 'Red Farm Tractor',
+                speedKmh: Math.round(Math.abs(tractorState.speed) * 2.4),
+                actionLabel: 'Space: Honk · E: Hop Off',
+              } satisfies ActiveMountHudState)
+            : ({
+                kind: 'horse',
+                mountId: activeMount.horseId,
+                name: activeMount.name,
+                speedKmh: Math.round(Math.abs(horseStates.get(activeMount.horseId)?.speed ?? 0) * 2.4),
+                actionLabel: 'Space: Jump · E: Dismount',
+              } satisfies ActiveMountHudState),
       activeRiverRace: activeRiverRaceRuntime
         ? {
             elapsed: activeRiverRaceRuntime.elapsed,
@@ -6180,6 +6536,39 @@ export function mountBunnyburrowEngine(
       }
       const simDt = activeBoat && bigAirSlowMoTimer > 0 ? dt * 0.54 : dt;
 
+      // Periodic Treasure Chest Restocking check (every ~10s)
+      chestRestockCheckTimer -= dt;
+      if (chestRestockCheckTimer <= 0) {
+        chestRestockCheckTimer = 10;
+        if (saveState.openedLandChests.length > 0) {
+          const restockMap = readChestRestockMap();
+          const now = Date.now();
+          const restoredIds: string[] = [];
+          for (const chestId of saveState.openedLandChests) {
+            const key = `${saveState.slotId}:${chestId}`;
+            const openedAt = restockMap[key];
+            if (openedAt && now - openedAt >= CHEST_RESTOCK_MS) {
+              restoredIds.push(chestId);
+              delete restockMap[key];
+            }
+          }
+          if (restoredIds.length > 0) {
+            writeChestRestockMap(restockMap);
+            saveState.openedLandChests = saveState.openedLandChests.filter(
+              (id) => !restoredIds.includes(id),
+            );
+            worldEnv.setOpenedLandChests(saveState.openedLandChests);
+            saveGameData(saveState);
+            emitToast({
+              kind: 'golden',
+              title: 'Treasure Chests Restocked!',
+              subtitle: `${restoredIds.length} hidden countryside ${restoredIds.length === 1 ? 'chest has' : 'chests have'} filled up with fresh loot!`,
+            });
+            pushHudSnapshot(false);
+          }
+        }
+      }
+
       const isBackOnly = moveForward < -0.25 && Math.abs(moveRight) < 0.2;
       let desiredChaseVel = 0;
       if (activeBoat) {
@@ -6189,6 +6578,20 @@ export function mountBunnyburrowEngine(
           const behindYaw = activeBoat.yaw + Math.PI;
           const diff = normalizeAngle(behindYaw - targetCameraYaw);
           desiredChaseVel = THREE.MathUtils.clamp(diff * 3.1, -3.2, 3.2) * chaseStrength;
+        } else {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
+        }
+      } else if (activeMount && !currentInterior) {
+        // Smooth follow camera behind Tractor or Horse while riding
+        const mountYaw =
+          activeMount.kind === 'tractor'
+            ? tractorState.yaw
+            : (horseStates.get(activeMount.horseId)?.yaw ?? playerYaw);
+        if (manualLookCooldown <= 0 && !isDragging && analogMag > 0.08) {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 5.8, dt);
+          const behindYaw = mountYaw + Math.PI;
+          const diff = normalizeAngle(behindYaw - targetCameraYaw);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 3.2, -3.4, 3.4) * chaseStrength;
         } else {
           chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
         }
@@ -6345,6 +6748,170 @@ export function mountBunnyburrowEngine(
           horizSpeed = seat.speed;
           boatSeatRoll = seat.roll;
         }
+      } else if (activeMount && !currentInterior) {
+        isSwimming = false;
+        // Camera-relative world direction vector from WASD / touch stick
+        _forward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+        _right.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+        _moveDir.set(0, 0, 0);
+        _moveDir.addScaledVector(_forward, moveForward);
+        _moveDir.addScaledVector(_right, moveRight);
+        const inputMag = Math.min(1, _moveDir.length());
+
+        if (activeMount.kind === 'tractor') {
+          if (tractorState.honkTimer > 0) {
+            tractorState.honkTimer = Math.max(0, tractorState.honkTimer - dt);
+          }
+          const maxSpd = isSprinting ? 18.8 : 13.8;
+          if (inputMag > 0.08) {
+            const desiredYaw = Math.atan2(_moveDir.x, _moveDir.z);
+            const err = normalizeAngle(desiredYaw - tractorState.yaw);
+            if (Math.abs(err) > 2.35 && moveForward < -0.45 && Math.abs(moveRight) < 0.35) {
+              // Smooth reverse gear
+              tractorState.steer = THREE.MathUtils.damp(
+                tractorState.steer,
+                THREE.MathUtils.clamp(-normalizeAngle(err - Math.PI) * 0.7, -0.55, 0.55),
+                10,
+                dt,
+              );
+              tractorState.speed = THREE.MathUtils.damp(tractorState.speed, -7.2 * inputMag, 6, dt);
+              tractorState.yaw = normalizeAngle(tractorState.yaw - tractorState.steer * 1.45 * dt);
+            } else {
+              tractorState.steer = THREE.MathUtils.damp(
+                tractorState.steer,
+                THREE.MathUtils.clamp(err * 0.9, -0.62, 0.62),
+                10,
+                dt,
+              );
+              const turnRate = (1.85 + Math.min(1.1, Math.abs(tractorState.speed) * 0.08)) * dt;
+              tractorState.yaw = normalizeAngle(
+                tractorState.yaw + THREE.MathUtils.clamp(err, -turnRate, turnRate),
+              );
+              const alignFactor = Math.abs(err) < 1.35 ? 1 : 0.45;
+              tractorState.speed = THREE.MathUtils.damp(
+                tractorState.speed,
+                maxSpd * inputMag * alignFactor,
+                5.5,
+                dt,
+              );
+            }
+          } else {
+            tractorState.steer = THREE.MathUtils.damp(tractorState.steer, 0, 9, dt);
+            tractorState.speed = THREE.MathUtils.damp(tractorState.speed, 0, 7.5, dt);
+          }
+
+          const nx = tractorState.x + Math.sin(tractorState.yaw) * tractorState.speed * dt;
+          const nz = tractorState.z + Math.cos(tractorState.yaw) * tractorState.speed * dt;
+          const resolved = resolveMountPosition(tractorState.x, tractorState.z, nx, nz, 1.85);
+          if (resolved.blocked) {
+            tractorState.speed *= 0.4;
+          }
+          tractorState.x = resolved.x;
+          tractorState.z = resolved.z;
+
+          // Spacebar / Jump button honks the tractor horn & puffs exhaust!
+          if (jumpBufferTimer > 0) {
+            jumpBufferTimer = 0;
+            tractorState.honkTimer = 1.65;
+            bunnyAudio.playBell();
+            bunnyAudio.playSqueak();
+            worldEnv.triggerOutdoorSpot('farm_tractor');
+          }
+
+          const ty = getGroundY(tractorState.x, tractorState.z);
+          worldEnv.setTractorState(
+            tractorState.x,
+            ty,
+            tractorState.z,
+            tractorState.yaw,
+            tractorState.speed,
+            tractorState.steer,
+            true,
+            tractorState.honkTimer,
+          );
+          // Seat the bunny neatly on the tractor driver's seat behind the steering wheel
+          const seatBack = -0.64;
+          playerPos.set(
+            tractorState.x + Math.sin(tractorState.yaw) * seatBack,
+            ty + 1.48,
+            tractorState.z + Math.cos(tractorState.yaw) * seatBack,
+          );
+          playerYaw = tractorState.yaw;
+          horizSpeed = Math.abs(tractorState.speed);
+          isGrounded = true;
+          verticalVel = 0;
+          boatSeatRoll = -tractorState.steer * 0.14;
+        } else {
+          const horse = horseStates.get(activeMount.horseId);
+          if (horse) {
+            const maxSpd = isSprinting ? 22.0 : 15.8;
+            if (inputMag > 0.08) {
+              const desiredYaw = Math.atan2(_moveDir.x, _moveDir.z);
+              const err = normalizeAngle(desiredYaw - horse.yaw);
+              const turnStep = 4.4 * dt;
+              horse.yaw = normalizeAngle(horse.yaw + THREE.MathUtils.clamp(err, -turnStep, turnStep));
+              const alignFactor = Math.abs(err) < 1.45 ? 1 : 0.45;
+              horse.speed = THREE.MathUtils.damp(
+                horse.speed,
+                maxSpd * inputMag * alignFactor,
+                7.2,
+                dt,
+              );
+            } else {
+              horse.speed = THREE.MathUtils.damp(horse.speed, 0, 9.5, dt);
+            }
+
+            const nx = horse.x + Math.sin(horse.yaw) * horse.speed * dt;
+            const nz = horse.z + Math.cos(horse.yaw) * horse.speed * dt;
+            const resolved = resolveMountPosition(horse.x, horse.z, nx, nz, 1.12);
+            if (resolved.blocked) {
+              horse.speed *= 0.45;
+            }
+            horse.x = resolved.x;
+            horse.z = resolved.z;
+
+            // Horse equestrian jump on Spacebar / Jump button!
+            if (jumpBufferTimer > 0 && horse.grounded) {
+              jumpBufferTimer = 0;
+              horse.velY = 12.2;
+              horse.grounded = false;
+              bunnyAudio.playHop(true);
+            }
+            const groundH = getGroundY(horse.x, horse.z, horse.y);
+            if (!horse.grounded) {
+              horse.velY -= 25.0 * dt;
+              horse.y += horse.velY * dt;
+              if (horse.y <= groundH) {
+                horse.y = groundH;
+                horse.velY = 0;
+                horse.grounded = true;
+                bunnyAudio.playLand('grass', false);
+                reactiveWorld.spawnDustPuff(horse.x, horse.y, horse.z, 1.0);
+              }
+            } else {
+              horse.y = THREE.MathUtils.damp(horse.y, groundH, 18, dt);
+            }
+
+            worldEnv.setHorseState(
+              horse.id,
+              horse.x,
+              horse.y,
+              horse.z,
+              horse.yaw,
+              horse.speed,
+              true,
+              !horse.grounded,
+            );
+            // Seat the bunny squarely on the leather saddle with gentle gallop bob
+            const gallopBob = horse.grounded ? Math.abs(Math.sin(elapsed * 11)) * Math.min(0.14, horse.speed * 0.008) : 0.04;
+            playerPos.set(horse.x, horse.y + 1.56 + gallopBob, horse.z);
+            playerYaw = horse.yaw;
+            horizSpeed = Math.abs(horse.speed);
+            isGrounded = horse.grounded;
+            verticalVel = horse.velY;
+            boatSeatRoll = 0;
+          }
+        }
       } else {
         // Keep moored/parked boats gently bobbing & ticking respawn timers while on foot
         if (!currentInterior) {
@@ -6494,8 +7061,8 @@ export function mountBunnyburrowEngine(
       }
 
       const bunnyRadius = 0.45;
-      if (activeBoat) {
-        // Track exploration cells & trail points even while zipping along Bramble River
+      if (activeBoat || activeMount) {
+        // Track exploration cells & trail points even while boating, driving tractor, or riding horse
         const cellKey = `${Math.round(playerPos.x / 10)},${Math.round(playerPos.z / 10)}`;
         if (!saveState.exploredCells.includes(cellKey)) {
           saveState.exploredCells.push(cellKey);
@@ -6576,6 +7143,32 @@ export function mountBunnyburrowEngine(
             const push = (minDist - dist) / dist;
             playerPos.x += dx * push;
             playerPos.z += dz * push;
+          }
+        }
+
+        // Solid collision for every built Village Project pillar, wall, fountain, and structure
+        for (const col of builtProjectColliders) {
+          const dx = playerPos.x - col.x;
+          const dz = playerPos.z - col.z;
+          const dist = Math.hypot(dx, dz);
+          const minDist = col.radius + bunnyRadius;
+          if (dist < minDist && dist > 0.0001) {
+            const push = (minDist - dist) / dist;
+            playerPos.x += dx * push;
+            playerPos.z += dz * push;
+          }
+        }
+
+        // Solid dynamic collision around the parked Red Farm Tractor wherever it was last driven
+        {
+          const tdx = playerPos.x - tractorState.x;
+          const tdz = playerPos.z - tractorState.z;
+          const tdist = Math.hypot(tdx, tdz);
+          const tMin = 2.02 + bunnyRadius;
+          if (tdist < tMin && tdist > 0.0001) {
+            const push = (tMin - tdist) / tdist;
+            playerPos.x += tdx * push;
+            playerPos.z += tdz * push;
           }
         }
 
@@ -6680,7 +7273,7 @@ export function mountBunnyburrowEngine(
       const rawGroundY = getGroundY(playerPos.x, playerPos.z, playerPos.y);
       const swimFloatY = RIVER_WATER_Y - 0.05 + Math.sin(elapsed * 4.4) * 0.045;
       const groundY = isSwimming ? Math.max(rawGroundY, swimFloatY) : rawGroundY;
-      if (!activeBoat) {
+      if (!activeBoat && !activeMount) {
         if (isGrounded || isSwimming) {
           coyoteTimer = 0.12;
         } else {
@@ -6702,6 +7295,28 @@ export function mountBunnyburrowEngine(
         if (!isGrounded) {
           verticalVel -= 24.5 * dt;
           playerPos.y += verticalVel * dt;
+
+          // Solid Hollow Log Tunnel ceiling clamp: prevents jumping up through the bark arch roof
+          if (!currentInterior) {
+            const ldx = playerPos.x - HOLLOW_LOG.x;
+            const ldz = playerPos.z - HOLLOW_LOG.z;
+            const lCos = Math.cos(-HOLLOW_LOG.rotation);
+            const lSin = Math.sin(-HOLLOW_LOG.rotation);
+            const localX = ldx * lCos - ldz * lSin;
+            const localZ = ldx * lSin + ldz * lCos;
+            const logBaseY = getTerrainHeight(HOLLOW_LOG.x, HOLLOW_LOG.z);
+            if (
+              Math.abs(localX) <= HOLLOW_LOG.length * 0.5 &&
+              Math.abs(localZ) <= HOLLOW_LOG.radius * 0.94 &&
+              playerPos.y < logBaseY + HOLLOW_LOG.radius * 1.48
+            ) {
+              const ceilingY = logBaseY + HOLLOW_LOG.radius * 1.02;
+              if (playerPos.y > ceilingY && verticalVel > 0) {
+                playerPos.y = ceilingY;
+                verticalVel = 0;
+              }
+            }
+          }
 
           // Hopping onto crates/barrels bursts them into carrots!
           if (!currentInterior && verticalVel <= 2.5) {
@@ -7018,7 +7633,7 @@ export function mountBunnyburrowEngine(
 
       bunny.root.position.copy(playerPos);
       bunny.root.rotation.y = playerYaw;
-      bunny.contactShadow.visible = !activeBoat && !isSwimming;
+      bunny.contactShadow.visible = !activeBoat && !activeMount && !isSwimming;
       bunny.contactShadow.position.y = Math.max(0.02, groundY - playerPos.y + 0.02);
       const heightAboveGround = Math.max(0, playerPos.y - groundY);
       bunny.contactShadow.scale.setScalar(Math.max(0.45, 1 - heightAboveGround * 0.18));
@@ -7031,7 +7646,7 @@ export function mountBunnyburrowEngine(
         verticalVelocity: verticalVel,
         squeakTimer,
         isSwimming,
-        isBoating: Boolean(activeBoat),
+        isBoating: Boolean(activeBoat || activeMount),
         boatTilt: boatSeatRoll,
         fishing: fishingRuntime.active
           ? {
@@ -7834,6 +8449,9 @@ export function mountBunnyburrowEngine(
     if (boatsSystem.getActiveBoat()) {
       boatsSystem.exitBoat();
     }
+    if (activeMount) {
+      dismountActiveMount(true);
+    }
     bunny.setWearingLifeVest(false);
     bunny.contactShadow.visible = true;
     isSwimming = false;
@@ -7856,7 +8474,9 @@ export function mountBunnyburrowEngine(
     farmMiniGames.cancel();
     costumeBubbles.syncUnlocked(new Set(saveState.unlockedCostumes));
     villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+    refreshBuiltProjectColliders();
     worldEnv.setOpenedLandChests(saveState.openedLandChests);
+    seedOpenedChestTimestamps();
     burrowGarden.syncState(saveState.garden, Date.now());
     worldEvents.cancelHideAndSeek();
     reactiveWorld.resetCrates();
@@ -7998,6 +8618,7 @@ export function mountBunnyburrowEngine(
       saveState.builtProjects = [...saveState.builtProjects, projectId];
       saveState.projectLevels = { ...(saveState.projectLevels ?? {}), [projectId]: 1 };
       villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+      refreshBuiltProjectColliders();
       villageProjects.playBuildCelebration(projectId);
       bunnyAudio.playRescueChime();
       if (!currentInterior) {
@@ -8339,6 +8960,97 @@ export function mountBunnyburrowEngine(
     getSeasonalDecorPreference: () => seasonalDecor.getPreference(),
     setSeasonalDecorPreference: (pref: SeasonalDecorPreference) =>
       seasonalDecor.setPreference(pref),
+    launchMiniGame: (gameId: string) => {
+      if (activeMount) {
+        dismountActiveMount(true);
+      }
+      if (gameId === 'brigade') {
+        callbacks.onShortcut('brigade');
+        return;
+      }
+      if (currentInterior) {
+        performExitHouse();
+      }
+      if (activeTrialRuntime) {
+        activeTrialRuntime = null;
+        worldEnv.setActiveTrial(null, 0);
+      }
+      farmMiniGames.cancel();
+
+      const teleportTo = (tx: number, tz: number, yaw = 0) => {
+        if (boatsSystem.getActiveBoat()) {
+          boatsSystem.exitBoat();
+          bunny.setWearingLifeVest(false);
+        }
+        playerPos.set(tx, getGroundY(tx, tz), tz);
+        playerYaw = yaw;
+        targetCameraYaw = yaw + Math.PI;
+        cameraYaw = yaw + Math.PI;
+        verticalVel = 0;
+        isGrounded = true;
+        isSwimming = false;
+        computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
+        camera.position.copy(_desiredCamPos);
+      };
+
+      if (gameId === 'egg_scramble') {
+        teleportTo(FARM_EGG_GAME_POS.x, FARM_EGG_GAME_POS.z + 2.8, Math.PI);
+        farmMiniGames.startEggScramble();
+        bunnyAudio.playBell();
+        emitToast({
+          kind: 'trial',
+          title: 'Golden Egg Scramble Started!',
+          subtitle: 'Dash around Buttercup Farm and grab all 10 glowing eggs in 40s!',
+        });
+      } else if (gameId === 'sheep_roundup') {
+        teleportTo(FARM_SHEEP_GAME_POS.x, FARM_SHEEP_GAME_POS.z + 2.8, Math.PI);
+        farmMiniGames.startSheepRoundup();
+        bunnyAudio.playBell();
+        emitToast({
+          kind: 'trial',
+          title: 'Sunny Sheep Roundup Started!',
+          subtitle: 'Guide all 5 golden-halo lambs into the green glowing Barn Pen!',
+        });
+      } else if (gameId === 'ring_toss') {
+        const tossSpot = OUTDOOR_ACTIVITY_SPOTS.find((s) => s.id === 'meadow_ring_toss');
+        if (tossSpot) {
+          teleportTo(tossSpot.x, tossSpot.z + 2.6, Math.PI);
+          interactOutdoorSpot(tossSpot);
+        }
+      } else if (gameId === 'river_race') {
+        startRiverRace();
+      } else if (gameId === 'hide_and_seek') {
+        teleportTo(0, -4, 0);
+        const started = worldEvents.startHideAndSeek(saveState.rescuedBabies);
+        if (started) {
+          saveState.trackedGoalId = 'active_hide_seek';
+          bunnyAudio.playRescueChime();
+          emitToast({
+            kind: 'rescue',
+            title: `Hide & Seek Started in ${started.regionName}!`,
+            subtitle: `${started.hiderNames.join(', ')} ran off to hide—follow the compass & clues!`,
+          });
+        } else {
+          emitToast({
+            kind: 'info',
+            title: 'Rescue 3 Baby Bunnies First!',
+            subtitle: 'Once 3 rescued babies live in town, they love playing Hide & Seek!',
+          });
+        }
+      } else if (gameId.startsWith('trial:')) {
+        const courseId = gameId.slice('trial:'.length);
+        const course = TRIAL_COURSES.find((c) => c.id === courseId);
+        if (course) {
+          const firstRing = course.rings[0];
+          const startYaw = firstRing
+            ? Math.atan2(firstRing.x - course.startX, firstRing.z - course.startZ)
+            : 0;
+          teleportTo(course.startX, course.startZ, startYaw);
+          startTrial(course);
+        }
+      }
+      pushHudSnapshot(false);
+    },
     dispose: () => {
       disposed = true;
       cancelAnimationFrame(frameId);

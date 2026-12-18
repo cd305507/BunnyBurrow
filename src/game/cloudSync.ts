@@ -46,6 +46,7 @@ export interface UserCloudDocMeta {
   loaded: boolean;
   docExists: boolean;
   hasCreatedAt: boolean;
+  createdAtValue: Timestamp | null;
   hasUid: boolean;
   legacyFieldNames: string[];
   existingKeys: string[];
@@ -56,6 +57,7 @@ export const INITIAL_USER_DOC_META: UserCloudDocMeta = {
   loaded: false,
   docExists: false,
   hasCreatedAt: false,
+  createdAtValue: null,
   hasUid: false,
   legacyFieldNames: [],
   existingKeys: [],
@@ -102,20 +104,44 @@ export function getCachedLeaderboard(): { entries: LeaderboardEntry[]; fetchedAt
 
 export function describeSyncError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err ?? '');
-  const lower = raw.toLowerCase();
+  let innerError = raw;
+  let branchTag = '';
+
+  if (raw.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: string;
+        operationType?: string;
+        details?: { writeBranch?: string };
+      };
+      if (typeof parsed.error === 'string' && parsed.error.length > 0) {
+        innerError = parsed.error;
+      }
+      const branch = parsed.details?.writeBranch || parsed.operationType || '';
+      if (branch) branchTag = ` · ${branch}`;
+    } catch {
+      // Non-JSON error string
+    }
+  }
+
+  const lower = innerError.toLowerCase();
   if (lower.includes('quota') || lower.includes('resource-exhausted') || lower.includes('resource_exhausted')) {
-    return 'Daily cloud quota reached — your progress is safely saved on this device until midnight PT.';
+    return `Daily cloud quota reached — your progress is safely saved on this device until midnight PT. (resource-exhausted${branchTag})`;
   }
   if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
-    return 'Cloud permission check failed — tap Sync Now to refresh and retry.';
+    return `Cloud permission check failed — tap Sync Now to refresh and retry. (permission-denied${branchTag})`;
   }
   if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network') || lower.includes('failed to fetch')) {
-    return 'Offline right now — progress is saved locally and will sync when back online.';
+    return `Offline right now — progress is saved locally and will sync when back online. (offline${branchTag})`;
   }
   if (lower.includes('unauthenticated') || lower.includes('auth')) {
-    return 'Google session expired — sign out and sign back in to resume cloud sync.';
+    return `Google session expired — sign out and sign back in to resume cloud sync. (auth${branchTag})`;
   }
-  return 'Could not reach cloud save — your progress is safe locally. Tap Sync Now to retry.';
+  if (lower.includes('invalid-argument') || lower.includes('exceeds the maximum allowed size')) {
+    return `Save payload rejected by cloud — tap Sync Now to retry. (invalid-argument${branchTag})`;
+  }
+  const shortReason = innerError.replace(/\s+/g, ' ').trim().slice(0, 64);
+  return `Could not reach cloud save — progress is safe locally. (${shortReason || 'unknown'}${branchTag})`;
 }
 
 function unionStringLists(a: string[] | undefined, b: string[] | undefined, maxLen: number): string[] {
@@ -704,8 +730,18 @@ export async function loadUserCloudState(
     if (preferServer) {
       try {
         snap = await getDocFromServer(ref);
-      } catch {
-        // Fallback to cached getDoc if temporarily offline
+      } catch (serverErr) {
+        const msg = serverErr instanceof Error ? serverErr.message.toLowerCase() : String(serverErr).toLowerCase();
+        const isOfflineErr =
+          msg.includes('offline') ||
+          msg.includes('unavailable') ||
+          msg.includes('network') ||
+          msg.includes('failed-precondition') ||
+          msg.includes('failed to fetch');
+        if (!isOfflineErr) {
+          throw serverErr;
+        }
+        // Fallback to cached getDoc ONLY when temporarily offline
         snap = await getDoc(ref);
       }
     } else {
@@ -717,6 +753,7 @@ export async function loadUserCloudState(
           loaded: true,
           docExists: false,
           hasCreatedAt: false,
+          createdAtValue: null,
           hasUid: false,
           legacyFieldNames: [],
           existingKeys: [],
@@ -830,6 +867,7 @@ export async function loadUserCloudState(
         loaded: true,
         docExists: true,
         hasCreatedAt,
+        createdAtValue: hasCreatedAt ? (data.createdAt as Timestamp) : null,
         hasUid,
         legacyFieldNames,
         existingKeys,
@@ -951,8 +989,17 @@ export async function saveUserCloudState(
         uid: user.uid,
         createdAt: serverTimestamp(),
       });
+    } else if ((meta.legacyFieldNames.length > 0 || !meta.hasUid) && meta.createdAtValue) {
+      // Legacy doc with stray keys (even keys containing dots) or missing uid:
+      // Full setDoc preserves exact createdAt Timestamp while atomically stripping every legacy key!
+      writeBranch = 'set_preserve_createdAt';
+      await setDoc(ref, {
+        ...baseFields,
+        uid: user.uid,
+        createdAt: meta.createdAtValue,
+      });
     } else {
-      // Existing valid user doc: updateDoc NEVER touches createdAt (and strips any stray legacy keys via deleteField)
+      // Existing clean user doc: updateDoc NEVER touches createdAt
       writeBranch = meta.legacyFieldNames.length > 0 ? 'update_strip_legacy' : 'update';
       const updatePayload: Record<string, unknown> = { ...baseFields };
       if (!meta.hasUid) {
@@ -968,6 +1015,7 @@ export async function saveUserCloudState(
         loaded: true,
         docExists: true,
         hasCreatedAt: true,
+        createdAtValue: meta.createdAtValue,
         hasUid: true,
         legacyFieldNames: [],
         existingKeys: Array.from(ALLOWED_USER_DOC_KEYS),
@@ -985,23 +1033,19 @@ export async function saveUserCloudState(
       (errMsg.includes('permission') || errMsg.includes('not-found') || errMsg.includes('no document to update'));
 
     if (isRecoverableMetaMismatch) {
-      try {
-        const refreshed = await loadUserCloudState(user, true);
-        let saveToWrite = normalizedActive;
-        if (!options?.forceOverwrite && refreshed.activeSave && refreshed.activeSave.slotId === safeActiveId) {
-          saveToWrite = reconcileSameSlotSaves(normalizedActive, refreshed.activeSave).merged;
-        }
-        return await saveUserCloudState(
-          user,
-          saveToWrite,
-          refreshed.slots.length > 0 ? refreshed.slots : boundedSlots,
-          regionName,
-          refreshed.meta,
-          { forceOverwrite: options?.forceOverwrite, isRetry: true },
-        );
-      } catch {
-        // Fall through to structured error reporting below
+      const refreshed = await loadUserCloudState(user, true);
+      let saveToWrite = normalizedActive;
+      if (!options?.forceOverwrite && refreshed.activeSave && refreshed.activeSave.slotId === safeActiveId) {
+        saveToWrite = reconcileSameSlotSaves(normalizedActive, refreshed.activeSave).merged;
       }
+      return await saveUserCloudState(
+        user,
+        saveToWrite,
+        refreshed.slots.length > 0 ? refreshed.slots : boundedSlots,
+        regionName,
+        refreshed.meta,
+        { forceOverwrite: options?.forceOverwrite, isRetry: true },
+      );
     }
 
     const diag: Record<string, unknown> = {

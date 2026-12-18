@@ -35,7 +35,6 @@ interface TopHudProps {
   hud: HudSnapshot;
   isTouchMode: boolean;
   user: User | null;
-  alertSlot?: React.ReactNode;
   onOpenBackpack: () => void;
   onOpenJournal: () => void;
   onOpenMap: () => void;
@@ -60,7 +59,6 @@ export const TopHud = React.memo(function TopHud({
   hud,
   isTouchMode,
   user,
-  alertSlot,
   onOpenBackpack,
   onOpenJournal,
   onOpenMap,
@@ -78,6 +76,7 @@ export const TopHud = React.memo(function TopHud({
   const rescuedCount = hud.rescuedBabies.length;
   const totalBabies = BABY_BUNNIES.length;
   const activeBoat = hud.activeBoat;
+  const activeMount = hud.activeMount;
 
   // Unwrap angle continuously across ±180° so the arrow never whips
   const prevDegRef = useRef(0);
@@ -537,17 +536,22 @@ export const TopHud = React.memo(function TopHud({
               )}
             </button>
           </div>
-          {/* Dedicated Top-Right Notification Rail: Keeps the entire center 3D viewport 100% unobstructed */}
-          {alertSlot && (
-            <div className="pointer-events-none flex w-[236px] max-w-[calc(100vw-16px)] flex-col items-end sm:w-[272px]">
-              {alertSlot}
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Center Top Track: Reserved only for ultra-compact touch boat speedometer (no notifications dropping into gameplay!) */}
+      {/* Center Top Track: Compact boat or tractor/horse HUD badge (alerts render in dedicated centered layer) */}
       <div className="pointer-events-none flex w-full flex-col items-center gap-1 px-1 empty:hidden lg:order-2 lg:px-0">
+        {activeMount && (
+          <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#f6ba6f] bg-[#2a1f16]/95 px-3.5 py-1 text-white shadow-lg">
+            <span className="text-[11px] font-extrabold text-[#ffe29a]">{activeMount.name}</span>
+            <span className="font-mono text-[11px] font-extrabold text-white tabular-nums">
+              {Math.round(activeMount.speedKmh)} km/h
+            </span>
+            <span className="hidden rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-[#ffd6a5] sm:inline">
+              {activeMount.actionLabel}
+            </span>
+          </div>
+        )}
         {isTouchMode && activeBoat && (
           <>
             {activeBoat.bigAirTimer > 0 && (
