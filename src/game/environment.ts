@@ -2156,6 +2156,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   let hareVesterEmblemPivot: THREE.Group | null = null;
   let hareVesterRingMat: THREE.MeshBasicMaterial | null = null;
   const hareVesterFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
+  let rootLootRingMat: THREE.MeshBasicMaterial | null = null;
+  const rootLootFireflies: Array<{ mesh: THREE.Mesh; phase: number; radius: number; baseY: number }> = [];
+  const rootLootFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
 
   interface DeliveryArcProp {
     group: THREE.Group;
@@ -4051,6 +4054,196 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     group.add(g);
   };
 
+  const buildRootLootArch = (b: BuildingPlacement) => {
+    const g = new THREE.Group();
+    const barkMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.9, metalness: 0.02 }),
+    );
+    const barkDarkMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x452915, roughness: 0.95 }),
+    );
+    const ropeMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xd9b878, roughness: 0.85 }),
+    );
+    const mossMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x43b558, roughness: 0.82 }),
+    );
+    const goldMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd23f,
+        emissive: 0xd4960a,
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+      }),
+    );
+
+    // Giant hollow tree stump body
+    const stump = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.05, 2.55, 3.6, 16)), barkMat);
+    stump.position.y = 1.8;
+    stump.castShadow = true;
+    stump.receiveShadow = true;
+    g.add(stump);
+
+    // Spreading surface roots around base
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      // Leave the front tunnel entrance clear
+      if (Math.sin(a) > 0.55) continue;
+      const root = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.45, 1.8, 7)), barkMat);
+      root.position.set(Math.cos(a) * 2.45, 0.35, Math.sin(a) * 2.45);
+      root.rotation.z = -Math.cos(a) * 1.15;
+      root.rotation.x = Math.sin(a) * 1.15;
+      root.castShadow = true;
+      g.add(root);
+    }
+
+    // Lush mossy crown cap atop the stump
+    const mossCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.18, 2.1, 0.38, 16)), mossMat);
+    mossCap.position.y = 3.62;
+    mossCap.castShadow = true;
+    g.add(mossCap);
+
+    // Little decorative toadstool sprouting beside the arch
+    const stem = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.14, 0.18, 0.52, 10)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xf7eed8, roughness: 0.8 })),
+    );
+    stem.position.set(-2.15, 0.26, 1.05);
+    const cap = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.38, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xe64a3e, roughness: 0.55 })),
+    );
+    cap.position.set(-2.15, 0.48, 1.05);
+    g.add(stem, cap);
+
+    // Dark cozy burrow tunnel opening on front + warm glowing interior
+    const tunnelBacking = new THREE.Mesh(
+      trackGeo(new THREE.CircleGeometry(1.18, 20, 0, Math.PI)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0x1c1108,
+          side: THREE.DoubleSide,
+        }),
+      ),
+    );
+    tunnelBacking.position.set(0, 0.05, 2.28);
+    const tunnelLower = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(2.36, 1.15)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0x1c1108, side: THREE.DoubleSide })),
+    );
+    tunnelLower.position.set(0, 0.62, 2.27);
+    const glowPlane = new THREE.Mesh(
+      trackGeo(new THREE.CircleGeometry(0.95, 18, 0, Math.PI)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xffd268,
+          transparent: true,
+          opacity: 0.26,
+          side: THREE.DoubleSide,
+        }),
+      ),
+    );
+    glowPlane.position.set(0, 0.42, 2.3);
+    g.add(tunnelBacking, tunnelLower, glowPlane);
+
+    // Thick braided rope arch rim framing the tunnel mouth
+    const ropeArch = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.24, 0.16, 10, 24, Math.PI)), ropeMat);
+    ropeArch.position.set(0, 1.12, 2.25);
+    const ropePostL = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.18, 1.15, 10)), ropeMat);
+    ropePostL.position.set(-1.24, 0.56, 2.25);
+    const ropePostR = ropePostL.clone();
+    ropePostR.position.x = 1.24;
+    g.add(ropeArch, ropePostL, ropePostR);
+
+    // Painted wooden "ROOT & LOOT" signpost above the burrow arch
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 128;
+    const sctx = signCanvas.getContext('2d');
+    if (sctx) {
+      sctx.fillStyle = '#3b2412';
+      sctx.fillRect(0, 0, 512, 128);
+      sctx.fillStyle = '#fdf4dc';
+      sctx.strokeStyle = '#d49a24';
+      sctx.lineWidth = 10;
+      sctx.fillRect(10, 10, 492, 108);
+      sctx.strokeRect(10, 10, 492, 108);
+      sctx.fillStyle = '#1b5e35';
+      sctx.font = '900 54px "Outfit", sans-serif';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      sctx.fillText('ROOT & LOOT', 256, 54);
+      sctx.fillStyle = '#b8680a';
+      sctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
+      sctx.fillText('★ 2D PLATFORMER ★', 256, 94);
+    }
+    const signTex = trackTex(new THREE.CanvasTexture(signCanvas));
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.25, 0.84, 0.18)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.55 })),
+    );
+    signBoard.position.set(0, 3.05, 2.38);
+    signBoard.castShadow = true;
+    const postL = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.12, 1.4, 8)), barkDarkMat);
+    postL.position.set(-1.35, 2.55, 2.25);
+    const postR = postL.clone();
+    postR.position.x = 1.35;
+    g.add(signBoard, postL, postR);
+
+    // Fluttering clover bunting flags
+    const flagCols = [0x2bc468, 0xffd23f, 0x2bc468, 0xffd23f, 0x2bc468];
+    flagCols.forEach((col, idx) => {
+      const fx = (idx - 2) * 0.72;
+      const pennant = new THREE.Mesh(
+        trackGeo(new THREE.ConeGeometry(0.22, 0.44, 3)),
+        trackMat(new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 })),
+      );
+      pennant.rotation.x = Math.PI;
+      const baseY = 3.88 - Math.abs(idx - 2) * 0.08;
+      pennant.position.set(fx, baseY, 1.95);
+      g.add(pennant);
+      rootLootFlags.push({ mesh: pennant, phase: idx * 1.15, baseY });
+    });
+
+    // Golden clover finial peeking above the stump
+    const finial = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.32, 0)), goldMat);
+    finial.position.set(0, 4.55, 1.6);
+    g.add(finial);
+
+    // Warm glowing firefly motes orbiting the entrance
+    const fireflyMat = trackMat(
+      new THREE.MeshBasicMaterial({ color: 0xffe878 }),
+    );
+    for (let i = 0; i < 6; i++) {
+      const mote = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 8)), fireflyMat);
+      const radius = 0.8 + (i % 3) * 0.52;
+      const baseY = 0.85 + (i % 4) * 0.45;
+      mote.position.set(Math.cos(i) * radius, baseY, 2.55);
+      g.add(mote);
+      rootLootFireflies.push({ mesh: mote, phase: i * 1.05, radius, baseY });
+    }
+
+    // Pulsing emerald-gold beacon ring on ground
+    const ringMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x45e07d,
+        transparent: true,
+        opacity: 0.58,
+        side: THREE.DoubleSide,
+      }),
+    );
+    rootLootRingMat = ringMat;
+    const ring = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.75, 3.12, 32)), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    g.add(ring);
+
+    g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
+    g.rotation.y = b.rotation;
+    group.add(g);
+  };
+
   for (const b of BUILDINGS) {
     if (b.kind === 'burrow') buildBurrow(b);
     else if (b.kind === 'cottage') buildCottage(b);
@@ -4062,6 +4255,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     else if (b.kind === 'brigade_post') buildBrigadePost(b);
     else if (b.kind === 'hop_run_booth') buildHopRunBooth(b);
     else if (b.kind === 'hare_vester_booth') buildHareVesterBooth(b);
+    else if (b.kind === 'root_loot_arch') buildRootLootArch(b);
     else if (b.kind === 'windmill') buildWindmill(b);
   }
 
@@ -8676,6 +8870,20 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       const f = hareVesterFlags[i];
       f.mesh.rotation.y = Math.sin(time * 4.0 + f.phase) * 0.28;
       f.mesh.position.y = f.baseY + Math.sin(time * 2.2 + f.phase) * 0.03;
+    }
+    if (rootLootRingMat) {
+      rootLootRingMat.opacity = 0.44 + Math.sin(time * 3.6 + 0.7) * 0.22;
+    }
+    for (let i = 0; i < rootLootFlags.length; i++) {
+      const f = rootLootFlags[i];
+      f.mesh.rotation.y = Math.sin(time * 4.3 + f.phase) * 0.28;
+      f.mesh.position.y = f.baseY + Math.sin(time * 2.6 + f.phase) * 0.025;
+    }
+    for (let i = 0; i < rootLootFireflies.length; i++) {
+      const ff = rootLootFireflies[i];
+      ff.mesh.position.x = Math.cos(time * 1.45 + ff.phase) * ff.radius;
+      ff.mesh.position.y = ff.baseY + Math.sin(time * 2.4 + ff.phase * 1.7) * 0.22;
+      ff.mesh.position.z = 2.48 + Math.sin(time * 1.2 + ff.phase) * 0.35;
     }
 
     if (regrowBellMesh) {

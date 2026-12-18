@@ -155,6 +155,7 @@ import {
   HOP_ROCKS,
   HOP_RUN_BOOTH_POS,
   HARE_VESTER_BOOTH_POS,
+  ROOT_LOOT_ARCH_POS,
   HOUSE_DOORS,
   HouseDoorDef,
   LAND_CHESTS,
@@ -188,6 +189,7 @@ import { MerchantTradeOffer, createWorldEventsSystem } from './worldEvents';
 import { BRIGADE_UPGRADE_COSTS } from '../components/BunnyBrigadeModal';
 import type { HopRunRewardPayload } from './hopRun/types';
 import type { HareVesterRewardPayload } from './hareVester/types';
+import type { RootLootRewardPayload } from './rootLoot/types';
 
 export type EngineShortcutAction =
   | 'pause'
@@ -199,6 +201,7 @@ export type EngineShortcutAction =
   | 'brigade'
   | 'hop_run'
   | 'hare_vester'
+  | 'root_loot'
   | 'orders'
   | 'projects'
   | 'merchant'
@@ -246,6 +249,7 @@ export interface BunnyburrowEngine {
   recordBrigadeResult: (scoreEarned: number, xpEarned: number, bonusCarrots?: number) => void;
   recordHopRunResult: (reward: HopRunRewardPayload) => void;
   recordHareVesterResult: (reward: HareVesterRewardPayload) => void;
+  recordRootLootResult: (reward: RootLootRewardPayload) => void;
   buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => boolean;
   buildVillageProject: (projectId: VillageProjectId) => boolean;
   upgradeVillageProject: (projectId: VillageProjectId) => boolean;
@@ -5108,6 +5112,28 @@ export function mountBunnyburrowEngine(
       });
     }
 
+    const dRootLoot = Math.hypot(
+      playerPos.x - ROOT_LOOT_ARCH_POS.x,
+      playerPos.z - ROOT_LOOT_ARCH_POS.z,
+    );
+    if (dRootLoot <= 5.0) {
+      addCandidate(dRootLoot, 0.85, {
+        info: {
+          id: 'root_loot_arch',
+          kind: 'root_loot_arch',
+          label: 'Root & Loot Burrow Arch',
+          actionShort: 'Play Root & Loot',
+          description: 'Full-screen 2D side-scrolling platformer through Clover Garden!',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('root_loot');
+        },
+      });
+    }
+
     const dOrders = Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z);
     if (dOrders <= 4.6) {
       addCandidate(dOrders, 1.0, {
@@ -6089,6 +6115,23 @@ export function mountBunnyburrowEngine(
           document.exitPointerLock();
         }
         callbacks.onShortcut('hare_vester');
+      },
+      2,
+    );
+
+    consider(
+      ROOT_LOOT_ARCH_POS.x,
+      getWalkableHeight(ROOT_LOOT_ARCH_POS.x, ROOT_LOOT_ARCH_POS.z) + 1.9,
+      ROOT_LOOT_ARCH_POS.z,
+      2.85,
+      8.0,
+      'Root & Loot Burrow Arch',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('root_loot');
       },
       2,
     );
@@ -7983,6 +8026,7 @@ export function mountBunnyburrowEngine(
         { x: ORDER_BOARD_POS.x, z: ORDER_BOARD_POS.z, radius: 4.15 },
         { x: BRIGADE_POST_POS.x, z: BRIGADE_POST_POS.z, radius: 3.6 },
         { x: HOP_RUN_BOOTH_POS.x, z: HOP_RUN_BOOTH_POS.z, radius: 3.3 },
+        { x: ROOT_LOOT_ARCH_POS.x, z: ROOT_LOOT_ARCH_POS.z, radius: 3.6 },
         { x: HARE_VESTER_BOOTH_POS.x, z: HARE_VESTER_BOOTH_POS.z, radius: 3.6 },
         { x: REGROW_BELL_POS.x, z: REGROW_BELL_POS.z, radius: 2.4 },
         { x: PROJECTS_STAND_POS.x, z: PROJECTS_STAND_POS.z, radius: 3.6 },
@@ -9038,6 +9082,25 @@ export function mountBunnyburrowEngine(
       persistProgress(true);
       pushHudSnapshot(false);
     },
+    recordRootLootResult: (reward: RootLootRewardPayload) => {
+      const safeScore = Math.max(0, Math.round(reward.scoreEarned));
+      const safeXp = Math.max(0, Math.round(reward.xpEarned));
+      const safeCarrots = Math.max(0, Math.round(reward.carrotsEarned));
+      const safeGolden = Math.max(0, Math.round(reward.goldenCarrotsEarned));
+      if (safeCarrots > 0) saveState.carrots += safeCarrots;
+      if (safeGolden > 0) saveState.goldenCarrots += safeGolden;
+      if (safeScore > 0) awardScore(safeScore);
+      if (safeXp > 0) awardXp(safeXp, true);
+      emitToast({
+        kind: 'trial',
+        title: reward.isNewBest
+          ? `Root & Loot Best: ${reward.totalScore.toLocaleString()}!`
+          : `Root & Loot Cleared · ${reward.totalScore.toLocaleString()}`,
+        subtitle: `${reward.cloversCollected}/3 Clovers${reward.secretVaultFound ? ' · Secret Vault!' : ''} · +${safeXp} XP · +${safeScore} pts · +${safeCarrots} Carrots${safeGolden > 0 ? ` · +${safeGolden} Golden` : ''}`,
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+    },
     buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => {
       const curLvl = saveState.brigadeUpgrades[key] ?? 0;
       if (curLvl >= 5) return false;
@@ -9422,6 +9485,10 @@ export function mountBunnyburrowEngine(
       }
       if (gameId === 'hare_vester') {
         callbacks.onShortcut('hare_vester');
+        return;
+      }
+      if (gameId === 'root_loot') {
+        callbacks.onShortcut('root_loot');
         return;
       }
       if (currentInterior) {

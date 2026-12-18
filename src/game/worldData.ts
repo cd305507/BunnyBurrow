@@ -51,7 +51,8 @@ export interface BuildingPlacement {
     | 'regrow_bell'
     | 'brigade_post'
     | 'hop_run_booth'
-    | 'hare_vester_booth';
+    | 'hare_vester_booth'
+    | 'root_loot_arch';
   x: number;
   z: number;
   rotation: number;
@@ -680,6 +681,7 @@ export const ORDER_BOARD_POS = { x: 17.5, z: -14.5 };
 export const REGROW_BELL_POS = { x: -16.0, z: 4.0 };
 export const BRIGADE_POST_POS = { x: -33.0, z: 15.0 };
 export const HOP_RUN_BOOTH_POS = { x: -25.5, z: 16.5 };
+export const ROOT_LOOT_ARCH_POS = { x: -40.5, z: 14.0 };
 export const HARE_VESTER_BOOTH_POS = { x: 164.5, z: 6.5 };
 export const CELEBRATION_CAKE_POS = { x: 0.0, z: -24.0 };
 export const RIDGE_CRYSTAL_ARCH_POS = { x: -62, z: 74 };
@@ -1592,6 +1594,15 @@ export const BUILDINGS: BuildingPlacement[] = [
     rotation: Math.PI * 0.14,
     scale: 1,
     label: 'Hare-vester Tractor Derby Booth',
+  },
+  {
+    id: 'root_loot_arch',
+    kind: 'root_loot_arch',
+    x: ROOT_LOOT_ARCH_POS.x,
+    z: ROOT_LOOT_ARCH_POS.z,
+    rotation: Math.PI * 0.16,
+    scale: 1,
+    label: 'Root & Loot Burrow Arch',
   },
   {
     id: 'distant_windmill',
@@ -3270,6 +3281,8 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       colliders.push({ x: b.x, z: b.z, radius: 2.15 });
     } else if (b.kind === 'hare_vester_booth') {
       colliders.push({ x: b.x, z: b.z, radius: 2.35 });
+    } else if (b.kind === 'root_loot_arch') {
+      colliders.push({ x: b.x, z: b.z, radius: 2.45 });
     } else if (b.kind === 'regrow_bell') {
       colliders.push({ x: b.x, z: b.z, radius: 0.95 });
     }
@@ -3416,6 +3429,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     // Keep initial player spawn Plaza & Hop-Run Registration Booth completely unobstructed
     if (Math.hypot(x - 0, z - 5.2) < 7.5) return true;
     if (Math.hypot(x - HOP_RUN_BOOTH_POS.x, z - HOP_RUN_BOOTH_POS.z) < 5.5) return true;
+    if (Math.hypot(x - ROOT_LOOT_ARCH_POS.x, z - ROOT_LOOT_ARCH_POS.z) < 6.0) return true;
     if (Math.hypot(x - HARE_VESTER_BOOTH_POS.x, z - HARE_VESTER_BOOTH_POS.z) < 6.5) return true;
     for (const lm of LANDMARKS) {
       if (Math.hypot(x - lm.x, z - lm.z) < landmarkPad) return true;

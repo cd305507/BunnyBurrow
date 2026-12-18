@@ -787,6 +787,7 @@ export interface NearbyInteractable {
     | 'brigade_post'
     | 'hop_run_booth'
     | 'hare_vester_booth'
+    | 'root_loot_arch'
     | 'costume_bubble'
     | 'projects_stand'
     | 'wishing_well'

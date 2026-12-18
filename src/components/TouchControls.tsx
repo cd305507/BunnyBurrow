@@ -1,6 +1,7 @@
 import {
   Anchor,
   ArrowUp,
+  Clover,
   DoorOpen,
   Droplets,
   Fish,
@@ -151,6 +152,7 @@ export function TouchControls({
       nearby.kind === 'brigade_post' ||
       nearby.kind === 'hop_run_booth' ||
       nearby.kind === 'hare_vester_booth' ||
+      nearby.kind === 'root_loot_arch' ||
       nearby.kind === 'costume_bubble');
 
   return (
@@ -284,6 +286,8 @@ export function TouchControls({
                   <Flag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'hare_vester_booth' ? (
                   <Flag className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'root_loot_arch' ? (
+                  <Clover className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'trial' ? (
                   <Flag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'regrow' ? (

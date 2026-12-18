@@ -9,6 +9,7 @@ import { FishingOverlay } from './components/FishingOverlay';
 import { GardenModal } from './components/GardenModal';
 import { HareVesterOverlay } from './components/HareVesterOverlay';
 import { HopRunOverlay } from './components/HopRunOverlay';
+import { RootLootOverlay } from './components/RootLootOverlay';
 import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
 import { MerchantCartModal } from './components/MerchantCartModal';
@@ -44,6 +45,7 @@ import { resolveTouchControlsEnabled, useDeviceInfo } from './game/device';
 import { BunnyburrowEngine, SaveMilestoneReason, mountBunnyburrowEngine } from './game/engine';
 import type { HopRunRewardPayload } from './game/hopRun/types';
 import type { HareVesterRewardPayload } from './game/hareVester/types';
+import type { RootLootRewardPayload } from './game/rootLoot/types';
 import { isFullSunflowerGarden } from './game/garden';
 import {
   SeasonalDecorPreference,
@@ -117,6 +119,7 @@ export default function App() {
   const [horseScorecard, setHorseScorecard] = useState<HorseScorecardResult | null>(null);
   const [hopRunActive, setHopRunActive] = useState(false);
   const [hareVesterActive, setHareVesterActive] = useState(false);
+  const [rootLootActive, setRootLootActive] = useState(false);
   const [miniMapMinimized, setMiniMapMinimized] = useState(false);
   const [journalInitialPage, setJournalInitialPage] = useState<
     'bunnies' | 'fish' | 'garden' | 'levels'
@@ -463,6 +466,13 @@ export default function App() {
           setActiveModal('none');
           engineRef.current?.setSuspended(true);
           setHareVesterActive(true);
+          return;
+        }
+        if (action === 'root_loot') {
+          setActiveNpcChat(null);
+          setActiveModal('none');
+          engineRef.current?.setSuspended(true);
+          setRootLootActive(true);
           return;
         }
         setActiveNpcChat(null);
@@ -815,12 +825,12 @@ export default function App() {
 
   // Pause movement physics when a modal is open (never re-fetch user doc on menu switches!)
   useEffect(() => {
-    const anyFullScreen = hopRunActive || hareVesterActive;
+    const anyFullScreen = hopRunActive || hareVesterActive || rootLootActive;
     engineRef.current?.setPaused(activeModal !== 'none' || anyFullScreen);
     if (activeModal !== 'none' || anyFullScreen) {
       setActiveNpcChat(null);
     }
-  }, [activeModal, hopRunActive, hareVesterActive]);
+  }, [activeModal, hopRunActive, hareVesterActive, rootLootActive]);
 
   // Auto-expire single HUD toast cleanly
   useEffect(() => {
@@ -1211,6 +1221,13 @@ export default function App() {
       setHareVesterActive(true);
       return;
     }
+    if (gameId === 'root_loot') {
+      setActiveNpcChat(null);
+      setActiveModal('none');
+      engineRef.current?.setSuspended(true);
+      setRootLootActive(true);
+      return;
+    }
     setActiveModal('none');
     engineRef.current?.launchMiniGame(gameId);
   }, []);
@@ -1233,6 +1250,15 @@ export default function App() {
     engineRef.current?.setSuspended(false);
   }, []);
 
+  const handleRootLootReward = useCallback((reward: RootLootRewardPayload) => {
+    engineRef.current?.recordRootLootResult(reward);
+  }, []);
+
+  const handleExitRootLoot = useCallback(() => {
+    setRootLootActive(false);
+    engineRef.current?.setSuspended(false);
+  }, []);
+
   const handleToggleHopRunMute = useCallback(() => {
     setSettings((prev) => {
       const next = { ...prev, soundEnabled: !prev.soundEnabled };
@@ -1241,7 +1267,7 @@ export default function App() {
     });
   }, []);
 
-  const fullScreenMiniGame = hopRunActive || hareVesterActive;
+  const fullScreenMiniGame = hopRunActive || hareVesterActive || rootLootActive;
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#a7dcf2]">
@@ -1605,6 +1631,17 @@ export default function App() {
           isTouchMode={isTouchMode}
           onRewardEarned={handleHareVesterReward}
           onExit={handleExitHareVester}
+          onToggleMute={handleToggleHopRunMute}
+        />
+      )}
+
+      {rootLootActive && (
+        <RootLootOverlay
+          appearance={appearance}
+          settings={settings}
+          isTouchMode={isTouchMode}
+          onRewardEarned={handleRootLootReward}
+          onExit={handleExitRootLoot}
           onToggleMute={handleToggleHopRunMute}
         />
       )}

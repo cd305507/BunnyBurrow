@@ -4,6 +4,7 @@ import {
   Cake,
   ChevronDown,
   ChevronUp,
+  Clover,
   DoorOpen,
   Droplets,
   Fish,
@@ -73,6 +74,7 @@ export const BottomBar = React.memo(function BottomBar({
       nearby.kind === 'brigade_post' ||
       nearby.kind === 'hop_run_booth' ||
       nearby.kind === 'hare_vester_booth' ||
+      nearby.kind === 'root_loot_arch' ||
       nearby.kind === 'costume_bubble' ||
       nearby.kind === 'tackle_shop' ||
       nearby.kind === 'pie_ferry' ||
@@ -202,6 +204,8 @@ export const BottomBar = React.memo(function BottomBar({
               <Flag className="h-5 w-5" />
             ) : nearby.kind === 'hare_vester_booth' ? (
               <Flag className="h-5 w-5" />
+            ) : nearby.kind === 'root_loot_arch' ? (
+              <Clover className="h-5 w-5" />
             ) : nearby.kind === 'trial' ? (
               <Flag className="h-5 w-5" />
             ) : nearby.kind === 'regrow' ? (

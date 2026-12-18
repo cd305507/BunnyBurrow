@@ -594,6 +594,127 @@ class BunnyAudio {
     }
   }
 
+  // ---- Root & Loot 2D Platformer SFX ----
+
+  public playRlJump(sprint = false): void {
+    this.unlock();
+    const start = sprint ? 290 : 250;
+    const end = sprint ? 620 : 540;
+    this.playTone(start, end, 0.13, 'triangle', 0.1, 0);
+    this.playTone(start * 1.5, end * 1.25, 0.08, 'sine', 0.045, 0.01);
+  }
+
+  public playRlSkid(): void {
+    if (!this.ctx || !this.masterGain || !this.settings.soundEnabled) return;
+    this.playFilteredNoise(0.09, 'bandpass', 1400, 720, 0.045, 0);
+  }
+
+  public playRlThumperSlam(): void {
+    this.unlock();
+    this.playTone(170, 52, 0.22, 'sawtooth', 0.14, 0);
+    this.playTone(120, 44, 0.25, 'triangle', 0.16, 0);
+    this.playFilteredNoise(0.2, 'lowpass', 780, 140, 0.16, 0);
+  }
+
+  public playRlCratePop(hasPowerUp = false): void {
+    this.unlock();
+    this.playTone(210, 390, 0.09, 'triangle', 0.11, 0);
+    this.playFilteredNoise(0.08, 'bandpass', 1100, 500, 0.07, 0);
+    if (hasPowerUp) {
+      [523.25, 659.25, 783.99].forEach((n, i) => {
+        this.playTone(n, n * 1.03, 0.14, 'triangle', 0.085, 0.06 + i * 0.055);
+      });
+    }
+  }
+
+  public playRlBlockBreak(): void {
+    this.unlock();
+    this.playFilteredNoise(0.16, 'bandpass', 850, 220, 0.14, 0);
+    this.playTone(190, 68, 0.13, 'sawtooth', 0.09, 0);
+    this.playTone(340, 140, 0.09, 'triangle', 0.06, 0.03);
+  }
+
+  public playRlCarrotChime(streak = 0): void {
+    if (!this.ctx || !this.masterGain || !this.settings.soundEnabled) return;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+    const base = scale[Math.min(scale.length - 1, Math.max(0, streak % scale.length))];
+    this.playTone(base, base * 1.02, 0.09, 'sine', 0.075, 0);
+    this.playTone(base * 1.5, base * 1.52, 0.08, 'triangle', 0.04, 0.03);
+  }
+
+  public playRlStomp(chain = 1): void {
+    this.unlock();
+    const semitones = Math.min(10, Math.max(0, chain - 1));
+    const mult = Math.pow(2, semitones / 12);
+    this.playTone(220 * mult, 115 * mult, 0.09, 'sawtooth', 0.09, 0);
+    this.playTone(440 * mult, 660 * mult, 0.14, 'triangle', 0.11, 0.02);
+  }
+
+  public playRlShellKick(): void {
+    this.unlock();
+    this.playTone(260, 110, 0.11, 'square', 0.075, 0);
+    this.playTone(420, 680, 0.1, 'triangle', 0.08, 0.02);
+  }
+
+  public playRlHurt(): void {
+    this.unlock();
+    this.playTone(340, 140, 0.24, 'sawtooth', 0.1, 0);
+    this.playTone(260, 110, 0.26, 'triangle', 0.09, 0.05);
+  }
+
+  public playRlBurrowWarp(): void {
+    this.unlock();
+    [440, 370, 311, 246].forEach((n, i) => {
+      this.playTone(n, n * 0.85, 0.11, 'sine', 0.09, i * 0.06);
+    });
+    this.playFilteredNoise(0.26, 'lowpass', 620, 180, 0.07, 0.02);
+  }
+
+  public playRlCloverArpeggio(): void {
+    this.unlock();
+    [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((n, i) => {
+      this.playTone(n, n * 1.008, 0.26, 'triangle', 0.1, i * 0.055);
+    });
+  }
+
+  public playRlCheckpoint(): void {
+    this.unlock();
+    [440, 554.37, 659.25, 880].forEach((n, i) => {
+      this.playTone(n, n, 0.22, 'triangle', 0.095, i * 0.065);
+    });
+  }
+
+  public playRlRadishPowerUp(): void {
+    this.unlock();
+    [392, 493.88, 587.33, 783.99, 987.77].forEach((n, i) => {
+      this.playTone(n, n * 1.02, 0.18, 'triangle', 0.095, i * 0.05);
+    });
+  }
+
+  public playRlZoomieShimmer(): void {
+    this.unlock();
+    [523.25, 659.25, 783.99, 1046.5, 1174.66, 1318.5].forEach((n, i) => {
+      this.playTone(n, n * 1.06, 0.2, 'sine', 0.085, i * 0.045);
+    });
+    this.playFilteredNoise(0.32, 'highpass', 1800, 3400, 0.06, 0);
+  }
+
+  public playRlToadstoolBounce(): void {
+    this.unlock();
+    this.playTone(185, 680, 0.22, 'sine', 0.12, 0);
+    this.playTone(280, 880, 0.18, 'triangle', 0.09, 0.02);
+  }
+
+  public playRlSunflowerFanfare(): void {
+    this.unlock();
+    const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5];
+    const times = [0, 0.09, 0.18, 0.29, 0.42, 0.5, 0.62];
+    notes.forEach((n, i) => {
+      this.playTone(n, n * 1.005, i === notes.length - 1 ? 0.55 : 0.22, 'triangle', 0.115, times[i]);
+    });
+    this.playTone(261.63, 261.63, 0.6, 'sine', 0.08, 0.62);
+  }
+
   public dispose(): void {
     if (this.ambienceTimer !== null) {
       clearTimeout(this.ambienceTimer);
