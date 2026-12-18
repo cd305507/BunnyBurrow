@@ -304,6 +304,167 @@ function makeUglyXmasSweaterTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function makeHanukkahSweaterTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  // Royal sapphire blue knit base
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 256, 128);
+  // Crisp snow-white & silver-blue center band
+  ctx.fillStyle = '#1e3a8a';
+  ctx.fillRect(0, 32, 256, 64);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 26, 256, 6);
+  ctx.fillRect(0, 96, 256, 6);
+  // Silver diamond stitching along borders
+  ctx.fillStyle = '#cbd5e1';
+  for (let x = 8; x < 256; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(x, 12);
+    ctx.lineTo(x + 5, 18);
+    ctx.lineTo(x, 24);
+    ctx.lineTo(x - 5, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, 104);
+    ctx.lineTo(x + 5, 110);
+    ctx.lineTo(x, 116);
+    ctx.lineTo(x - 5, 110);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Alternating golden Menorahs & sparkling silver-white Stars of David
+  for (let x = 28; x < 256; x += 64) {
+    // Golden Menorah
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(x, 82);
+    ctx.lineTo(x, 46);
+    ctx.moveTo(x - 8, 82);
+    ctx.lineTo(x + 8, 82);
+    ctx.stroke();
+    [6, 11, 16].forEach((r) => {
+      ctx.beginPath();
+      ctx.arc(x, 54, r, 0, Math.PI);
+      ctx.stroke();
+    });
+    // Tiny warm candle flames
+    ctx.fillStyle = '#fef08a';
+    [-16, -11, -6, 0, 6, 11, 16].forEach((ox) => {
+      const fy = ox === 0 ? 43 : 51;
+      ctx.beginPath();
+      ctx.arc(x + ox, fy, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    // Six-pointed star beside each menorah
+    const sx = x + 32;
+    const sy = 64;
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 11);
+    ctx.lineTo(sx + 10, sy + 6);
+    ctx.lineTo(sx - 10, sy + 6);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + 11);
+    ctx.lineTo(sx + 10, sy - 6);
+    ctx.lineTo(sx - 10, sy - 6);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+function makeKwanzaaKenteTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  // Rich ebony woven base
+  ctx.fillStyle = '#1c1917';
+  ctx.fillRect(0, 0, 256, 128);
+  // Traditional vibrant Kente bands: harvest gold, crimson red, forest green
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(0, 14, 256, 14);
+  ctx.fillRect(0, 100, 256, 14);
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(0, 32, 256, 26);
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(0, 70, 256, 26);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 60, 256, 8);
+  // Geometric Kente woven blocks & stepped chevrons
+  for (let x = 0; x < 256; x += 32) {
+    // Alternating vertical loom strips
+    ctx.fillStyle = '#1c1917';
+    ctx.fillRect(x + 12, 14, 8, 100);
+    // Stepped golden diamonds inside red & green bands
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(x + 3, 38, 6, 14);
+    ctx.fillRect(x + 23, 76, 6, 14);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(x + 22, 38, 7, 14);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(x + 2, 76, 7, 14);
+    // Crisp white/gold loom cross-stitches
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(x + 14, 20, 4, 4);
+    ctx.fillRect(x + 14, 62, 4, 4);
+    ctx.fillRect(x + 14, 104, 4, 4);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+function makeFestivalScarfTexture(kind: 'hanukkah' | 'kwanzaa'): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  if (kind === 'hanukkah') {
+    const stripes = ['#1d4ed8', '#f8fafc', '#3b82f6', '#cbd5e1'];
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = stripes[i % stripes.length];
+      ctx.fillRect(0, i * 16, 128, 16);
+    }
+    ctx.fillStyle = '#fbbf24';
+    for (let x = 16; x < 128; x += 32) {
+      ctx.fillRect(x - 3, 21, 6, 6);
+      ctx.fillRect(x - 3, 85, 6, 6);
+    }
+  } else {
+    const stripes = ['#b91c1c', '#1c1917', '#15803d', '#eab308'];
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = stripes[i % stripes.length];
+      ctx.fillRect(0, i * 16, 128, 16);
+    }
+    ctx.fillStyle = '#1c1917';
+    for (let x = 8; x < 128; x += 24) {
+      ctx.fillRect(x, 48, 8, 16);
+      ctx.fillRect(x + 8, 112, 8, 16);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1.5);
+  return tex;
+}
+
 function makeWickerTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
@@ -475,7 +636,11 @@ export function createBunnyRig(
   const polkaDotTex = makeScarfPatternTexture('polka_dot');
   const candyCaneTex = makeScarfPatternTexture('candy_cane');
   const tinselGarlandTex = makeScarfPatternTexture('tinsel_garland');
+  const hanukkahScarfTex = makeFestivalScarfTexture('hanukkah');
+  const kwanzaaScarfTex = makeFestivalScarfTexture('kwanzaa');
   const uglyXmasTex = makeUglyXmasSweaterTexture();
+  const hanukkahSweaterTex = makeHanukkahSweaterTexture();
+  const kwanzaaKenteTex = makeKwanzaaKenteTexture();
   const wickerTex = makeWickerTexture();
 
   const holidayRedMat = new THREE.MeshPhysicalMaterial({
@@ -505,6 +670,29 @@ export function createBunnyRig(
   const uglyXmasMat = new THREE.MeshStandardMaterial({
     map: uglyXmasTex,
     roughness: 0.72,
+  });
+  const hanukkahSweaterMat = new THREE.MeshStandardMaterial({
+    map: hanukkahSweaterTex,
+    roughness: 0.68,
+  });
+  const hanukkahBlueMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1d4ed8,
+    roughness: 0.48,
+    sheen: 0.8,
+    sheenColor: new THREE.Color(0x93c5fd),
+  });
+  const hanukkahSilverMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.28,
+    metalness: 0.62,
+  });
+  const kwanzaaKenteMat = new THREE.MeshStandardMaterial({
+    map: kwanzaaKenteTex,
+    roughness: 0.68,
+  });
+  const kwanzaaEbonyMat = new THREE.MeshStandardMaterial({
+    color: 0x1c1917,
+    roughness: 0.76,
   });
   const cardiganMat = new THREE.MeshStandardMaterial({ color: 0xe6cda6, roughness: 0.85 });
   const denimMat = new THREE.MeshStandardMaterial({ color: 0x3b6ea5, roughness: 0.82 });
@@ -780,6 +968,46 @@ export function createBunnyRig(
   outfitCloakGroup.add(cloakCape, cloakClasp, cloakCollar);
   outfitCloakGroup.visible = false;
   bodyPivot.add(outfitCloakGroup);
+
+  // Hanukkah Festival Sweater (sapphire knit with menorah & Star of David pattern + silver trim)
+  const outfitHanukkahGroup = new THREE.Group();
+  outfitHanukkahGroup.position.set(0, 0.53, 0);
+  const hanBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.382, 24, 18, 0, Math.PI * 2, Math.PI * 0.16, Math.PI * 0.66),
+    hanukkahSweaterMat,
+  );
+  hanBody.scale.set(0.99, 1.15, 1.09);
+  const hanCollar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.042, 8, 22), holidaySnowMat);
+  hanCollar.rotation.x = Math.PI / 2;
+  hanCollar.position.y = 0.27;
+  const hanHem = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.044, 8, 24), holidaySnowMat);
+  hanHem.rotation.x = Math.PI / 2;
+  hanHem.position.y = -0.17;
+  const hanStarBrooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), sparkleMatGold);
+  hanStarBrooch.position.set(0, 0.16, 0.39);
+  outfitHanukkahGroup.add(hanBody, hanCollar, hanHem, hanStarBrooch);
+  outfitHanukkahGroup.visible = false;
+  bodyPivot.add(outfitHanukkahGroup);
+
+  // Kwanzaa Kente Festive Tunic (woven red/black/green/gold Kente cloth with gold embroidered trim)
+  const outfitKwanzaaGroup = new THREE.Group();
+  outfitKwanzaaGroup.position.set(0, 0.53, 0);
+  const kwBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.383, 24, 18, 0, Math.PI * 2, Math.PI * 0.16, Math.PI * 0.68),
+    kwanzaaKenteMat,
+  );
+  kwBody.scale.set(0.99, 1.15, 1.09);
+  const kwCollar = new THREE.Mesh(new THREE.TorusGeometry(0.242, 0.04, 8, 22), sparkleMatGold);
+  kwCollar.rotation.x = Math.PI / 2;
+  kwCollar.position.y = 0.27;
+  const kwHem = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.042, 8, 24), kwanzaaEbonyMat);
+  kwHem.rotation.x = Math.PI / 2;
+  kwHem.position.y = -0.18;
+  const kwPlacket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.06), sparkleMatGold);
+  kwPlacket.position.set(0, 0.09, 0.385);
+  outfitKwanzaaGroup.add(kwBody, kwCollar, kwHem, kwPlacket);
+  outfitKwanzaaGroup.visible = false;
+  bodyPivot.add(outfitKwanzaaGroup);
 
   // 3. Customizable Explorer / Toadstool / Honeybee Backpack + Hip Satchel
   const packGroup = new THREE.Group();
@@ -1248,6 +1476,40 @@ export function createBunnyRig(
   hatAnglerGroup.visible = false;
   headGroup.add(hatAnglerGroup);
 
+  // Hanukkah Royal Blue & Silver Embroidered Kippah
+  const hatHanukkahKippah = new THREE.Group();
+  const kipDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.205, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.44),
+    hanukkahBlueMat,
+  );
+  kipDome.position.set(0, 0.19, -0.02);
+  const kipTrim = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.02, 8, 22), hanukkahSilverMat);
+  kipTrim.rotation.x = Math.PI / 2;
+  kipTrim.position.set(0, 0.255, -0.02);
+  const kipStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), sparkleMatGold);
+  kipStar.scale.set(1.1, 0.4, 1.1);
+  kipStar.position.set(0, 0.392, -0.02);
+  hatHanukkahKippah.add(kipDome, kipTrim, kipStar);
+  hatHanukkahKippah.visible = false;
+  headGroup.add(hatHanukkahKippah);
+
+  // Kwanzaa Kente Woven Kufi Cap
+  const hatKwanzaaKufi = new THREE.Group();
+  const kufiCrown = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.225, 0.242, 0.16, 22),
+    kwanzaaKenteMat,
+  );
+  kufiCrown.position.set(0, 0.32, -0.01);
+  const kufiTop = new THREE.Mesh(new THREE.SphereGeometry(0.225, 20, 12), kwanzaaEbonyMat);
+  kufiTop.scale.set(1.0, 0.22, 1.0);
+  kufiTop.position.set(0, 0.395, -0.01);
+  const kufiGoldRim = new THREE.Mesh(new THREE.TorusGeometry(0.242, 0.02, 8, 24), sparkleMatGold);
+  kufiGoldRim.rotation.x = Math.PI / 2;
+  kufiGoldRim.position.set(0, 0.25, -0.01);
+  hatKwanzaaKufi.add(kufiCrown, kufiTop, kufiGoldRim);
+  hatKwanzaaKufi.visible = false;
+  headGroup.add(hatKwanzaaKufi);
+
   // 5c. Ear Accessories (Ribbon Bows, Meadow Daisy, Cozy Earmuffs)
   const earBowsGroup = new THREE.Group();
   [-1, 1].forEach((side) => {
@@ -1504,6 +1766,16 @@ export function createBunnyRig(
         scarfMat.map = tinselGarlandTex;
         scarfMat.needsUpdate = true;
         scarfStripeMat.color.set('#ffd740');
+      } else if (appearance.scarfColor === 'hanukkah_scarf') {
+        scarfMat.color.set('#ffffff');
+        scarfMat.map = hanukkahScarfTex;
+        scarfMat.needsUpdate = true;
+        scarfStripeMat.color.set('#e2e8f0');
+      } else if (appearance.scarfColor === 'kwanzaa_scarf') {
+        scarfMat.color.set('#ffffff');
+        scarfMat.map = kwanzaaScarfTex;
+        scarfMat.needsUpdate = true;
+        scarfStripeMat.color.set('#eab308');
       } else {
         if (scarfMat.map !== null) {
           scarfMat.map = null;
@@ -1529,6 +1801,8 @@ export function createBunnyRig(
     hatSnowflakeGroup.visible = hat === 'snowflake_crown';
     hatChefGroup.visible = hat === 'chef_toque';
     hatAnglerGroup.visible = hat === 'angler_hat';
+    hatHanukkahKippah.visible = hat === 'hanukkah_kippah';
+    hatKwanzaaKufi.visible = hat === 'kwanzaa_kufi';
 
     const outfit = appearance.outfit ?? 'none';
     outfitUglyXmasGroup.visible = outfit === 'ugly_xmas';
@@ -1536,6 +1810,8 @@ export function createBunnyRig(
     outfitOverallsGroup.visible = outfit === 'denim_overalls';
     outfitParkaGroup.visible = outfit === 'frost_parka';
     outfitCloakGroup.visible = outfit === 'starlight_cloak';
+    outfitHanukkahGroup.visible = outfit === 'hanukkah_festive';
+    outfitKwanzaaGroup.visible = outfit === 'kwanzaa_kente';
 
     const earAcc = appearance.earAccessory ?? 'none';
     earBowsGroup.visible = earAcc === 'ribbon_bows';
@@ -1897,7 +2173,11 @@ export function createBunnyRig(
       polkaDotTex.dispose();
       candyCaneTex.dispose();
       tinselGarlandTex.dispose();
+      hanukkahScarfTex.dispose();
+      kwanzaaScarfTex.dispose();
       uglyXmasTex.dispose();
+      hanukkahSweaterTex.dispose();
+      kwanzaaKenteTex.dispose();
       wickerTex.dispose();
       [
         furMat,
@@ -1943,6 +2223,11 @@ export function createBunnyRig(
         holidaySnowMat,
         holidayFrostMat,
         uglyXmasMat,
+        hanukkahSweaterMat,
+        hanukkahBlueMat,
+        hanukkahSilverMat,
+        kwanzaaKenteMat,
+        kwanzaaEbonyMat,
         cardiganMat,
         denimMat,
         parkaMat,

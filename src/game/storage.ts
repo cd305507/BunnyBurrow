@@ -435,6 +435,48 @@ const ROTATING_ORDERS: Array<Omit<CountrysideOrder, 'id' | 'seedIndex'>> = [
     xpReward: 120,
     scoreReward: 350,
   },
+  {
+    title: 'Buttercup Farm Hay-Barn Picnic',
+    requester: 'Maple the Orchard Keeper',
+    cost: { carrots: 6, apples: 3, clovers: 1 },
+    xpReward: 115,
+    scoreReward: 335,
+  },
+  {
+    title: 'Bunny Hut Carrot Bedtime Snacks',
+    requester: 'Poppy the Gardener',
+    cost: { carrots: 7, berries: 3 },
+    xpReward: 105,
+    scoreReward: 310,
+  },
+  {
+    title: 'Lighthouse Keeper Berry Tarts',
+    requester: 'Hazel the Baker',
+    cost: { berries: 4, apples: 2, clovers: 1 },
+    xpReward: 120,
+    scoreReward: 345,
+  },
+  {
+    title: 'Alpine Summit Cocoa Thermos',
+    requester: 'Barnaby the Stargazer',
+    cost: { mushrooms: 3, berries: 3, carrots: 4 },
+    xpReward: 125,
+    scoreReward: 360,
+  },
+  {
+    title: 'Koi Pagoda Lotus Tea Basket',
+    requester: 'Bramble the Forager',
+    cost: { clovers: 3, apples: 3 },
+    xpReward: 115,
+    scoreReward: 330,
+  },
+  {
+    title: 'Redwood Lookout Trail Mix',
+    requester: 'Oliver the Explorer',
+    cost: { carrots: 5, mushrooms: 3, berries: 2 },
+    xpReward: 120,
+    scoreReward: 340,
+  },
 ];
 
 export function createOrderForIndex(index: number): CountrysideOrder {
@@ -632,7 +674,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
       if (raw.projectLevels && typeof raw.projectLevels === 'object') {
         for (const [k, v] of Object.entries(raw.projectLevels)) {
           if (typeof v === 'number' && Number.isFinite(v)) {
-            levels[k] = Math.max(1, Math.min(3, Math.round(v)));
+            levels[k] = Math.max(1, Math.min(5, Math.round(v)));
           }
         }
       }

@@ -1,3 +1,5 @@
+import type { ActiveFarmMiniGameHud } from './farmMiniGames';
+
 export type RegionId = 'village' | 'meadows' | 'woods' | 'ridge' | 'orchard' | 'mountain';
 
 export type FurColorId =
@@ -26,7 +28,9 @@ export type ScarfColorId =
   | 'knit_stripe'
   | 'polka_dot'
   | 'candy_cane'
-  | 'tinsel_garland';
+  | 'tinsel_garland'
+  | 'hanukkah_scarf'
+  | 'kwanzaa_scarf';
 
 export type HatStyleId =
   | 'none'
@@ -43,7 +47,9 @@ export type HatStyleId =
   | 'reindeer_antlers'
   | 'snowflake_crown'
   | 'chef_toque'
-  | 'angler_hat';
+  | 'angler_hat'
+  | 'hanukkah_kippah'
+  | 'kwanzaa_kufi';
 
 export type EarAccessoryId =
   | 'none'
@@ -74,7 +80,9 @@ export type OutfitStyleId =
   | 'cozy_cardigan'
   | 'denim_overalls'
   | 'frost_parka'
-  | 'starlight_cloak';
+  | 'starlight_cloak'
+  | 'hanukkah_festive'
+  | 'kwanzaa_kente';
 
 export type EyeColorId = 'espresso' | 'amber' | 'emerald' | 'sky';
 
@@ -795,7 +803,10 @@ export interface NearbyInteractable {
     | 'farm_animal'
     | 'village_project'
     | 'fish_spot'
-    | 'free_rod_stand';
+    | 'free_rod_stand'
+    | 'farm_bunny_hut'
+    | 'farm_egg_game'
+    | 'farm_sheep_game';
   label: string;
   actionShort: string;
   description: string;
@@ -861,6 +872,9 @@ export interface HudSnapshot {
   activeOrder: CountrysideOrder | null;
   bestTrialTimes: Record<string, number>;
   activeTrial: ActiveTrialState | null;
+  activeFarmMiniGame: ActiveFarmMiniGameHud | null;
+  farmHutCount: number;
+  downtownBabyCount: number;
   trackedGoal: TrackedGoalInfo | null;
   nearbyInteractable: NearbyInteractable | null;
   isSprinting: boolean;
@@ -957,6 +971,8 @@ export const SCARF_PALETTES: Record<
   polka_dot: { name: 'Berry Polka Dot', hex: '#d4487e', stripe: '#fff5f8' },
   candy_cane: { name: 'Candy Cane Twist', hex: '#d92b3a', stripe: '#ffffff' },
   tinsel_garland: { name: 'Sparkly Tinsel', hex: '#1e7e46', stripe: '#ffd740' },
+  hanukkah_scarf: { name: 'Hanukkah Blue & Silver', hex: '#1d4ed8', stripe: '#e2e8f0' },
+  kwanzaa_scarf: { name: 'Kwanzaa Unity Ribbon', hex: '#b91c1c', stripe: '#eab308' },
 };
 
 export const EYE_COLORS: Record<EyeColorId, { name: string; hex: string }> = {
@@ -1131,7 +1147,12 @@ export function getLevelInfo(totalXp: number, rescuedBabiesCount = 0): LevelInfo
   while (remaining >= needed && level < MAX_PLAYER_LEVEL) {
     remaining -= needed;
     level += 1;
-    needed = level <= 50 ? 60 + (level - 1) * 35 : 1775 + (level - 50) * 25;
+    if (level <= 50) {
+      needed = 60 + (level - 1) * 35;
+    } else {
+      const over = level - 50;
+      needed = 1775 + over * 95 + Math.round(over * over * 2.4);
+    }
   }
 
   const isMaxLevel = level >= MAX_PLAYER_LEVEL;

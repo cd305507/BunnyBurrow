@@ -4,6 +4,7 @@ import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import { createSignLabelTexture, ProceduralMaterialSet } from './materials';
 import { CollectibleType } from './types';
 import { isPointInRiverOrLake } from './riverData';
+import { VILLAGE_PROJECTS } from './villageProjects';
 import {
   APPLE_ORCHARD_TREES,
   BABY_HIDING_BUSHES,
@@ -13,11 +14,17 @@ import {
   BuildingPlacement,
   CELEBRATION_CAKE_POS,
   FARM_ANIMALS,
+  FARM_BUNNY_HUT_POS,
+  FARM_DUCK_POND_POS,
+  FARM_EGG_GAME_POS,
+  FARM_HORSE_CORRAL_POS,
+  FARM_SHEEP_GAME_POS,
   HOLLOW_LOG,
   HOP_ROCKS,
   HOUSE_DOORS,
   LAND_CHESTS,
   MEADOW_BARN_POS,
+  MEADOW_HAY_COORDS,
   NORTH_BRIDGE_X,
   NORTH_BRIDGE_Z,
   ORDER_BOARD_POS,
@@ -52,6 +59,8 @@ export interface WorldEnvironment {
   triggerCakeCelebrate: () => void;
   triggerAnimalHeart: (animalId: string) => void;
   triggerOutdoorSpot: (spotId: string) => void;
+  setFarmHutCount: (count: number) => void;
+  triggerFarmHutWave: () => void;
   setOpenedLandChests: (openedIds: string[]) => void;
   setOrderBoardReady: (ready: boolean) => void;
   playOrderDeliveryExchange: (fromPos: THREE.Vector3, items: CollectibleType[]) => void;
@@ -300,7 +309,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   // ---------------------------------------------------------------------------
   // 1. High-Resolution Sculpted Countryside Terrain + 5 Region Tints
   // ---------------------------------------------------------------------------
-  const segs = 240;
+  const segs = 180;
   const terrainGeo = trackGeo(
     new THREE.PlaneGeometry(WORLD_MESH_SIZE, WORLD_MESH_SIZE, segs, segs),
   );
@@ -4354,18 +4363,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   hayBandGeo.rotateZ(Math.PI * 0.5);
   const hayCoreGeo = trackGeo(new THREE.CylinderGeometry(0.52, 0.52, 1.48, 12));
   hayCoreGeo.rotateZ(Math.PI * 0.5);
-  const hayCoords: Array<[number, number, number]> = [
-    [74, 32, 0.3],
-    [77, 45, 1.1],
-    [92, 30, -0.5],
-    [56, 38, 0.7],
-    [68, 52, 0.2],
-    [98, 58, -0.8],
-    [48, 66, 0.45],
-    [82, 74, 1.4],
-    [108, 28, 0.5],
-  ];
-  for (const [hx, hz, rot] of hayCoords) {
+  for (const [hx, hz, rot] of MEADOW_HAY_COORDS) {
     const baleG = new THREE.Group();
     const bale = new THREE.Mesh(hayGeo, hayMat);
     bale.castShadow = true;
@@ -4679,6 +4677,136 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       addPlushEyes(headPivot, 0.14, 0.08, 0.33, 0.048);
       headPivot.add(head, snout);
       ag.add(headPivot);
+    } else if (fa.kind === 'horse') {
+      // Storybook Buttercup Pony / Shire Horse (rich chestnut coat, flowing mane & tail, white blaze, tall legs & hooves!)
+      const horseCoatMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0x9c5a32 : 0x6b3a1f, roughness: 0.8 }),
+      );
+      const horseManeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c1b12, roughness: 0.88 }));
+      const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.46, 0.92, 12, 18)), horseCoatMat);
+      body.rotation.x = Math.PI / 2;
+      body.scale.set(0.95, 1.0, 1.02);
+      body.position.set(0, 1.18, 0);
+      body.castShadow = true;
+      ag.add(body);
+
+      [[-0.27, -0.52], [0.27, -0.52], [-0.27, 0.52], [0.27, 0.52]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.085, 0.68, 8, 10)), horseCoatMat);
+        leg.position.set(lx, 0.48, lz);
+        leg.castShadow = true;
+        const hoof = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.095, 0.11, 0.14, 10)), animalHoofMat);
+        hoof.position.set(lx, 0.07, lz);
+        ag.add(leg, hoof);
+      });
+
+      const tail = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.11, 0.66, 8, 10)), horseManeMat);
+      tail.position.set(0, 0.92, -0.96);
+      tail.rotation.x = -0.32;
+      ag.add(tail);
+
+      headPivot.position.set(0, 1.48, 0.72);
+      const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.24, 0.48, 10, 12)), horseCoatMat);
+      neck.position.set(0, 0.12, 0.08);
+      neck.rotation.x = 0.42;
+      const mane = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11, 0.62, 0.18)), horseManeMat);
+      mane.position.set(0, 0.24, -0.06);
+      mane.rotation.x = 0.4;
+      const head = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.22, 0.42, 10, 14)), horseCoatMat);
+      head.rotation.x = Math.PI * 0.42;
+      head.position.set(0, 0.42, 0.34);
+      head.castShadow = true;
+      const blaze = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.08, 0.38)), cowWhiteMat);
+      blaze.position.set(0, 0.54, 0.42);
+      blaze.rotation.x = 0.26;
+      const muzzle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.19, 12, 10)), cowWhiteMat);
+      muzzle.scale.set(0.95, 0.85, 1.0);
+      muzzle.position.set(0, 0.34, 0.66);
+      [-1, 1].forEach((side) => {
+        const ear = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.065, 0.22, 8)), horseCoatMat);
+        ear.position.set(side * 0.14, 0.66, 0.22);
+        ear.rotation.z = -side * 0.16;
+        headPivot.add(ear);
+      });
+      addPlushEyes(headPivot, 0.16, 0.48, 0.44, 0.052);
+      headPivot.add(neck, mane, head, blaze, muzzle);
+      ag.add(headPivot);
+    } else if (fa.kind === 'goat') {
+      // Friendly Buttercup Farm Goat (ivory coat, swept horns, goatee beard, brass collar bell & perky tail!)
+      const goatMat = trackMat(new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0xf2ead9 : 0xdccbb2, roughness: 0.86 }));
+      const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.32, 0.52, 10, 14)), goatMat);
+      body.rotation.x = Math.PI / 2;
+      body.position.set(0, 0.72, 0);
+      body.castShadow = true;
+      ag.add(body);
+
+      [[-0.2, -0.28], [0.2, -0.28], [-0.2, 0.28], [0.2, 0.28]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.062, 0.34, 6, 8)), goatMat);
+        leg.position.set(lx, 0.28, lz);
+        const hoof = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.065, 0.075, 0.08, 8)), animalHoofMat);
+        hoof.position.set(lx, 0.04, lz);
+        ag.add(leg, hoof);
+      });
+      const tail = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.08, 0.22, 8)), goatMat);
+      tail.position.set(0, 0.88, -0.58);
+      tail.rotation.x = -0.55;
+      const bell = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.08, 0.12, 8)), animalBellMat);
+      bell.position.set(0, 0.66, 0.48);
+      ag.add(tail, bell);
+
+      headPivot.position.set(0, 0.96, 0.48);
+      const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 14, 12)), goatMat);
+      head.scale.set(0.86, 0.92, 1.24);
+      head.position.set(0, 0.04, 0.16);
+      const beard = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.07, 0.22, 8)), goatMat);
+      beard.rotation.x = Math.PI;
+      beard.position.set(0, -0.18, 0.32);
+      [-1, 1].forEach((side) => {
+        const horn = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.045, 0.28, 8)), animalHornMat);
+        horn.position.set(side * 0.12, 0.26, 0.06);
+        horn.rotation.set(-0.52, 0, -side * 0.24);
+        const ear = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.09, 8, 8)), goatMat);
+        ear.scale.set(1.4, 0.48, 0.48);
+        ear.position.set(side * 0.24, 0.08, 0.08);
+        ear.rotation.z = -side * 0.3;
+        headPivot.add(horn, ear);
+      });
+      addPlushEyes(headPivot, 0.13, 0.09, 0.34, 0.044);
+      headPivot.add(head, beard);
+      ag.add(headPivot);
+    } else if (fa.kind === 'duck') {
+      // Plump Sunny Farm Duck (creamy white or golden duckling feathers, flat orange bill, webbed feet & upturned tail!)
+      const duckMat = idx % 2 === 0 ? cowWhiteMat : chickBodyMat;
+      const body = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.27, 14, 12)), duckMat);
+      body.scale.set(0.92, 0.78, 1.32);
+      body.position.set(0, 0.3, 0);
+      body.castShadow = true;
+      const tail = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.11, 0.22, 8)), duckMat);
+      tail.position.set(0, 0.42, -0.34);
+      tail.rotation.x = -0.82;
+      ag.add(body, tail);
+      [-1, 1].forEach((side) => {
+        const wing = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), duckMat);
+        wing.scale.set(0.38, 0.72, 1.25);
+        wing.position.set(side * 0.24, 0.32, -0.02);
+        ag.add(wing);
+      });
+      [-0.09, 0.09].forEach((lx) => {
+        const leg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.14, 6)), animalBeakMat);
+        leg.position.set(lx, 0.08, 0.02);
+        const foot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.024, 0.15)), animalBeakMat);
+        foot.position.set(lx, 0.014, 0.06);
+        ag.add(leg, foot);
+      });
+      headPivot.position.set(0, 0.54, 0.22);
+      const neck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 10)), duckMat);
+      neck.position.set(0, -0.1, -0.02);
+      const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.165, 14, 12)), duckMat);
+      head.castShadow = true;
+      const bill = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.055, 0.18)), animalBeakMat);
+      bill.position.set(0, -0.03, 0.2);
+      addPlushEyes(headPivot, 0.1, 0.04, 0.11, 0.032);
+      headPivot.add(neck, head, bill);
+      ag.add(headPivot);
     } else {
       // Plump storybook hen/chick (rounded body, folded wings, tail feathers, sculpted beak, scalloped red comb, wattle & orange feet!)
       const featherMat = idx % 2 === 0 ? cowWhiteMat : chickBodyMat;
@@ -4730,16 +4858,293 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       ag.add(headPivot);
     }
     const heart = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.22, 0)), heartMat);
-    heart.position.set(0, fa.kind === 'cow' ? 2.15 : 1.55, 0);
+    heart.position.set(0, fa.kind === 'cow' || fa.kind === 'horse' ? 2.35 : 1.55, 0);
     heart.visible = false;
     ag.add(heart);
 
-    const ay = getTerrainHeight(fa.x, fa.z);
-    ag.position.set(fa.x, ay, fa.z);
+    // Guarantee farm animals never overlap barns, hay bales, village projects, rocks, or water
+    let safeX = fa.x;
+    let safeZ = fa.z;
+    const animalPad = fa.kind === 'cow' || fa.kind === 'horse' ? 1.2 : fa.kind === 'chicken' || fa.kind === 'duck' ? 0.65 : 0.9;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let ci = 0; ci < WORLD_LAYOUT.colliders.length; ci++) {
+        const col = WORLD_LAYOUT.colliders[ci];
+        const dx = safeX - col.x;
+        const dz = safeZ - col.z;
+        const minR = col.radius + animalPad;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minR * minR) {
+          const d = Math.sqrt(dSq) || 0.001;
+          safeX = col.x + (dx / d) * minR;
+          safeZ = col.z + (dz / d) * minR;
+        }
+      }
+      for (let pi = 0; pi < VILLAGE_PROJECTS.length; pi++) {
+        const vp = VILLAGE_PROJECTS[pi];
+        const dx = safeX - vp.x;
+        const dz = safeZ - vp.z;
+        const minR = 4.2 + animalPad;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minR * minR) {
+          const d = Math.sqrt(dSq) || 0.001;
+          safeX = vp.x + (dx / d) * minR;
+          safeZ = vp.z + (dz / d) * minR;
+        }
+      }
+    }
+
+    const ay = getTerrainHeight(safeX, safeZ);
+    ag.position.set(safeX, ay, safeZ);
     ag.rotation.y = fa.rotY;
     group.add(ag);
     farmAnimalActors.push({ id: fa.id, group: ag, head: headPivot, heart, baseY: ay, phase: idx * 1.3, happyTimer: 0 });
   });
+
+  // =========================================================================
+  // BUTTERCUP FARM BUNNY HUT (Home for rescued bunnies #21–45!), DUCK POND,
+  // HORSE CORRAL, AND FARM MINI-GAME CHALLENGE POSTS
+  // =========================================================================
+  const farmHutPorchBunnies: THREE.Group[] = [];
+  let farmHutWaveTimer = 0;
+  {
+    const hutGroup = new THREE.Group();
+    const hutY = getTerrainHeight(FARM_BUNNY_HUT_POS.x, FARM_BUNNY_HUT_POS.z);
+    hutGroup.position.set(FARM_BUNNY_HUT_POS.x, hutY, FARM_BUNNY_HUT_POS.z);
+    hutGroup.rotation.y = -0.62;
+
+    const hutWallMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7e7cc, roughness: 0.85 }));
+    const hutTrimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8b5a34, roughness: 0.82 }));
+    const carrotRoofMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe86b2a, roughness: 0.68 }));
+    const carrotLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3ba84a, roughness: 0.72 }));
+    const warmWindowMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xffe48f, emissive: 0xffb347, emissiveIntensity: 0.55, roughness: 0.3 }),
+    );
+
+    // Stone base plinth & cozy timber porch deck
+    const base = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.25, 3.55, 0.55, 16)), materials.stone);
+    base.position.y = 0.27;
+    base.receiveShadow = true;
+    const body = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.65, 2.85, 3.0, 14)), hutWallMat);
+    body.position.y = 1.95;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    const band = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.78, 2.78, 0.24, 14)), hutTrimMat);
+    band.position.y = 3.32;
+
+    // Oversized conical carrot-orange shingled roof + lush leafy carrot-top finial!
+    const roof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(3.65, 3.25, 14)), carrotRoofMat);
+    roof.position.y = 5.0;
+    roof.castShadow = true;
+    hutGroup.add(base, body, band, roof);
+
+    for (let li = 0; li < 6; li++) {
+      const la = (li / 6) * Math.PI * 2;
+      const frond = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.32, 1.35, 8)), carrotLeafMat);
+      frond.position.set(Math.cos(la) * 0.28, 6.85, Math.sin(la) * 0.28);
+      frond.rotation.set(Math.sin(la) * 0.42, 0, -Math.cos(la) * 0.42);
+      hutGroup.add(frond);
+    }
+
+    // Arched front door & round glowing porthole windows
+    const door = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 1.85, 0.22)), hutTrimMat);
+    door.position.set(0, 1.45, 2.75);
+    const porch = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 0.24, 1.65)), hutTrimMat);
+    porch.position.set(0, 0.42, 3.25);
+    porch.receiveShadow = true;
+    hutGroup.add(door, porch);
+
+    [-1.4, 1.4].forEach((wx) => {
+      const winFrame = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.42, 0.08, 8, 16)), hutTrimMat);
+      winFrame.position.set(wx, 2.15, 2.42);
+      winFrame.rotation.y = wx < 0 ? -0.48 : 0.48;
+      const winGlass = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.38, 14)), warmWindowMat);
+      winGlass.position.set(wx, 2.15, 2.45);
+      winGlass.rotation.y = wx < 0 ? -0.48 : 0.48;
+      hutGroup.add(winFrame, winGlass);
+    });
+
+    // Hanging "BUNNY HUT" welcome plaque
+    const hutSignTex = createSignLabelTexture('BUNNY HUT', 'Farm Sanctuary');
+    trackTex(hutSignTex);
+    const hutSignMat = trackMat(new THREE.MeshStandardMaterial({ map: hutSignTex, roughness: 0.6 }));
+    const signBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.3, 0.78, 0.1)), hutSignMat);
+    signBoard.position.set(0, 3.05, 2.95);
+    hutGroup.add(signBoard);
+
+    // 4 Decorative Cozy Porch Bunny Figures (appear progressively as rescued bunnies #21+ move into the Farm Hut!)
+    const porchBunnyColors = [0xf8ede0, 0xd8a882, 0xe8d9f5, 0xf2cb8f];
+    const porchSpots: Array<[number, number, number]> = [
+      [-1.15, 0.56, 3.55],
+      [1.15, 0.56, 3.55],
+      [-2.15, 0.56, 2.65],
+      [2.15, 0.56, 2.65],
+    ];
+    porchSpots.forEach(([bx, by, bz], bi) => {
+      const pb = new THREE.Group();
+      const bMat = trackMat(new THREE.MeshStandardMaterial({ color: porchBunnyColors[bi], roughness: 0.85 }));
+      const bBody = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 12, 10)), bMat);
+      bBody.position.y = 0.24;
+      const bHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.19, 12, 10)), bMat);
+      bHead.position.set(0, 0.52, 0.04);
+      [-0.08, 0.08].forEach((ex) => {
+        const ear = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.045, 0.22, 6, 8)), bMat);
+        ear.position.set(ex, 0.78, 0.02);
+        ear.rotation.z = ex < 0 ? 0.16 : -0.16;
+        pb.add(ear);
+      });
+      pb.add(bBody, bHead);
+      pb.position.set(bx, by, bz);
+      pb.visible = false;
+      hutGroup.add(pb);
+      farmHutPorchBunnies.push(pb);
+    });
+
+    group.add(hutGroup);
+  }
+
+  // Buttercup Farm Duck Pond (mossy stone rim, sky-blue water disc, lily pads & cattails!)
+  {
+    const dpGroup = new THREE.Group();
+    const dpY = getTerrainHeight(FARM_DUCK_POND_POS.x, FARM_DUCK_POND_POS.z);
+    dpGroup.position.set(FARM_DUCK_POND_POS.x, dpY, FARM_DUCK_POND_POS.z);
+    const dpWaterMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x4cc4e8, roughness: 0.18, metalness: 0.15 }),
+    );
+    const pondDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.2, 4.4, 0.14, 24)), dpWaterMat);
+    pondDisc.position.y = 0.08;
+    dpGroup.add(pondDisc);
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const rock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.45 + (k % 3) * 0.1, 0)), materials.stone);
+      rock.scale.set(1.2, 0.55, 0.95);
+      rock.position.set(Math.cos(a) * 4.35, 0.2, Math.sin(a) * 4.35);
+      dpGroup.add(rock);
+    }
+    const padMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b9e4b, roughness: 0.72 }));
+    const lotusMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xff85b8, roughness: 0.5 }));
+    [[-1.6, 0.8], [1.4, -1.2], [0.2, 2.0], [-2.1, -1.5], [2.2, 1.3]].forEach(([lx, lz], li) => {
+      const pad = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.04, 12)), padMat);
+      pad.position.set(lx, 0.17, lz);
+      dpGroup.add(pad);
+      if (li < 3) {
+        const flower = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), lotusMat);
+        flower.position.set(lx, 0.28, lz);
+        dpGroup.add(flower);
+      }
+    });
+    group.add(dpGroup);
+  }
+
+  // Buttercup Farm Split-Rail Horse Corral & Hay Manger (open front entrance!)
+  {
+    const corGroup = new THREE.Group();
+    const corY = getTerrainHeight(FARM_HORSE_CORRAL_POS.x, FARM_HORSE_CORRAL_POS.z);
+    corGroup.position.set(FARM_HORSE_CORRAL_POS.x, corY, FARM_HORSE_CORRAL_POS.z);
+    const fenceMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8f6239, roughness: 0.88 }));
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.5, 8));
+    const railGeo = trackGeo(new THREE.BoxGeometry(3.2, 0.12, 0.1));
+    // Back rail (z = -5.5), Left rail (x = -6), Right rail (x = +6) — front completely wide open!
+    [-6, -3, 0, 3, 6].forEach((px) => {
+      const post = new THREE.Mesh(postGeo, fenceMat);
+      post.position.set(px, 0.75, -5.5);
+      post.castShadow = true;
+      corGroup.add(post);
+    });
+    [-4.5, -1.5, 1.5, 4.5].forEach((rx) => {
+      [0.55, 1.15].forEach((ry) => {
+        const rail = new THREE.Mesh(railGeo, fenceMat);
+        rail.position.set(rx, ry, -5.5);
+        corGroup.add(rail);
+      });
+    });
+    [-6, 6].forEach((sx) => {
+      [-2.5, 0.5, 3.5].forEach((pz) => {
+        const post = new THREE.Mesh(postGeo, fenceMat);
+        post.position.set(sx, 0.75, pz);
+        post.castShadow = true;
+        corGroup.add(post);
+      });
+      [-4, -1, 2].forEach((rz) => {
+        [0.55, 1.15].forEach((ry) => {
+          const rail = new THREE.Mesh(railGeo, fenceMat);
+          rail.rotation.y = Math.PI / 2;
+          rail.position.set(sx, ry, rz);
+          corGroup.add(rail);
+        });
+      });
+    });
+    // Hay manger box
+    const trough = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.4, 0.75, 0.95)), fenceMat);
+    trough.position.set(0, 0.42, -4.4);
+    const hayFill = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(2.15, 0.32, 0.75)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xe6bf47, roughness: 0.92 })),
+    );
+    hayFill.position.set(0, 0.82, -4.4);
+    corGroup.add(trough, hayFill);
+    group.add(corGroup);
+  }
+
+  // Farm Mini-Game Station 1: Golden Egg Scramble Post & Basket
+  {
+    const eggPost = new THREE.Group();
+    const ey = getTerrainHeight(FARM_EGG_GAME_POS.x, FARM_EGG_GAME_POS.z);
+    eggPost.position.set(FARM_EGG_GAME_POS.x, ey, FARM_EGG_GAME_POS.z);
+    const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.18, 2.2, 8)), materials.woodTimber);
+    post.position.y = 1.1;
+    const basket = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.65, 0.46, 0.48, 12)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xc28a46, roughness: 0.85 })),
+    );
+    basket.position.set(0, 0.24, 0.65);
+    const bigEgg = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.38, 14, 12)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xd98a0b, emissiveIntensity: 0.45, roughness: 0.22, metalness: 0.6 })),
+    );
+    bigEgg.scale.set(0.85, 1.25, 0.85);
+    bigEgg.position.y = 2.55;
+    const signTex = createSignLabelTexture('EGG SCRAMBLE', 'Farm Mini-Game');
+    trackTex(signTex);
+    const sign = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.85, 0.66, 0.08)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 })),
+    );
+    sign.position.set(0, 1.75, 0.16);
+    eggPost.add(post, basket, bigEgg, sign);
+    group.add(eggPost);
+  }
+
+  // Farm Mini-Game Station 2: Sunny Sheep Roundup Shepherd Post
+  {
+    const sheepPost = new THREE.Group();
+    const sy = getTerrainHeight(FARM_SHEEP_GAME_POS.x, FARM_SHEEP_GAME_POS.z);
+    sheepPost.position.set(FARM_SHEEP_GAME_POS.x, sy, FARM_SHEEP_GAME_POS.z);
+    const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.18, 2.4, 8)), materials.woodTimber);
+    post.position.y = 1.2;
+    const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.14, 0.14)), materials.woodTimber);
+    arm.position.set(0.45, 2.25, 0);
+    const sBell = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.24, 0.36, 10)), animalBellMat);
+    sBell.position.set(0.85, 1.98, 0);
+    const signTex = createSignLabelTexture('SHEEP ROUNDUP', 'Herd the Lambs!');
+    trackTex(signTex);
+    const sign = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.95, 0.66, 0.08)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.6 })),
+    );
+    sign.position.set(0, 1.65, 0.16);
+    sheepPost.add(post, arm, sBell, sign);
+    group.add(sheepPost);
+  }
+
+  const setFarmHutCount = (count: number) => {
+    const thresholds = [1, 4, 8, 14];
+    farmHutPorchBunnies.forEach((pb, idx) => {
+      pb.visible = count >= thresholds[idx];
+    });
+  };
+  const triggerFarmHutWave = () => {
+    farmHutWaveTimer = 2.6;
+  };
 
   // 12 Openable Land Treasure Chests scattered across all regions (hinged lid + golden sparkle!)
   const chestGoldMat = trackMat(
@@ -6526,6 +6931,400 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         },
       };
       outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'farm_tractor') {
+      // Cherry-Red Buttercup Farm Tractor with big treaded tires, smokestack & hay trailer!
+      const tireMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.9 }));
+      const chromeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9e1e8, roughness: 0.25, metalness: 0.78 }));
+      const tractorBody = new THREE.Group();
+      const chassis = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.45, 0.85, 2.45)), spotRedMat);
+      chassis.position.set(0, 1.05, 0.2);
+      chassis.castShadow = true;
+      const cab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.38, 0.95, 1.15)), spotRedMat);
+      cab.position.set(0, 1.85, -0.45);
+      const roof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.55, 0.14, 1.35)), spotGoldMat);
+      roof.position.set(0, 2.55, -0.45);
+      const exhaust = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.1, 8)), chromeMat);
+      exhaust.position.set(0.45, 1.92, 0.95);
+      const puff = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.28, 10, 8)),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 })),
+      );
+      puff.position.set(0.45, 2.7, 0.95);
+      puff.visible = false;
+      tractorBody.add(chassis, cab, roof, exhaust, puff);
+      // Giant rear wheels + front steering wheels
+      [-0.86, 0.86].forEach((wx) => {
+        const rear = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.76, 0.76, 0.36, 16)), tireMat);
+        rear.rotation.z = Math.PI / 2;
+        rear.position.set(wx, 0.76, -0.52);
+        const hub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.34, 0.34, 0.4, 12)), spotGoldMat);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.set(wx, 0.76, -0.52);
+        const front = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.26, 14)), tireMat);
+        front.rotation.z = Math.PI / 2;
+        front.position.set(wx * 0.85, 0.46, 1.05);
+        tractorBody.add(rear, hub, front);
+      });
+      sg.add(tractorBody);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 2.8;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) {
+            rt.timer = Math.max(0, rt.timer - dt);
+            tractorBody.position.y = Math.abs(Math.sin(time * 22)) * 0.12 * Math.min(1, rt.timer);
+            puff.visible = true;
+            const cyc = (time * 3.5) % 1;
+            puff.position.y = 2.6 + cyc * 1.4;
+            puff.scale.setScalar(0.5 + cyc * 1.4);
+          } else {
+            tractorBody.position.y = 0;
+            puff.visible = false;
+          }
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_alpine_gazebo') {
+      // NW Alpine Summit Spyglass Gazebo
+      const plinth = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.1, 3.4, 0.5, 6)), materials.stone);
+      plinth.position.y = 0.25;
+      const roof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(3.6, 2.0, 6)), spotTealMat);
+      roof.position.y = 4.25;
+      roof.castShadow = true;
+      sg.add(plinth, roof);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.14, 3.0, 8)), spotWoodMat);
+        post.position.set(Math.cos(a) * 2.55, 1.95, Math.sin(a) * 2.55);
+        sg.add(post);
+      }
+      const spyglass = new THREE.Group();
+      spyglass.position.set(0, 1.65, 1.45);
+      const stand = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.1, 0.16, 1.2, 8)), spotGoldMat);
+      stand.position.y = -0.6;
+      const tube = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.08, 1.25, 10)), spotGoldMat);
+      tube.rotation.x = Math.PI * 0.42;
+      spyglass.add(stand, tube);
+      sg.add(spyglass);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 3.2;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) {
+            rt.timer = Math.max(0, rt.timer - dt);
+            spyglass.rotation.y = Math.sin(time * 4.5) * 0.75;
+          } else {
+            spyglass.rotation.y = Math.sin(time * 0.6) * 0.25;
+          }
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_crystal_shrine') {
+      // N Northern Crystal Chime Shrine
+      const crystalMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive: 0x0ea5e9, emissiveIntensity: 0.7, roughness: 0.18, metalness: 0.35 }),
+      );
+      const altar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.6, 3.0, 0.48, 12)), materials.stone);
+      altar.position.y = 0.24;
+      [-2.1, 2.1].forEach((px) => {
+        const col = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.38, 3.8, 10)), materials.stone);
+        col.position.set(px, 2.1, 0);
+        col.castShadow = true;
+        sg.add(col);
+      });
+      const arch = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.1, 0.28, 8, 16, Math.PI)), materials.stone);
+      arch.position.y = 3.9;
+      sg.add(altar, arch);
+      const cluster = new THREE.Group();
+      cluster.position.y = 2.4;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const c = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(i === 0 ? 0.65 : 0.36, 0)), crystalMat);
+        c.scale.set(0.75, 1.65, 0.75);
+        c.position.set(i === 0 ? 0 : Math.cos(a) * 0.95, i === 0 ? 0 : Math.sin(i) * 0.3, i === 0 ? 0 : Math.sin(a) * 0.95);
+        cluster.add(c);
+      }
+      sg.add(cluster);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 3.5;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
+          const boost = rt.timer > 0 ? 4.2 : 0.85;
+          cluster.rotation.y += dt * boost;
+          cluster.position.y = 2.4 + Math.sin(time * 2.5) * 0.22;
+          crystalMat.emissiveIntensity = rt.timer > 0 ? 1.5 : 0.65 + Math.sin(time * 2.2) * 0.15;
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_koi_pagoda') {
+      // NE Blossom Koi Pagoda (3-tier vermilion & gold pavilion with swaying glowing lanterns!)
+      const vermilionMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc92a2a, roughness: 0.55 }));
+      const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.55, 4.4)), materials.stone);
+      base.position.y = 0.27;
+      sg.add(base);
+      const lanternMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xff922b, emissiveIntensity: 0.75, roughness: 0.35 }),
+      );
+      const lanterns: THREE.Mesh[] = [];
+      [
+        { y: 1.8, w: 3.2, roofW: 4.5 },
+        { y: 3.9, w: 2.3, roofW: 3.4 },
+        { y: 5.7, w: 1.5, roofW: 2.4 },
+      ].forEach((tier, ti) => {
+        const box = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tier.w, 1.5, tier.w)), vermilionMat);
+        box.position.y = tier.y;
+        box.castShadow = true;
+        const roof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(tier.roofW * 0.78, 0.95, 4)), spotGoldMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = tier.y + 1.1;
+        sg.add(box, roof);
+        if (ti === 0) {
+          [[-1.85, -1.85], [1.85, -1.85], [-1.85, 1.85], [1.85, 1.85]].forEach(([lx, lz]) => {
+            const lan = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 10, 8)), lanternMat);
+            lan.scale.set(0.85, 1.35, 0.85);
+            lan.position.set(lx, 2.35, lz);
+            sg.add(lan);
+            lanterns.push(lan);
+          });
+        }
+      });
+      const spire = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.14, 1.2, 8)), spotGoldMat);
+      spire.position.y = 7.45;
+      sg.add(spire);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 4.0;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
+          lanternMat.emissiveIntensity = rt.timer > 0 ? 1.8 : 0.7;
+          lanterns.forEach((l, li) => {
+            l.position.y = 2.35 + Math.sin(time * (rt.timer > 0 ? 6 : 2.2) + li) * 0.12;
+          });
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_kite_cliffs') {
+      // E Breezy Kite-Flying Cliffs (wooden spool reel + 3 colorful soaring kites!)
+      const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.24, 2.2, 8)), spotWoodMat);
+      post.position.y = 1.1;
+      const spool = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 0.35, 12)), spotGoldMat);
+      spool.rotation.z = Math.PI / 2;
+      spool.position.set(0, 1.55, 0.32);
+      sg.add(post, spool);
+      const kiteColors = [0xff4d6d, 0x38bdf8, 0xfacc15];
+      const kites: THREE.Group[] = [];
+      kiteColors.forEach((col, ki) => {
+        const kg = new THREE.Group();
+        const kMat = trackMat(new THREE.MeshStandardMaterial({ color: col, roughness: 0.45, side: THREE.DoubleSide }));
+        const diamond = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.75, 0)), kMat);
+        diamond.scale.set(0.85, 1.3, 0.12);
+        const tail1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.45, 0.08)), spotGoldMat);
+        tail1.position.y = -1.25;
+        const tail2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.4, 0.08)), spotTealMat);
+        tail2.position.y = -1.85;
+        kg.add(diamond, tail1, tail2);
+        kg.position.set((ki - 1) * 2.1, 5.2 + ki * 0.85, -1.5);
+        sg.add(kg);
+        kites.push(kg);
+      });
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 4.2;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
+          const lift = rt.timer > 0 ? Math.sin((rt.timer / 4.2) * Math.PI) * 3.8 : 0;
+          kites.forEach((k, ki) => {
+            k.position.y = 5.2 + ki * 0.85 + lift + Math.sin(time * 2.8 + ki * 1.5) * 0.45;
+            k.rotation.z = Math.sin(time * 3.4 + ki) * 0.25;
+          });
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_sunbeam_lighthouse') {
+      // SE Sunbeam Rim Lighthouse (red-and-cream striped tower + spinning golden beacon cone!)
+      const creamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.72 }));
+      for (let s = 0; s < 5; s++) {
+        const rBot = 2.35 - s * 0.24;
+        const rTop = 2.1 - s * 0.24;
+        const seg = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(rTop, rBot, 1.55, 16)),
+          s % 2 === 0 ? spotRedMat : creamMat,
+        );
+        seg.position.y = 0.78 + s * 1.55;
+        seg.castShadow = true;
+        sg.add(seg);
+      }
+      const gallery = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.55, 1.45, 0.25, 16)), spotWoodMat);
+      gallery.position.y = 7.9;
+      const lantern = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.95, 0.95, 1.35, 12)),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffcc33, emissiveIntensity: 0.9, roughness: 0.2 })),
+      );
+      lantern.position.y = 8.65;
+      const cap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.3, 1.25, 14)), spotRedMat);
+      cap.position.y = 9.92;
+      sg.add(gallery, lantern, cap);
+      const beamPivot = new THREE.Group();
+      beamPivot.position.y = 8.65;
+      const beamMat = trackMat(
+        new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      [-1, 1].forEach((dir) => {
+        const cone = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.2, 11.5, 12, 1, true)), beamMat);
+        cone.rotation.z = dir * Math.PI * 0.5;
+        cone.position.x = dir * 6.2;
+        beamPivot.add(cone);
+      });
+      sg.add(beamPivot);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 4.5;
+        },
+        update: (_time, dt) => {
+          if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
+          beamPivot.rotation.y += dt * (rt.timer > 0 ? 4.5 : 0.95);
+          beamMat.opacity = rt.timer > 0 ? 0.58 : 0.28;
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_sun_circle') {
+      // S Ancient Stone Sun-Circle (8 mossy standing stones + golden sundial halo!)
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const st = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 2.8 + (i % 2) * 0.8, 0.58)), materials.stone);
+        st.position.set(Math.cos(a) * 5.2, 1.4, Math.sin(a) * 5.2);
+        st.rotation.y = -a + Math.PI / 2;
+        st.castShadow = true;
+        sg.add(st);
+      }
+      const dial = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.4, 1.6, 0.75, 12)), materials.stone);
+      dial.position.y = 0.38;
+      const obelisk = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.45, 2.4, 4)), spotGoldMat);
+      obelisk.position.y = 1.95;
+      const sunHalo = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(1.15, 0.11, 8, 24)),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0xffd43b, emissive: 0xf59f00, emissiveIntensity: 0.75, roughness: 0.2 })),
+      );
+      sunHalo.position.y = 3.65;
+      sg.add(dial, obelisk, sunHalo);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 4.0;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
+          sunHalo.rotation.y += dt * (rt.timer > 0 ? 5.2 : 1.1);
+          sunHalo.rotation.x = Math.sin(time * 1.4) * 0.35;
+          sunHalo.scale.setScalar(rt.timer > 0 ? 1.28 : 1.0);
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_meteor_crater') {
+      // SW Starlight Meteor Crater (volcanic rim rocks + floating glowing amethyst meteor!)
+      const darkRockMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b354a, roughness: 0.92 }));
+      const geodeMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 0.85, roughness: 0.18, metalness: 0.3 }),
+      );
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const r = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.85 + (i % 3) * 0.25, 0)), darkRockMat);
+        r.scale.set(1.2, 0.7, 1.0);
+        r.position.set(Math.cos(a) * 5.0, 0.45, Math.sin(a) * 5.0);
+        sg.add(r);
+      }
+      const core = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(1.35, 0)), geodeMat);
+      core.position.y = 1.65;
+      core.castShadow = true;
+      const orbitGroup = new THREE.Group();
+      orbitGroup.position.y = 2.6;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const shard = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.42, 0)), geodeMat);
+        shard.position.set(Math.cos(a) * 2.3, 0, Math.sin(a) * 2.3);
+        orbitGroup.add(shard);
+      }
+      sg.add(core, orbitGroup);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 4.2;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
+          const spin = rt.timer > 0 ? 4.4 : 1.0;
+          core.rotation.y += dt * spin * 0.6;
+          core.position.y = 1.65 + Math.sin(time * 2.3) * 0.22;
+          orbitGroup.rotation.y -= dt * spin;
+          geodeMat.emissiveIntensity = rt.timer > 0 ? 1.85 : 0.85;
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
+    } else if (spot.id === 'border_redwood_lookout') {
+      // W Ancient Redwood Treehouse Lookout (giant trunk, wraparound balcony deck & swinging brass ranger bell!)
+      const barkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6e3b23, roughness: 0.92 }));
+      const pineLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e6b3a, roughness: 0.78 }));
+      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.65, 2.35, 11.5, 14)), barkMat);
+      trunk.position.y = 5.75;
+      trunk.castShadow = true;
+      const deck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.45, 3.25, 0.35, 12)), spotWoodMat);
+      deck.position.y = 4.65;
+      deck.castShadow = true;
+      const crown1 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(4.8, 4.4, 12)), pineLeafMat);
+      crown1.position.y = 10.6;
+      const crown2 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(3.6, 3.8, 12)), pineLeafMat);
+      crown2.position.y = 13.4;
+      const bellPivot = new THREE.Group();
+      bellPivot.position.set(0, 3.55, 2.85);
+      const bellMesh = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.42, 0.62, 12)), spotGoldMat);
+      bellMesh.position.y = -0.35;
+      bellPivot.add(bellMesh);
+      sg.add(trunk, deck, crown1, crown2, bellPivot);
+      const rt: OutdoorSpotRuntime = {
+        id: spot.id,
+        timer: 0,
+        level: 0,
+        onTrigger: () => {
+          rt.timer = 3.6;
+        },
+        update: (time, dt) => {
+          if (rt.timer > 0) {
+            rt.timer = Math.max(0, rt.timer - dt);
+            bellPivot.rotation.z = Math.sin(time * 16) * 0.55 * Math.min(1, rt.timer);
+          } else {
+            bellPivot.rotation.z = Math.sin(time * 1.4) * 0.06;
+          }
+        },
+      };
+      outdoorSpotRuntimes.set(spot.id, rt);
     }
   }
 
@@ -6565,7 +7364,10 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     uTime.value = time;
   };
 
+  let envAnimFrame = 0;
+
   const update: WorldEnvironment['update'] = (time, dt, playerSpeed = 0, onBushRustle) => {
+    envAnimFrame += 1;
     // Smoothly spring-follow player position for bending grass & flowers
     const bendFollow = 1 - Math.exp(-12 * dt);
     uBendPos.value.x += (uPlayerPos.value.x - uBendPos.value.x) * bendFollow;
@@ -6574,17 +7376,22 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     const targetStrength = Math.min(1.25, 0.75 + playerSpeed * 0.08);
     uBendPos.value.w += (targetStrength - uBendPos.value.w) * (1 - Math.exp(-8 * dt));
 
-    // Animate waterfall flowing curtain & bubbling mist
+    const px = uPlayerPos.value.x;
+    const pz = uPlayerPos.value.z;
+
+    // Animate waterfall flowing curtain & bubbling mist (distance-culled)
     waterfallCurtainTex.offset.y = (time * 0.95) % 1;
-    for (const mp of waterfallMistPuffs) {
+    for (let i = 0; i < waterfallMistPuffs.length; i++) {
+      const mp = waterfallMistPuffs[i];
+      const dx = px - mp.mesh.position.x;
+      const dz = pz - mp.mesh.position.z;
+      if (dx * dx + dz * dz > 88 * 88) continue;
       mp.mesh.position.y = mp.baseY + Math.abs(Math.sin(time * 2.8 + mp.phase)) * 0.34;
       const ms = 0.85 + Math.sin(time * 3.4 + mp.phase) * 0.25;
       mp.mesh.scale.set(ms * 1.15, ms * 0.68, ms);
     }
 
     // Rustle & shake nearby shrubs + hiding bushes when the bunny brushes past them
-    const px = uPlayerPos.value.x;
-    const pz = uPlayerPos.value.z;
     if (shrubsMeshRef) {
       let shrubDirty = false;
       for (let i = 0; i < WORLD_LAYOUT.shrubs.length; i++) {
@@ -6655,12 +7462,13 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       observatoryTelescope.rotation.y = Math.sin(time * 0.3) * 0.35;
     }
 
-    // Wind sway + bunny touch bend on multi-petal sunflowers
+    // Wind sway + bunny touch bend on multi-petal sunflowers (distance-culled)
     for (let i = 0; i < sunflowerActors.length; i++) {
       const sf = sunflowerActors[i];
       const dx = px - sf.x;
       const dz = pz - sf.z;
       const distSq = dx * dx + dz * dz;
+      if (distSq > 54 * 54) continue;
       let targetBX = Math.sin(time * 1.7 + sf.phase) * 0.065;
       let targetBZ = Math.cos(time * 1.35 + sf.phase) * 0.055;
       if (distSq < 2.2 * 2.2) {
@@ -6676,7 +7484,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       sf.group.rotation.z = sf.bendZ;
     }
 
-    // Apple tree canopy wind sway & harvest shake
+    // Apple tree canopy wind sway & harvest shake (distance-culled)
     for (let i = 0; i < appleTreeActors.length; i++) {
       const at = appleTreeActors[i];
       if (at.shakeTimer > 0) {
@@ -6685,12 +7493,15 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         at.group.rotation.z = Math.sin(time * 32 + i) * 0.12 * amp;
         at.group.rotation.x = Math.cos(time * 28 + i) * 0.09 * amp;
       } else {
+        const dx = px - at.group.position.x;
+        const dz = pz - at.group.position.z;
+        if (dx * dx + dz * dz > 70 * 70) continue;
         at.group.rotation.z = Math.sin(time * 1.2 + i * 0.9) * 0.018;
         at.group.rotation.x = Math.cos(time * 1.0 + i * 0.7) * 0.014;
       }
     }
 
-    // Animated farm animals (gentle grazing bob + happy heart hop when petted!)
+    // Animated farm animals (gentle grazing bob + happy heart hop when petted, distance-culled)
     for (let i = 0; i < farmAnimalActors.length; i++) {
       const fa = farmAnimalActors[i];
       if (fa.happyTimer > 0) {
@@ -6700,11 +7511,15 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         fa.heart.visible = true;
         fa.heart.rotation.y = time * 3.5;
         fa.heart.position.y = (fa.id.includes('cow') ? 2.15 : 1.55) + Math.sin(time * 6) * 0.14;
+        fa.head.rotation.x = Math.sin(time * 1.6 + fa.phase) * 0.14;
       } else {
+        const dx = px - fa.group.position.x;
+        const dz = pz - fa.group.position.z;
+        if (dx * dx + dz * dz > 66 * 66) continue;
         fa.group.position.y = fa.baseY;
         fa.heart.visible = false;
+        fa.head.rotation.x = Math.sin(time * 1.6 + fa.phase) * 0.14;
       }
-      fa.head.rotation.x = Math.sin(time * 1.6 + fa.phase) * 0.14;
     }
 
     // Animate all 8 Buttercup Meadows & Map Outskirts interactive outdoor spots
@@ -6949,7 +7764,13 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       c.group.position.z = c.baseZ + Math.cos(time * 0.025 * c.speed) * 9;
     }
 
-    for (const puff of smokePuffs) {
+    for (let i = 0; i < smokePuffs.length; i++) {
+      const puff = smokePuffs[i];
+      const dx = px - puff.baseX;
+      const dz = pz - puff.baseZ;
+      const near = dx * dx + dz * dz < 88 * 88;
+      puff.mesh.visible = near;
+      if (!near) continue;
       const cycle = (time * puff.speed + puff.phase) % 1;
       puff.mesh.position.set(
         puff.baseX + Math.sin(cycle * Math.PI * 2 + puff.phase) * 0.25 + cycle * 0.45,
@@ -6960,7 +7781,11 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       puff.mesh.scale.setScalar(scale * (1 - cycle * 0.25));
     }
 
-    for (const lp of lilyPads) {
+    for (let i = 0; i < lilyPads.length; i++) {
+      const lp = lilyPads[i];
+      const dx = px - lp.mesh.position.x;
+      const dz = pz - lp.mesh.position.z;
+      if (dx * dx + dz * dz > 62 * 62) continue;
       lp.mesh.position.y = lp.baseY + Math.sin(time * 2.1 + lp.phase) * 0.03;
     }
 
@@ -6973,12 +7798,16 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       }
     }
 
-    const pos = moteGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < moteCount; i++) {
-      const ph = motePhase[i];
-      pos.setY(i, pos.getY(i) + Math.sin(time * 1.4 + ph) * dt * 0.16);
+    // Upload ambient pollen buffer every 2nd frame to halve GPU vertex buffer uploads
+    if ((envAnimFrame & 1) === 0) {
+      const pos = moteGeo.attributes.position as THREE.BufferAttribute;
+      const stepDt = dt * 2;
+      for (let i = 0; i < moteCount; i++) {
+        const ph = motePhase[i];
+        pos.setY(i, pos.getY(i) + Math.sin(time * 1.4 + ph) * stepDt * 0.16);
+      }
+      pos.needsUpdate = true;
     }
-    pos.needsUpdate = true;
 
     if (waypointGroup.visible) {
       beaconDiamond.rotation.y = time * 1.8;
@@ -6998,7 +7827,14 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     goldenHalo.rotation.x = Math.sin(time * 1.1) * 0.35;
     innerHalo.rotation.z -= dt * (orbSpin * 1.35);
 
-    for (const b of butterflies) {
+    for (let i = 0; i < butterflies.length; i++) {
+      const b = butterflies[i];
+      const homeDx = b.centerX - px;
+      const homeDz = b.centerZ - pz;
+      const nearHome = homeDx * homeDx + homeDz * homeDz < 60 * 60;
+      b.group.visible = nearHome;
+      if (!nearHome) continue;
+
       if (b.exciteTimer > 0) b.exciteTimer = Math.max(0, b.exciteTimer - dt);
       if (b.scatterTimer > 0) b.scatterTimer = Math.max(0, b.scatterTimer - dt);
 
@@ -7039,6 +7875,17 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       b.leftWing.rotation.y = flap;
       b.rightWing.rotation.y = -flap;
     }
+
+    // Gentle porch bunny bob at the Farm Bunny Hut
+    if (farmHutWaveTimer > 0) {
+      farmHutWaveTimer = Math.max(0, farmHutWaveTimer - dt);
+    }
+    for (let i = 0; i < farmHutPorchBunnies.length; i++) {
+      const pb = farmHutPorchBunnies[i];
+      if (!pb.visible) continue;
+      const excited = farmHutWaveTimer > 0 ? Math.abs(Math.sin(time * 12 + i)) * 0.24 : 0;
+      pb.position.y = 0.56 + Math.sin(time * 2.4 + i * 1.4) * 0.03 + excited;
+    }
   };
 
   return {
@@ -7052,6 +7899,8 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     triggerCakeCelebrate,
     triggerAnimalHeart,
     triggerOutdoorSpot,
+    setFarmHutCount,
+    triggerFarmHutWave,
     setOpenedLandChests,
     setOrderBoardReady,
     playOrderDeliveryExchange,

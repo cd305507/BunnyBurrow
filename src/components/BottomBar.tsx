@@ -22,7 +22,7 @@ import {
   Waves,
   Wind,
 } from 'lucide-react';
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { HudSnapshot } from '../game/types';
 
 interface BottomBarProps {
@@ -33,7 +33,7 @@ interface BottomBarProps {
   onStartFishing: () => void;
 }
 
-export function BottomBar({
+export const BottomBar = React.memo(function BottomBar({
   hud,
   miniMapVisible = false,
   onSqueak,
@@ -345,4 +345,4 @@ export function BottomBar({
       </div>
     </div>
   );
-}
+});

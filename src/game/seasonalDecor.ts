@@ -1,0 +1,815 @@
+import * as THREE from 'three';
+import { PINECREST_TOWN_POS, RIVER_BRIDGES, RIVER_WATER_Y, TOAD_TACKLE_POS } from './riverData';
+import {
+  BRIDGE_X,
+  BRIDGE_Z,
+  BUILDINGS,
+  MEADOW_BARN_POS,
+  NORTH_BRIDGE_X,
+  NORTH_BRIDGE_Z,
+  WORLD_LAYOUT,
+  getTerrainHeight,
+} from './worldData';
+
+/**
+ * Modular, Recurring Seasonal & Holiday World Decoration System.
+ *
+ * To add future recurring holidays/seasons (e.g. 'spring', 'halloween', 'autumn'):
+ * 1. Add the theme id to `SeasonalThemeId`
+ * 2. Add its active date window to `getScheduledSeasonTheme()`
+ * 3. Add a builder in `createSeasonalDecorSystem()`
+ *
+ * To remove/take down decorations immediately at any time:
+ * - Set `FORCE_SEASON_OVERRIDE = 'none'`, OR
+ * - Toggle "Holiday Decorations" Off in the in-game Menu (PauseModal).
+ */
+export type SeasonalThemeId = 'none' | 'christmas';
+export type SeasonalDecorPreference = 'auto' | SeasonalThemeId;
+
+/** Set to `'none'` to force-remove all holiday decor globally, or `'christmas'` to force-enable year-round. */
+export const FORCE_SEASON_OVERRIDE: SeasonalThemeId | null = null;
+
+const PREF_STORAGE_KEY = 'bunnyburrow_seasonal_decor';
+
+export function getScheduledSeasonTheme(now = new Date()): SeasonalThemeId {
+  if (FORCE_SEASON_OVERRIDE !== null) return FORCE_SEASON_OVERRIDE;
+  const month = now.getMonth() + 1; // 1-12
+  const day = now.getDate(); // 1-31
+  // Christmas season: Dec 1 through Dec 26 (automatically comes down Dec 27+)
+  if (month === 12 && day >= 1 && day <= 26) {
+    return 'christmas';
+  }
+  return 'none';
+}
+
+export function loadSeasonalDecorPreference(): SeasonalDecorPreference {
+  try {
+    const raw = window.localStorage.getItem(PREF_STORAGE_KEY);
+    if (raw === 'auto' || raw === 'christmas' || raw === 'none') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'auto';
+}
+
+export function saveSeasonalDecorPreference(pref: SeasonalDecorPreference): void {
+  try {
+    window.localStorage.setItem(PREF_STORAGE_KEY, pref);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function resolveEffectiveSeasonTheme(
+  pref: SeasonalDecorPreference = loadSeasonalDecorPreference(),
+): SeasonalThemeId {
+  if (pref === 'none') return 'none';
+  if (pref === 'christmas') return 'christmas';
+  return getScheduledSeasonTheme();
+}
+
+export function getSeasonThemeLabel(theme: SeasonalThemeId): string {
+  if (theme === 'christmas') return 'Christmas Lights & Trees';
+  return 'Standard Countryside';
+}
+
+export interface SeasonalDecorSystem {
+  group: THREE.Group;
+  getPreference: () => SeasonalDecorPreference;
+  getActiveTheme: () => SeasonalThemeId;
+  setPreference: (pref: SeasonalDecorPreference) => SeasonalThemeId;
+  update: (time: number) => void;
+  dispose: () => void;
+}
+
+interface BulbInstance {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  colorHex: number;
+  channel: 0 | 1; // Alternating twinkle channels
+}
+
+interface OrnamentInstance {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  colorHex: number;
+}
+
+const FESTIVE_BULB_COLORS = [
+  0xff4d5a, // warm holiday red
+  0xffd54f, // warm golden white
+  0x34d399, // festive emerald
+  0x60a5fa, // icy winter blue
+  0xfff3c4, // cozy candle white
+];
+
+const ORNAMENT_COLORS = [0xd92638, 0xf5c542, 0x2563eb, 0xe2e8f0, 0x16a34a];
+
+/** Verified clear plaza & landmark coordinates for featured Holiday Trees */
+export const HOLIDAY_TREE_SPOTS: Array<{ x: number; z: number; scale: number; label: string }> = [
+  { x: -10.5, z: -10.5, scale: 1.25, label: 'Cloverfield Square Grand Tree' },
+  { x: 73.5, z: 24.0, scale: 0.96, label: 'Buttercup Meadow Barn Tree' },
+  { x: -136.0, z: -116.0, scale: 1.0, label: 'Pinecrest Alpine Tree' },
+];
+
+function createCandyCaneTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fffdf8';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = '#d42235';
+  for (let i = -64; i < 128; i += 24) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 12, 0);
+    ctx.lineTo(i + 76, 64);
+    ctx.lineTo(i + 64, 64);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 4);
+  return tex;
+}
+
+export function createSeasonalDecorSystem(): SeasonalDecorSystem {
+  const root = new THREE.Group();
+  root.name = 'SeasonalDecorRoot';
+
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geometries.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    materials.push(m);
+    return m;
+  };
+
+  let preference: SeasonalDecorPreference = loadSeasonalDecorPreference();
+  let activeTheme: SeasonalThemeId = resolveEffectiveSeasonTheme(preference);
+
+  let christmasGroup: THREE.Group | null = null;
+  let bulbMatA: THREE.MeshStandardMaterial | null = null;
+  let bulbMatB: THREE.MeshStandardMaterial | null = null;
+  const starToppers: THREE.Object3D[] = [];
+
+  const buildChristmasDecor = (): THREE.Group => {
+    const group = new THREE.Group();
+    group.name = 'ChristmasDecorGroup';
+
+    const bulbs: BulbInstance[] = [];
+    const ornaments: OrnamentInstance[] = [];
+
+    const pushBulb = (x: number, y: number, z: number, idx: number, scale = 0.105) => {
+      bulbs.push({
+        x,
+        y,
+        z,
+        scale,
+        colorHex: FESTIVE_BULB_COLORS[idx % FESTIVE_BULB_COLORS.length],
+        channel: (idx % 2) as 0 | 1,
+      });
+    };
+
+    const addLightStrand = (
+      x1: number,
+      y1: number,
+      z1: number,
+      x2: number,
+      y2: number,
+      z2: number,
+      count: number,
+      sag = 0.14,
+      offsetIdx = 0,
+      scale = 0.105,
+    ) => {
+      for (let i = 0; i <= count; i++) {
+        const t = count > 0 ? i / count : 0.5;
+        const x = x1 + (x2 - x1) * t;
+        const z = z1 + (z2 - z1) * t;
+        const sagY = Math.sin(t * Math.PI) * sag;
+        const y = y1 + (y2 - y1) * t - sagY;
+        pushBulb(x, y, z, i + offsetIdx, scale);
+      }
+    };
+
+    // Shared holiday materials
+    const pineMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x165e32, roughness: 0.78 }),
+    );
+    const pineLightMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x1f7a41, roughness: 0.75 }),
+    );
+    const snowMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.88 }),
+    );
+    const trunkMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 }),
+    );
+    const redVelvetMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xd42235, roughness: 0.45 }),
+    );
+    const goldMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd54f,
+        emissive: 0xd98a0b,
+        emissiveIntensity: 0.58,
+        roughness: 0.22,
+        metalness: 0.72,
+      }),
+    );
+    const giftBlueMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.48 }),
+    );
+    const giftGreenMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.48 }),
+    );
+    const giftPurpleMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.48 }),
+    );
+    const candyTex = createCandyCaneTexture();
+    textures.push(candyTex);
+    const candyMat = trackMat(
+      new THREE.MeshStandardMaterial({ map: candyTex, roughness: 0.35 }),
+    );
+
+    // Reusable wreath geometries
+    const wreathRingGeo = trackGeo(new THREE.TorusGeometry(0.42, 0.11, 8, 18));
+    const wreathBowGeo = trackGeo(new THREE.SphereGeometry(0.11, 8, 8));
+    const wreathRibbonGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.28, 0.04));
+
+    const addWreath = (
+      x: number,
+      y: number,
+      z: number,
+      rotY: number,
+      scale = 1.0,
+    ) => {
+      const wg = new THREE.Group();
+      const ring = new THREE.Mesh(wreathRingGeo, pineLightMat);
+      const bowL = new THREE.Mesh(wreathBowGeo, redVelvetMat);
+      bowL.scale.set(1.25, 0.85, 0.6);
+      bowL.position.set(-0.11, 0.36, 0.08);
+      const bowR = new THREE.Mesh(wreathBowGeo, redVelvetMat);
+      bowR.scale.set(1.25, 0.85, 0.6);
+      bowR.position.set(0.11, 0.36, 0.08);
+      const bowCenter = new THREE.Mesh(wreathBowGeo, goldMat);
+      bowCenter.scale.set(0.75, 0.75, 0.75);
+      bowCenter.position.set(0, 0.36, 0.1);
+      const tailL = new THREE.Mesh(wreathRibbonGeo, redVelvetMat);
+      tailL.position.set(-0.08, 0.18, 0.08);
+      tailL.rotation.z = 0.25;
+      const tailR = new THREE.Mesh(wreathRibbonGeo, redVelvetMat);
+      tailR.position.set(0.08, 0.18, 0.08);
+      tailR.rotation.z = -0.25;
+      wg.add(ring, bowL, bowR, bowCenter, tailL, tailR);
+      wg.position.set(x, y, z);
+      wg.rotation.y = rotY;
+      wg.scale.setScalar(scale);
+      group.add(wg);
+    };
+
+    const localToWorld = (
+      bx: number,
+      by: number,
+      bz: number,
+      rotY: number,
+      scale: number,
+      lx: number,
+      ly: number,
+      lz: number,
+    ): [number, number, number] => {
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      return [
+        bx + (lx * cosR + lz * sinR) * scale,
+        by + ly * scale,
+        bz + (-lx * sinR + lz * cosR) * scale,
+      ];
+    };
+
+    // -------------------------------------------------------------------------
+    // 1. Decorate EVERY Building in BUILDINGS (Cottages, Burrow, Well, Stalls, Windmill)
+    // -------------------------------------------------------------------------
+    let strandSeed = 0;
+    for (const b of BUILDINGS) {
+      const s = b.scale ?? 1;
+      const baseY = getTerrainHeight(b.x, b.z);
+      const pt = (lx: number, ly: number, lz: number) =>
+        localToWorld(b.x, baseY, b.z, b.rotation, s, lx, ly, lz);
+
+      if (b.kind === 'cottage') {
+        // Eave perimeter lights around all 4 walls (cottage footprint ~4.8x3.8, eave y~3.15)
+        const eaveY = 3.12;
+        const hw = 2.62;
+        const hd = 2.18;
+        const cFL = pt(-hw, eaveY, hd);
+        const cFR = pt(hw, eaveY, hd);
+        const cBR = pt(hw, eaveY, -hd);
+        const cBL = pt(-hw, eaveY, -hd);
+        addLightStrand(cFL[0], cFL[1], cFL[2], cFR[0], cFR[1], cFR[2], 9, 0.12, strandSeed++);
+        addLightStrand(cFR[0], cFR[1], cFR[2], cBR[0], cBR[1], cBR[2], 7, 0.12, strandSeed++);
+        addLightStrand(cBR[0], cBR[1], cBR[2], cBL[0], cBL[1], cBL[2], 9, 0.12, strandSeed++);
+        addLightStrand(cBL[0], cBL[1], cBL[2], cFL[0], cFL[1], cFL[2], 7, 0.12, strandSeed++);
+
+        // Gable roof peak fairy lights on front & back
+        const peakF = pt(0, 5.15, hd + 0.1);
+        addLightStrand(cFL[0], cFL[1], cFL[2], peakF[0], peakF[1], peakF[2], 6, 0.04, strandSeed++);
+        addLightStrand(peakF[0], peakF[1], peakF[2], cFR[0], cFR[1], cFR[2], 6, 0.04, strandSeed++);
+
+        // Evergreen wreath with red bow above the front doorway
+        const wPos = pt(0, 2.65, hd - 0.18);
+        addWreath(wPos[0], wPos[1], wPos[2], b.rotation, 1.05 * s);
+      } else if (b.kind === 'burrow') {
+        // Cozy Home Burrow: glowing arch around round hobbit door + grassy hill roof halo
+        for (let i = 0; i <= 12; i++) {
+          const a = (i / 12) * Math.PI;
+          const lx = Math.cos(a) * 1.65;
+          const ly = 0.85 + Math.sin(a) * 1.75;
+          const [wx, wy, wz] = pt(lx, ly, 3.05);
+          pushBulb(wx, wy, wz, i + strandSeed, 0.115);
+        }
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2;
+          const [wx, wy, wz] = pt(Math.cos(a) * 3.85, 2.35 + Math.sin(a * 2) * 0.22, Math.sin(a) * 3.15);
+          pushBulb(wx, wy, wz, i + 3, 0.11);
+        }
+        const [rx, ry, rz] = pt(0, 2.62, 3.15);
+        addWreath(rx, ry, rz, b.rotation, 1.15 * s);
+      } else if (b.kind === 'well') {
+        // Stone Wishing Well roof eaves
+        const eY = 2.85;
+        const c1 = pt(-1.25, eY, 1.25);
+        const c2 = pt(1.25, eY, 1.25);
+        const c3 = pt(1.25, eY, -1.25);
+        const c4 = pt(-1.25, eY, -1.25);
+        addLightStrand(c1[0], c1[1], c1[2], c2[0], c2[1], c2[2], 5, 0.08, strandSeed++);
+        addLightStrand(c2[0], c2[1], c2[2], c3[0], c3[1], c3[2], 5, 0.08, strandSeed++);
+        addLightStrand(c3[0], c3[1], c3[2], c4[0], c4[1], c4[2], 5, 0.08, strandSeed++);
+        addLightStrand(c4[0], c4[1], c4[2], c1[0], c1[1], c1[2], 5, 0.08, strandSeed++);
+      } else if (b.kind === 'stall' || b.kind === 'order_board' || b.kind === 'brigade_post') {
+        // Canopy front & side string lights
+        const eY = b.kind === 'brigade_post' ? 3.2 : 2.95;
+        const hw = b.kind === 'brigade_post' ? 1.45 : 2.15;
+        const hd = b.kind === 'brigade_post' ? 1.0 : 1.35;
+        const fL = pt(-hw, eY, hd);
+        const fR = pt(hw, eY, hd);
+        const bR = pt(hw, eY, -hd);
+        const bL = pt(-hw, eY, -hd);
+        addLightStrand(fL[0], fL[1], fL[2], fR[0], fR[1], fR[2], 7, 0.1, strandSeed++);
+        addLightStrand(bL[0], bL[1], bL[2], bR[0], bR[1], bR[2], 7, 0.1, strandSeed++);
+        const wPos = pt(0, eY - 0.1, hd + 0.08);
+        addWreath(wPos[0], wPos[1], wPos[2], b.rotation, 0.85);
+      } else if (b.kind === 'windmill') {
+        // Twinkling spiral lights around the Blossom Windmill tower
+        for (let i = 0; i < 24; i++) {
+          const t = i / 23;
+          const a = t * Math.PI * 4.5;
+          const r = (2.35 - t * 0.72) * s;
+          const y = baseY + (1.2 + t * 5.6) * s;
+          pushBulb(b.x + Math.cos(a) * r, y, b.z + Math.sin(a) * r, i, 0.12);
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Buttercup Red Barn & Silo + Toad's Tackle Shop + Pinecrest Cabins
+    // -------------------------------------------------------------------------
+    {
+      const bx = MEADOW_BARN_POS.x;
+      const bz = MEADOW_BARN_POS.z;
+      const by = getTerrainHeight(bx, bz);
+      // Barn roof eaves & front gambrel lights
+      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 14, 0.14, 1, 0.13);
+      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz - 4.4, 14, 0.14, 2, 0.13);
+      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx - 4.4, by + 3.8, bz + 4.4, 12, 0.14, 3, 0.13);
+      addLightStrand(bx + 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz + 4.4, 12, 0.14, 4, 0.13);
+      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx, by + 6.8, bz + 4.4, 8, 0.05, 5, 0.13);
+      addLightStrand(bx, by + 6.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 8, 0.05, 6, 0.13);
+      addWreath(bx, by + 4.5, bz + 4.35, 0, 1.65);
+
+      // Silo crown lights
+      const sx = bx + 5.2;
+      const sz = bz - 2.2;
+      const sy = getTerrainHeight(sx, sz);
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        pushBulb(sx + Math.cos(a) * 2.05, sy + 6.8, sz + Math.sin(a) * 2.05, i, 0.12);
+      }
+    }
+
+    // Toad's Tackle & Boat Shop festive lights
+    {
+      const tx = TOAD_TACKLE_POS.x;
+      const tz = TOAD_TACKLE_POS.z;
+      const ty = getTerrainHeight(tx, tz);
+      addLightStrand(tx - 2.6, ty + 3.1, tz + 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 9, 0.1, 2);
+      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz - 2.2, 9, 0.1, 4);
+      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx - 2.6, ty + 3.1, tz + 2.2, 7, 0.1, 1);
+      addLightStrand(tx + 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 7, 0.1, 3);
+      addWreath(tx, ty + 2.75, tz + 2.25, 0, 1.0);
+    }
+
+    // Pinecrest Mountain Town alpine cabins
+    const pinecrestCabins: Array<[number, number]> = [
+      [PINECREST_TOWN_POS.x - 4, PINECREST_TOWN_POS.z - 6],
+      [PINECREST_TOWN_POS.x + 2, PINECREST_TOWN_POS.z + 9],
+      [PINECREST_TOWN_POS.x - 10, PINECREST_TOWN_POS.z + 6],
+    ];
+    pinecrestCabins.forEach(([cx, cz], ci) => {
+      const cy = getTerrainHeight(cx, cz);
+      const r = 2.65;
+      addLightStrand(cx - r, cy + 3.0, cz + r, cx + r, cy + 3.0, cz + r, 8, 0.1, ci);
+      addLightStrand(cx - r, cy + 3.0, cz - r, cx + r, cy + 3.0, cz - r, 8, 0.1, ci + 2);
+      addLightStrand(cx - r, cy + 3.0, cz - r, cx - r, cy + 3.0, cz + r, 8, 0.1, ci + 1);
+      addLightStrand(cx + r, cy + 3.0, cz - r, cx + r, cy + 3.0, cz + r, 8, 0.1, ci + 3);
+      addWreath(cx, cy + 2.5, cz + r + 0.05, 0, 1.05);
+    });
+
+    // -------------------------------------------------------------------------
+    // 3. Festive Lights Along Wooden Creek & River Bridges
+    // -------------------------------------------------------------------------
+    const woodenBridges: Array<{
+      x: number;
+      z: number;
+      len: number;
+      halfW: number;
+      rotY: number;
+      railY: number;
+    }> = [
+      {
+        x: BRIDGE_X,
+        z: BRIDGE_Z,
+        len: 9.0,
+        halfW: 2.3,
+        rotY: 0,
+        railY: getTerrainHeight(BRIDGE_X, BRIDGE_Z) + 1.55,
+      },
+      {
+        x: NORTH_BRIDGE_X,
+        z: NORTH_BRIDGE_Z,
+        len: 9.0,
+        halfW: 2.3,
+        rotY: 0,
+        railY: getTerrainHeight(NORTH_BRIDGE_X, NORTH_BRIDGE_Z) + 1.55,
+      },
+      ...RIVER_BRIDGES.map((rb) => ({
+        x: rb.x,
+        z: rb.z,
+        len: rb.span * 1.6,
+        halfW: rb.halfWidth,
+        rotY: rb.yaw,
+        railY: RIVER_WATER_Y + rb.deckHeightAboveWater + 1.05,
+      })),
+    ];
+    woodenBridges.forEach((br, bi) => {
+      const by = br.railY;
+      const cosR = Math.cos(br.rotY);
+      const sinR = Math.sin(br.rotY);
+      const hl = br.len * 0.5;
+      for (const side of [-br.halfW, br.halfW]) {
+        const x1 = br.x + (-hl * cosR + side * sinR);
+        const z1 = br.z + (hl * sinR + side * cosR);
+        const x2 = br.x + (hl * cosR + side * sinR);
+        const z2 = br.z + (-hl * sinR + side * cosR);
+        addLightStrand(x1, by, z1, x2, by, z2, 10, 0.16, bi * 3, 0.11);
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 4. Grand Decorated Christmas Trees with Star Toppers & Wrapped Presents
+    // -------------------------------------------------------------------------
+    const giftMats = [redVelvetMat, giftBlueMat, giftGreenMat, giftPurpleMat];
+    const giftBoxGeo = trackGeo(new THREE.BoxGeometry(0.75, 0.62, 0.75));
+    const giftRibGeo1 = trackGeo(new THREE.BoxGeometry(0.78, 0.65, 0.14));
+    const giftRibGeo2 = trackGeo(new THREE.BoxGeometry(0.14, 0.65, 0.78));
+    const starGeo = trackGeo(new THREE.OctahedronGeometry(0.42, 0));
+
+    HOLIDAY_TREE_SPOTS.forEach((spot, tIdx) => {
+      const tg = new THREE.Group();
+      const baseY = getTerrainHeight(spot.x, spot.z);
+      const s = spot.scale;
+
+      // Trunk & snowy tree skirt
+      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.44, 1.35, 10)), trunkMat);
+      trunk.position.y = 0.68;
+      trunk.castShadow = true;
+      const skirt = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.75, 1.95, 0.12, 18)), redVelvetMat);
+      skirt.position.y = 0.06;
+      const skirtTrim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.86, 0.09, 8, 22)), snowMat);
+      skirtTrim.rotation.x = Math.PI / 2;
+      skirtTrim.position.y = 0.1;
+      tg.add(trunk, skirt, skirtTrim);
+
+      // 5 lush layered spruce tiers with frosty tips
+      const tiers: Array<[number, number, number]> = [
+        [2.35, 1.95, 1.9],
+        [1.92, 1.75, 3.05],
+        [1.48, 1.55, 4.15],
+        [1.04, 1.32, 5.1],
+        [0.62, 1.05, 5.95],
+      ];
+      tiers.forEach(([r, h, y], idx) => {
+        const cone = new THREE.Mesh(
+          trackGeo(new THREE.ConeGeometry(r, h, 14)),
+          idx % 2 === 0 ? pineMat : pineLightMat,
+        );
+        cone.position.y = y;
+        cone.castShadow = true;
+        cone.receiveShadow = true;
+        tg.add(cone);
+
+        // Soft snow frosting collar ring near bottom of each bough tier
+        const snowCap = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(r * 0.88, 0.08, 6, 16)),
+          snowMat,
+        );
+        snowCap.rotation.x = Math.PI / 2;
+        snowCap.position.y = y - h * 0.43;
+        tg.add(snowCap);
+      });
+
+      // Rotating golden star topper
+      const star = new THREE.Mesh(starGeo, goldMat);
+      star.scale.set(1.0, 1.25, 0.45);
+      star.position.y = 6.72;
+      tg.add(star);
+      starToppers.push(star);
+
+      // Wrapped colorful presents tucked beneath the tree
+      for (let g = 0; g < 6; g++) {
+        const a = (g / 6) * Math.PI * 2 + tIdx * 0.6;
+        const dist = 1.25 + (g % 2) * 0.42;
+        const giftG = new THREE.Group();
+        const box = new THREE.Mesh(giftBoxGeo, giftMats[g % giftMats.length]);
+        box.castShadow = true;
+        const rib1 = new THREE.Mesh(giftRibGeo1, goldMat);
+        const rib2 = new THREE.Mesh(giftRibGeo2, goldMat);
+        giftG.add(box, rib1, rib2);
+        const gs = 0.72 + (g % 3) * 0.22;
+        giftG.scale.setScalar(gs);
+        giftG.position.set(Math.cos(a) * dist, 0.31 * gs + 0.06, Math.sin(a) * dist);
+        giftG.rotation.y = a + 0.4;
+        tg.add(giftG);
+      }
+
+      tg.position.set(spot.x, baseY, spot.z);
+      tg.scale.setScalar(s);
+      group.add(tg);
+
+      // Spiraled twinkling lights & shiny ornaments on this holiday tree (added to global instanced pools)
+      for (let i = 0; i < 48; i++) {
+        const t = i / 47;
+        const angle = t * Math.PI * 9.5 + tIdx;
+        const r = (2.15 * (1 - t * 0.8) + 0.14) * s;
+        const y = baseY + (1.2 + t * 5.05) * s;
+        pushBulb(spot.x + Math.cos(angle) * r, y, spot.z + Math.sin(angle) * r, i, 0.115 * s);
+      }
+      for (let o = 0; o < 26; o++) {
+        const t = (o + 0.5) / 26;
+        const angle = o * 2.39996 + tIdx;
+        const r = (2.12 * (1 - t * 0.78) + 0.1) * s;
+        const y = baseY + (1.35 + t * 4.75) * s;
+        ornaments.push({
+          x: spot.x + Math.cos(angle) * r,
+          y,
+          z: spot.z + Math.sin(angle) * r,
+          scale: 0.16 * s,
+          colorHex: ORNAMENT_COLORS[o % ORNAMENT_COLORS.length],
+        });
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 5. Candy-Cane Festive Lamp Posts Framing Cloverfield Square
+    // -------------------------------------------------------------------------
+    const caneStemGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 2.8, 12));
+    const caneHookGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.11, 10, 16, Math.PI));
+    const caneSpots: Array<[number, number, number]> = [
+      [-6.5, 2.5, 0.4],
+      [6.5, 2.5, -0.4],
+      [-6.5, -16.5, 0.6],
+      [6.5, -16.5, -0.6],
+      [-14.5, -5.0, Math.PI * 0.5],
+      [13.5, -5.0, -Math.PI * 0.5],
+    ];
+    caneSpots.forEach(([cx, cz, rotY], ci) => {
+      const cy = getTerrainHeight(cx, cz);
+      const cg = new THREE.Group();
+      const stem = new THREE.Mesh(caneStemGeo, candyMat);
+      stem.position.y = 1.4;
+      stem.castShadow = true;
+      const hook = new THREE.Mesh(caneHookGeo, candyMat);
+      hook.position.set(0.32, 2.8, 0);
+      const bow = new THREE.Mesh(wreathBowGeo, redVelvetMat);
+      bow.scale.set(1.5, 1.1, 0.8);
+      bow.position.set(0, 2.25, 0.13);
+      cg.add(stem, hook, bow);
+      cg.position.set(cx, cy, cz);
+      cg.rotation.y = rotY;
+      group.add(cg);
+
+      // Hanging glowing star bulb at the candy cane tip
+      const tipX = cx + Math.cos(rotY) * 0.64;
+      const tipZ = cz - Math.sin(rotY) * 0.64;
+      pushBulb(tipX, cy + 2.66, tipZ, ci, 0.17);
+    });
+
+    // -------------------------------------------------------------------------
+    // 6. Twinkling Christmas Lights & Ornaments on Valley Trees (Batched InstancedMesh!)
+    // -------------------------------------------------------------------------
+    const sortedTrees = [...WORLD_LAYOUT.trees]
+      .filter((t) => {
+        const dVillage = Math.hypot(t.x, t.z + 5);
+        const dBarn = Math.hypot(t.x - MEADOW_BARN_POS.x, t.z - MEADOW_BARN_POS.z);
+        const dPine = Math.hypot(t.x - PINECREST_TOWN_POS.x, t.z - PINECREST_TOWN_POS.z);
+        return dVillage < 78 || dBarn < 38 || dPine < 38;
+      })
+      .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))
+      .slice(0, 72);
+
+    sortedTrees.forEach((tr, ti) => {
+      const baseY = getTerrainHeight(tr.x, tr.z);
+      const s = tr.scale;
+      const isPine = tr.kind === 'pine';
+      const baseR = (isPine ? 1.8 : 2.05) * s;
+      const minY = (isPine ? 1.9 : 2.8) * s;
+      const heightSpan = (isPine ? 4.2 : 2.3) * s;
+
+      // 8 glowing bulbs spiraled around the canopy
+      for (let i = 0; i < 8; i++) {
+        const frac = i / 7;
+        const ang = frac * Math.PI * 3.4 + ti * 1.1;
+        const r = isPine ? baseR * (1 - frac * 0.72) : baseR * Math.sin(0.35 + frac * 2.2);
+        const y = baseY + minY + frac * heightSpan;
+        pushBulb(tr.x + Math.cos(ang) * r, y, tr.z + Math.sin(ang) * r, ti + i, 0.125);
+      }
+      // 4 colorful baubles on each decorated tree
+      for (let o = 0; o < 4; o++) {
+        const frac = (o + 0.5) / 4;
+        const ang = o * 1.9 + ti * 0.7;
+        const r = isPine ? baseR * (1 - frac * 0.65) : baseR * 0.96;
+        const y = baseY + minY + frac * heightSpan * 0.85;
+        ornaments.push({
+          x: tr.x + Math.cos(ang) * r,
+          y,
+          z: tr.z + Math.sin(ang) * r,
+          scale: 0.155,
+          colorHex: ORNAMENT_COLORS[(ti + o) % ORNAMENT_COLORS.length],
+        });
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 7. Build Batched InstancedMeshes for Bulbs (2 twinkle channels) & Ornaments
+    // -------------------------------------------------------------------------
+    const bulbGeo = trackGeo(new THREE.SphereGeometry(1, 8, 6));
+    const ornamentGeo = trackGeo(new THREE.SphereGeometry(1, 10, 8));
+
+    bulbMatA = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xffffff,
+        emissiveIntensity: 1.05,
+        roughness: 0.2,
+      }),
+    );
+    bulbMatB = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.75,
+        roughness: 0.2,
+      }),
+    );
+    const ornamentMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.18,
+        metalness: 0.62,
+      }),
+    );
+
+    const bulbsA = bulbs.filter((b) => b.channel === 0);
+    const bulbsB = bulbs.filter((b) => b.channel === 1);
+    const dummy = new THREE.Object3D();
+    const tmpColor = new THREE.Color();
+
+    if (bulbsA.length > 0) {
+      const meshA = new THREE.InstancedMesh(bulbGeo, bulbMatA, bulbsA.length);
+      meshA.frustumCulled = false;
+      bulbsA.forEach((b, i) => {
+        dummy.position.set(b.x, b.y, b.z);
+        dummy.scale.setScalar(b.scale);
+        dummy.updateMatrix();
+        meshA.setMatrixAt(i, dummy.matrix);
+        meshA.setColorAt(i, tmpColor.setHex(b.colorHex));
+      });
+      meshA.instanceMatrix.needsUpdate = true;
+      if (meshA.instanceColor) meshA.instanceColor.needsUpdate = true;
+      group.add(meshA);
+    }
+
+    if (bulbsB.length > 0) {
+      const meshB = new THREE.InstancedMesh(bulbGeo, bulbMatB, bulbsB.length);
+      meshB.frustumCulled = false;
+      bulbsB.forEach((b, i) => {
+        dummy.position.set(b.x, b.y, b.z);
+        dummy.scale.setScalar(b.scale);
+        dummy.updateMatrix();
+        meshB.setMatrixAt(i, dummy.matrix);
+        meshB.setColorAt(i, tmpColor.setHex(b.colorHex));
+      });
+      meshB.instanceMatrix.needsUpdate = true;
+      if (meshB.instanceColor) meshB.instanceColor.needsUpdate = true;
+      group.add(meshB);
+    }
+
+    if (ornaments.length > 0) {
+      const ornMesh = new THREE.InstancedMesh(ornamentGeo, ornamentMat, ornaments.length);
+      ornMesh.frustumCulled = false;
+      ornaments.forEach((o, i) => {
+        dummy.position.set(o.x, o.y, o.z);
+        dummy.scale.setScalar(o.scale);
+        dummy.updateMatrix();
+        ornMesh.setMatrixAt(i, dummy.matrix);
+        ornMesh.setColorAt(i, tmpColor.setHex(o.colorHex));
+      });
+      ornMesh.instanceMatrix.needsUpdate = true;
+      if (ornMesh.instanceColor) ornMesh.instanceColor.needsUpdate = true;
+      group.add(ornMesh);
+    }
+
+    return group;
+  };
+
+  const syncThemeVisibility = () => {
+    if (activeTheme === 'christmas') {
+      if (!christmasGroup) {
+        christmasGroup = buildChristmasDecor();
+        root.add(christmasGroup);
+      }
+      christmasGroup.visible = true;
+    } else if (christmasGroup) {
+      christmasGroup.visible = false;
+    }
+  };
+
+  syncThemeVisibility();
+
+  const setPreference = (nextPref: SeasonalDecorPreference): SeasonalThemeId => {
+    preference = nextPref;
+    saveSeasonalDecorPreference(nextPref);
+    activeTheme = resolveEffectiveSeasonTheme(nextPref);
+    syncThemeVisibility();
+    return activeTheme;
+  };
+
+  const update = (time: number) => {
+    if (activeTheme !== 'christmas' || !christmasGroup || !christmasGroup.visible) return;
+    // Gentle warm dual-channel Christmas lights twinkle & star rotation (zero allocations)
+    if (bulbMatA) {
+      bulbMatA.emissiveIntensity = 0.78 + Math.sin(time * 2.8) * 0.34;
+    }
+    if (bulbMatB) {
+      bulbMatB.emissiveIntensity = 0.78 + Math.sin(time * 2.8 + Math.PI) * 0.34;
+    }
+    for (let i = 0; i < starToppers.length; i++) {
+      starToppers[i].rotation.y = time * 0.75 + i;
+    }
+  };
+
+  const dispose = () => {
+    for (const g of geometries) g.dispose();
+    for (const m of materials) m.dispose();
+    for (const t of textures) t.dispose();
+    if (christmasGroup) {
+      root.remove(christmasGroup);
+      christmasGroup = null;
+    }
+  };
+
+  return {
+    group: root,
+    getPreference: () => preference,
+    getActiveTheme: () => activeTheme,
+    setPreference,
+    update,
+    dispose,
+  };
+}

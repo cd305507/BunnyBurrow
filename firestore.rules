@@ -24,7 +24,9 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
     }
 
     function isOwner(userId) {
@@ -56,7 +58,7 @@ service cloud.firestore {
           'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
           'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
           'builtProjects', 'projectLevels', 'openedLandChests', 'brigadeUpgrades',
-          'hideAndSeekWins', 'eventsCompleted', 'garden', 'boating',
+          'hideAndSeekWins', 'eventsCompleted', 'garden', 'boating', 'fishing',
           'bouncedMushrooms', 'exploredCells', 'trailPoints',
           'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'lastSavedAt'
         ])
@@ -81,25 +83,26 @@ service cloud.firestore {
         && s.appearance is map && s.appearance.size() <= 12
         && s.settings is map && s.settings.size() <= 12
         && isValidStringList(s.collectedIds, 800)
-        && isValidStringList(s.discoveredLandmarks, 50)
-        && isValidStringList(s.completedQuests, 60)
-        && isValidStringList(s.bouncedMushrooms, 80)
-        && isValidStringList(s.exploredCells, 1000)
+        && isValidStringList(s.discoveredLandmarks, 80)
+        && isValidStringList(s.completedQuests, 100)
+        && isValidStringList(s.bouncedMushrooms, 100)
+        && isValidStringList(s.exploredCells, 1500)
         && s.trailPoints is list && s.trailPoints.size() <= 90
         && s.activeOrder is map && s.activeOrder.size() <= 16
         && s.bestTrialTimes is map && s.bestTrialTimes.size() <= 20
         && (!('befriendedNpcs' in s) || isValidStringList(s.befriendedNpcs, 30))
         && (!('rescuedBabies' in s) || isValidStringList(s.rescuedBabies, 60))
-        && (!('unlockedCostumes' in s) || isValidStringList(s.unlockedCostumes, 40))
+        && (!('unlockedCostumes' in s) || isValidStringList(s.unlockedCostumes, 80))
         && (!('brigadeBestScore' in s) || (s.brigadeBestScore is number && s.brigadeBestScore >= 0 && s.brigadeBestScore <= 1000000))
         && (!('builtProjects' in s) || isValidStringList(s.builtProjects, 20))
         && (!('projectLevels' in s) || (s.projectLevels is map && s.projectLevels.size() <= 20))
-        && (!('openedLandChests' in s) || isValidStringList(s.openedLandChests, 30))
+        && (!('openedLandChests' in s) || isValidStringList(s.openedLandChests, 50))
         && (!('brigadeUpgrades' in s) || (s.brigadeUpgrades is map && s.brigadeUpgrades.size() <= 8))
         && (!('hideAndSeekWins' in s) || (s.hideAndSeekWins is number && s.hideAndSeekWins >= 0 && s.hideAndSeekWins <= 100000))
         && (!('eventsCompleted' in s) || (s.eventsCompleted is number && s.eventsCompleted >= 0 && s.eventsCompleted <= 100000))
         && (!('garden' in s) || (s.garden is map && s.garden.size() <= 10))
         && (!('boating' in s) || (s.boating is map && s.boating.size() <= 16))
+        && (!('fishing' in s) || (s.fishing is map && s.fishing.size() <= 14))
         && (!('lastSavedAt' in s) || (s.lastSavedAt is number && s.lastSavedAt >= 0));
     }
 
@@ -114,7 +117,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && isBoundedString(data.email, 3, 254)
         && isBoundedString(data.displayName, 1, 60)
-        && (!('photoURL' in data) || isBoundedString(data.photoURL, 0, 500))
+        && (!('photoURL' in data) || isBoundedString(data.photoURL, 0, 1000))
         && data.activeSlotId is string && data.activeSlotId.size() <= 64 && data.activeSlotId.matches('^[a-zA-Z0-9_\\-]*$')
         && (!('lastUpdated' in data) || (data.lastUpdated is number && data.lastUpdated >= 0))
         && (!('saveData' in data) || isValidEmbeddedSave(data.saveData))
@@ -132,7 +135,7 @@ service cloud.firestore {
           'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
           'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
           'builtProjects', 'projectLevels', 'openedLandChests', 'brigadeUpgrades',
-          'hideAndSeekWins', 'eventsCompleted', 'garden', 'boating',
+          'hideAndSeekWins', 'eventsCompleted', 'garden', 'boating', 'fishing',
           'bouncedMushrooms', 'exploredCells', 'trailPoints',
           'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'createdAt', 'updatedAt'
         ])
@@ -157,25 +160,26 @@ service cloud.firestore {
         && data.appearance is map && data.appearance.size() <= 12
         && data.settings is map && data.settings.size() <= 12
         && isValidStringList(data.collectedIds, 800)
-        && isValidStringList(data.discoveredLandmarks, 50)
-        && isValidStringList(data.completedQuests, 60)
-        && isValidStringList(data.bouncedMushrooms, 80)
-        && isValidStringList(data.exploredCells, 1000)
+        && isValidStringList(data.discoveredLandmarks, 80)
+        && isValidStringList(data.completedQuests, 100)
+        && isValidStringList(data.bouncedMushrooms, 100)
+        && isValidStringList(data.exploredCells, 1500)
         && data.trailPoints is list && data.trailPoints.size() <= 90
         && data.activeOrder is map && data.activeOrder.size() <= 16
         && data.bestTrialTimes is map && data.bestTrialTimes.size() <= 20
         && (!('befriendedNpcs' in data) || isValidStringList(data.befriendedNpcs, 30))
         && (!('rescuedBabies' in data) || isValidStringList(data.rescuedBabies, 60))
-        && (!('unlockedCostumes' in data) || isValidStringList(data.unlockedCostumes, 40))
+        && (!('unlockedCostumes' in data) || isValidStringList(data.unlockedCostumes, 80))
         && (!('brigadeBestScore' in data) || (data.brigadeBestScore is number && data.brigadeBestScore >= 0))
         && (!('builtProjects' in data) || isValidStringList(data.builtProjects, 20))
         && (!('projectLevels' in data) || (data.projectLevels is map && data.projectLevels.size() <= 20))
-        && (!('openedLandChests' in data) || isValidStringList(data.openedLandChests, 30))
+        && (!('openedLandChests' in data) || isValidStringList(data.openedLandChests, 50))
         && (!('brigadeUpgrades' in data) || (data.brigadeUpgrades is map && data.brigadeUpgrades.size() <= 8))
         && (!('hideAndSeekWins' in data) || (data.hideAndSeekWins is number && data.hideAndSeekWins >= 0))
         && (!('eventsCompleted' in data) || (data.eventsCompleted is number && data.eventsCompleted >= 0))
         && (!('garden' in data) || (data.garden is map && data.garden.size() <= 10))
         && (!('boating' in data) || (data.boating is map && data.boating.size() <= 16))
+        && (!('fishing' in data) || (data.fishing is map && data.fishing.size() <= 14))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -189,7 +193,7 @@ service cloud.firestore {
         'appearance', 'settings', 'collectedIds', 'discoveredLandmarks',
         'completedQuests', 'befriendedNpcs', 'rescuedBabies', 'unlockedCostumes', 'brigadeBestScore',
         'builtProjects', 'projectLevels', 'openedLandChests', 'brigadeUpgrades',
-        'hideAndSeekWins', 'eventsCompleted', 'garden', 'boating',
+        'hideAndSeekWins', 'eventsCompleted', 'garden', 'boating', 'fishing',
         'bouncedMushrooms', 'exploredCells', 'trailPoints',
         'activeOrder', 'bestTrialTimes', 'trackedGoalId', 'updatedAt'
       ]);
@@ -213,7 +217,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && isBoundedString(data.displayName, 1, 60)
         && isBoundedString(data.accountHandle, 1, 60)
-        && isBoundedString(data.photoURL, 0, 500)
+        && isBoundedString(data.photoURL, 0, 1000)
         && data.isPublic is bool && data.isPublic == true
         && data.score is number && data.score >= 0 && data.score <= 100000000
         && data.level is number && data.level >= 1 && data.level <= 100
@@ -242,7 +246,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
-        && (!('uid' in existing()) || incoming().uid == existing().uid)
+        && (!('uid' in existing()) || !(existing().uid is string) || existing().uid == '' || incoming().uid == existing().uid)
         && (('createdAt' in existing() && existing().createdAt is timestamp)
             ? incoming().createdAt == existing().createdAt
             : incoming().createdAt == request.time)
@@ -250,11 +254,29 @@ service cloud.firestore {
         && (
           // Action: Switch active adventure slot
           incoming().diff(existing()).affectedKeys().hasOnly(['activeSlotId', 'lastUpdated', 'updatedAt']) ||
-          // Action: Batched single-doc save & profile sync
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'photoURL', 'email', 'activeSlotId',
-            'lastUpdated', 'saveData', 'slots', 'updatedAt'
-          ])
+          // Action: Batched single-doc save & profile sync (also permits stripping stray legacy keys or repairing empty uid)
+          (
+            incoming().diff(existing()).addedKeys().hasOnly([
+              'uid', 'displayName', 'photoURL', 'email', 'activeSlotId',
+              'lastUpdated', 'saveData', 'slots', 'updatedAt'
+            ]) &&
+            incoming().diff(existing()).changedKeys().hasOnly([
+              'uid', 'displayName', 'photoURL', 'email', 'activeSlotId',
+              'lastUpdated', 'saveData', 'slots', 'updatedAt'
+            ])
+          ) ||
+          // Action: One-time backfill/repair of missing or non-timestamp createdAt on legacy user docs
+          (
+            (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
+            incoming().diff(existing()).addedKeys().hasOnly([
+              'uid', 'displayName', 'photoURL', 'email', 'activeSlotId',
+              'lastUpdated', 'saveData', 'slots', 'createdAt', 'updatedAt'
+            ]) &&
+            incoming().diff(existing()).changedKeys().hasOnly([
+              'uid', 'displayName', 'photoURL', 'email', 'activeSlotId',
+              'lastUpdated', 'saveData', 'slots', 'createdAt', 'updatedAt'
+            ])
+          )
         );
       allow delete: if false;
 
@@ -322,7 +344,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isOwner(userId)
         && isValidLeaderboardEntry(incoming(), userId)
-        && (!('uid' in existing()) || incoming().uid == existing().uid)
+        && (!('uid' in existing()) || !(existing().uid is string) || existing().uid == '' || incoming().uid == existing().uid)
         && (('createdAt' in existing() && existing().createdAt is timestamp)
             ? incoming().createdAt == existing().createdAt
             : incoming().createdAt == request.time)
@@ -330,10 +352,19 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'displayName', 'accountHandle', 'photoURL', 'isPublic',
+            'uid', 'displayName', 'accountHandle', 'photoURL', 'isPublic',
             'score', 'level', 'levelTitle', 'totalClovers', 'questsCompleted',
             'trialsCompleted', 'furColor', 'activeSlotName', 'isOnline', 'updatedAt'
-          ])
+          ]) ||
+          (
+            (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'uid', 'displayName', 'accountHandle', 'photoURL', 'isPublic',
+              'score', 'level', 'levelTitle', 'totalClovers', 'questsCompleted',
+              'trialsCompleted', 'furColor', 'activeSlotName', 'isOnline',
+              'createdAt', 'updatedAt'
+            ])
+          )
         );
 
       allow delete: if false;

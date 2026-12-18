@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { bunnyAudio } from './audio';
-import { BabyKeepOutZone, createBabyBunnySystem } from './babyBunnies';
+import { BabyKeepOutZone, MAX_DOWNTOWN_BABIES, createBabyBunnySystem } from './babyBunnies';
 import { createBunnyRig } from './bunnyModel';
 import { createCollectiblesSystem } from './collectibles';
 import {
@@ -11,6 +11,7 @@ import {
   getCostumeUnlockEvent,
 } from './costumes';
 import { buildWorldEnvironment } from './environment';
+import { createFarmMiniGameSystem } from './farmMiniGames';
 import {
   GARDEN_CENTER,
   SEED_STALL_POS,
@@ -29,6 +30,11 @@ import {
 import { createProceduralMaterials } from './materials';
 import { createNpcSystem } from './npcs';
 import { createReactiveWorldSystem } from './reactiveWorld';
+import {
+  SeasonalDecorPreference,
+  SeasonalThemeId,
+  createSeasonalDecorSystem,
+} from './seasonalDecor';
 import {
   clearSaveData,
   createOrderBoardChoices,
@@ -130,6 +136,10 @@ import {
   BUILDINGS,
   CELEBRATION_CAKE_POS,
   FARM_ANIMALS,
+  FARM_BUNNY_HUT_POS,
+  FARM_EGG_GAME_POS,
+  FARM_SHEEP_GAME_POS,
+  FARM_TRACTOR_POS,
   HOLLOW_LOG,
   HOP_ROCKS,
   HOUSE_DOORS,
@@ -178,6 +188,13 @@ export type EngineShortcutAction =
   | 'seed_shop'
   | 'tackle_shop';
 
+export type SaveMilestoneReason =
+  | 'minor'
+  | 'level_up'
+  | 'new_fish'
+  | 'quest_complete'
+  | 'manual';
+
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onToast: (toast: HudToast) => void;
@@ -187,7 +204,7 @@ export interface EngineCallbacks {
   onNpcChat?: (chat: ActiveNpcChat | null) => void;
   onCostumeUnlock?: (event: CostumeUnlockEvent) => void;
   onOpenGardenPatch?: (patchId: number) => void;
-  onSaveChange?: (save: SaveData, regionName: string, immediate: boolean) => void;
+  onSaveChange?: (save: SaveData, regionName: string, reason: SaveMilestoneReason) => void;
 }
 
 export interface BunnyburrowEngine {
@@ -197,6 +214,8 @@ export interface BunnyburrowEngine {
   setVirtualMove: (x: number, y: number, sprint?: boolean) => void;
   setTouchBoost: (active: boolean) => void;
   setTrackedGoal: (goalId: string | null) => void;
+  cycleNextGoal: () => void;
+  cancelFarmMiniGame: () => void;
   triggerJump: () => void;
   triggerInteract: () => void;
   talkToNpc: (npcId: string) => void;
@@ -241,6 +260,8 @@ export interface BunnyburrowEngine {
   resetProgress: () => SaveData;
   requestPointerLock: () => void;
   triggerSqueak: () => void;
+  getSeasonalDecorPreference: () => SeasonalDecorPreference;
+  setSeasonalDecorPreference: (pref: SeasonalDecorPreference) => SeasonalThemeId;
   dispose: () => void;
 }
 
@@ -302,7 +323,9 @@ export function mountBunnyburrowEngine(
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.96;
-  renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(
+    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchPlayer ? 1.35 : 1.5),
+  );
   renderer.setSize(
     container.clientWidth || window.innerWidth,
     container.clientHeight || window.innerHeight,
@@ -339,12 +362,13 @@ export function mountBunnyburrowEngine(
   const sunLight = new THREE.DirectionalLight(0xfff0d4, 1.38);
   sunLight.position.set(35, 52, 28);
   sunLight.castShadow = !isSoftwareGl;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
-  sunLight.shadow.radius = 2.4;
+  const shadowRes = isTouchPlayer ? 1024 : 1536;
+  sunLight.shadow.mapSize.width = shadowRes;
+  sunLight.shadow.mapSize.height = shadowRes;
+  sunLight.shadow.radius = 2.2;
   sunLight.shadow.camera.near = 5;
-  sunLight.shadow.camera.far = 140;
-  const shadowSpan = 34;
+  sunLight.shadow.camera.far = 135;
+  const shadowSpan = 30;
   sunLight.shadow.camera.left = -shadowSpan;
   sunLight.shadow.camera.right = shadowSpan;
   sunLight.shadow.camera.top = shadowSpan;
@@ -376,6 +400,9 @@ export function mountBunnyburrowEngine(
   worldEnv.setOpenedLandChests(saveState.openedLandChests);
   scene.add(worldEnv.group);
 
+  const seasonalDecor = createSeasonalDecorSystem();
+  scene.add(seasonalDecor.group);
+
   const interiors = buildHouseInteriors(materials);
   scene.add(interiors.group);
 
@@ -394,7 +421,11 @@ export function mountBunnyburrowEngine(
 
   const babyBunnies = createBabyBunnySystem(materials.contactShadow, materials.furTex);
   babyBunnies.syncRescued(saveState.rescuedBabies);
+  worldEnv.setFarmHutCount(babyBunnies.getFarmHutCount());
   scene.add(babyBunnies.group);
+
+  const farmMiniGames = createFarmMiniGameSystem();
+  scene.add(farmMiniGames.group);
 
   const costumeBubbles = createCostumeBubbleSystem(new Set(saveState.unlockedCostumes));
   scene.add(costumeBubbles.group);
@@ -468,6 +499,7 @@ export function mountBunnyburrowEngine(
     perfectHook: boolean;
     reelProgress: number;
     reelTension: number;
+    reelTensionVel: number;
     greenZoneMin: number;
     greenZoneMax: number;
     greenZoneTargetCenter: number;
@@ -515,6 +547,7 @@ export function mountBunnyburrowEngine(
     perfectHook: false,
     reelProgress: 0,
     reelTension: 0,
+    reelTensionVel: 0,
     greenZoneMin: 0.34,
     greenZoneMax: 0.68,
     greenZoneTargetCenter: 0.51,
@@ -549,7 +582,8 @@ export function mountBunnyburrowEngine(
     ) {
       return null;
     }
-    const radii = [2.6, 4.4, 6.4, 8.6, 10.6];
+    // Require standing right along the shoreline, pond edge, or dock so fishing never hijacks nearby town/building actions
+    const radii = [1.6, 2.6, 3.6, 4.6];
     let best: { dist: number; score: number; waterBody: FishingWaterBody; x: number; z: number } | null = null;
     for (let i = 0; i < 16; i++) {
       const ang = playerYaw + (i / 16) * Math.PI * 2;
@@ -829,8 +863,9 @@ export function mountBunnyburrowEngine(
         fishingRuntime.fishFightStyle = fightStyle;
         fishingRuntime.phase = 'reeling';
         fishingRuntime.phaseTimer = 0;
-        fishingRuntime.reelProgress = isPerfect ? 0.2 : 0.08;
-        fishingRuntime.reelTension = startCenter - 0.03; // Starts cleanly in the green sweet spot!
+        fishingRuntime.reelProgress = isPerfect ? 0.14 : 0.05;
+        fishingRuntime.reelTension = startCenter - 0.02; // Starts cleanly in the green sweet spot!
+        fishingRuntime.reelTensionVel = 0.08;
         fishingRuntime.greenZoneWidth = zoneWidth;
         fishingRuntime.greenZoneTargetCenter = startCenter;
         fishingRuntime.greenZoneMin = startCenter - zoneWidth * 0.5;
@@ -838,7 +873,7 @@ export function mountBunnyburrowEngine(
         fishingRuntime.inGreenZone = true;
         fishingRuntime.overTensionTimer = 0;
         fishingRuntime.fishThrashing = false;
-        fishingRuntime.thrashTimer = fightStyle === 'darter' ? 0.85 : fightStyle === 'heavy' ? 1.05 : 1.35;
+        fishingRuntime.thrashTimer = fightStyle === 'darter' ? 0.75 : fightStyle === 'heavy' ? 0.95 : 1.2;
         fishingRuntime.thrashWakeCooldown = 0;
         fishingRuntime.reelTickCooldown = 0;
         fishingRuntime.statusMessage = isPerfect
@@ -882,6 +917,7 @@ export function mountBunnyburrowEngine(
       if (saveState.fishing.completedGoals.includes(goal.id)) continue;
       if (goal.getProgress(saveState.fishing) >= goal.targetCount) {
         saveState.fishing.completedGoals.push(goal.id);
+        markMilestone('quest_complete');
         saveState.carrots += goal.carrotReward;
         if (goal.goldenCarrots) saveState.goldenCarrots += goal.goldenCarrots;
         awardScore(goal.scoreReward);
@@ -900,6 +936,9 @@ export function mountBunnyburrowEngine(
     const caught = fishingRuntime.pendingCatch;
     if (!caught) return;
     const prev = saveState.fishing.records[caught.speciesId];
+    if (!prev || caught.isNewSpecies) {
+      markMilestone('new_fish');
+    }
     saveState.fishing.records[caught.speciesId] = {
       count: (prev?.count ?? 0) + 1,
       bestSizeCm: Math.max(prev?.bestSizeCm ?? 0, caught.sizeCm),
@@ -940,6 +979,7 @@ export function mountBunnyburrowEngine(
     }
 
     checkFishingGoals();
+    recordCompletedActivity('fishing', 'go_fishing');
     persistProgress(true);
     resetFishingToReady('Cast again or press Esc to hop along!');
     pushHudSnapshot(false);
@@ -1004,6 +1044,7 @@ export function mountBunnyburrowEngine(
         if (saveState.trackedGoalId === 'active_hide_seek') {
           saveState.trackedGoalId = null;
         }
+        recordCompletedActivity('hide_seek', 'auto_hide_seek');
         emitToast({
           kind: 'rescue',
           title: `Hide & Seek Champion! Found ${babyName}!`,
@@ -1273,6 +1314,24 @@ export function mountBunnyburrowEngine(
     });
   };
 
+  let pendingMilestone: SaveMilestoneReason = 'minor';
+  let levelUpNeedsFlush = false;
+  let hudStateVersion = 1;
+  let lastSavedPosX = saveState.playerPos.x;
+  let lastSavedPosZ = saveState.playerPos.z;
+  const MILESTONE_PRIORITY: Record<SaveMilestoneReason, number> = {
+    minor: 0,
+    quest_complete: 1,
+    new_fish: 2,
+    level_up: 3,
+    manual: 4,
+  };
+  const markMilestone = (reason: SaveMilestoneReason) => {
+    if (MILESTONE_PRIORITY[reason] > MILESTONE_PRIORITY[pendingMilestone]) {
+      pendingMilestone = reason;
+    }
+  };
+
   const awardScore = (pts: number) => {
     saveState.score = Math.max(0, Math.round(saveState.score + pts));
   };
@@ -1288,6 +1347,13 @@ export function mountBunnyburrowEngine(
     const nextInfo = getLevelInfo(saveState.xp, saveState.rescuedBabies.length);
     saveState.level = nextInfo.level;
     if (nextInfo.level > prevLevel) {
+      markMilestone('level_up');
+      levelUpNeedsFlush = true;
+      queueMicrotask(() => {
+        if (!disposed && levelUpNeedsFlush) {
+          persistProgress(true, 'level_up');
+        }
+      });
       bunnyAudio.playLevelUp();
       const crossedMilestones = LEVEL_MILESTONES.filter(
         (m) => m.level > prevLevel && m.level <= nextInfo.level,
@@ -1381,6 +1447,339 @@ export function mountBunnyburrowEngine(
     saveState.apples += c.apples ?? 0;
   };
 
+  type ActivityCategory =
+    | 'order'
+    | 'trial'
+    | 'farm'
+    | 'fishing'
+    | 'garden'
+    | 'explore'
+    | 'project'
+    | 'hide_seek'
+    | 'quest';
+
+  interface AutoGoalCandidate {
+    id: string;
+    category: ActivityCategory;
+    title: string;
+    subtitle: string;
+    x: number;
+    z: number;
+    ready: boolean;
+  }
+
+  const ROTATOR_STORAGE_KEY = 'bunnyburrow_goal_rotator_v1';
+  let lastCompletedCategory: ActivityCategory | null = null;
+  let recentAutoGoalIds: string[] = [];
+  let currentAutoGoalId: string | null = null;
+  let currentAutoGoalCategory: ActivityCategory | null = null;
+
+  try {
+    const rawRot = window.localStorage.getItem(ROTATOR_STORAGE_KEY);
+    if (rawRot) {
+      const parsed = JSON.parse(rawRot) as {
+        lastCategory?: ActivityCategory | null;
+        recent?: string[];
+      };
+      lastCompletedCategory = parsed.lastCategory ?? null;
+      if (Array.isArray(parsed.recent)) {
+        recentAutoGoalIds = parsed.recent.filter((x): x is string => typeof x === 'string').slice(0, 6);
+      }
+    }
+  } catch {
+    // Ignore localStorage read errors
+  }
+
+  const saveRotatorState = () => {
+    try {
+      window.localStorage.setItem(
+        ROTATOR_STORAGE_KEY,
+        JSON.stringify({
+          lastCategory: lastCompletedCategory,
+          recent: recentAutoGoalIds.slice(0, 6),
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const buildAutoGoalCandidates = (): AutoGoalCandidate[] => {
+    const out: AutoGoalCandidate[] = [];
+
+    // 1. Eligible Story Quests (ready first)
+    const eligibleQuests = QUESTS.filter(
+      (q) =>
+        !saveState.completedQuests.includes(q.id) &&
+        !q.autoCompleteOnBabies &&
+        !q.autoCompleteOnCostumes &&
+        !GARDEN_QUEST_IDS.has(q.id) &&
+        (!q.minRescuedBabies || saveState.rescuedBabies.length >= q.minRescuedBabies),
+    );
+    const readyQuest = eligibleQuests.find((q) => canAffordCost(q.cost));
+    const questPick = readyQuest ?? eligibleQuests[0];
+    if (questPick) {
+      out.push({
+        id: `auto_quest_${questPick.id}`,
+        category: 'quest',
+        title: questPick.title,
+        subtitle: readyQuest ? `Ready at ${questPick.stationName}!` : formatQuestCost(questPick.cost),
+        x: questPick.targetX,
+        z: questPick.targetZ,
+        ready: Boolean(readyQuest),
+      });
+    }
+
+    // 2. Buttercup Farm Mini-Games & Farm Fun
+    out.push({
+      id: 'auto_farm_egg',
+      category: 'farm',
+      title: 'Golden Egg Scramble (Farm)',
+      subtitle: 'Dash for 10 glowing farm eggs at Buttercup Farm!',
+      x: FARM_EGG_GAME_POS.x,
+      z: FARM_EGG_GAME_POS.z,
+      ready: true,
+    });
+    out.push({
+      id: 'auto_farm_sheep',
+      category: 'farm',
+      title: 'Sunny Sheep Roundup (Farm)',
+      subtitle: 'Herd runaway golden lambs into the Barn Pen!',
+      x: FARM_SHEEP_GAME_POS.x,
+      z: FARM_SHEEP_GAME_POS.z,
+      ready: true,
+    });
+    out.push({
+      id: 'auto_farm_tractor',
+      category: 'farm',
+      title: 'Honk the Red Farm Tractor',
+      subtitle: 'Rev the Buttercup Farm tractor for bonus harvest & boost!',
+      x: FARM_TRACTOR_POS.x,
+      z: FARM_TRACTOR_POS.z,
+      ready: true,
+    });
+    if (babyBunnies.getFarmHutCount() > 0) {
+      out.push({
+        id: 'auto_farm_hut',
+        category: 'farm',
+        title: `Visit the Farm Bunny Hut (${babyBunnies.getFarmHutCount()})`,
+        subtitle: 'Cheer with your rescued bunnies living on Buttercup Farm!',
+        x: FARM_BUNNY_HUT_POS.x,
+        z: FARM_BUNNY_HUT_POS.z,
+        ready: true,
+      });
+    }
+
+    // 3. Undiscovered Landmarks & Borderland Exploration
+    const unseen = LANDMARKS.filter((l) => !saveState.discoveredLandmarks.includes(l.id));
+    if (unseen.length > 0) {
+      const sorted = [...unseen].sort(
+        (a, b) =>
+          Math.hypot(a.x - playerPos.x, a.z - playerPos.z) -
+          Math.hypot(b.x - playerPos.x, b.z - playerPos.z),
+      );
+      const lm = sorted[0];
+      out.push({
+        id: `auto_lm_${lm.id}`,
+        category: 'explore',
+        title: `Explore ${lm.name}`,
+        subtitle: `Discover ${lm.name} (+${lm.xpReward} XP)`,
+        x: lm.x,
+        z: lm.z,
+        ready: false,
+      });
+    } else {
+      const borderSpot =
+        OUTDOOR_ACTIVITY_SPOTS.find(
+          (s) => s.id.startsWith('border_') && !recentAutoGoalIds.includes(`auto_spot_${s.id}`),
+        ) ?? OUTDOOR_ACTIVITY_SPOTS[0];
+      if (borderSpot) {
+        out.push({
+          id: `auto_spot_${borderSpot.id}`,
+          category: 'explore',
+          title: borderSpot.name,
+          subtitle: `${borderSpot.actionLabel} for bonus loot & XP!`,
+          x: borderSpot.x,
+          z: borderSpot.z,
+          ready: true,
+        });
+      }
+    }
+
+    // 4. Hop Dash Trials (rotated so you never get the same trial or back-to-back trials)
+    const trialPick =
+      TRIAL_COURSES.find((t) => !recentAutoGoalIds.includes(`auto_trial_${t.id}`)) ??
+      TRIAL_COURSES[0];
+    if (trialPick) {
+      out.push({
+        id: `auto_trial_${trialPick.id}`,
+        category: 'trial',
+        title: trialPick.name,
+        subtitle: `Timed ring dash (+${trialPick.scoreReward} pts)`,
+        x: trialPick.startX,
+        z: trialPick.startZ,
+        ready: true,
+      });
+    }
+
+    // 5. Village Delivery Order
+    if (saveState.activeOrder) {
+      const ord = saveState.activeOrder;
+      const ready = canAffordCost(ord.cost);
+      out.push({
+        id: `auto_order_${ord.id}`,
+        category: 'order',
+        title: ord.title,
+        subtitle: ready ? 'Ready! Deliver at Village Order Board' : getMissingCostText(ord.cost),
+        x: ORDER_BOARD_POS.x,
+        z: ORDER_BOARD_POS.z,
+        ready,
+      });
+    }
+
+    // 6. Village Projects Build / Crazy Upgrade
+    const buildable = VILLAGE_PROJECTS.find(
+      (p) => !saveState.builtProjects.includes(p.id) && canAffordCost(p.cost),
+    );
+    const upgradable = VILLAGE_PROJECTS.find((p) => {
+      if (!saveState.builtProjects.includes(p.id)) return false;
+      const lvl = Math.max(1, saveState.projectLevels?.[p.id] ?? 1);
+      return lvl < MAX_PROJECT_LEVEL && canAffordCost(getProjectUpgradeCost(p, lvl + 1));
+    });
+    const nextProj =
+      buildable ??
+      upgradable ??
+      VILLAGE_PROJECTS.find(
+        (p) =>
+          !saveState.builtProjects.includes(p.id) ||
+          (saveState.projectLevels?.[p.id] ?? 1) < MAX_PROJECT_LEVEL,
+      );
+    if (nextProj) {
+      const isBuilt = saveState.builtProjects.includes(nextProj.id);
+      const nextLvl = isBuilt ? Math.max(1, saveState.projectLevels?.[nextProj.id] ?? 1) + 1 : 1;
+      const nextUpg = nextProj.levelUpgrades.find((u) => u.level === nextLvl);
+      out.push({
+        id: `auto_proj_${nextProj.id}_${nextLvl}`,
+        category: 'project',
+        title: isBuilt ? `Upgrade ${nextProj.name} Lv.${nextLvl}` : `Build ${nextProj.name}`,
+        subtitle:
+          isBuilt && nextUpg
+            ? `Unlock: ${nextUpg.title} at Builder Workshop!`
+            : 'Visit the Carpenter Workshop in Cloverfield Square!',
+        x: PROJECTS_STAND_POS.x,
+        z: PROJECTS_STAND_POS.z,
+        ready: Boolean(buildable || upgradable),
+      });
+    }
+
+    // 7. Fishing Adventure
+    if (saveState.fishing.hasRod) {
+      out.push({
+        id: 'auto_fishing',
+        category: 'fishing',
+        title: 'Cast a Line at Bramble River',
+        subtitle: 'Walk to the dock shore & press F to reel in fish!',
+        x: VILLAGE_HOME_DOCK.x,
+        z: VILLAGE_HOME_DOCK.z,
+        ready: true,
+      });
+    } else if (FREE_ROD_STANDS[0]) {
+      out.push({
+        id: 'auto_fishing_rod',
+        category: 'fishing',
+        title: 'Grab Your Free Fishing Rod',
+        subtitle: 'Pick up a free Twig Rod by the Village Dock!',
+        x: FREE_ROD_STANDS[0].x,
+        z: FREE_ROD_STANDS[0].z,
+        ready: true,
+      });
+    }
+
+    // 8. Burrow Garden
+    const readyGarden = countReadyGardenPatches(saveState.garden, Date.now());
+    out.push({
+      id: 'auto_garden',
+      category: 'garden',
+      title: readyGarden > 0 ? `Harvest ${readyGarden} Garden Crops!` : 'Tend Your Burrow Garden',
+      subtitle:
+        readyGarden > 0
+          ? 'Plump crops are ready beside your Home Burrow!'
+          : 'Plant seeds & water your garden patches!',
+      x: GARDEN_CENTER.x,
+      z: GARDEN_CENTER.z,
+      ready: readyGarden > 0,
+    });
+
+    // 9. Baby Bunny Hide & Seek (if unlocked)
+    if (saveState.rescuedBabies.length >= 3) {
+      out.push({
+        id: 'auto_hide_seek',
+        category: 'hide_seek',
+        title: 'Baby Bunny Hide-and-Seek',
+        subtitle: 'Open Village Builder → Events to play a round!',
+        x: PROJECTS_STAND_POS.x,
+        z: PROJECTS_STAND_POS.z,
+        ready: true,
+      });
+    }
+
+    return out;
+  };
+
+  const rotateAutoGoal = (avoidCategory: ActivityCategory | null, avoidGoalId?: string) => {
+    const candidates = buildAutoGoalCandidates();
+    if (candidates.length === 0) {
+      currentAutoGoalId = null;
+      currentAutoGoalCategory = null;
+      return;
+    }
+
+    // Strictly filter out the avoided category so players NEVER get the same quest type twice in a row!
+    const diffCat = avoidCategory
+      ? candidates.filter((c) => c.category !== avoidCategory)
+      : candidates;
+    const pool = diffCat.length > 0 ? diffCat : candidates;
+
+    // Prefer candidates not seen recently
+    const freshPool = pool.filter(
+      (c) => c.id !== avoidGoalId && !recentAutoGoalIds.includes(c.id),
+    );
+    const finalPool = freshPool.length > 0 ? freshPool : pool.filter((c) => c.id !== avoidGoalId);
+    const chosenPool = finalPool.length > 0 ? finalPool : pool;
+
+    // Prefer ready activities inside the diverse pool, then pick with a small rotation offset
+    const readyInPool = chosenPool.filter((c) => c.ready);
+    const pickList = readyInPool.length > 0 ? readyInPool : chosenPool;
+    const pick = pickList[Math.floor(Math.random() * pickList.length)];
+    currentAutoGoalId = pick.id;
+    currentAutoGoalCategory = pick.category;
+  };
+
+  const recordCompletedActivity = (category: ActivityCategory, goalId?: string) => {
+    lastCompletedCategory = category;
+    if (goalId) {
+      recentAutoGoalIds = [goalId, ...recentAutoGoalIds.filter((x) => x !== goalId)].slice(0, 6);
+    }
+    if (currentAutoGoalId && currentAutoGoalCategory === category) {
+      recentAutoGoalIds = [
+        currentAutoGoalId,
+        ...recentAutoGoalIds.filter((x) => x !== currentAutoGoalId),
+      ].slice(0, 6);
+    }
+    // Clear matching pinned goal so the compass immediately suggests a fresh activity type
+    if (
+      (category === 'order' && saveState.trackedGoalId === 'active_order') ||
+      (category === 'trial' &&
+        saveState.trackedGoalId &&
+        TRIAL_COURSES.some((t) => t.id === saveState.trackedGoalId)) ||
+      (category === 'hide_seek' && saveState.trackedGoalId === 'active_hide_seek')
+    ) {
+      saveState.trackedGoalId = null;
+    }
+    rotateAutoGoal(category, goalId ?? currentAutoGoalId ?? undefined);
+    saveRotatorState();
+  };
+
   const resolveTrackedGoal = (): TrackedGoalInfo | null => {
     const computeNav = (
       id: string,
@@ -1463,6 +1862,21 @@ export function mountBunnyburrowEngine(
           `Hop through Ring ${activeTrialRuntime.ringsCollected + 1}/${course.rings.length}!`,
           ring.x,
           ring.z,
+          true,
+        );
+      }
+    }
+
+    if (farmMiniGames.isActive()) {
+      const target = farmMiniGames.getNearestTarget(playerPos);
+      const fh = farmMiniGames.getHud();
+      if (target && fh) {
+        return computeNav(
+          `farm_${fh.kind}`,
+          `${fh.title} (${fh.progress}/${fh.total})`,
+          `Head to ${target.label}! (${Math.ceil(fh.timeRemainingSec)}s left)`,
+          currentInterior ? currentInterior.exitDoorX : target.x,
+          currentInterior ? currentInterior.exitDoorZ : target.z,
           true,
         );
       }
@@ -1729,59 +2143,43 @@ export function mountBunnyburrowEngine(
       saveState.trackedGoalId = null;
     }
 
-    const eligibleQuests = QUESTS.filter(
-      (q) =>
-        !saveState.completedQuests.includes(q.id) &&
-        !q.autoCompleteOnBabies &&
-        !q.autoCompleteOnCostumes &&
-        !GARDEN_QUEST_IDS.has(q.id) &&
-        (!q.minRescuedBabies || saveState.rescuedBabies.length >= q.minRescuedBabies),
+    // Diverse Non-Repeating Activity Goal Rotator: mixes up farm games, borderland exploration,
+    // story quests, Hop Dash trials, village deliveries, projects, garden & fishing so you never
+    // get the same activity type twice in a row!
+    const candidates = buildAutoGoalCandidates();
+    if (candidates.length === 0) return null;
+
+    let chosen = candidates.find(
+      (c) => c.id === currentAutoGoalId && c.category !== lastCompletedCategory,
     );
-    const readyQuests = eligibleQuests.filter((q) => canAffordCost(q.cost));
-    if (readyQuests.length > 0) {
-      return resolveQuestGoal(readyQuests[0]);
+    if (!chosen) {
+      rotateAutoGoal(lastCompletedCategory, currentAutoGoalId ?? undefined);
+      chosen = candidates.find((c) => c.id === currentAutoGoalId) ?? candidates[0];
+    }
+    if (!chosen) return null;
+
+    // If chosen is a story quest, run the rich indoor/outdoor quest guidance helper
+    if (chosen.id.startsWith('auto_quest_')) {
+      const qId = chosen.id.slice('auto_quest_'.length);
+      const q = QUESTS.find((item) => item.id === qId);
+      if (q) return resolveQuestGoal(q);
     }
 
-    const unseen = LANDMARKS.filter((l) => !saveState.discoveredLandmarks.includes(l.id));
-    if (unseen.length > 0) {
-      unseen.sort(
-        (a, b) =>
-          Math.hypot(a.x - playerPos.x, a.z - playerPos.z) -
-          Math.hypot(b.x - playerPos.x, b.z - playerPos.z),
-      );
-      const lm = unseen[0];
-      return computeNav(
-        lm.id,
-        `Explore ${lm.name}`,
-        `Head toward ${lm.name} (+${lm.xpReward} XP)`,
-        currentInterior ? currentInterior.exitDoorX : lm.x,
-        currentInterior ? currentInterior.exitDoorZ : lm.z,
-        false,
-      );
-    }
-
-    if (eligibleQuests.length > 0) {
-      return resolveQuestGoal(eligibleQuests[0]);
-    }
-
-    // All story quests & landmarks complete -> guide toward active Harvest Order!
-    if (saveState.activeOrder) {
-      const ord = saveState.activeOrder;
-      const ready = canAffordCost(ord.cost);
-      return computeNav(
-        'active_order',
-        ord.title,
-        ready ? 'Deliver at Village Order Board!' : getMissingCostText(ord.cost),
-        currentInterior ? currentInterior.exitDoorX : ORDER_BOARD_POS.x,
-        currentInterior ? currentInterior.exitDoorZ : ORDER_BOARD_POS.z,
-        ready,
-      );
-    }
-
-    return null;
+    return computeNav(
+      chosen.id,
+      chosen.title,
+      chosen.subtitle,
+      currentInterior ? currentInterior.exitDoorX : chosen.x,
+      currentInterior ? currentInterior.exitDoorZ : chosen.z,
+      chosen.ready,
+    );
   };
 
-  const persistProgress = (immediate = false): number => {
+  const persistProgress = (
+    _legacyImmediate = false,
+    explicitReason?: SaveMilestoneReason,
+  ): number => {
+    levelUpNeedsFlush = false;
     saveState.playerPos = {
       x: Number(playerPos.x.toFixed(2)),
       y: Number(playerPos.y.toFixed(2)),
@@ -1789,11 +2187,24 @@ export function mountBunnyburrowEngine(
     };
     saveState.playerYaw = Number(playerYaw.toFixed(3));
     saveState.cameraYaw = Number(cameraYaw.toFixed(3));
+    lastSavedPosX = playerPos.x;
+    lastSavedPosZ = playerPos.z;
     saveState.lastSavedAt = saveGameData(saveState);
+    hudStateVersion += 1;
+
+    let effectiveReason: SaveMilestoneReason = pendingMilestone;
+    if (
+      explicitReason &&
+      MILESTONE_PRIORITY[explicitReason] > MILESTONE_PRIORITY[effectiveReason]
+    ) {
+      effectiveReason = explicitReason;
+    }
+    pendingMilestone = 'minor';
+
     const regName = currentInterior
       ? currentInterior.name
       : getRegionAt(playerPos.x, playerPos.z).name;
-    callbacks.onSaveChange?.(structuredClone(saveState), regName, immediate);
+    callbacks.onSaveChange?.(structuredClone(saveState), regName, effectiveReason);
     return saveState.lastSavedAt;
   };
 
@@ -1855,6 +2266,7 @@ export function mountBunnyburrowEngine(
     const q = RIVER_QUESTS.find((item) => item.id === questId);
     if (!q) return;
     saveState.boating.completedRiverQuests.push(questId);
+    markMilestone('quest_complete');
     saveState.carrots += q.carrotReward;
     if (q.unlockPaint && !saveState.boating.unlockedPaints.includes(q.unlockPaint)) {
       saveState.boating.unlockedPaints.push(q.unlockPaint);
@@ -2327,6 +2739,7 @@ export function mountBunnyburrowEngine(
     const q = QUESTS.find((item) => item.id === questId);
     if (!q) return false;
     saveState.completedQuests.push(questId);
+    markMilestone('quest_complete');
     if (saveState.trackedGoalId === questId) {
       saveState.trackedGoalId = null;
     }
@@ -2713,6 +3126,7 @@ export function mountBunnyburrowEngine(
 
     spendCost(q.cost);
     saveState.completedQuests.push(q.id);
+    markMilestone('quest_complete');
     if (saveState.trackedGoalId === q.id) {
       saveState.trackedGoalId = null;
     }
@@ -2736,6 +3150,7 @@ export function mountBunnyburrowEngine(
       title: leveledUp ? `${q.title} · Level ${saveState.level}!` : `${q.title} Complete!`,
       subtitle: `${q.completionMessage} (+${q.xpReward} XP · +${q.scoreReward} pts)`,
     });
+    recordCompletedActivity('quest', `auto_quest_${q.id}`);
     persistProgress(true);
   };
 
@@ -2803,6 +3218,7 @@ export function mountBunnyburrowEngine(
         : `${order.title} Delivered!`,
       subtitle: `+${xpEarned} XP · +${scoreEarned} pts · Fresh slip pinned!`,
     });
+    recordCompletedActivity('order', `auto_order_${order.id}`);
     persistProgress(true);
     pushHudSnapshot(false);
     return true;
@@ -2870,6 +3286,7 @@ export function mountBunnyburrowEngine(
         : `Delivered ${count} ${count === 1 ? 'Order' : 'Orders'}!`,
       subtitle: `+${totalXp} XP · +${totalScore} pts · Fresh slips pinned!`,
     });
+    recordCompletedActivity('order', 'active_order');
     persistProgress(true);
     pushHudSnapshot(false);
     return { count, xp: totalXp, score: totalScore };
@@ -2993,8 +3410,10 @@ export function mountBunnyburrowEngine(
     if (def.id === 'baby_splash') {
       saveState.boating.islandBabyRescued = true;
     }
+    worldEnv.setFarmHutCount(babyBunnies.getFarmHutCount());
     boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
     const totalRescued = saveState.rescuedBabies.length;
+    const movedToFarmHut = totalRescued > MAX_DOWNTOWN_BABIES;
 
     bunny.triggerActionAnim('wish');
     bunnyAudio.playBabyRescue();
@@ -3005,7 +3424,9 @@ export function mountBunnyburrowEngine(
     emitToast({
       kind: 'rescue',
       title: `Rescued ${def.name}! ${totalRescued} / ${BABY_BUNNIES.length}`,
-      subtitle: `${def.personality} · +40 XP${leveledUp ? ` · Level ${saveState.level}!` : ''}`,
+      subtitle: movedToFarmHut
+        ? `${def.name} hopped to the cozy Farm Bunny Hut! · +40 XP${leveledUp ? ` · Level ${saveState.level}!` : ''}`
+        : `${def.personality} · +40 XP${leveledUp ? ` · Level ${saveState.level}!` : ''}`,
     });
 
     // Quest: "Find 3 Lost Baby Bunnies" auto-completes at 3 rescues
@@ -3016,6 +3437,7 @@ export function mountBunnyburrowEngine(
       !saveState.completedQuests.includes(find3Quest.id)
     ) {
       saveState.completedQuests.push(find3Quest.id);
+      markMilestone('quest_complete');
       if (saveState.trackedGoalId === find3Quest.id) {
         saveState.trackedGoalId = null;
       }
@@ -3108,6 +3530,7 @@ export function mountBunnyburrowEngine(
       !saveState.completedQuests.includes(find3Costumes.id)
     ) {
       saveState.completedQuests.push(find3Costumes.id);
+      markMilestone('quest_complete');
       if (saveState.trackedGoalId === find3Costumes.id) {
         saveState.trackedGoalId = null;
       }
@@ -3651,7 +4074,97 @@ export function mountBunnyburrowEngine(
         title: 'Upgraded the Sunbeam Sandcastle!',
         subtitle: 'Added new turrets & pennants to the tower! +1 Clover · +32 XP',
       });
+    } else if (spot.id === 'farm_tractor') {
+      saveState.carrots += 4;
+      speedBuffTimer = Math.max(speedBuffTimer, 20);
+      awardXp(30, true);
+      awardScore(115);
+      emitToast({
+        kind: 'quest',
+        title: 'TOOT-TOOT! Red Farm Tractor Revved!',
+        subtitle: 'Turbo barnyard zoomies (20s) · +4 Carrots · +30 XP',
+      });
+    } else if (spot.id === 'border_alpine_gazebo') {
+      saveState.clovers += 1;
+      speedBuffTimer = Math.max(speedBuffTimer, 22);
+      awardXp(36, true);
+      awardScore(135);
+      emitToast({
+        kind: 'quest',
+        title: 'Alpine Summit Wind Bell Chimed!',
+        subtitle: 'Crisp mountain air boost (22s) · +1 Clover · +36 XP',
+      });
+    } else if (spot.id === 'border_crystal_shrine') {
+      saveState.goldenCarrots += 1;
+      awardXp(40, true);
+      awardScore(150);
+      emitToast({
+        kind: 'golden',
+        title: 'Northrim Crystal Shrine Attuned!',
+        subtitle: 'Shimmering prism resonance! +1 Golden Carrot · +40 XP',
+      });
+    } else if (spot.id === 'border_koi_pagoda') {
+      saveState.berries += 3;
+      saveState.clovers += 1;
+      awardXp(34, true);
+      awardScore(130);
+      emitToast({
+        kind: 'quest',
+        title: 'Orchard Koi Pagoda Gong Rung!',
+        subtitle: 'Peaceful blossoms drifted down! +3 Berries · +1 Clover · +34 XP',
+      });
+    } else if (spot.id === 'border_kite_cliffs') {
+      verticalVel = 12.2;
+      isGrounded = false;
+      speedBuffTimer = Math.max(speedBuffTimer, 24);
+      awardXp(35, true);
+      awardScore(130);
+      emitToast({
+        kind: 'quest',
+        title: 'Kite Meadow Cliffs Updraft!',
+        subtitle: 'Windswept super-hop & 24s breeze boost! +35 XP',
+      });
+    } else if (spot.id === 'border_sunbeam_lighthouse') {
+      saveState.carrots += 5;
+      speedBuffTimer = Math.max(speedBuffTimer, 24);
+      awardXp(38, true);
+      awardScore(145);
+      emitToast({
+        kind: 'quest',
+        title: 'Sunbeam Lighthouse Beacon Lit!',
+        subtitle: 'Golden beam swept the bay! +5 Carrots · 24s Sprint Boost · +38 XP',
+      });
+    } else if (spot.id === 'border_sun_circle') {
+      saveState.clovers += 2;
+      awardXp(38, true);
+      awardScore(140);
+      emitToast({
+        kind: 'quest',
+        title: 'Standing Stones Sun-Circle Awakened!',
+        subtitle: 'Ancient meadow warmth glowed! +2 Clovers · +38 XP',
+      });
+    } else if (spot.id === 'border_meteor_crater') {
+      saveState.mushrooms += 3;
+      saveState.goldenCarrots += 1;
+      awardXp(42, true);
+      awardScore(160);
+      emitToast({
+        kind: 'golden',
+        title: 'Stardust Meteor Gem Touched!',
+        subtitle: 'Cosmic sparkle shower! +1 Golden Carrot · +3 Mushrooms · +42 XP',
+      });
+    } else if (spot.id === 'border_redwood_lookout') {
+      saveState.apples += 3;
+      saveState.berries += 2;
+      awardXp(36, true);
+      awardScore(135);
+      emitToast({
+        kind: 'quest',
+        title: 'Redwood Rim Spyglass View!',
+        subtitle: 'Spotted hidden valley glades! +3 Apples · +2 Berries · +36 XP',
+      });
     }
+    recordCompletedActivity(spot.id === 'farm_tractor' ? 'farm' : 'explore', `auto_spot_${spot.id}`);
     persistProgress(false);
     pushHudSnapshot(false);
   };
@@ -3670,7 +4183,7 @@ export function mountBunnyburrowEngine(
       getTerrainHeight(proj.x, proj.z) + 1.6,
       proj.z,
       'golden_carrot',
-      14,
+      14 + lvl * 2,
     );
     // Actually animate the player's 3D bunny using the Baby Bunny Playground slide & swing set!
     if (proj.id === 'bunny_playground' && !currentInterior && !boatsSystem.getActiveBoat()) {
@@ -3685,30 +4198,38 @@ export function mountBunnyburrowEngine(
         baseZ: proj.z,
       };
     }
+    const tierUpg = proj.levelUpgrades.find((u) => u.level === lvl);
     const rideMsg =
-      proj.id === 'bunny_playground' && playgroundRide?.mode === 'swing'
+      tierUpg?.interactBonusMsg ??
+      (proj.id === 'bunny_playground' && playgroundRide?.mode === 'swing'
         ? 'Wheee! Your bunny swung high on the playground swing!'
-        : proj.interactMessage;
+        : proj.interactMessage);
     if (rem <= 0) {
       activityCooldowns.set(cdKey, 24);
-      const bonusXp = 16 + lvl * 6;
-      const bonusScore = 40 + lvl * 15;
-      speedBuffTimer = Math.max(speedBuffTimer, 18 + lvl * 4);
+      const bonusXp = 16 + lvl * 8;
+      const bonusScore = 40 + lvl * 22;
+      speedBuffTimer = Math.max(speedBuffTimer, 18 + lvl * 5);
       if (proj.id === 'orchard_cider_press') {
-        saveState.apples += 1 + (lvl >= 3 ? 1 : 0);
+        saveState.apples += 1 + Math.floor(lvl / 2);
+      }
+      if (lvl >= 4) {
+        saveState.carrots += lvl >= 5 ? 5 : 3;
+      }
+      if (lvl >= 5) {
+        saveState.clovers += 1;
       }
       awardScore(bonusScore);
       awardXp(bonusXp, true);
       emitToast({
-        kind: 'quest',
-        title: `${proj.name} (Lv ${lvl})`,
-        subtitle: `${rideMsg} (+${bonusXp} XP · Sprint Boost!)`,
+        kind: lvl >= 5 ? 'golden' : 'quest',
+        title: `${proj.name} (Lv.${lvl}${tierUpg ? ` · ${tierUpg.title}` : ''})`,
+        subtitle: `${rideMsg} (+${bonusXp} XP${lvl >= 5 ? ' · +5 Carrots · +1 Clover' : lvl >= 4 ? ' · +3 Carrots' : ''} · Sprint Boost!)`,
       });
       persistProgress(false);
     } else {
       emitToast({
         kind: 'info',
-        title: proj.name,
+        title: `${proj.name} (Lv.${lvl})`,
         subtitle: `${rideMsg} (Bonus ready in ${Math.ceil(rem)}s)`,
       });
     }
@@ -4101,24 +4622,31 @@ export function mountBunnyburrowEngine(
         },
         execute: () => {
           bunny.triggerActionAnim('wish');
+          const wellLvl = Math.max(1, saveState.projectLevels?.wishing_fountain ?? 1);
+          const wellDef = VILLAGE_PROJECTS.find((p) => p.id === 'wishing_fountain');
+          const wellTier = wellDef?.levelUpgrades.find((u) => u.level === wellLvl);
           if (wishingWellCooldown <= 0) {
             wishingWellCooldown = 35;
-            speedBuffTimer = Math.max(speedBuffTimer, 30);
+            const boostSec = 26 + wellLvl * 5;
+            const wishXp = 35 + wellLvl * 10;
+            const wishScore = 75 + wellLvl * 20;
+            speedBuffTimer = Math.max(speedBuffTimer, boostSec);
+            if (wellLvl >= 4) saveState.carrots += wellLvl >= 5 ? 5 : 3;
             bunnyAudio.playCrystalChime();
-            collectibles.spawnEffectBurst(0, getTerrainHeight(0, -7) + 1.6, -7, 'golden_carrot', 18);
-            awardScore(90);
-            awardXp(45, true);
+            collectibles.spawnEffectBurst(0, getTerrainHeight(0, -7) + 1.6, -7, 'golden_carrot', 18 + wellLvl * 2);
+            awardScore(wishScore);
+            awardXp(wishXp, true);
             emitToast({
               kind: 'golden',
-              title: 'Starlight Wish Granted!',
-              subtitle: '+45 XP · +90 pts · 30s Golden Sprint Boost!',
+              title: `Starlight Wish Granted! (Lv.${wellLvl})`,
+              subtitle: `${wellTier ? `${wellTier.interactBonusMsg} · ` : ''}+${wishXp} XP · ${boostSec}s Sprint Boost!`,
             });
             persistProgress(false);
           } else {
             bunnyAudio.playCozyChime();
             emitToast({
               kind: 'info',
-              title: 'Starlight Wishing Well',
+              title: `Starlight Wishing Well (Lv.${wellLvl})`,
               subtitle: `The waters sparkle softly! Next wish ready in ${Math.ceil(wishingWellCooldown)}s.`,
             });
           }
@@ -4405,7 +4933,136 @@ export function mountBunnyburrowEngine(
       }
     }
 
-    // 8 Buttercup Meadows & Map Outskirts interactive outdoor activity structures
+    // Buttercup Farm Bunny Hut (cozy home for rescued bunnies #21+)
+    const dFarmHut = Math.hypot(playerPos.x - FARM_BUNNY_HUT_POS.x, playerPos.z - FARM_BUNNY_HUT_POS.z);
+    if (dFarmHut <= 4.6) {
+      const hutCount = babyBunnies.getFarmHutCount();
+      const cdRem = activityCooldowns.get('farm_bunny_hut') ?? 0;
+      addCandidate(dFarmHut, 0.85, {
+        info: {
+          id: 'farm_bunny_hut',
+          kind: 'farm_bunny_hut',
+          label:
+            hutCount > 0
+              ? `Visit Farm Bunny Hut (${hutCount} ${hutCount === 1 ? 'bunny' : 'bunnies'} inside!)`
+              : `Farm Bunny Hut (Rescued bunnies #${MAX_DOWNTOWN_BABIES + 1}+ live here!)`,
+          actionShort: hutCount > 0 ? 'Wave at Bunny Hut' : 'Peek Inside Hut',
+          description:
+            hutCount > 0
+              ? 'Cozy countryside retreat for your rescued farm bunnies'
+              : `First ${MAX_DOWNTOWN_BABIES} rescued bunnies live downtown; the rest move here!`,
+          canAct: true,
+        },
+        execute: () => {
+          bunny.triggerActionAnim('wish');
+          worldEnv.triggerFarmHutWave();
+          const names = babyBunnies.getFarmHutBunnyNames();
+          if (names.length === 0) {
+            bunnyAudio.playCozyChime();
+            emitToast({
+              kind: 'info',
+              title: 'Cozy Farm Bunny Hut',
+              subtitle: `Once you rescue more than ${MAX_DOWNTOWN_BABIES} babies, new rescues move in here so Downtown stays spacious!`,
+            });
+          } else if (cdRem <= 0) {
+            activityCooldowns.set('farm_bunny_hut', 22);
+            const bonusCarrots = Math.min(8, 2 + Math.floor(names.length / 3));
+            const bonusXp = 22 + Math.min(30, names.length * 2);
+            saveState.carrots += bonusCarrots;
+            awardXp(bonusXp, true);
+            awardScore(bonusXp * 3);
+            bunnyAudio.playBabyRescue();
+            collectibles.spawnEffectBurst(
+              FARM_BUNNY_HUT_POS.x,
+              getTerrainHeight(FARM_BUNNY_HUT_POS.x, FARM_BUNNY_HUT_POS.z) + 1.8,
+              FARM_BUNNY_HUT_POS.z,
+              'golden_carrot',
+              16,
+            );
+            const sample = names.slice(0, 4).join(', ');
+            emitToast({
+              kind: 'rescue',
+              title: `Bunny Hut Cheer! (${names.length} Residents)`,
+              subtitle: `${sample}${names.length > 4 ? ` +${names.length - 4} more` : ''} waved from the porch! +${bonusCarrots} Carrots · +${bonusXp} XP`,
+            });
+            recordCompletedActivity('farm', 'auto_farm_hut');
+            persistProgress(false);
+          } else {
+            bunnyAudio.playCozyChime();
+            emitToast({
+              kind: 'info',
+              title: `Farm Bunny Hut (${names.length} Residents)`,
+              subtitle: `Snuggling with hay & carrots! Next treat gift in ${Math.ceil(cdRem)}s.`,
+            });
+          }
+          pushHudSnapshot(false);
+        },
+      });
+    }
+
+    // Buttercup Farm Mini-Game 1: Golden Egg Scramble
+    const dEggGame = Math.hypot(playerPos.x - FARM_EGG_GAME_POS.x, playerPos.z - FARM_EGG_GAME_POS.z);
+    if (dEggGame <= 3.6) {
+      addCandidate(dEggGame, 0.9, {
+        info: {
+          id: 'farm_egg_game',
+          kind: 'farm_egg_game',
+          label: farmMiniGames.getActiveKind() === 'egg_scramble'
+            ? 'Restart Golden Egg Scramble'
+            : 'Golden Egg Scramble (40s Farm Mini-Game)',
+          actionShort: 'Play Egg Scramble',
+          description: 'Collect 10 glowing farm eggs before time runs out!',
+          canAct: true,
+        },
+        execute: () => {
+          if (activeTrialRuntime) {
+            activeTrialRuntime = null;
+            worldEnv.setActiveTrial(null, 0);
+          }
+          farmMiniGames.startEggScramble();
+          bunnyAudio.playBell();
+          emitToast({
+            kind: 'trial',
+            title: 'Golden Egg Scramble Started!',
+            subtitle: 'Dash around Buttercup Farm and grab all 10 glowing eggs in 40s!',
+          });
+          pushHudSnapshot(false);
+        },
+      });
+    }
+
+    // Buttercup Farm Mini-Game 2: Sunny Sheep Roundup
+    const dSheepGame = Math.hypot(playerPos.x - FARM_SHEEP_GAME_POS.x, playerPos.z - FARM_SHEEP_GAME_POS.z);
+    if (dSheepGame <= 3.6) {
+      addCandidate(dSheepGame, 0.9, {
+        info: {
+          id: 'farm_sheep_game',
+          kind: 'farm_sheep_game',
+          label: farmMiniGames.getActiveKind() === 'sheep_roundup'
+            ? 'Restart Sunny Sheep Roundup'
+            : 'Sunny Sheep Roundup (50s Herding Challenge)',
+          actionShort: 'Play Sheep Roundup',
+          description: 'Herd 5 golden-halo lambs into the glowing green Barn Pen!',
+          canAct: true,
+        },
+        execute: () => {
+          if (activeTrialRuntime) {
+            activeTrialRuntime = null;
+            worldEnv.setActiveTrial(null, 0);
+          }
+          farmMiniGames.startSheepRoundup();
+          bunnyAudio.playBell();
+          emitToast({
+            kind: 'trial',
+            title: 'Sunny Sheep Roundup Started!',
+            subtitle: 'Guide all 5 golden-halo lambs into the green glowing Barn Pen!',
+          });
+          pushHudSnapshot(false);
+        },
+      });
+    }
+
+    // Buttercup Farm & Outer Borderlands interactive outdoor activity structures
     for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
       const d = Math.hypot(playerPos.x - spot.x, playerPos.z - spot.z);
       if (d <= spot.interactRadius) {
@@ -4495,8 +5152,8 @@ export function mountBunnyburrowEngine(
       });
     }
 
-    // Allow starting fishing via E/Enter on ANY quiet shore when no higher-priority NPC/shop/boat is right next to you
-    if (!fishingRuntime.active && saveState.fishing.hasRod) {
+    // Allow starting fishing via E/Enter on a quiet shoreline ONLY when no other interactable is nearby
+    if (candidates.length === 0 && !fishingRuntime.active && saveState.fishing.hasRod) {
       const shore = findNearbyFishingShore();
       if (shore) {
         addCandidate(3.8, -0.35, {
@@ -5258,20 +5915,82 @@ export function mountBunnyburrowEngine(
     frameId = window.setTimeout(poll, 5);
   };
 
+  // Cached immutable HUD slices: only deep-cloned when state mutates, eliminating
+  // 12x/sec structuredClone GC pauses and MiniMap SVG churn during smooth gameplay!
+  let cachedSliceVersion = -1;
+  let cachedExploredLen = -1;
+  let cachedTrailLen = -1;
+  let cachedCollectedLen = -1;
+  let cachedReadyOrderCount = 0;
+  let cachedSlices: {
+    collectedIds: string[];
+    discoveredLandmarks: string[];
+    completedQuests: string[];
+    befriendedNpcs: string[];
+    rescuedBabies: string[];
+    unlockedCostumes: string[];
+    builtProjects: SaveData['builtProjects'];
+    projectLevels: SaveData['projectLevels'];
+    openedLandChests: string[];
+    brigadeUpgrades: SaveData['brigadeUpgrades'];
+    garden: SaveData['garden'];
+    boating: SaveData['boating'];
+    fishing: SaveData['fishing'];
+    exploredCells: string[];
+    trailPoints: SaveData['trailPoints'];
+    activeOrder: SaveData['activeOrder'];
+    bestTrialTimes: SaveData['bestTrialTimes'];
+  } | null = null;
+
   const pushHudSnapshot = (isSprinting: boolean) => {
     const region = currentInterior
       ? { id: currentInterior.region, name: currentInterior.name }
       : getRegionAt(playerPos.x, playerPos.z);
 
-    const boardChoices = createOrderBoardChoices(saveState.ordersCompleted);
-    const readyOrderCount = boardChoices.filter((o) => canAffordCost(o.cost)).length;
-    worldEnv.setOrderBoardReady(readyOrderCount > 0);
-    const canBuildAnyProject = VILLAGE_PROJECTS.some(
-      (p) => !saveState.builtProjects.includes(p.id) && canAffordCost(p.cost),
-    );
-    villageProjects.setCanBuild(canBuildAnyProject);
+    const stateChanged =
+      !cachedSlices ||
+      cachedSliceVersion !== hudStateVersion ||
+      cachedExploredLen !== saveState.exploredCells.length ||
+      cachedTrailLen !== saveState.trailPoints.length ||
+      cachedCollectedLen !== saveState.collectedIds.length;
 
-    const resolvedNearby = resolveNearbyInteraction(readyOrderCount);
+    if (stateChanged) {
+      cachedSliceVersion = hudStateVersion;
+      cachedExploredLen = saveState.exploredCells.length;
+      cachedTrailLen = saveState.trailPoints.length;
+      cachedCollectedLen = saveState.collectedIds.length;
+
+      const boardChoices = createOrderBoardChoices(saveState.ordersCompleted);
+      cachedReadyOrderCount = boardChoices.filter((o) => canAffordCost(o.cost)).length;
+      worldEnv.setOrderBoardReady(cachedReadyOrderCount > 0);
+      const canBuildAnyProject = VILLAGE_PROJECTS.some(
+        (p) => !saveState.builtProjects.includes(p.id) && canAffordCost(p.cost),
+      );
+      villageProjects.setCanBuild(canBuildAnyProject);
+
+      cachedSlices = {
+        collectedIds: [...saveState.collectedIds],
+        discoveredLandmarks: [...saveState.discoveredLandmarks],
+        completedQuests: [...saveState.completedQuests],
+        befriendedNpcs: [...saveState.befriendedNpcs],
+        rescuedBabies: [...saveState.rescuedBabies],
+        unlockedCostumes: [...saveState.unlockedCostumes],
+        builtProjects: [...saveState.builtProjects],
+        projectLevels: { ...(saveState.projectLevels ?? {}) },
+        openedLandChests: [...(saveState.openedLandChests ?? [])],
+        brigadeUpgrades: { ...saveState.brigadeUpgrades },
+        garden: structuredClone(saveState.garden),
+        boating: structuredClone(saveState.boating),
+        fishing: structuredClone(saveState.fishing),
+        exploredCells: [...saveState.exploredCells],
+        trailPoints: [...saveState.trailPoints],
+        activeOrder: saveState.activeOrder ? { ...saveState.activeOrder } : null,
+        bestTrialTimes: { ...saveState.bestTrialTimes },
+      };
+    }
+
+    const slices = cachedSlices!;
+    const resolvedNearby = resolveNearbyInteraction(cachedReadyOrderCount);
     const nearbyInteractable: HudSnapshot['nearbyInteractable'] = resolvedNearby?.info ?? null;
 
     const trackedGoal = resolveTrackedGoal();
@@ -5294,6 +6013,9 @@ export function mountBunnyburrowEngine(
         }
       : null;
 
+    const nearbyShore = fishingRuntime.active ? null : findNearbyFishingShore();
+    const sunflowerBonus = isFullSunflowerGarden(saveState.garden, Date.now());
+
     callbacks.onHudUpdate({
       slotId: saveState.slotId,
       slotName: saveState.slotName,
@@ -5315,39 +6037,36 @@ export function mountBunnyburrowEngine(
       apples: saveState.apples,
       ordersCompleted: saveState.ordersCompleted,
       trialsCompleted: saveState.trialsCompleted,
-      collectedIds: [...saveState.collectedIds],
+      collectedIds: slices.collectedIds,
       collectedCount: saveState.collectedIds.length,
       totalCollectibles: WORLD_LAYOUT.collectibles.length,
-      discoveredLandmarks: [...saveState.discoveredLandmarks],
-      completedQuests: [...saveState.completedQuests],
-      befriendedNpcs: [...saveState.befriendedNpcs],
+      discoveredLandmarks: slices.discoveredLandmarks,
+      completedQuests: slices.completedQuests,
+      befriendedNpcs: slices.befriendedNpcs,
       npcPositions: npcs.getPositions(),
-      rescuedBabies: [...saveState.rescuedBabies],
+      rescuedBabies: slices.rescuedBabies,
       babyMapStates: babyBunnies.getMapStates(
         saveState.exploredCells,
         saveState.discoveredLandmarks,
       ),
-      unlockedCostumes: [...saveState.unlockedCostumes],
+      unlockedCostumes: slices.unlockedCostumes,
       brigadeBestScore: saveState.brigadeBestScore,
       brigadeStartingSquad:
         2 +
         saveState.rescuedBabies.length +
         (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
-        (isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0),
-      builtProjects: [...saveState.builtProjects],
-      projectLevels: { ...(saveState.projectLevels ?? {}) },
-      openedLandChests: [...(saveState.openedLandChests ?? [])],
-      brigadeUpgrades: { ...saveState.brigadeUpgrades },
-      garden: structuredClone(saveState.garden),
-      boating: structuredClone(saveState.boating),
-      fishing: structuredClone(saveState.fishing),
+        (sunflowerBonus ? 1 : 0),
+      builtProjects: slices.builtProjects,
+      projectLevels: slices.projectLevels,
+      openedLandChests: slices.openedLandChests,
+      brigadeUpgrades: slices.brigadeUpgrades,
+      garden: slices.garden,
+      boating: slices.boating,
+      fishing: slices.fishing,
       activeFishing: getActiveFishingSnapshot(),
       fishingHotspots: fishingVisuals.getHotspotPins(),
-      canFishHere: Boolean(!fishingRuntime.active && findNearbyFishingShore()),
-      nearWaterLabel: (() => {
-        const sh = findNearbyFishingShore();
-        return sh ? sh.label : null;
-      })(),
+      canFishHere: Boolean(nearbyShore),
+      nearWaterLabel: nearbyShore ? nearbyShore.label : null,
       activeBoat: currentInterior ? null : boatsSystem.getHudState(),
       activeRiverRace: activeRiverRaceRuntime
         ? {
@@ -5366,17 +6085,20 @@ export function mountBunnyburrowEngine(
           }
         : null,
       isSwimming,
-      sunflowerBrigadeBonus: isFullSunflowerGarden(saveState.garden, Date.now()),
+      sunflowerBrigadeBonus: sunflowerBonus,
       hideAndSeekWins: saveState.hideAndSeekWins,
       eventsCompleted: saveState.eventsCompleted,
       activeHideAndSeek: worldEvents.getHideAndSeekState(),
       activeWorldEvent: worldEvents.getActiveWorldEvent(),
       nextEventInSec: worldEvents.getNextEventInSec(),
-      exploredCells: [...saveState.exploredCells],
-      trailPoints: [...saveState.trailPoints],
-      activeOrder: saveState.activeOrder ? { ...saveState.activeOrder } : null,
-      bestTrialTimes: { ...saveState.bestTrialTimes },
+      exploredCells: slices.exploredCells,
+      trailPoints: slices.trailPoints,
+      activeOrder: slices.activeOrder,
+      bestTrialTimes: slices.bestTrialTimes,
       activeTrial,
+      activeFarmMiniGame: farmMiniGames.getHud(),
+      farmHutCount: babyBunnies.getFarmHutCount(),
+      downtownBabyCount: babyBunnies.getDowntownCount(),
       trackedGoal,
       nearbyInteractable: fishingRuntime.active ? null : nearbyInteractable,
       isSprinting,
@@ -6117,6 +6839,7 @@ export function mountBunnyburrowEngine(
             title: `${course.name} Cleared in ${finishSec}s!`,
             subtitle: `${isNewBest ? 'New Record! · ' : ''}+${xpPts} XP · +${scorePts} pts`,
           });
+          recordCompletedActivity('trial', `auto_trial_${course.id}`);
           persistProgress(true);
         } else if (activeTrialRuntime.timeLeft <= 0) {
           const name = activeTrialRuntime.course.name;
@@ -6691,40 +7414,41 @@ export function mountBunnyburrowEngine(
                 if (fishingRuntime.fishThrashing) {
                   fishingRuntime.thrashTimer =
                     style === 'gentle'
-                      ? 0.55 + Math.random() * 0.3
+                      ? 0.65 + Math.random() * 0.35
                       : style === 'darter'
-                        ? 0.7 + Math.random() * 0.4
-                        : 0.9 + Math.random() * 0.45;
-                  // Subtle sweet-spot shift on livelier fish so keeping it in the green feels dynamic & fun
-                  if (style !== 'gentle') {
-                    const minC = Math.max(0.36, halfZone + 0.16);
-                    const maxC = Math.min(0.64, 0.8 - halfZone);
-                    fishingRuntime.greenZoneTargetCenter =
-                      minC + Math.random() * Math.max(0.04, maxC - minC);
-                  }
+                        ? 0.8 + Math.random() * 0.45
+                        : 1.05 + Math.random() * 0.5;
+                  // Lively sweet-spot drift so players actively balance the fluid gauge
+                  const minC = Math.max(0.3, halfZone + 0.14);
+                  const maxC = Math.min(0.7, 0.82 - halfZone);
+                  const spread = style === 'gentle' ? 0.55 : 1.0;
+                  const targetBand = 0.5 + (Math.random() - 0.5) * (maxC - minC) * spread;
+                  fishingRuntime.greenZoneTargetCenter = Math.max(minC, Math.min(maxC, targetBand));
                   fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, style === 'heavy');
                 } else {
                   fishingRuntime.thrashTimer =
                     style === 'gentle'
-                      ? 1.45 + Math.random() * 0.45
+                      ? 1.35 + Math.random() * 0.45
                       : style === 'darter'
-                        ? 1.05 + Math.random() * 0.45
-                        : 1.2 + Math.random() * 0.45;
-                  if (style === 'darter') {
-                    const minC = Math.max(0.38, halfZone + 0.18);
-                    const maxC = Math.min(0.62, 0.78 - halfZone);
+                        ? 0.95 + Math.random() * 0.45
+                        : 1.15 + Math.random() * 0.45;
+                  if (style !== 'gentle') {
+                    const minC = Math.max(0.32, halfZone + 0.15);
+                    const maxC = Math.min(0.68, 0.8 - halfZone);
                     fishingRuntime.greenZoneTargetCenter =
-                      minC + Math.random() * Math.max(0.04, maxC - minC);
+                      minC + Math.random() * Math.max(0.06, maxC - minC);
                   }
                 }
               }
 
-              // Smoothly glide the green sweet spot toward its target center
+              // Smoothly glide the green sweet spot toward its target center with a subtle organic sway
               const curCenter = (fishingRuntime.greenZoneMin + fishingRuntime.greenZoneMax) * 0.5;
-              const nextCenter =
-                curCenter + (fishingRuntime.greenZoneTargetCenter - curCenter) * Math.min(1, dt * 1.9);
-              fishingRuntime.greenZoneMin = Math.max(0.18, nextCenter - halfZone);
-              fishingRuntime.greenZoneMax = Math.min(0.81, nextCenter + halfZone);
+              const swayTarget =
+                fishingRuntime.greenZoneTargetCenter +
+                Math.sin(elapsed * (style === 'darter' ? 2.1 : 1.35)) * (style === 'gentle' ? 0.02 : 0.045);
+              const nextCenter = curCenter + (swayTarget - curCenter) * Math.min(1, dt * 2.2);
+              fishingRuntime.greenZoneMin = Math.max(0.16, nextCenter - halfZone);
+              fishingRuntime.greenZoneMax = Math.min(0.82, nextCenter + halfZone);
 
               // Spawn lively surface wake ripples while the fish is surging
               if (fishingRuntime.fishThrashing) {
@@ -6736,19 +7460,31 @@ export function mountBunnyburrowEngine(
               }
 
               const fight = fishingRuntime.hookedFightStrength;
-              const rodEaseFactor = 0.85 + rod.tensionEase * 0.15;
-              // Holding pushes the gauge pointer clockwise; releasing eases it counterclockwise.
-              // When the fish surges/thrashes, it adds extra pull upward so the player feathers hold/release!
-              const surgePush = fishingRuntime.fishThrashing
-                ? (style === 'heavy' ? 0.28 : style === 'darter' ? 0.22 : 0.12) * (0.72 + fight * 0.45)
+              const rodEaseFactor = 0.86 + rod.tensionEase * 0.14;
+              // Fluid momentum-driven tension physics: holding accelerates upward smoothly, releasing lets water drag glide it back,
+              // while organic fish waves and surges add lively tugs so feathering the reel feels tactile and game-like!
+              const wavePull =
+                (Math.sin(elapsed * (style === 'darter' ? 5.2 : style === 'heavy' ? 2.9 : 3.6)) * 0.24 +
+                  Math.cos(elapsed * 1.9) * 0.14) *
+                (0.55 + fight * 0.55);
+              const surgeAccel = fishingRuntime.fishThrashing
+                ? (style === 'heavy' ? 0.72 : style === 'darter' ? 0.58 : 0.3) * (0.72 + fight * 0.48)
                 : 0;
-              if (fishingRuntime.actionHeld) {
-                const climbRate = (0.54 + surgePush) / Math.max(0.95, rod.tensionEase * 0.92);
-                fishingRuntime.reelTension = Math.min(1, fishingRuntime.reelTension + climbRate * dt);
-              } else {
-                // Releasing drops the pointer back smoothly; slight fish tug resists a bit during heavy surges
-                const fallRate = Math.max(0.28, 0.58 * rodEaseFactor - surgePush * 0.42);
-                fishingRuntime.reelTension = Math.max(0, fishingRuntime.reelTension - fallRate * dt);
+              const holdAccel = fishingRuntime.actionHeld
+                ? (1.72 + surgeAccel) / Math.max(0.95, rod.tensionEase * 0.94)
+                : -(1.56 * rodEaseFactor) + surgeAccel * 0.45;
+              const totalAccel = holdAccel + wavePull;
+              fishingRuntime.reelTensionVel += totalAccel * dt;
+              // Smooth viscous damping keeps motion silky & controllable (never rigid or twitchy)
+              fishingRuntime.reelTensionVel *= Math.exp(-3.6 * dt);
+              fishingRuntime.reelTensionVel = Math.max(-1.05, Math.min(1.05, fishingRuntime.reelTensionVel));
+              fishingRuntime.reelTension += fishingRuntime.reelTensionVel * dt;
+              if (fishingRuntime.reelTension < 0) {
+                fishingRuntime.reelTension = 0;
+                fishingRuntime.reelTensionVel = Math.max(0, -fishingRuntime.reelTensionVel * 0.22);
+              } else if (fishingRuntime.reelTension > 1) {
+                fishingRuntime.reelTension = 1;
+                fishingRuntime.reelTensionVel = Math.min(0, -fishingRuntime.reelTensionVel * 0.22);
               }
 
               // Check if pointer is inside the green sweet spot!
@@ -6758,9 +7494,10 @@ export function mountBunnyburrowEngine(
               fishingRuntime.inGreenZone = inGreen;
 
               if (inGreen) {
+                // Longer, richer mini-game fight (~5–12s depending on fish fight style & rod)
                 const greenReelRate =
-                  (style === 'gentle' ? 0.44 : style === 'heavy' ? 0.34 : 0.39) *
-                  (0.92 + rod.tensionEase * 0.12);
+                  (style === 'gentle' ? 0.175 : style === 'heavy' ? 0.105 : 0.132) *
+                  (0.92 + rod.tensionEase * 0.1);
                 fishingRuntime.reelProgress = Math.min(
                   1,
                   fishingRuntime.reelProgress + greenReelRate * dt,
@@ -6768,33 +7505,35 @@ export function mountBunnyburrowEngine(
                 fishingRuntime.reelTickCooldown -= dt;
                 if (fishingRuntime.reelTickCooldown <= 0) {
                   bunnyAudio.playFishReelTick(fishingRuntime.reelTension);
-                  fishingRuntime.reelTickCooldown = 0.115;
+                  fishingRuntime.reelTickCooldown = 0.135;
                 }
-                fishingRuntime.statusMessage = 'In the green — reeling in!';
+                fishingRuntime.statusMessage = fishingRuntime.fishThrashing
+                  ? 'Fish surging — hold steady!'
+                  : 'In the green — reeling in!';
               } else if (fishingRuntime.reelTension >= 0.84) {
                 fishingRuntime.statusMessage = 'Release — too tight!';
               } else if (fishingRuntime.reelTension < fishingRuntime.greenZoneMin) {
-                if (fishingRuntime.reelTension < 0.14) {
-                  fishingRuntime.reelProgress = Math.max(0.02, fishingRuntime.reelProgress - dt * 0.035);
+                if (fishingRuntime.reelTension < 0.12) {
+                  fishingRuntime.reelProgress = Math.max(0.02, fishingRuntime.reelProgress - dt * 0.025);
                 } else {
-                  fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + dt * 0.035);
+                  fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + dt * 0.018);
                 }
                 fishingRuntime.statusMessage = 'Hold to climb into green';
               } else {
                 // Narrow buffer between green max and red danger zone
-                fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + dt * 0.05);
+                fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + dt * 0.024);
                 fishingRuntime.statusMessage = 'Ease off back to green';
               }
 
               if (fishingRuntime.reelTension >= 0.94) {
                 fishingRuntime.overTensionTimer += dt;
-                if (fishingRuntime.overTensionTimer >= 1.15) {
+                if (fishingRuntime.overTensionTimer >= 1.55) {
                   bunnyAudio.playFishEscape();
                   resetFishingToReady('Line snapped — stay in the green');
                   pushHudSnapshot(false);
                 }
               } else {
-                fishingRuntime.overTensionTimer = Math.max(0, fishingRuntime.overTensionTimer - dt * 2.2);
+                fishingRuntime.overTensionTimer = Math.max(0, fishingRuntime.overTensionTimer - dt * 2.0);
               }
 
               // Species-distinct lateral darting & pulling motion in the water!
@@ -6894,12 +7633,72 @@ export function mountBunnyburrowEngine(
       }
 
       materials.setTime(elapsed);
+      if (!currentInterior && farmMiniGames.isActive()) {
+        farmMiniGames.update(
+          elapsed,
+          dt,
+          playerPos,
+          (kind, count, total) => {
+            bunnyAudio.playCloverCollect();
+            collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.9, playerPos.z, 'golden_carrot', 10);
+            emitToast({
+              kind: 'carrot',
+              title:
+                kind === 'egg_scramble'
+                  ? `Golden Egg ${count}/${total}!`
+                  : `Lamb Herded ${count}/${total}!`,
+              subtitle:
+                kind === 'egg_scramble'
+                  ? 'Keep dashing for the remaining eggs!'
+                  : 'Baa-rilliant! Guide the remaining lambs to the pen!',
+            });
+            pushHudSnapshot(isSprinting);
+          },
+          (result) => {
+            if (result.won) {
+              const bestKey = `farm_${result.kind}`;
+              const finishSec = Number(result.elapsedSec.toFixed(1));
+              const prevBest = saveState.bestTrialTimes[bestKey];
+              const isNewBest = prevBest === undefined || finishSec < prevBest;
+              if (isNewBest) {
+                saveState.bestTrialTimes[bestKey] = finishSec;
+              }
+              const xpPts = result.kind === 'sheep_roundup' ? 85 : 70;
+              const scorePts = result.kind === 'sheep_roundup' ? 240 : 200;
+              saveState.carrots += 8;
+              saveState.goldenCarrots += 1;
+              awardScore(scorePts);
+              awardXp(xpPts, true);
+              bunny.triggerActionAnim('wish');
+              bunnyAudio.playQuestComplete();
+              emitToast({
+                kind: 'trial',
+                title: `${result.kind === 'egg_scramble' ? 'Egg Scramble' : 'Sheep Roundup'} Won in ${finishSec}s!`,
+                subtitle: `${isNewBest ? 'New Record! · ' : ''}+1 Golden Carrot · +8 Carrots · +${xpPts} XP`,
+              });
+              recordCompletedActivity(
+                'farm',
+                result.kind === 'egg_scramble' ? 'auto_farm_egg' : 'auto_farm_sheep',
+              );
+              persistProgress(true);
+            } else {
+              emitToast({
+                kind: 'info',
+                title: `${result.kind === 'egg_scramble' ? 'Egg Scramble' : 'Sheep Roundup'} Time Up (${result.progress}/${result.total})`,
+                subtitle: 'Walk back to the farm sign anytime to play again!',
+              });
+            }
+            pushHudSnapshot(false);
+          },
+        );
+      }
       worldEnv.update(elapsed, dt, horizSpeed, (bx, by, bz) => {
         if (!currentInterior) {
           reactiveWorld.spawnLeafBurst(bx, by, bz, 6);
         }
       });
       interiors.update(elapsed, saveState.completedQuests);
+      seasonalDecor.update(elapsed);
 
       const targetFov = activeBoat
         ? boatBoostActive
@@ -6919,14 +7718,42 @@ export function mountBunnyburrowEngine(
       sunLight.target.position.copy(playerPos);
 
       hudAccumulator += dt;
-      if (hudAccumulator >= 0.08) {
+      const hudInterval =
+        fishingRuntime.active && (fishingRuntime.phase === 'reeling' || fishingRuntime.phase === 'charging')
+          ? 0.032
+          : fishingRuntime.active || activeRiverRaceRuntime || activeTrialRuntime || farmMiniGames.isActive()
+            ? 0.055
+            : 0.16;
+      if (hudAccumulator >= hudInterval) {
         hudAccumulator = 0;
         pushHudSnapshot(isSprinting);
       }
       autoSaveAccumulator += dt;
-      if (autoSaveAccumulator >= 12) {
+      if (autoSaveAccumulator >= 25) {
         autoSaveAccumulator = 0;
-        persistProgress(false);
+        const movedDist = Math.hypot(
+          playerPos.x - lastSavedPosX,
+          playerPos.z - lastSavedPosZ,
+        );
+        // Save local position only when the bunny actually moved (never dirty Firestore when idle!)
+        if (movedDist >= 2.5) {
+          saveState.playerPos = {
+            x: Number(playerPos.x.toFixed(2)),
+            y: Number(playerPos.y.toFixed(2)),
+            z: Number(playerPos.z.toFixed(2)),
+          };
+          saveState.playerYaw = Number(playerYaw.toFixed(3));
+          saveState.cameraYaw = Number(cameraYaw.toFixed(3));
+          lastSavedPosX = playerPos.x;
+          lastSavedPosZ = playerPos.z;
+          saveState.lastSavedAt = saveGameData(saveState);
+          if (movedDist >= 18) {
+            const regName = currentInterior
+              ? currentInterior.name
+              : getRegionAt(playerPos.x, playerPos.z).name;
+            callbacks.onSaveChange?.(structuredClone(saveState), regName, 'minor');
+          }
+        }
       }
     }
 
@@ -7025,6 +7852,8 @@ export function mountBunnyburrowEngine(
 
     collectibles.markCollected(saveState.collectedIds);
     babyBunnies.syncRescued(saveState.rescuedBabies);
+    worldEnv.setFarmHutCount(babyBunnies.getFarmHutCount());
+    farmMiniGames.cancel();
     costumeBubbles.syncUnlocked(new Set(saveState.unlockedCostumes));
     villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
     worldEnv.setOpenedLandChests(saveState.openedLandChests);
@@ -7034,6 +7863,9 @@ export function mountBunnyburrowEngine(
     bunny.applyAppearance(saveState.appearance);
     bunnyAudio.updateSettings(saveState.settings);
     saveGameData(saveState);
+    hudStateVersion += 1;
+    lastSavedPosX = playerPos.x;
+    lastSavedPosZ = playerPos.z;
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
     camera.position.copy(_desiredCamPos);
     camera.lookAt(_camTarget);
@@ -7075,6 +7907,22 @@ export function mountBunnyburrowEngine(
     setTrackedGoal: (goalId: string | null) => {
       saveState.trackedGoalId = goalId;
       persistProgress(false);
+      pushHudSnapshot(false);
+    },
+    cycleNextGoal: () => {
+      saveState.trackedGoalId = null;
+      const prevCat = currentAutoGoalCategory;
+      const prevId = currentAutoGoalId ?? undefined;
+      if (prevId) {
+        recentAutoGoalIds = [prevId, ...recentAutoGoalIds.filter((x) => x !== prevId)].slice(0, 6);
+      }
+      rotateAutoGoal(prevCat, prevId);
+      saveRotatorState();
+      bunnyAudio.playCozyChime();
+      pushHudSnapshot(false);
+    },
+    cancelFarmMiniGame: () => {
+      farmMiniGames.cancel();
       pushHudSnapshot(false);
     },
     triggerJump: () => {
@@ -7177,6 +8025,7 @@ export function mountBunnyburrowEngine(
           : `Built ${def.name}!`,
         subtitle: `${def.perkLabel} (+${def.xpReward} XP · +${def.scoreReward} pts)`,
       });
+      recordCompletedActivity('project', `auto_proj_${projectId}_1`);
       persistProgress(true);
       pushHudSnapshot(false);
       return true;
@@ -7201,20 +8050,23 @@ export function mountBunnyburrowEngine(
           getTerrainHeight(def.x, def.z) + 2.0,
           def.z,
           'golden_carrot',
-          26,
+          26 + nextLvl * 4,
         );
       }
-      const upgXp = Math.round(def.xpReward * (nextLvl === 2 ? 0.8 : 1.15));
-      const upgScore = Math.round(def.scoreReward * (nextLvl === 2 ? 0.8 : 1.15));
+      const mult = nextLvl === 2 ? 0.8 : nextLvl === 3 ? 1.1 : nextLvl === 4 ? 1.45 : 1.9;
+      const upgXp = Math.round(def.xpReward * mult);
+      const upgScore = Math.round(def.scoreReward * mult);
+      const tierInfo = def.levelUpgrades.find((u) => u.level === nextLvl);
       awardScore(upgScore);
       const leveledUp = awardXp(upgXp, true);
       emitToast({
-        kind: 'quest',
+        kind: nextLvl >= 5 ? 'golden' : 'quest',
         title: leveledUp
-          ? `Upgraded ${def.name} to Lv ${nextLvl}! · Level ${saveState.level}!`
-          : `Upgraded ${def.name} to Lv ${nextLvl}!`,
-        subtitle: `New ${nextLvl === 2 ? 'Lantern & Blossom' : 'Grand Starlight Crown'} decor added! (+${upgXp} XP)`,
+          ? `${def.name} Lv.${nextLvl}: ${tierInfo?.title ?? 'Upgraded'}! · Level ${saveState.level}!`
+          : `${def.name} Lv.${nextLvl}: ${tierInfo?.title ?? 'Upgraded'}!`,
+        subtitle: `${tierInfo?.teaser ?? 'Brand-new upgrade added!'} (+${upgXp} XP)`,
       });
+      recordCompletedActivity('project', `auto_proj_${projectId}_${nextLvl}`);
       persistProgress(true);
       pushHudSnapshot(false);
       return true;
@@ -7464,7 +8316,7 @@ export function mountBunnyburrowEngine(
       applyLoadedSave(nextSave);
     },
     saveNow: () => {
-      const ts = persistProgress(true);
+      const ts = persistProgress(false, 'manual');
       pushHudSnapshot(false);
       return ts;
     },
@@ -7484,12 +8336,23 @@ export function mountBunnyburrowEngine(
       }
     },
     triggerSqueak,
+    getSeasonalDecorPreference: () => seasonalDecor.getPreference(),
+    setSeasonalDecorPreference: (pref: SeasonalDecorPreference) =>
+      seasonalDecor.setPreference(pref),
     dispose: () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       clearTimeout(welcomeBackTimer);
-      persistProgress(true);
+      // Save position locally on unmount without triggering spurious Firestore writes
+      saveState.playerPos = {
+        x: Number(playerPos.x.toFixed(2)),
+        y: Number(playerPos.y.toFixed(2)),
+        z: Number(playerPos.z.toFixed(2)),
+      };
+      saveState.playerYaw = Number(playerYaw.toFixed(3));
+      saveState.cameraYaw = Number(cameraYaw.toFixed(3));
+      saveState.lastSavedAt = saveGameData(saveState);
 
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
@@ -7508,6 +8371,7 @@ export function mountBunnyburrowEngine(
       bunny.dispose();
       npcs.dispose();
       babyBunnies.dispose();
+      farmMiniGames.dispose();
       costumeBubbles.dispose();
       reactiveWorld.dispose();
       villageProjects.dispose();
@@ -7518,6 +8382,7 @@ export function mountBunnyburrowEngine(
       worldEvents.dispose();
       collectibles.dispose();
       interiors.dispose();
+      seasonalDecor.dispose();
       worldEnv.dispose();
       materials.dispose();
       envRT.dispose();

@@ -22,18 +22,26 @@ import { VillageProjectsModal } from './components/VillageProjectsModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import { auth, onAuthStateChanged, signInWithGoogle, signOutGoogle } from './firebase';
 import {
-  deleteCloudSaveSlot,
-  ensureUserProfile,
-  fetchLeaderboardOnce,
-  listCloudSaveSlots,
-  saveSlotToCloud,
-  setActiveCloudSlotId,
-  subscribeLeaderboard,
-  syncLeaderboardEntry,
+  INITIAL_USER_DOC_META,
+  MAX_CLOUD_SLOTS,
+  UserCloudDocMeta,
+  clearCloudSyncSessionCache,
+  describeSyncError,
+  fetchLeaderboardCached,
+  getCachedLeaderboard,
+  loadUserCloudState,
+  reconcileSameSlotSaves,
+  saveUserCloudState,
+  syncLeaderboardMilestone,
 } from './game/cloudSync';
 import { resolveTouchControlsEnabled, useDeviceInfo } from './game/device';
-import { BunnyburrowEngine, mountBunnyburrowEngine } from './game/engine';
+import { BunnyburrowEngine, SaveMilestoneReason, mountBunnyburrowEngine } from './game/engine';
 import { isFullSunflowerGarden } from './game/garden';
+import {
+  SeasonalDecorPreference,
+  loadSeasonalDecorPreference,
+  resolveEffectiveSeasonTheme,
+} from './game/seasonalDecor';
 import { createDefaultSave, loadSaveData, saveGameData } from './game/storage';
 import {
   ActiveNpcChat,
@@ -86,6 +94,9 @@ export default function App() {
     initialSaveRef.current.appearance,
   );
   const [settings, setSettings] = useState<GameSettings>(initialSaveRef.current.settings);
+  const [seasonalPref, setSeasonalPref] = useState<SeasonalDecorPreference>(() =>
+    loadSeasonalDecorPreference(),
+  );
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
   const [selectedGardenPatchId, setSelectedGardenPatchId] = useState<number | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -107,20 +118,32 @@ export default function App() {
     activeNpcChatRef.current = activeNpcChat;
   }, [activeNpcChat]);
 
-  // Firebase Auth, Multi-Save Slots, & Live Scoreboard
+  // Firebase Auth, Single-Document Cloud Save (up to 5 slots), & On-Demand Cached Scoreboard
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [cloudSlots, setCloudSlots] = useState<CloudSaveSlotMeta[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [syncErrorMsg, setSyncErrorMsg] = useState<string | null>(null);
 
   const userRef = useRef<User | null>(null);
-  const profileReadyRef = useRef<boolean>(false);
-  const cloudSyncTimerRef = useRef<number | null>(null);
+  const userDocMetaRef = useRef<UserCloudDocMeta>({ ...INITIAL_USER_DOC_META });
+  const cloudSlotsRef = useRef<CloudSaveSlotMeta[]>([]);
+  const hasUnsavedChangesRef = useRef<boolean>(false);
+  const autosaveTimerRef = useRef<number | null>(null);
+  const flushInFlightRef = useRef<boolean>(false);
+  const pendingFlushRef = useRef<{ updateLeaderboard: boolean } | null>(null);
+  const lastHiddenAtRef = useRef<number>(0);
+  const lastCloudPullAtRef = useRef<number>(0);
   const lastRegionNameRef = useRef<string>(
     getRegionAt(initialSaveRef.current.playerPos.x, initialSaveRef.current.playerPos.z).name,
   );
+
+  const AUTOSAVE_INTERVAL_MS = 3 * 60 * 1000; // 3 minutes
+  const TAB_RETURN_MIN_AWAY_MS = 25 * 1000; // Pull latest cloud save when returning after >= 25s away
+  const TAB_RETURN_PULL_COOLDOWN_MS = 60 * 1000; // At most 1 background-return read per minute
 
   const deviceInfo = useDeviceInfo();
   const isTouchMode = resolveTouchControlsEnabled(settings.controlScheme, deviceInfo);
@@ -180,12 +203,15 @@ export default function App() {
     activeOrder: initialSaveRef.current.activeOrder,
     bestTrialTimes: initialSaveRef.current.bestTrialTimes,
     activeTrial: null,
+    activeFarmMiniGame: null,
     activeHideAndSeek: null,
     activeWorldEvent: null,
     activeBoat: null,
     activeRiverRace: null,
     activePieFerry: null,
     activeFishing: null,
+    farmHutCount: Math.max(0, initialSaveRef.current.rescuedBabies.length - 20),
+    downtownBabyCount: Math.min(20, initialSaveRef.current.rescuedBabies.length),
     fishingHotspots: [],
     canFishHere: false,
     nearWaterLabel: null,
@@ -199,55 +225,167 @@ export default function App() {
     lastSavedAt: initialSaveRef.current.lastSavedAt,
   }));
 
-  const pushSaveToCloudNow = useCallback(
-    async (u: User, save: SaveData, regionName: string, overrideBestScore?: number) => {
+  const updateLocalSlotsPreview = useCallback((save: SaveData, regionName: string) => {
+    const levelInfo = getLevelInfo(save.xp, save.rescuedBabies.length);
+    const updatedMeta: CloudSaveSlotMeta = {
+      slotId: save.slotId,
+      slotName: save.slotName,
+      score: save.score,
+      level: levelInfo.level,
+      xp: save.xp,
+      regionName,
+      carrots: save.carrots,
+      clovers: save.clovers,
+      completedQuestsCount: save.completedQuests.length,
+      furColor: save.appearance.furColor,
+      updatedAtMs: save.lastSavedAt || Date.now(),
+      saveData: save,
+    };
+    const nextSlots = [
+      updatedMeta,
+      ...cloudSlotsRef.current.filter((s) => s.slotId !== save.slotId),
+    ].slice(0, MAX_CLOUD_SLOTS);
+    cloudSlotsRef.current = nextSlots;
+    setCloudSlots(nextSlots);
+  }, []);
+
+  const applyCloudSaveLocally = useCallback((nextSave: SaveData) => {
+    engineRef.current?.loadSave(nextSave);
+    saveGameData(nextSave);
+    setAppearance(nextSave.appearance);
+    setSettings(nextSave.settings);
+  }, []);
+
+  const flushUserDocToCloud = useCallback(
+    async (
+      u: User,
+      save: SaveData,
+      regionName: string,
+      options?: {
+        updateLeaderboard?: boolean;
+        slotsOverride?: CloudSaveSlotMeta[];
+        forceOverwrite?: boolean;
+      },
+    ): Promise<boolean> => {
+      if (flushInFlightRef.current) {
+        // Never drop a milestone/level-up save while another write is in flight — queue it!
+        pendingFlushRef.current = {
+          updateLeaderboard: Boolean(
+            pendingFlushRef.current?.updateLeaderboard || options?.updateLeaderboard,
+          ),
+        };
+        return false;
+      }
+
+      flushInFlightRef.current = true;
       setSyncStatus('syncing');
+
       let saveOk = false;
-      let boardOk = false;
+      let errMessage: string | null = null;
+      let saveToPersist = save;
+      let slotsToUse = options?.slotsOverride ?? cloudSlotsRef.current;
 
       try {
-        if (!profileReadyRef.current) {
-          await ensureUserProfile(u);
-          profileReadyRef.current = true;
+        // Self-recover if initial cloud load failed earlier so Sync Now / level-ups always work
+        if (!userDocMetaRef.current.loaded) {
+          const loaded = await loadUserCloudState(u, true);
+          userDocMetaRef.current = loaded.meta;
+          lastCloudPullAtRef.current = Date.now();
+          if (loaded.slots.length > 0 && !options?.slotsOverride) {
+            slotsToUse = loaded.slots;
+          }
+          if (!options?.forceOverwrite && loaded.activeSave && loaded.activeSave.slotId === save.slotId) {
+            const reconciled = reconcileSameSlotSaves(save, loaded.activeSave);
+            saveToPersist = reconciled.merged;
+            if (reconciled.shouldApplyLocally) {
+              applyCloudSaveLocally(reconciled.merged);
+            }
+          }
         }
-        await saveSlotToCloud(u.uid, save, regionName);
+
+        const res = await saveUserCloudState(
+          u,
+          saveToPersist,
+          slotsToUse,
+          regionName,
+          userDocMetaRef.current,
+          { forceOverwrite: options?.forceOverwrite },
+        );
+        userDocMetaRef.current = res.meta;
+        cloudSlotsRef.current = res.slots;
+        setCloudSlots(res.slots);
+        if (
+          !options?.forceOverwrite &&
+          (res.reconciledSave.xp > saveToPersist.xp || res.reconciledSave.score > saveToPersist.score)
+        ) {
+          applyCloudSaveLocally(res.reconciledSave);
+        }
+        hasUnsavedChangesRef.current = false;
         saveOk = true;
-        setCloudSlots((prev) => {
-          const exists = prev.some((s) => s.slotId === save.slotId);
-          const updatedMeta: CloudSaveSlotMeta = {
-            slotId: save.slotId,
-            slotName: save.slotName,
-            score: save.score,
-            level: save.level,
-            xp: save.xp,
-            regionName,
-            carrots: save.carrots,
-            clovers: save.clovers,
-            completedQuestsCount: save.completedQuests.length,
-            furColor: save.appearance.furColor,
-            updatedAtMs: Date.now(),
-            saveData: save,
-          };
-          if (!exists) return [updatedMeta, ...prev];
-          return prev
-            .map((s) => (s.slotId === save.slotId ? updatedMeta : s))
-            .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-        });
-      } catch {
-        // Keep local save intact and still sync leaderboard below
+      } catch (err) {
+        errMessage = describeSyncError(err);
+        // Keep local save intact and leave dirty flag set for retry
       }
 
-      try {
-        await syncLeaderboardEntry(u, save, true, overrideBestScore);
-        boardOk = true;
-      } catch {
-        // Logged via handleFirestoreError
+      if (options?.updateLeaderboard && saveOk) {
+        try {
+          await syncLeaderboardMilestone(u, saveToPersist, true);
+          const cached = getCachedLeaderboard();
+          if (cached) {
+            setLeaderboard(cached.entries);
+          }
+        } catch {
+          // Logged via handleFirestoreError
+        }
       }
 
-      setSyncStatus(saveOk && boardOk ? 'synced' : 'error');
+      flushInFlightRef.current = false;
+      setSyncStatus(saveOk ? 'synced' : 'error');
+      setSyncErrorMsg(saveOk ? null : errMessage);
+
+      // Drain any queued milestone save (e.g. rapid back-to-back level-up) immediately
+      const queued = pendingFlushRef.current;
+      if (queued && userRef.current && userRef.current.uid === u.uid) {
+        pendingFlushRef.current = null;
+        const latest = engineRef.current?.getSaveData();
+        if (latest) {
+          void flushUserDocToCloud(u, latest, lastRegionNameRef.current, {
+            updateLeaderboard: queued.updateLeaderboard,
+          });
+        }
+      }
+
+      return saveOk;
     },
-    [],
+    [applyCloudSaveLocally],
   );
+
+  const resetAutosaveTimer = useCallback(() => {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    if (!userRef.current) return;
+
+    const scheduleNext = () => {
+      autosaveTimerRef.current = window.setTimeout(async () => {
+        autosaveTimerRef.current = null;
+        const u = userRef.current;
+        if (!u) return;
+        if (hasUnsavedChangesRef.current) {
+          const latest = engineRef.current?.getSaveData();
+          if (latest) {
+            await flushUserDocToCloud(u, latest, lastRegionNameRef.current);
+          }
+        }
+        if (userRef.current) {
+          scheduleNext();
+        }
+      }, AUTOSAVE_INTERVAL_MS);
+    };
+
+    scheduleNext();
+  }, [AUTOSAVE_INTERVAL_MS, flushUserDocToCloud]);
 
   // Mount Three.js Engine
   useEffect(() => {
@@ -316,205 +454,264 @@ export default function App() {
         setActiveToast(null);
         setActiveCostumeUnlock(event);
       },
-      onSaveChange: (save, regionName, immediate) => {
+      onSaveChange: (save, regionName, reason: SaveMilestoneReason) => {
         lastRegionNameRef.current = regionName;
+        hasUnsavedChangesRef.current = true;
         const currentUser = userRef.current;
         if (!currentUser) return;
 
-        if (immediate) {
-          if (cloudSyncTimerRef.current !== null) {
-            window.clearTimeout(cloudSyncTimerRef.current);
-            cloudSyncTimerRef.current = null;
-          }
-          void pushSaveToCloudNow(currentUser, save, regionName);
-          return;
-        }
+        updateLocalSlotsPreview(save, regionName);
 
-        if (cloudSyncTimerRef.current === null) {
-          cloudSyncTimerRef.current = window.setTimeout(() => {
-            cloudSyncTimerRef.current = null;
-            const u = userRef.current;
-            const latest = engineRef.current?.getSaveData();
-            if (u && latest) {
-              void pushSaveToCloudNow(u, latest, lastRegionNameRef.current);
-            }
-          }, 4000);
+        // Immediate Firestore save ONLY on big milestones (level-up, brand-new fish species,
+        // side/river/fishing quest completed) or explicit manual Save Now click.
+        const isMajorMilestone =
+          reason === 'level_up' || reason === 'new_fish' || reason === 'quest_complete';
+        if (isMajorMilestone || reason === 'manual') {
+          resetAutosaveTimer();
+          void flushUserDocToCloud(currentUser, save, regionName, {
+            updateLeaderboard: isMajorMilestone,
+          });
         }
       },
     });
     engineRef.current = engine;
 
     return () => {
-      if (cloudSyncTimerRef.current !== null) {
-        window.clearTimeout(cloudSyncTimerRef.current);
-        cloudSyncTimerRef.current = null;
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
       }
       engine.dispose();
       engineRef.current = null;
     };
-  }, [pushSaveToCloudNow]);
+  }, [flushUserDocToCloud, resetAutosaveTimer, updateLocalSlotsPreview]);
 
-  // Firebase Auth & Live Scoreboard Subscription
-  useEffect(() => {
-    let unsubLeaderboard: (() => void) | null = null;
-
-    const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
-      userRef.current = nextUser;
-      profileReadyRef.current = false;
-      setUser(nextUser);
-      setAuthLoading(false);
-
-      if (unsubLeaderboard) {
-        unsubLeaderboard();
-        unsubLeaderboard = null;
-      }
-
-      if (!nextUser) {
-        setCloudSlots([]);
-        setLeaderboard([]);
-        setSyncStatus('idle');
-        return;
-      }
-
-      unsubLeaderboard = subscribeLeaderboard(
-        (entries) => setLeaderboard(entries),
-        () => {},
-      );
-
-      setSlotsLoading(true);
+  /**
+   * Two-way, anti-downlevel cloud reconciliation (1 Firestore read, 0–1 write).
+   * Used on sign-in, when returning to an already-open tab after playing on another device,
+   * and when clicking "Sync Now".
+   */
+  const pullAndReconcileFromCloud = useCallback(
+    async (
+      u: User,
+      options?: {
+        forcePush?: boolean;
+        updateLeaderboard?: boolean;
+        notifyIfPulled?: boolean;
+      },
+    ): Promise<boolean> => {
+      if (flushInFlightRef.current) return false;
       setSyncStatus('syncing');
 
       const localNow = engineRef.current?.getSaveData() ?? initialSaveRef.current;
       const localRegion = getRegionAt(localNow.playerPos.x, localNow.playerPos.z).name;
 
-      // Publish live scoreboard entry immediately on sign-in so friends appear right away
-      let boardSynced = false;
-      try {
-        await syncLeaderboardEntry(nextUser, localNow, true);
-        boardSynced = true;
-      } catch {
-        // Logged via handleFirestoreError
-      }
+      let synced = false;
+      let errMessage: string | null = null;
 
-      let saveSynced = false;
       try {
-        const preferredSlotId = await ensureUserProfile(nextUser);
-        profileReadyRef.current = true;
-        const slots = await listCloudSaveSlots(nextUser.uid);
+        const loaded = await loadUserCloudState(u, true);
+        if (userRef.current?.uid !== u.uid) return false;
 
-        if (slots.length === 0) {
-          await saveSlotToCloud(nextUser.uid, localNow, localRegion);
-          saveSynced = true;
-          const refreshed = await listCloudSaveSlots(nextUser.uid);
-          setCloudSlots(refreshed);
+        userDocMetaRef.current = loaded.meta;
+        cloudSlotsRef.current = loaded.slots;
+        setCloudSlots(loaded.slots);
+        lastCloudPullAtRef.current = Date.now();
+
+        if (!loaded.activeSave) {
+          // Brand-new cloud account: seed single users/{uid} doc once with local progress
+          synced = await flushUserDocToCloud(u, localNow, localRegion, {
+            updateLeaderboard: options?.updateLeaderboard,
+          });
         } else {
-          const preferred =
-            slots.find((s) => s.slotId === preferredSlotId) ?? slots[0];
-          const bestAcrossSlots = slots.reduce((max, s) => Math.max(max, s.score), localNow.score);
-          const sameSlot = localNow.slotId === preferred.slotId;
-          const shouldKeepLocal =
-            (sameSlot &&
-              (localNow.score > preferred.score ||
-                localNow.xp > preferred.xp ||
-                (localNow.score === preferred.score &&
-                  localNow.lastSavedAt > preferred.updatedAtMs + 2000))) ||
-            (!sameSlot && localNow.score > bestAcrossSlots);
+          // Progress-preserving smart merge: NEVER lets a lower-level device downlevel a higher-level device!
+          const reconciled = reconcileSameSlotSaves(localNow, loaded.activeSave);
+          const mergedRegion = getRegionAt(
+            reconciled.merged.playerPos.x,
+            reconciled.merged.playerPos.z,
+          ).name;
 
-          if (shouldKeepLocal) {
-            const toUpload = sameSlot ? localNow : { ...localNow, slotId: preferred.slotId };
-            await saveSlotToCloud(nextUser.uid, toUpload, localRegion);
-            saveSynced = true;
-            try {
-              await syncLeaderboardEntry(nextUser, toUpload, true, bestAcrossSlots);
-              boardSynced = true;
-            } catch {
-              // Logged via handleFirestoreError
+          if (reconciled.shouldApplyLocally) {
+            applyCloudSaveLocally(reconciled.merged);
+            updateLocalSlotsPreview(reconciled.merged, mergedRegion);
+            if (options?.notifyIfPulled && reconciled.cloudWasAhead) {
+              const lvl = getLevelInfo(
+                reconciled.merged.xp,
+                reconciled.merged.rescuedBabies.length,
+              ).level;
+              setActiveToast({
+                id: `cloud_pull_${Date.now()}`,
+                kind: 'info',
+                title: `Synced from Other Device · Lv.${lvl}`,
+                subtitle: `${reconciled.merged.score.toLocaleString()} pts loaded safely!`,
+                createdAt: Date.now(),
+              });
             }
-            const refreshed = await listCloudSaveSlots(nextUser.uid);
-            setCloudSlots(refreshed);
+          }
+
+          const needsCloudWrite =
+            options?.forcePush || reconciled.shouldPushToCloud || loaded.migratedFromLegacy;
+
+          if (needsCloudWrite) {
+            synced = await flushUserDocToCloud(u, reconciled.merged, mergedRegion, {
+              slotsOverride: loaded.slots,
+              updateLeaderboard: options?.updateLeaderboard,
+            });
           } else {
-            saveSynced = true;
-            setCloudSlots(slots);
-            engineRef.current?.loadSave(preferred.saveData);
-            saveGameData(preferred.saveData);
-            setAppearance(preferred.saveData.appearance);
-            setSettings(preferred.saveData.settings);
-            try {
-              await syncLeaderboardEntry(nextUser, preferred.saveData, true, bestAcrossSlots);
-              boardSynced = true;
-            } catch {
-              // Logged via handleFirestoreError
+            hasUnsavedChangesRef.current = false;
+            synced = true;
+            if (options?.updateLeaderboard) {
+              try {
+                await syncLeaderboardMilestone(u, reconciled.merged, true);
+                const cached = getCachedLeaderboard();
+                if (cached) setLeaderboard(cached.entries);
+              } catch {
+                // Logged via handleFirestoreError
+              }
             }
           }
         }
-      } catch {
-        // Gracefully fall back to local storage if network is temporarily unavailable
+      } catch (err) {
+        errMessage = describeSyncError(err);
+      }
+
+      if (!flushInFlightRef.current) {
+        setSyncStatus(synced ? 'synced' : 'error');
+        setSyncErrorMsg(synced ? null : errMessage);
+      }
+      return synced;
+    },
+    [applyCloudSaveLocally, flushUserDocToCloud, updateLocalSlotsPreview],
+  );
+
+  // Firebase Auth: Load single users/{uid} doc ONCE on sign-in & reconcile safely without ever downleveling
+  useEffect(() => {
+    let cancelled = false;
+    const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
+      if (cancelled) return;
+      userRef.current = nextUser;
+      setUser(nextUser);
+      setAuthLoading(false);
+
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+
+      userDocMetaRef.current = { ...INITIAL_USER_DOC_META };
+      pendingFlushRef.current = null;
+
+      if (!nextUser) {
+        cloudSlotsRef.current = [];
+        hasUnsavedChangesRef.current = false;
+        clearCloudSyncSessionCache();
+        setCloudSlots([]);
+        setLeaderboard([]);
+        setSyncStatus('idle');
+        setSyncErrorMsg(null);
+        return;
+      }
+
+      setSlotsLoading(true);
+      try {
+        await pullAndReconcileFromCloud(nextUser);
       } finally {
-        setSlotsLoading(false);
-        setSyncStatus(saveSynced && boardSynced ? 'synced' : 'error');
+        if (!cancelled) {
+          setSlotsLoading(false);
+          if (userRef.current) {
+            resetAutosaveTimer();
+          }
+        }
       }
     });
 
     return () => {
+      cancelled = true;
       unsubAuth();
-      if (unsubLeaderboard) unsubLeaderboard();
-    };
-  }, []);
-
-  // Flush pending cloud save & scoreboard update when backgrounding tab / locking phone
-  useEffect(() => {
-    const flushToCloud = () => {
-      const u = userRef.current;
-      const latest = engineRef.current?.getSaveData();
-      if (!u || !latest) return;
-      if (cloudSyncTimerRef.current !== null) {
-        window.clearTimeout(cloudSyncTimerRef.current);
-        cloudSyncTimerRef.current = null;
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
       }
-      void pushSaveToCloudNow(u, latest, lastRegionNameRef.current);
+    };
+  }, [pullAndReconcileFromCloud, resetAutosaveTimer]);
+
+  // Tab Hide/Close: flush dirty changes. Tab Return (after >= 25s away): pull latest from other device!
+  useEffect(() => {
+    const flushIfDirty = () => {
+      const u = userRef.current;
+      if (!u || !hasUnsavedChangesRef.current) return;
+      const latest = engineRef.current?.getSaveData();
+      if (!latest) return;
+      resetAutosaveTimer();
+      void flushUserDocToCloud(u, latest, lastRegionNameRef.current);
     };
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        flushToCloud();
+        lastHiddenAtRef.current = Date.now();
+        flushIfDirty();
+      } else if (document.visibilityState === 'visible') {
+        const u = userRef.current;
+        if (!u) return;
+        const now = Date.now();
+        const awayMs = lastHiddenAtRef.current > 0 ? now - lastHiddenAtRef.current : 0;
+        const sinceLastPull = now - lastCloudPullAtRef.current;
+        if (awayMs >= TAB_RETURN_MIN_AWAY_MS && sinceLastPull >= TAB_RETURN_PULL_COOLDOWN_MS) {
+          void pullAndReconcileFromCloud(u, { notifyIfPulled: true });
+        }
       }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('pagehide', flushToCloud);
+    window.addEventListener('pagehide', flushIfDirty);
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('pagehide', flushToCloud);
+      window.removeEventListener('pagehide', flushIfDirty);
     };
-  }, [pushSaveToCloudNow]);
+  }, [
+    TAB_RETURN_MIN_AWAY_MS,
+    TAB_RETURN_PULL_COOLDOWN_MS,
+    flushUserDocToCloud,
+    pullAndReconcileFromCloud,
+    resetAutosaveTimer,
+  ]);
+
+  const handleLoadLeaderboard = useCallback(async (forceRefresh = false) => {
+    if (!userRef.current) return;
+    const cached = getCachedLeaderboard();
+    if (!forceRefresh && cached) {
+      setLeaderboard(cached.entries);
+    }
+    setLeaderboardLoading(!cached || forceRefresh);
+    try {
+      const entries = await fetchLeaderboardCached(forceRefresh);
+      setLeaderboard(entries);
+    } catch {
+      // Keep cached entries if network fails
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }, []);
 
   const handleManualCloudSync = useCallback(async () => {
     const u = userRef.current;
-    const latest = engineRef.current?.getSaveData();
-    if (!u || !latest) return;
-    await pushSaveToCloudNow(u, latest, lastRegionNameRef.current);
-    try {
-      const [refreshedSlots, freshBoard] = await Promise.all([
-        listCloudSaveSlots(u.uid),
-        fetchLeaderboardOnce(),
-      ]);
-      setCloudSlots(refreshedSlots);
-      setLeaderboard(freshBoard);
-    } catch {
-      // Keep current state if refresh fails
-    }
-  }, [pushSaveToCloudNow]);
+    if (!u) return;
+    resetAutosaveTimer();
+    await pullAndReconcileFromCloud(u, {
+      forcePush: true,
+      updateLeaderboard: true,
+      notifyIfPulled: true,
+    });
+    await handleLoadLeaderboard(true);
+  }, [handleLoadLeaderboard, pullAndReconcileFromCloud, resetAutosaveTimer]);
 
-  // Pause movement physics when a modal is open & refresh scoreboard when opening board modal
+  // Pause movement physics when a modal is open (never re-fetch user doc on menu switches!)
   useEffect(() => {
     engineRef.current?.setPaused(activeModal !== 'none');
     if (activeModal !== 'none') {
       setActiveNpcChat(null);
     }
-    if (activeModal === 'board' && userRef.current) {
-      void handleManualCloudSync();
-    }
-  }, [activeModal, handleManualCloudSync]);
+  }, [activeModal]);
 
   // Auto-expire single HUD toast cleanly
   useEffect(() => {
@@ -564,12 +761,8 @@ export default function App() {
   };
 
   const handleSaveNow = () => {
+    // engine.saveNow() triggers onSaveChange with reason='manual', which flushes once to cloud
     engineRef.current?.saveNow();
-    const u = userRef.current;
-    const current = engineRef.current?.getSaveData();
-    if (u && current) {
-      void pushSaveToCloudNow(u, current, lastRegionNameRef.current);
-    }
   };
 
   const handleResetProgress = () => {
@@ -581,7 +774,8 @@ export default function App() {
     setActiveCostumeUnlock(null);
     const u = userRef.current;
     if (u) {
-      void pushSaveToCloudNow(u, fresh, 'Cloverfield Village');
+      resetAutosaveTimer();
+      void flushUserDocToCloud(u, fresh, 'Cloverfield Village', { forceOverwrite: true });
     }
   };
 
@@ -615,8 +809,10 @@ export default function App() {
     const latest = engineRef.current?.getSaveData();
     if (u && latest) {
       try {
-        await saveSlotToCloud(u.uid, latest, lastRegionNameRef.current);
-        await syncLeaderboardEntry(u, latest, false);
+        if (hasUnsavedChangesRef.current) {
+          await flushUserDocToCloud(u, latest, lastRegionNameRef.current);
+        }
+        await syncLeaderboardMilestone(u, latest, false);
       } catch {
         // Ignore network errors during sign-out
       }
@@ -629,39 +825,41 @@ export default function App() {
     if (!u) return;
     const current = engineRef.current?.getSaveData();
     if (current) {
-      await saveSlotToCloud(u.uid, current, lastRegionNameRef.current);
+      updateLocalSlotsPreview(current, lastRegionNameRef.current);
     }
-    const target = cloudSlots.find((s) => s.slotId === slotId);
+    const target = cloudSlotsRef.current.find((s) => s.slotId === slotId);
     if (!target) return;
 
-    await setActiveCloudSlotId(u.uid, slotId);
-    engineRef.current?.loadSave(target.saveData);
-    saveGameData(target.saveData);
-    setAppearance(target.saveData.appearance);
-    setSettings(target.saveData.settings);
-    await syncLeaderboardEntry(u, target.saveData, true);
-    const refreshed = await listCloudSaveSlots(u.uid);
-    setCloudSlots(refreshed);
+    const targetSave: SaveData = { ...target.saveData, lastSavedAt: Date.now() };
+    engineRef.current?.loadSave(targetSave);
+    saveGameData(targetSave);
+    setAppearance(targetSave.appearance);
+    setSettings(targetSave.settings);
+    resetAutosaveTimer();
+    await flushUserDocToCloud(u, targetSave, target.regionName, {
+      updateLeaderboard: true,
+      slotsOverride: cloudSlotsRef.current,
+    });
   };
 
   const handleCreateSlot = async (slotName: string) => {
     const u = userRef.current;
-    if (!u) return;
+    if (!u || cloudSlotsRef.current.length >= MAX_CLOUD_SLOTS) return;
     const current = engineRef.current?.getSaveData();
     if (current) {
-      await saveSlotToCloud(u.uid, current, lastRegionNameRef.current);
+      updateLocalSlotsPreview(current, lastRegionNameRef.current);
     }
     const newSlotId = `slot_${Date.now().toString(36)}`;
     const freshSave = createDefaultSave(newSlotId, slotName.trim().slice(0, 40));
-    await setActiveCloudSlotId(u.uid, newSlotId);
-    await saveSlotToCloud(u.uid, freshSave, 'Cloverfield Village');
     engineRef.current?.loadSave(freshSave);
     saveGameData(freshSave);
     setAppearance(freshSave.appearance);
     setSettings(freshSave.settings);
-    await syncLeaderboardEntry(u, freshSave, true);
-    const refreshed = await listCloudSaveSlots(u.uid);
-    setCloudSlots(refreshed);
+    resetAutosaveTimer();
+    await flushUserDocToCloud(u, freshSave, 'Cloverfield Village', {
+      updateLeaderboard: true,
+      slotsOverride: cloudSlotsRef.current,
+    });
   };
 
   const handleRenameSlot = async (slotId: string, newName: string) => {
@@ -671,38 +869,63 @@ export default function App() {
     if (!clean) return;
     const current = engineRef.current?.getSaveData();
     if (current && current.slotId === slotId) {
-      const updated = { ...current, slotName: clean };
+      const updated = { ...current, slotName: clean, lastSavedAt: Date.now() };
       engineRef.current?.loadSave(updated);
       saveGameData(updated);
-      await saveSlotToCloud(u.uid, updated, lastRegionNameRef.current);
-      await syncLeaderboardEntry(u, updated, true);
+      resetAutosaveTimer();
+      await flushUserDocToCloud(u, updated, lastRegionNameRef.current, {
+        updateLeaderboard: true,
+        slotsOverride: cloudSlotsRef.current,
+      });
     } else {
-      const target = cloudSlots.find((s) => s.slotId === slotId);
-      if (target) {
-        const updated = { ...target.saveData, slotName: clean };
-        await saveSlotToCloud(u.uid, updated, target.regionName);
+      const updatedSlots = cloudSlotsRef.current.map((s) =>
+        s.slotId === slotId
+          ? { ...s, slotName: clean, saveData: { ...s.saveData, slotName: clean } }
+          : s,
+      );
+      cloudSlotsRef.current = updatedSlots;
+      setCloudSlots(updatedSlots);
+      if (current) {
+        resetAutosaveTimer();
+        await flushUserDocToCloud(u, current, lastRegionNameRef.current, {
+          slotsOverride: updatedSlots,
+        });
       }
     }
-    const refreshed = await listCloudSaveSlots(u.uid);
-    setCloudSlots(refreshed);
   };
 
   const handleDeleteSlot = async (slotId: string) => {
     const u = userRef.current;
-    if (!u || cloudSlots.length <= 1) return;
-    await deleteCloudSaveSlot(u.uid, slotId);
-    const remaining = await listCloudSaveSlots(u.uid);
+    if (!u || cloudSlotsRef.current.length <= 1) return;
+    const remaining = cloudSlotsRef.current.filter((s) => s.slotId !== slotId);
+    cloudSlotsRef.current = remaining;
     setCloudSlots(remaining);
+
+    const active = engineRef.current?.getSaveData();
     if (hud.slotId === slotId && remaining.length > 0) {
       const fallback = remaining[0];
-      await setActiveCloudSlotId(u.uid, fallback.slotId);
-      engineRef.current?.loadSave(fallback.saveData);
-      saveGameData(fallback.saveData);
-      setAppearance(fallback.saveData.appearance);
-      setSettings(fallback.saveData.settings);
-      await syncLeaderboardEntry(u, fallback.saveData, true);
+      const fallbackSave: SaveData = { ...fallback.saveData, lastSavedAt: Date.now() };
+      engineRef.current?.loadSave(fallbackSave);
+      saveGameData(fallbackSave);
+      setAppearance(fallbackSave.appearance);
+      setSettings(fallbackSave.settings);
+      resetAutosaveTimer();
+      await flushUserDocToCloud(u, fallbackSave, fallback.regionName, {
+        updateLeaderboard: true,
+        slotsOverride: remaining,
+      });
+    } else if (active) {
+      resetAutosaveTimer();
+      await flushUserDocToCloud(u, active, lastRegionNameRef.current, {
+        slotsOverride: remaining,
+      });
     }
   };
+
+  const handleChangeSeasonalPref = useCallback((next: SeasonalDecorPreference) => {
+    setSeasonalPref(next);
+    engineRef.current?.setSeasonalDecorPreference(next);
+  }, []);
 
   const handleTouchMove = useCallback((x: number, y: number, sprint: boolean) => {
     engineRef.current?.setVirtualMove(x, y, sprint);
@@ -916,6 +1139,8 @@ export default function App() {
           }
           onOpenPause={() => setActiveModal((m) => (m === 'pause' ? 'none' : 'pause'))}
           onTrackGoal={(goalId) => engineRef.current?.setTrackedGoal(goalId)}
+          onCycleNextGoal={() => engineRef.current?.cycleNextGoal()}
+          onCancelFarmMiniGame={() => engineRef.current?.cancelFarmMiniGame()}
         />
       ) : (
         activeModal === 'none' && activeToast && (
@@ -1006,13 +1231,16 @@ export default function App() {
           user={user}
           authLoading={authLoading}
           syncStatus={syncStatus}
+          syncErrorMsg={syncErrorMsg}
           activeSlotId={hud.slotId}
           cloudSlots={cloudSlots}
           slotsLoading={slotsLoading}
           leaderboard={leaderboard}
+          leaderboardLoading={leaderboardLoading}
           hud={hud}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
+          onLoadLeaderboard={handleLoadLeaderboard}
           onSyncNow={handleManualCloudSync}
           onSwitchSlot={handleSwitchSlot}
           onCreateSlot={handleCreateSlot}
@@ -1148,9 +1376,12 @@ export default function App() {
           rescuedCount={hud.rescuedBabies.length}
           brigadeStartingSquad={hud.brigadeStartingSquad}
           settings={settings}
+          seasonalPref={seasonalPref}
+          activeSeasonTheme={resolveEffectiveSeasonTheme(seasonalPref)}
           deviceLabel={deviceInfo.label}
           lastSavedAt={hud.lastSavedAt}
           onUpdateSettings={handleChangeSettings}
+          onChangeSeasonalPref={handleChangeSeasonalPref}
           onOpenBackpack={() => setActiveModal('backpack')}
           onOpenJournal={() => {
             setJournalInitialPage('bunnies');

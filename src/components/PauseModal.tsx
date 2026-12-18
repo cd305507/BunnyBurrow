@@ -7,6 +7,7 @@ import {
   Save,
   Smartphone,
   Sparkles,
+  Trees,
   Trophy,
   Users,
   Volume2,
@@ -15,6 +16,11 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { useState } from 'react';
+import {
+  SeasonalDecorPreference,
+  SeasonalThemeId,
+  getSeasonThemeLabel,
+} from '../game/seasonalDecor';
 import { ControlScheme, GameSettings } from '../game/types';
 import { BABY_BUNNIES } from '../game/worldData';
 
@@ -25,9 +31,12 @@ interface PauseModalProps {
   rescuedCount: number;
   brigadeStartingSquad: number;
   settings: GameSettings;
+  seasonalPref: SeasonalDecorPreference;
+  activeSeasonTheme: SeasonalThemeId;
   deviceLabel: string;
   lastSavedAt: number;
   onUpdateSettings: (next: GameSettings) => void;
+  onChangeSeasonalPref: (next: SeasonalDecorPreference) => void;
   onOpenBackpack: () => void;
   onOpenJournal: () => void;
   onOpenBrigade: () => void;
@@ -45,9 +54,12 @@ export function PauseModal({
   rescuedCount,
   brigadeStartingSquad,
   settings,
+  seasonalPref,
+  activeSeasonTheme,
   deviceLabel,
   lastSavedAt,
   onUpdateSettings,
+  onChangeSeasonalPref,
   onOpenBackpack,
   onOpenJournal,
   onOpenBrigade,
@@ -76,6 +88,12 @@ export function PauseModal({
     { id: 'auto', label: 'Auto' },
     { id: 'touch', label: 'Phone / Touch' },
     { id: 'keyboard', label: 'Computer' },
+  ];
+
+  const seasonalOptions: Array<{ id: SeasonalDecorPreference; label: string }> = [
+    { id: 'auto', label: 'Auto (Dec)' },
+    { id: 'christmas', label: 'Christmas On' },
+    { id: 'none', label: 'Off' },
   ];
 
   return (
@@ -209,6 +227,38 @@ export function PauseModal({
                     className={`rounded-lg py-1.5 text-xs font-extrabold transition-colors ${
                       active
                         ? 'bg-[#2da0e8] text-white shadow-sm'
+                        : 'text-[#446952] hover:bg-white/80'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Holiday & Seasonal Decorations */}
+          <div className="rounded-2xl border-2 border-[#dceee3] bg-white px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trees className="h-4 w-4 text-[#1f8a4c]" />
+                <span className="text-xs font-extrabold">Holiday &amp; Seasonal Decor</span>
+              </div>
+              <span className="text-[11px] font-semibold text-[#476855]">
+                {getSeasonThemeLabel(activeSeasonTheme)}
+              </span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl bg-[#ecf8f0] p-1">
+              {seasonalOptions.map((opt) => {
+                const active = seasonalPref === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeSeasonalPref(opt.id)}
+                    className={`rounded-lg py-1.5 text-xs font-extrabold transition-colors ${
+                      active
+                        ? 'bg-[#1f8a4c] text-white shadow-sm'
                         : 'text-[#446952] hover:bg-white/80'
                     }`}
                   >

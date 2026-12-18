@@ -92,7 +92,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
 
   const width = 500;
   const height = 500;
-  const worldSpan = 440;
+  const worldSpan = 490;
 
   const toX = (wx: number) => width / 2 + (wx / worldSpan) * width;
   const toY = (wz: number) => height / 2 + (wz / worldSpan) * height;

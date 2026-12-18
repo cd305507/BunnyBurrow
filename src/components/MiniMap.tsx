@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp, Map as MapIcon } from 'lucide-react';
+import React, { useMemo } from 'react';
 import {
   PINECREST_LAKE_CENTER,
   PINECREST_LAKE_RADIUS,
@@ -28,6 +29,172 @@ import {
 } from '../game/worldData';
 import { FUR_PALETTES, HudSnapshot } from '../game/types';
 
+const MAP_SIZE = 148;
+const MAP_HALF = MAP_SIZE / 2;
+const WORLD_SPAN = 490;
+const toMapX = (wx: number) => MAP_HALF + (wx / WORLD_SPAN) * MAP_SIZE;
+const toMapY = (wz: number) => MAP_HALF + (wz / WORLD_SPAN) * MAP_SIZE;
+
+// Precomputed once at module load instead of rebuilding on every HUD tick
+const RIVER_PATH_D = (() => {
+  const parts: string[] = [];
+  for (let i = 0; i < RIVER_SPLINE_SAMPLES.length; i += 3) {
+    const s = RIVER_SPLINE_SAMPLES[i];
+    parts.push(`${i === 0 ? 'M' : 'L'} ${toMapX(s.x).toFixed(1)} ${toMapY(s.z).toFixed(1)}`);
+  }
+  return `${parts.join(' ')} Z`;
+})();
+
+const STATIC_TERRAIN_SVG = (
+  <>
+    {/* Pinecrest Alpine Zone */}
+    <circle cx={toMapX(-124)} cy={toMapY(-120)} r={24} fill="#507b6e" />
+    {/* Whispering Woods zone */}
+    <circle cx={toMapX(-64)} cy={toMapY(-64)} r={24} fill="#3c6d45" />
+    {/* Blossom Orchard zone */}
+    <circle cx={toMapX(86)} cy={toMapY(-60)} r={25} fill="#88c273" />
+    {/* Buttercup Meadows zone */}
+    <circle cx={toMapX(74)} cy={toMapY(42)} r={27} fill="#82c45e" />
+    {/* Starlight Ridge zone */}
+    <circle cx={toMapX(-66)} cy={toMapY(80)} r={26} fill="#6c7d78" />
+
+    {/* Dirt paths */}
+    <line x1={toMapX(0)} y1={toMapY(12)} x2={toMapX(0)} y2={toMapY(-8)} stroke="#dfc08b" strokeWidth={2} strokeLinecap="round" />
+    <line x1={toMapX(-8)} y1={toMapY(-6)} x2={toMapX(86)} y2={toMapY(18)} stroke="#dfc08b" strokeWidth={2} strokeLinecap="round" />
+    <line x1={toMapX(-2)} y1={toMapY(-8)} x2={toMapX(-52)} y2={toMapY(-58)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
+    <line x1={toMapX(10)} y1={toMapY(-10)} x2={toMapX(NORTH_BRIDGE_X)} y2={toMapY(NORTH_BRIDGE_Z)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
+    <line x1={toMapX(NORTH_BRIDGE_X)} y1={toMapY(NORTH_BRIDGE_Z)} x2={toMapX(94)} y2={toMapY(-54)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
+    <line x1={toMapX(-8)} y1={toMapY(6)} x2={toMapX(-68)} y2={toMapY(78)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
+
+    {/* Shared Bramble River Closed Loop */}
+    <path
+      d={RIVER_PATH_D}
+      fill="none"
+      stroke="#46bce6"
+      strokeWidth={3.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+
+    {/* Pond Side Channel */}
+    <line
+      x1={toMapX(POND_CHANNEL_START.x)}
+      y1={toMapY(POND_CHANNEL_START.z)}
+      x2={toMapX(POND_CHANNEL_END.x)}
+      y2={toMapY(POND_CHANNEL_END.z)}
+      stroke="#46bce6"
+      strokeWidth={3.1}
+      strokeLinecap="round"
+    />
+
+    {/* Pinecrest Lake */}
+    <circle
+      cx={toMapX(PINECREST_LAKE_CENTER.x)}
+      cy={toMapY(PINECREST_LAKE_CENTER.z)}
+      r={(PINECREST_LAKE_RADIUS / WORLD_SPAN) * MAP_SIZE}
+      fill="#3db4e3"
+    />
+
+    {/* Sunbeam Creek & Sunbeam Mirror Lake */}
+    <line
+      x1={toMapX(SUNBEAM_CREEK_START.x)}
+      y1={toMapY(SUNBEAM_CREEK_START.z)}
+      x2={toMapX(SUNBEAM_CREEK_END.x)}
+      y2={toMapY(SUNBEAM_CREEK_END.z)}
+      stroke="#46bce6"
+      strokeWidth={2.9}
+      strokeLinecap="round"
+    />
+    <circle
+      cx={toMapX(SUNBEAM_LAKE_CENTER.x)}
+      cy={toMapY(SUNBEAM_LAKE_CENTER.z)}
+      r={(SUNBEAM_LAKE_RADIUS / WORLD_SPAN) * MAP_SIZE}
+      fill="#44c3eb"
+    />
+
+    {/* Sparkling Pond & Island */}
+    <circle
+      cx={toMapX(POND_CENTER.x)}
+      cy={toMapY(POND_CENTER.z)}
+      r={(POND_RADIUS / WORLD_SPAN) * MAP_SIZE}
+      fill="#46bce6"
+    />
+    <circle
+      cx={toMapX(POND_CENTER.x)}
+      cy={toMapY(POND_CENTER.z)}
+      r={(POND_ISLAND_RADIUS / WORLD_SPAN) * MAP_SIZE}
+      fill="#7ac766"
+    />
+
+    {/* River Island */}
+    <circle
+      cx={toMapX(RIVER_ISLAND_POS.x)}
+      cy={toMapY(RIVER_ISLAND_POS.z)}
+      r={Math.max(2, (RIVER_ISLAND_RADIUS / WORLD_SPAN) * MAP_SIZE)}
+      fill="#7ac766"
+    />
+
+    {/* All 6 River Bridges */}
+    {RIVER_BRIDGES.map((br) => (
+      <rect
+        key={br.id}
+        x={toMapX(br.x) - 2.6}
+        y={toMapY(br.z) - 1.4}
+        width={5.2}
+        height={2.8}
+        rx={0.7}
+        fill={br.style === 'stone' ? '#d4d0c5' : '#9d6d43'}
+        transform={`rotate(${((-br.yaw * 180) / Math.PI).toFixed(0)} ${toMapX(br.x).toFixed(1)} ${toMapY(br.z).toFixed(1)})`}
+      />
+    ))}
+
+    {/* Boat Docks */}
+    {RIVER_DOCKS.map((d) => (
+      <circle
+        key={d.id}
+        cx={toMapX(d.x)}
+        cy={toMapY(d.z)}
+        r={1.5}
+        fill="#ffffff"
+        stroke="#0284c7"
+        strokeWidth={0.75}
+      />
+    ))}
+  </>
+);
+
+const STATIC_STRUCTURES_SVG = (
+  <>
+    {/* Enterable Houses */}
+    {HOUSE_DOORS.map((d) => (
+      <rect
+        key={d.id}
+        x={toMapX(d.outsideX) - 1.9}
+        y={toMapY(d.outsideZ) - 1.9}
+        width={3.8}
+        height={3.8}
+        rx={0.7}
+        fill="#f7c96d"
+        stroke="#3b2514"
+        strokeWidth={0.65}
+      />
+    ))}
+
+    {/* Hop Dash Trial Markers */}
+    {TRIAL_COURSES.map((tr) => (
+      <circle
+        key={tr.id}
+        cx={toMapX(tr.startX)}
+        cy={toMapY(tr.startZ)}
+        r={1.9}
+        fill="#ff8c24"
+        stroke="#3b2514"
+        strokeWidth={0.65}
+      />
+    ))}
+  </>
+);
+
 interface MiniMapProps {
   hud: HudSnapshot;
   minimized: boolean;
@@ -35,15 +202,110 @@ interface MiniMapProps {
   onOpenFullMap: () => void;
 }
 
-export function MiniMap({
+export const MiniMap = React.memo(function MiniMap({
   hud,
   minimized,
   onToggleMinimize,
   onOpenFullMap,
 }: MiniMapProps) {
-  const size = 148;
-  const half = size / 2;
-  const worldSpan = 440;
+  const exploredMaskCircles = useMemo(
+    () =>
+      hud.exploredCells.map((key) => {
+        const [gx, gz] = key.split(',').map(Number);
+        return (
+          <circle
+            key={key}
+            cx={toMapX(gx * 10)}
+            cy={toMapY(gz * 10)}
+            r={7.5}
+            fill="white"
+          />
+        );
+      }),
+    [hud.exploredCells],
+  );
+
+  const collectiblesAndChestsLayer = useMemo(() => {
+    const exploredSet = new Set(hud.exploredCells);
+    const collectedSet = new Set(hud.collectedIds);
+    const openedChestSet = new Set(hud.openedLandChests);
+    return (
+      <>
+        {WORLD_LAYOUT.collectibles.map((c) => {
+          if (c.interiorId || collectedSet.has(c.id)) return null;
+          const cellKey = `${Math.round(c.x / 10)},${Math.round(c.z / 10)}`;
+          if (!exploredSet.has(cellKey)) return null;
+          const fill =
+            c.type === 'golden_carrot'
+              ? '#ffe154'
+              : c.type === 'berry'
+                ? '#ff6b9e'
+                : c.type === 'mushroom'
+                  ? '#ffc15e'
+                  : c.type === 'clover'
+                    ? '#46ff87'
+                    : c.type === 'apple'
+                      ? '#ef4444'
+                      : '#ff8a2b';
+          return (
+            <circle
+              key={c.id}
+              cx={toMapX(c.x)}
+              cy={toMapY(c.z)}
+              r={c.type === 'golden_carrot' ? 1.7 : 1}
+              fill={fill}
+            />
+          );
+        })}
+
+        {LAND_CHESTS.map((ch) => {
+          if (openedChestSet.has(ch.id)) return null;
+          const cellKey = `${Math.round(ch.x / 10)},${Math.round(ch.z / 10)}`;
+          if (!exploredSet.has(cellKey)) return null;
+          return (
+            <rect
+              key={ch.id}
+              x={toMapX(ch.x) - 1.8}
+              y={toMapY(ch.z) - 1.5}
+              width={3.6}
+              height={3}
+              rx={0.6}
+              fill="#fbbf24"
+              stroke="#78350f"
+              strokeWidth={0.7}
+            />
+          );
+        })}
+      </>
+    );
+  }, [hud.exploredCells, hud.collectedIds, hud.openedLandChests]);
+
+  const landmarksLayer = useMemo(
+    () =>
+      LANDMARKS.map((lm) => {
+        const discovered = hud.discoveredLandmarks.includes(lm.id);
+        return (
+          <circle
+            key={lm.id}
+            cx={toMapX(lm.x)}
+            cy={toMapY(lm.z)}
+            r={discovered ? 2.4 : 1.7}
+            fill={discovered ? '#ffd23f' : 'rgba(255,255,255,0.5)'}
+            stroke="#3b2514"
+            strokeWidth={0.85}
+          />
+        );
+      }),
+    [hud.discoveredLandmarks],
+  );
+
+  const trailStr = useMemo(
+    () =>
+      hud.trailPoints
+        .map((p) => `${toMapX(p.x).toFixed(1)},${toMapY(p.z).toFixed(1)}`)
+        .join(' '),
+    [hud.trailPoints],
+  );
 
   if (minimized) {
     return (
@@ -71,28 +333,6 @@ export function MiniMap({
     );
   }
 
-  const toMapX = (wx: number) => half + (wx / worldSpan) * size;
-  const toMapY = (wz: number) => half + (wz / worldSpan) * size;
-
-  const riverPathD = (() => {
-    const parts: string[] = [];
-    for (let i = 0; i < RIVER_SPLINE_SAMPLES.length; i += 3) {
-      const s = RIVER_SPLINE_SAMPLES[i];
-      parts.push(
-        `${i === 0 ? 'M' : 'L'} ${toMapX(s.x).toFixed(1)} ${toMapY(s.z).toFixed(1)}`,
-      );
-    }
-    return `${parts.join(' ')} Z`;
-  })();
-
-  const trailStr = hud.trailPoints
-    .map((p) => `${toMapX(p.x).toFixed(1)},${toMapY(p.z).toFixed(1)}`)
-    .join(' ');
-
-  const exploredSet = new Set(hud.exploredCells);
-  const collectedSet = new Set(hud.collectedIds);
-  const openedChestSet = new Set(hud.openedLandChests);
-
   const px = toMapX(hud.playerPos.x);
   const py = toMapY(hud.playerPos.z);
   const deg = (hud.playerYaw * 180) / Math.PI;
@@ -107,143 +347,20 @@ export function MiniMap({
           className="block overflow-hidden rounded-full border-2 border-[#a4dfba] shadow-inner transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-[#2fb85d]"
         >
           <svg
-            width={size}
-            height={size}
-            viewBox={`0 0 ${size} ${size}`}
+            width={MAP_SIZE}
+            height={MAP_SIZE}
+            viewBox={`0 0 ${MAP_SIZE} ${MAP_SIZE}`}
             className="block bg-[#68a85a]"
           >
             <defs>
               <mask id="minimap-explored-mask">
-                <rect width={size} height={size} fill="white" fillOpacity={0.38} />
-                {hud.exploredCells.map((key) => {
-                  const [gx, gz] = key.split(',').map(Number);
-                  return (
-                    <circle
-                      key={key}
-                      cx={toMapX(gx * 10)}
-                      cy={toMapY(gz * 10)}
-                      r={7.5}
-                      fill="white"
-                    />
-                  );
-                })}
+                <rect width={MAP_SIZE} height={MAP_SIZE} fill="white" fillOpacity={0.38} />
+                {exploredMaskCircles}
               </mask>
             </defs>
 
             <g mask="url(#minimap-explored-mask)">
-              {/* Pinecrest Alpine Zone */}
-              <circle cx={toMapX(-124)} cy={toMapY(-120)} r={24} fill="#507b6e" />
-              {/* Whispering Woods zone */}
-              <circle cx={toMapX(-64)} cy={toMapY(-64)} r={24} fill="#3c6d45" />
-              {/* Blossom Orchard zone */}
-              <circle cx={toMapX(86)} cy={toMapY(-60)} r={25} fill="#88c273" />
-              {/* Buttercup Meadows zone */}
-              <circle cx={toMapX(74)} cy={toMapY(42)} r={27} fill="#82c45e" />
-              {/* Starlight Ridge zone */}
-              <circle cx={toMapX(-66)} cy={toMapY(80)} r={26} fill="#6c7d78" />
-
-              {/* Dirt paths */}
-              <line x1={toMapX(0)} y1={toMapY(12)} x2={toMapX(0)} y2={toMapY(-8)} stroke="#dfc08b" strokeWidth={2} strokeLinecap="round" />
-              <line x1={toMapX(-8)} y1={toMapY(-6)} x2={toMapX(86)} y2={toMapY(18)} stroke="#dfc08b" strokeWidth={2} strokeLinecap="round" />
-              <line x1={toMapX(-2)} y1={toMapY(-8)} x2={toMapX(-52)} y2={toMapY(-58)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
-              <line x1={toMapX(10)} y1={toMapY(-10)} x2={toMapX(NORTH_BRIDGE_X)} y2={toMapY(NORTH_BRIDGE_Z)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
-              <line x1={toMapX(NORTH_BRIDGE_X)} y1={toMapY(NORTH_BRIDGE_Z)} x2={toMapX(94)} y2={toMapY(-54)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
-              <line x1={toMapX(-8)} y1={toMapY(6)} x2={toMapX(-68)} y2={toMapY(78)} stroke="#dfc08b" strokeWidth={1.8} strokeLinecap="round" />
-
-              {/* Shared Bramble River Closed Loop */}
-              <path
-                d={riverPathD}
-                fill="none"
-                stroke="#46bce6"
-                strokeWidth={3.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {/* Pond Side Channel */}
-              <line
-                x1={toMapX(POND_CHANNEL_START.x)}
-                y1={toMapY(POND_CHANNEL_START.z)}
-                x2={toMapX(POND_CHANNEL_END.x)}
-                y2={toMapY(POND_CHANNEL_END.z)}
-                stroke="#46bce6"
-                strokeWidth={3.1}
-                strokeLinecap="round"
-              />
-
-              {/* Pinecrest Lake */}
-              <circle
-                cx={toMapX(PINECREST_LAKE_CENTER.x)}
-                cy={toMapY(PINECREST_LAKE_CENTER.z)}
-                r={(PINECREST_LAKE_RADIUS / worldSpan) * size}
-                fill="#3db4e3"
-              />
-
-              {/* Sunbeam Creek & Sunbeam Mirror Lake */}
-              <line
-                x1={toMapX(SUNBEAM_CREEK_START.x)}
-                y1={toMapY(SUNBEAM_CREEK_START.z)}
-                x2={toMapX(SUNBEAM_CREEK_END.x)}
-                y2={toMapY(SUNBEAM_CREEK_END.z)}
-                stroke="#46bce6"
-                strokeWidth={2.9}
-                strokeLinecap="round"
-              />
-              <circle
-                cx={toMapX(SUNBEAM_LAKE_CENTER.x)}
-                cy={toMapY(SUNBEAM_LAKE_CENTER.z)}
-                r={(SUNBEAM_LAKE_RADIUS / worldSpan) * size}
-                fill="#44c3eb"
-              />
-
-              {/* Sparkling Pond & Island */}
-              <circle
-                cx={toMapX(POND_CENTER.x)}
-                cy={toMapY(POND_CENTER.z)}
-                r={(POND_RADIUS / worldSpan) * size}
-                fill="#46bce6"
-              />
-              <circle
-                cx={toMapX(POND_CENTER.x)}
-                cy={toMapY(POND_CENTER.z)}
-                r={(POND_ISLAND_RADIUS / worldSpan) * size}
-                fill="#7ac766"
-              />
-
-              {/* River Island */}
-              <circle
-                cx={toMapX(RIVER_ISLAND_POS.x)}
-                cy={toMapY(RIVER_ISLAND_POS.z)}
-                r={Math.max(2, (RIVER_ISLAND_RADIUS / worldSpan) * size)}
-                fill="#7ac766"
-              />
-
-              {/* All 6 River Bridges */}
-              {RIVER_BRIDGES.map((br) => (
-                <rect
-                  key={br.id}
-                  x={toMapX(br.x) - 2.6}
-                  y={toMapY(br.z) - 1.4}
-                  width={5.2}
-                  height={2.8}
-                  rx={0.7}
-                  fill={br.style === 'stone' ? '#d4d0c5' : '#9d6d43'}
-                  transform={`rotate(${((-br.yaw * 180) / Math.PI).toFixed(0)} ${toMapX(br.x).toFixed(1)} ${toMapY(br.z).toFixed(1)})`}
-                />
-              ))}
-
-              {/* Boat Docks */}
-              {RIVER_DOCKS.map((d) => (
-                <circle
-                  key={d.id}
-                  cx={toMapX(d.x)}
-                  cy={toMapY(d.z)}
-                  r={1.5}
-                  fill="#ffffff"
-                  stroke="#0284c7"
-                  strokeWidth={0.75}
-                />
-              ))}
+              {STATIC_TERRAIN_SVG}
 
               {/* Active Rippling Fishing Hotspots */}
               {hud.fishingHotspots.map((hs) => (
@@ -272,97 +389,9 @@ export function MiniMap({
               />
             )}
 
-            {/* Uncollected Items in Explored Zones */}
-            {WORLD_LAYOUT.collectibles.map((c) => {
-              if (c.interiorId || collectedSet.has(c.id)) return null;
-              const cellKey = `${Math.round(c.x / 10)},${Math.round(c.z / 10)}`;
-              if (!exploredSet.has(cellKey)) return null;
-              const fill =
-                c.type === 'golden_carrot'
-                  ? '#ffe154'
-                  : c.type === 'berry'
-                    ? '#ff6b9e'
-                    : c.type === 'mushroom'
-                      ? '#ffc15e'
-                      : c.type === 'clover'
-                        ? '#46ff87'
-                        : c.type === 'apple'
-                          ? '#ef4444'
-                          : '#ff8a2b';
-              return (
-                <circle
-                  key={c.id}
-                  cx={toMapX(c.x)}
-                  cy={toMapY(c.z)}
-                  r={c.type === 'golden_carrot' ? 1.7 : 1}
-                  fill={fill}
-                />
-              );
-            })}
-
-            {/* Unopened Treasure Chests in Explored Zones */}
-            {LAND_CHESTS.map((ch) => {
-              if (openedChestSet.has(ch.id)) return null;
-              const cellKey = `${Math.round(ch.x / 10)},${Math.round(ch.z / 10)}`;
-              if (!exploredSet.has(cellKey)) return null;
-              return (
-                <rect
-                  key={ch.id}
-                  x={toMapX(ch.x) - 1.8}
-                  y={toMapY(ch.z) - 1.5}
-                  width={3.6}
-                  height={3}
-                  rx={0.6}
-                  fill="#fbbf24"
-                  stroke="#78350f"
-                  strokeWidth={0.7}
-                />
-              );
-            })}
-
-            {/* Enterable Houses */}
-            {HOUSE_DOORS.map((d) => (
-              <rect
-                key={d.id}
-                x={toMapX(d.outsideX) - 1.9}
-                y={toMapY(d.outsideZ) - 1.9}
-                width={3.8}
-                height={3.8}
-                rx={0.7}
-                fill="#f7c96d"
-                stroke="#3b2514"
-                strokeWidth={0.65}
-              />
-            ))}
-
-            {/* Hop Dash Trial Markers */}
-            {TRIAL_COURSES.map((tr) => (
-              <circle
-                key={tr.id}
-                cx={toMapX(tr.startX)}
-                cy={toMapY(tr.startZ)}
-                r={1.9}
-                fill="#ff8c24"
-                stroke="#3b2514"
-                strokeWidth={0.65}
-              />
-            ))}
-
-            {/* Landmarks */}
-            {LANDMARKS.map((lm) => {
-              const discovered = hud.discoveredLandmarks.includes(lm.id);
-              return (
-                <circle
-                  key={lm.id}
-                  cx={toMapX(lm.x)}
-                  cy={toMapY(lm.z)}
-                  r={discovered ? 2.4 : 1.7}
-                  fill={discovered ? '#ffd23f' : 'rgba(255,255,255,0.5)'}
-                  stroke="#3b2514"
-                  strokeWidth={0.85}
-                />
-              );
-            })}
+            {collectiblesAndChestsLayer}
+            {STATIC_STRUCTURES_SVG}
+            {landmarksLayer}
 
             {/* Live NPC Villagers */}
             {hud.npcPositions.map((npc) => (
@@ -483,4 +512,4 @@ export function MiniMap({
       </button>
     </div>
   );
-}
+});

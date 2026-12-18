@@ -15,7 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { MAX_CLOUD_SLOTS } from '../game/cloudSync';
 import {
   CloudSaveSlotMeta,
   FUR_PALETTES,
@@ -28,14 +29,17 @@ interface ScoreboardSavesModalProps {
   user: User | null;
   authLoading: boolean;
   syncStatus?: 'idle' | 'syncing' | 'synced' | 'error';
+  syncErrorMsg?: string | null;
   initialTab?: 'leaderboard' | 'saves';
   activeSlotId: string;
   cloudSlots: CloudSaveSlotMeta[];
   slotsLoading: boolean;
   leaderboard: LeaderboardEntry[];
+  leaderboardLoading?: boolean;
   hud: HudSnapshot;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
+  onLoadLeaderboard?: (forceRefresh?: boolean) => Promise<void>;
   onSyncNow?: () => Promise<void>;
   onSwitchSlot: (slotId: string) => Promise<void>;
   onCreateSlot: (slotName: string) => Promise<void>;
@@ -48,14 +52,17 @@ export function ScoreboardSavesModal({
   user,
   authLoading,
   syncStatus = 'synced',
+  syncErrorMsg = null,
   initialTab = 'leaderboard',
   activeSlotId,
   cloudSlots,
   slotsLoading,
   leaderboard,
+  leaderboardLoading = false,
   hud,
   onSignIn,
   onSignOut,
+  onLoadLeaderboard,
   onSyncNow,
   onSwitchSlot,
   onCreateSlot,
@@ -69,6 +76,13 @@ export function ScoreboardSavesModal({
   const [editingName, setEditingName] = useState('');
   const [busyAction, setBusyAction] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Fetch leaderboard ONCE on demand (3-minute memory cache, limit 25) only when tab is opened
+  useEffect(() => {
+    if (user && tab === 'leaderboard' && onLoadLeaderboard) {
+      void onLoadLeaderboard(false);
+    }
+  }, [user, tab, onLoadLeaderboard]);
 
   const handleSignInClick = async () => {
     setAuthError(null);
@@ -251,6 +265,12 @@ export function ScoreboardSavesModal({
             </div>
           )}
 
+          {syncStatus === 'error' && syncErrorMsg && (
+            <p className="mt-2 rounded-xl border border-[#fca5a5] bg-[#fff1f2] px-3 py-1.5 text-xs font-bold text-[#b91c1c]">
+              {syncErrorMsg}
+            </p>
+          )}
+
           {authError && (
             <p className="mt-2 rounded-xl border border-[#fca5a5] bg-[#fff1f2] px-3 py-1.5 text-xs font-bold text-[#b91c1c]">
               {authError}
@@ -317,10 +337,13 @@ export function ScoreboardSavesModal({
             </div>
           ) : tab === 'leaderboard' ? (
             <div className="space-y-2.5">
-              {leaderboard.length === 0 ? (
+              {leaderboardLoading && leaderboard.length === 0 ? (
                 <div className="rounded-2xl border-2 border-[#e3efe7] bg-white p-6 text-center text-xs font-medium text-[#526d5c]">
-                  Syncing live valley explorers… Collect carrots, clovers, and complete quests to
-                  climb the live board!
+                  Loading top 25 valley explorers…
+                </div>
+              ) : leaderboard.length === 0 ? (
+                <div className="rounded-2xl border-2 border-[#e3efe7] bg-white p-6 text-center text-xs font-medium text-[#526d5c]">
+                  No scoreboard entries yet — level up, discover a new fish, or finish a quest to appear on the board!
                 </div>
               ) : (
                 leaderboard.map((entry, index) => {
@@ -410,7 +433,7 @@ export function ScoreboardSavesModal({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Create New Adventure Slot */}
+              {/* Create New Adventure Slot (max 5 slots inside single cloud document) */}
               <form
                 onSubmit={(e) => void handleCreate(e)}
                 className="flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#c8ead5] bg-[#f4fbf6] p-3"
@@ -418,14 +441,21 @@ export function ScoreboardSavesModal({
                 <input
                   type="text"
                   maxLength={32}
+                  disabled={cloudSlots.length >= MAX_CLOUD_SLOTS}
                   value={newSlotName}
                   onChange={(e) => setNewSlotName(e.target.value)}
-                  placeholder="New adventure name (e.g. Black Bunny Cozy Run)…"
-                  className="min-w-0 w-full flex-1 rounded-xl border border-[#b6dfc5] bg-white px-3 py-2 text-xs font-bold text-[#1d3526] placeholder:text-[#7a9986] focus:border-[#2fb85d] focus:outline-none sm:w-auto sm:min-w-[200px]"
+                  placeholder={
+                    cloudSlots.length >= MAX_CLOUD_SLOTS
+                      ? `Maximum ${MAX_CLOUD_SLOTS} saved adventures reached`
+                      : 'New adventure name (e.g. Black Bunny Cozy Run)…'
+                  }
+                  className="min-w-0 w-full flex-1 rounded-xl border border-[#b6dfc5] bg-white px-3 py-2 text-xs font-bold text-[#1d3526] placeholder:text-[#7a9986] focus:border-[#2fb85d] focus:outline-none disabled:opacity-60 sm:w-auto sm:min-w-[200px]"
                 />
                 <button
                   type="submit"
-                  disabled={!newSlotName.trim() || busyAction}
+                  disabled={
+                    !newSlotName.trim() || busyAction || cloudSlots.length >= MAX_CLOUD_SLOTS
+                  }
                   className="flex items-center gap-1.5 rounded-xl bg-[#2fb85d] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#259c4e] disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" />

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { BunnyRig, createBunnyRig } from './bunnyModel';
+import { isPointInRiverOrLake } from './riverData';
 import { NpcDef, NpcMapPosition } from './types';
-import { NPCS, WORLD_LAYOUT, getWalkableHeight } from './worldData';
+import { VILLAGE_PROJECTS } from './villageProjects';
+import { NPCS, WORLD_LAYOUT, getStreamDepth, getWalkableHeight } from './worldData';
 
 interface RuntimeNpc {
   def: NpcDef;
@@ -102,14 +104,57 @@ export function createNpcSystem(
   const group = new THREE.Group();
   const entries: RuntimeNpc[] = [];
 
+  const pushOutOfObstacles = (x: number, z: number, npcRadius = 0.78): [number, number] => {
+    let nx = x;
+    let nz = z;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let ci = 0; ci < WORLD_LAYOUT.colliders.length; ci++) {
+        const col = WORLD_LAYOUT.colliders[ci];
+        const cdx = nx - col.x;
+        const cdz = nz - col.z;
+        const minDist = col.radius + npcRadius;
+        const distSq = cdx * cdx + cdz * cdz;
+        if (distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq);
+          if (dist < 0.001) {
+            nx += minDist;
+          } else {
+            const push = (minDist - dist) / dist;
+            nx += cdx * push;
+            nz += cdz * push;
+          }
+        }
+      }
+      for (let pi = 0; pi < VILLAGE_PROJECTS.length; pi++) {
+        const vp = VILLAGE_PROJECTS[pi];
+        const vdx = nx - vp.x;
+        const vdz = nz - vp.z;
+        const minDist = 3.8 + npcRadius;
+        const distSq = vdx * vdx + vdz * vdz;
+        if (distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq);
+          if (dist < 0.001) {
+            nx += minDist;
+          } else {
+            const push = (minDist - dist) / dist;
+            nx += vdx * push;
+            nz += vdz * push;
+          }
+        }
+      }
+    }
+    return [nx, nz];
+  };
+
   for (const def of NPCS) {
     const startWp = def.waypoints[0] ?? { x: 0, z: 0 };
     const nextWp = def.waypoints[1] ?? startWp;
     const initYaw = Math.atan2(nextWp.x - startWp.x, nextWp.z - startWp.z);
+    const [safeX, safeZ] = pushOutOfObstacles(startWp.x, startWp.z, 0.85);
 
     const rig = createBunnyRig(def.appearance, contactShadowMat, furTex);
-    const startY = getWalkableHeight(startWp.x, startWp.z);
-    rig.root.position.set(startWp.x, startY, startWp.z);
+    const startY = getWalkableHeight(safeX, safeZ);
+    rig.root.position.set(safeX, startY, safeZ);
     rig.root.rotation.y = initYaw;
 
     const labelTex = createNpcLabelTexture(def.name, def.role);
@@ -133,8 +178,8 @@ export function createNpcSystem(
       labelSprite,
       labelMat,
       labelTex,
-      x: startWp.x,
-      z: startWp.z,
+      x: safeX,
+      z: safeZ,
       yaw: initYaw,
       waypointIdx: def.waypoints.length > 1 ? 1 : 0,
       pauseTimer: 0.8,
@@ -182,34 +227,29 @@ export function createNpcSystem(
             } else {
               const walkSpeed = 2.35;
               const step = Math.min(dist, walkSpeed * dt);
-              npc.x += (dx / dist) * step;
-              npc.z += (dz / dist) * step;
-              speed = walkSpeed;
-              const targetYaw = Math.atan2(dx, dz);
-              npc.yaw = dampAngle(npc.yaw, targetYaw, 6.5, dt);
+              const candX = npc.x + (dx / dist) * step;
+              const candZ = npc.z + (dz / dist) * step;
+              if (isPointInRiverOrLake(candX, candZ, 1.0) || getStreamDepth(candX, candZ) > 0.08) {
+                // Skip ahead to next waypoint instead of wading into water
+                npc.waypointIdx = (npc.waypointIdx + 1) % waypoints.length;
+                npc.pauseTimer = 0.4;
+              } else {
+                npc.x = candX;
+                npc.z = candZ;
+                speed = walkSpeed;
+                const targetYaw = Math.atan2(dx, dz);
+                npc.yaw = dampAngle(npc.yaw, targetYaw, 6.5, dt);
+              }
             }
           }
         }
       }
 
-      // Prevent NPCs from clipping or standing halfway inside cottages, stalls, or rocks
-      const npcRadius = 0.68;
-      for (let ci = 0; ci < WORLD_LAYOUT.colliders.length; ci++) {
-        const col = WORLD_LAYOUT.colliders[ci];
-        const cdx = npc.x - col.x;
-        const cdz = npc.z - col.z;
-        const minDist = col.radius + npcRadius;
-        const distSq = cdx * cdx + cdz * cdz;
-        if (distSq < minDist * minDist) {
-          const dist = Math.sqrt(distSq);
-          if (dist < 0.001) {
-            npc.x += minDist;
-          } else {
-            const push = (minDist - dist) / dist;
-            npc.x += cdx * push;
-            npc.z += cdz * push;
-          }
-        }
+      // Prevent NPCs from clipping or standing inside cottages, stalls, village projects, hay bales, or rocks
+      const [resolvedX, resolvedZ] = pushOutOfObstacles(npc.x, npc.z, 0.82);
+      if (!isPointInRiverOrLake(resolvedX, resolvedZ, 0.85) && getStreamDepth(resolvedX, resolvedZ) <= 0.08) {
+        npc.x = resolvedX;
+        npc.z = resolvedZ;
       }
 
       const y = getWalkableHeight(npc.x, npc.z);

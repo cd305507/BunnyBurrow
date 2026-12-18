@@ -149,8 +149,9 @@ export function VillageProjectsModal({
   const handleUpgrade = (p: VillageProjectDef, nextLevel: number) => {
     const ok = onUpgradeProject(p.id);
     if (ok) {
+      const upg = p.levelUpgrades.find((u) => u.level === nextLevel);
       setJustBuiltMsg(
-        `${p.name} upgraded to Lv.${nextLevel}! New lanterns & golden flourishes added in the valley.`,
+        `${p.name} Lv.${nextLevel} unlocked: ${upg ? upg.title : 'Wild Upgrade'}! Go check it out!`,
       );
       window.setTimeout(() => {
         onClose();
@@ -183,7 +184,7 @@ export function VillageProjectsModal({
                 Cloverfield &amp; Valley Builder
               </h2>
               <p className="text-xs font-semibold text-[#4b6e58]">
-                {builtCount}/{totalProjects} Projects Built · Upgrade up to Lv.{MAX_PROJECT_LEVEL} ·{' '}
+                {builtCount}/{totalProjects} Projects Built · 5 Wild Upgrade Tiers ·{' '}
                 {hud.hideAndSeekWins} Hide &amp; Seek Wins · {hud.eventsCompleted} Events Cleared
               </p>
             </div>
@@ -243,6 +244,8 @@ export function VillageProjectsModal({
                   const level = built ? Math.max(1, hud.projectLevels[project.id] ?? 1) : 0;
                   const canUpgrade = built && level < MAX_PROJECT_LEVEL;
                   const nextLevel = level + 1;
+                  const nextUpgrade = project.levelUpgrades.find((u) => u.level === nextLevel);
+                  const currentUpgrade = project.levelUpgrades.find((u) => u.level === level);
                   const upgradeCost = canUpgrade
                     ? getProjectUpgradeCost(project, nextLevel)
                     : null;
@@ -291,6 +294,26 @@ export function VillageProjectsModal({
                           )}
                         </div>
 
+                        {built && (
+                          <div className="mt-1.5 flex items-center gap-1" aria-label={`Level ${level} of ${MAX_PROJECT_LEVEL}`}>
+                            {[1, 2, 3, 4, 5].map((tier) => (
+                              <Star
+                                key={tier}
+                                className={`h-3.5 w-3.5 ${
+                                  tier <= level
+                                    ? 'fill-[#f59e0b] text-[#d97706]'
+                                    : 'text-[#cde2d4]'
+                                }`}
+                              />
+                            ))}
+                            {currentUpgrade && (
+                              <span className="ml-1 truncate text-[10px] font-extrabold text-[#2a6f44]">
+                                {currentUpgrade.title}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         <p className="mt-1.5 text-xs font-medium leading-snug text-[#466352]">
                           {project.tagline}
                         </p>
@@ -301,15 +324,24 @@ export function VillageProjectsModal({
                       </div>
 
                       <div className="mt-3 space-y-2">
-                        {!built && <CostChips hud={hud} cost={project.cost} />}
-                        {canUpgrade && upgradeCost && (
-                          <div className="space-y-1.5 rounded-xl border border-[#cdecd7] bg-white/80 p-2">
-                            <p className="text-[10.5px] font-extrabold text-[#8a5706]">
-                              Lv.{nextLevel} Upgrade{' '}
-                              {nextLevel === 2
-                                ? '(Lanterns & Flower Planters)'
-                                : '(Golden Starlight Crest)'}
-                              :
+                        {!built && (
+                          <>
+                            <p className="text-[10.5px] font-bold text-[#6e5210]">
+                              Unlocks 4 crazy upgrades up to:{' '}
+                              <span className="font-extrabold">
+                                {project.levelUpgrades[project.levelUpgrades.length - 1]?.title}
+                              </span>
+                            </p>
+                            <CostChips hud={hud} cost={project.cost} />
+                          </>
+                        )}
+                        {canUpgrade && upgradeCost && nextUpgrade && (
+                          <div className="space-y-1.5 rounded-xl border border-[#cdecd7] bg-white/90 p-2.5">
+                            <p className="text-[11px] font-extrabold text-[#8a5706]">
+                              Next Lv.{nextLevel}: {nextUpgrade.title}
+                            </p>
+                            <p className="text-[10.5px] font-semibold leading-snug text-[#536c5b]">
+                              {nextUpgrade.teaser}
                             </p>
                             <CostChips hud={hud} cost={upgradeCost} />
                           </div>
@@ -346,8 +378,8 @@ export function VillageProjectsModal({
                               : `Need Harvest for Lv.${nextLevel}`}
                           </button>
                         ) : (
-                          <div className="rounded-xl bg-[#fff8df] py-1.5 text-center text-[11px] font-extrabold text-[#9e6404]">
-                            ★ Max Level! Walk up &amp; press E to enjoy
+                          <div className="rounded-xl bg-[#fff8df] px-2.5 py-2 text-center text-[11px] font-extrabold text-[#9e6404]">
+                            ★ Max Lv.5! All 4 crazy upgrades unlocked — press E at the site!
                           </div>
                         )}
                       </div>

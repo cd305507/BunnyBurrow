@@ -44,6 +44,8 @@ const TABS: Array<{ id: WardrobeTab; label: string }> = [
 const OUTFIT_OPTIONS: Array<{ id: OutfitStyleId; label: string; badge?: string }> = [
   { id: 'none', label: 'Natural Plush' },
   { id: 'ugly_xmas', label: 'Sparkly Ugly Xmas Sweater', badge: 'Holiday' },
+  { id: 'hanukkah_festive', label: 'Hanukkah Festival Sweater', badge: 'Holiday' },
+  { id: 'kwanzaa_kente', label: 'Kwanzaa Kente Tunic', badge: 'Holiday' },
   { id: 'frost_parka', label: 'Winter Frost Parka', badge: 'Winter' },
   { id: 'cozy_cardigan', label: 'Meadow Knit Cardigan' },
   { id: 'denim_overalls', label: 'Farmer Denim Overalls' },
@@ -75,6 +77,8 @@ const HAT_OPTIONS: Array<{
   { id: 'santa_hat', label: 'Santa Hat', badge: 'Holiday' },
   { id: 'xmas_tree_hat', label: 'Christmas Tree Hat', badge: 'Holiday' },
   { id: 'reindeer_antlers', label: 'Jingle Antlers', badge: 'Holiday' },
+  { id: 'hanukkah_kippah', label: 'Hanukkah Kippah', badge: 'Holiday' },
+  { id: 'kwanzaa_kufi', label: 'Kwanzaa Kente Kufi', badge: 'Holiday' },
   { id: 'snowflake_crown', label: 'Snowflake Crown', badge: 'Winter' },
   { id: 'chef_toque', label: 'Countryside Chef Hat' },
   { id: 'angler_hat', label: 'Tackle Angler Hat' },
@@ -160,6 +164,28 @@ function OutfitIcon({ style }: { style: OutfitStyleId }) {
           <circle cx="16" cy="24" r="1.4" fill="#ffe678" />
           <circle cx="28" cy="22" r="1.4" fill="#ffe678" />
           <circle cx="22" cy="29" r="1.6" fill="#ffe678" />
+        </>
+      )}
+      {style === 'hanukkah_festive' && (
+        <>
+          <path d="M12 10 L17 7 L27 7 L32 10 L38 18 L32 22 L30 18 L30 34 L14 34 L14 18 L12 22 L6 18 Z" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="1.5" strokeLinejoin="round" />
+          <rect x="14" y="16" width="16" height="10" fill="#1e3a8a" />
+          <line x1="14" y1="15" x2="30" y2="15" stroke="#f8fafc" strokeWidth="1.8" />
+          <line x1="14" y1="27" x2="30" y2="27" stroke="#f8fafc" strokeWidth="1.8" />
+          <line x1="22" y1="17" x2="22" y2="25" stroke="#fbbf24" strokeWidth="1.8" />
+          <path d="M17 20 Q22 25 27 20" fill="none" stroke="#fbbf24" strokeWidth="1.5" />
+          <circle cx="22" cy="16.2" r="1.3" fill="#fef08a" />
+          <circle cx="17" cy="19" r="1.1" fill="#fef08a" />
+          <circle cx="27" cy="19" r="1.1" fill="#fef08a" />
+        </>
+      )}
+      {style === 'kwanzaa_kente' && (
+        <>
+          <path d="M12 10 L17 7 L27 7 L32 10 L38 18 L32 22 L30 18 L30 34 L14 34 L14 18 L12 22 L6 18 Z" fill="#1c1917" stroke="#0c0a09" strokeWidth="1.5" strokeLinejoin="round" />
+          <rect x="14" y="14" width="16" height="4.5" fill="#b91c1c" />
+          <rect x="14" y="19.5" width="16" height="3.5" fill="#eab308" />
+          <rect x="14" y="24" width="16" height="4.5" fill="#15803d" />
+          <rect x="20.5" y="9" width="3" height="12" fill="#facc15" />
         </>
       )}
     </svg>
@@ -418,6 +444,22 @@ function HatIcon({ style, locked }: { style: HatStyleId; locked?: boolean }) {
           <path d="M11 23 L13 12 L31 12 L33 23 Z" fill="#9e9669" stroke="#45412b" strokeWidth="1.4" />
           <line x1="12" y1="20" x2="32" y2="20" stroke="#d42235" strokeWidth="2.8" />
           <circle cx="27" cy="18" r="2.2" fill="#ffd54f" />
+        </>
+      )}
+      {style === 'hanukkah_kippah' && (
+        <>
+          <path d="M10 24 C10 12 34 12 34 24 Z" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="1.5" />
+          <path d="M10 24 Q22 27 34 24" fill="none" stroke="#e2e8f0" strokeWidth="2.6" strokeLinecap="round" />
+          <circle cx="22" cy="16" r="2.2" fill="#fbbf24" />
+        </>
+      )}
+      {style === 'kwanzaa_kufi' && (
+        <>
+          <rect x="10" y="13" width="24" height="13" rx="3" fill="#1c1917" stroke="#0c0a09" strokeWidth="1.4" />
+          <rect x="11" y="15" width="22" height="3" fill="#b91c1c" />
+          <rect x="11" y="18.5" width="22" height="2.6" fill="#eab308" />
+          <rect x="11" y="21.5" width="22" height="3" fill="#15803d" />
+          <line x1="10" y1="26" x2="34" y2="26" stroke="#facc15" strokeWidth="2.2" />
         </>
       )}
     </svg>
@@ -823,6 +865,26 @@ export function BunnyPortraitSvg({
           <circle cx="66" cy="93" r="1.8" fill="#ffe678" />
         </g>
       )}
+      {outfit === 'hanukkah_festive' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="2" />
+          <rect x="35" y="86" width="40" height="10" rx="3" fill="#1e3a8a" />
+          <line x1="36" y1="86" x2="74" y2="86" stroke="#f8fafc" strokeWidth="2" />
+          <line x1="36" y1="96" x2="74" y2="96" stroke="#f8fafc" strokeWidth="2" />
+          <line x1="55" y1="87" x2="55" y2="95" stroke="#fbbf24" strokeWidth="2.2" />
+          <path d="M47 90 Q55 96 63 90" fill="none" stroke="#fbbf24" strokeWidth="1.8" />
+          <circle cx="55" cy="85.5" r="1.8" fill="#fef08a" />
+        </g>
+      )}
+      {outfit === 'kwanzaa_kente' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#1c1917" stroke="#0c0a09" strokeWidth="2" />
+          <rect x="35" y="85" width="40" height="4.5" fill="#b91c1c" />
+          <rect x="35" y="90" width="40" height="3.5" fill="#eab308" />
+          <rect x="35" y="94" width="40" height="4.5" fill="#15803d" />
+          <rect x="52.5" y="79" width="5" height="14" rx="1.5" fill="#facc15" />
+        </g>
+      )}
 
       {/* Head */}
       <ellipse cx="55" cy="58" rx="24" ry="20.5" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
@@ -1052,6 +1114,22 @@ export function BunnyPortraitSvg({
           <circle cx="9" cy="-4" r="2.8" fill="#ffd54f" />
         </g>
       )}
+      {hat === 'hanukkah_kippah' && (
+        <g transform="translate(55, 37)">
+          <path d="M-15 3 C-15 -11 15 -11 15 3 Z" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth="1.8" />
+          <path d="M-15 3 Q0 6.5 15 3" fill="none" stroke="#e2e8f0" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="0" cy="-4.5" r="2.6" fill="#fbbf24" />
+        </g>
+      )}
+      {hat === 'kwanzaa_kufi' && (
+        <g transform="translate(55, 38)">
+          <rect x="-16" y="-13" width="32" height="16" rx="4" fill="#1c1917" stroke="#0c0a09" strokeWidth="1.7" />
+          <rect x="-15" y="-10" width="30" height="3.5" fill="#b91c1c" />
+          <rect x="-15" y="-6" width="30" height="3" fill="#eab308" />
+          <rect x="-15" y="-2.5" width="30" height="3.5" fill="#15803d" />
+          <line x1="-16" y1="3" x2="16" y2="3" stroke="#facc15" strokeWidth="2.6" />
+        </g>
+      )}
 
       {/* Scarf */}
       {appearance.scarfColor !== 'none' && (
@@ -1246,6 +1324,36 @@ export function CustomizeModal({
                       className="rounded-xl bg-[#1b7a3d] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#145e2e]"
                     >
                       Festive Xmas Tree
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'hanukkah_festive',
+                          hatStyle: 'hanukkah_kippah',
+                          scarfColor: 'hanukkah_scarf',
+                          glasses: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#1d4ed8] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#1e40af]"
+                    >
+                      Hanukkah Festival
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'kwanzaa_kente',
+                          hatStyle: 'kwanzaa_kufi',
+                          scarfColor: 'kwanzaa_scarf',
+                          glasses: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#15803d] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#166534]"
+                    >
+                      Kwanzaa Celebration
                     </button>
                     <button
                       type="button"

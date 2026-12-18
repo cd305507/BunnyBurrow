@@ -11,8 +11,11 @@ import {
   Navigation,
   Palette,
   Settings,
+  Shuffle,
   Sparkles,
+  Sprout,
   Waves,
+  X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import React, { useRef, useState } from 'react';
@@ -40,18 +43,20 @@ interface TopHudProps {
   onOpenCustomize: () => void;
   onOpenPause: () => void;
   onTrackGoal: (goalId: string) => void;
+  onCycleNextGoal: () => void;
+  onCancelFarmMiniGame: () => void;
 }
 
 interface ActiveAlertItem {
   id: string;
-  kind: 'trial' | 'hide_seek' | 'world_event' | 'river_race' | 'pie_ferry';
+  kind: 'trial' | 'farm_game' | 'hide_seek' | 'world_event' | 'river_race' | 'pie_ferry';
   title: string;
   detail: string;
   timeText: string;
   onClick?: () => void;
 }
 
-export function TopHud({
+export const TopHud = React.memo(function TopHud({
   hud,
   isTouchMode,
   user,
@@ -63,6 +68,8 @@ export function TopHud({
   onOpenCustomize,
   onOpenPause,
   onTrackGoal,
+  onCycleNextGoal,
+  onCancelFarmMiniGame,
 }: TopHudProps) {
   const [eventsExpanded, setEventsExpanded] = useState(false);
 
@@ -114,6 +121,15 @@ export function TopHud({
       timeText: `${Math.ceil(hud.activePieFerry.timeLeft)}s`,
     });
   }
+  if (hud.activeFarmMiniGame) {
+    activeAlerts.push({
+      id: 'farm_game',
+      kind: 'farm_game',
+      title: `${hud.activeFarmMiniGame.title} · ${hud.activeFarmMiniGame.progress}/${hud.activeFarmMiniGame.total}`,
+      detail: hud.activeFarmMiniGame.subtitle,
+      timeText: `${hud.activeFarmMiniGame.timeRemainingSec.toFixed(1)}s`,
+    });
+  }
   if (hud.activeTrial) {
     activeAlerts.push({
       id: 'trial',
@@ -156,6 +172,9 @@ export function TopHud({
     if (kind === 'pie_ferry') {
       return <Waves className="h-3 w-3 shrink-0 text-white sm:h-3.5 sm:w-3.5" />;
     }
+    if (kind === 'farm_game') {
+      return <Sprout className="h-3 w-3 shrink-0 text-white sm:h-3.5 sm:w-3.5" />;
+    }
     if (kind === 'trial') {
       return <Flag className="h-3 w-3 shrink-0 text-white sm:h-3.5 sm:w-3.5" />;
     }
@@ -170,11 +189,20 @@ export function TopHud({
       ? 'bg-[#0284c7] hover:bg-[#0369a1]'
       : primaryAlert?.kind === 'pie_ferry'
         ? 'bg-[#c2410c] hover:bg-[#9a3412]'
-        : primaryAlert?.kind === 'hide_seek'
-          ? 'bg-[#e64072] hover:bg-[#d83365]'
-          : primaryAlert?.kind === 'trial'
-            ? 'bg-[#ff851b] hover:bg-[#ef7810]'
-            : 'bg-[#df8619] hover:bg-[#cf7910]';
+        : primaryAlert?.kind === 'farm_game'
+          ? 'bg-[#16a34a] hover:bg-[#15803d]'
+          : primaryAlert?.kind === 'hide_seek'
+            ? 'bg-[#e64072] hover:bg-[#d83365]'
+            : primaryAlert?.kind === 'trial'
+              ? 'bg-[#ff851b] hover:bg-[#ef7810]'
+              : 'bg-[#df8619] hover:bg-[#cf7910]';
+
+  const canShuffleGoal =
+    !hud.activeTrial &&
+    !hud.activeFarmMiniGame &&
+    !hud.activeHideAndSeek &&
+    !hud.activeRiverRace &&
+    !hud.activePieFerry;
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex max-w-[100vw] flex-col gap-2 overflow-x-clip px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3.5 lg:grid lg:grid-cols-[276px_minmax(0,1fr)_auto] lg:items-start lg:gap-4">
@@ -256,42 +284,57 @@ export function TopHud({
               }`}
             >
               {goal && (
-                <button
-                  type="button"
-                  onClick={onOpenMap}
-                  title={`${goal.title} — ${goal.subtitle}`}
-                  className={`flex w-full items-center gap-2 px-2.5 py-2 text-left transition-colors sm:gap-2.5 sm:px-3 sm:py-2.5 ${
-                    goal.readyToComplete
-                      ? 'bg-[#edfff2]/95 hover:bg-[#dffce7]'
-                      : 'bg-white/95 hover:bg-[#f4fbff]'
+                <div
+                  className={`flex w-full items-stretch transition-colors ${
+                    goal.readyToComplete ? 'bg-[#edfff2]/95' : 'bg-white/95'
                   }`}
                 >
-                  <div
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-sm sm:h-8 sm:w-8 ${
-                      goal.readyToComplete
-                        ? 'bg-[#2fb85d] text-white'
-                        : 'bg-[#2da0e8] text-white'
+                  <button
+                    type="button"
+                    onClick={onOpenMap}
+                    title={`${goal.title} — ${goal.subtitle}`}
+                    className={`flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left transition-colors sm:gap-2.5 sm:px-3 sm:py-2.5 ${
+                      goal.readyToComplete ? 'hover:bg-[#dffce7]' : 'hover:bg-[#f4fbff]'
                     }`}
                   >
-                    <Navigation
-                      className="h-3 w-3 sm:h-4 sm:w-4"
-                      style={{ transform: `rotate(${arrowDeg}deg)` }}
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1 leading-snug">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate text-[11px] font-extrabold text-[#1d3526] sm:text-xs md:text-[13px]">
-                        {goal.title}
-                      </span>
-                      <span className="shrink-0 rounded-full bg-[#e6f5ff] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#1673aa] tabular-nums sm:text-[11px]">
-                        {goal.distance}m
-                      </span>
+                    <div
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-sm sm:h-8 sm:w-8 ${
+                        goal.readyToComplete
+                          ? 'bg-[#2fb85d] text-white'
+                          : 'bg-[#2da0e8] text-white'
+                      }`}
+                    >
+                      <Navigation
+                        className="h-3 w-3 sm:h-4 sm:w-4"
+                        style={{ transform: `rotate(${arrowDeg}deg)` }}
+                      />
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold text-[#3f5f4c] sm:text-[11px] md:text-xs">
-                      {goal.subtitle}
-                    </p>
-                  </div>
-                </button>
+                    <div className="min-w-0 flex-1 leading-snug">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="truncate text-[11px] font-extrabold text-[#1d3526] sm:text-xs md:text-[13px]">
+                          {goal.title}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-[#e6f5ff] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#1673aa] tabular-nums sm:text-[11px]">
+                          {goal.distance}m
+                        </span>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold text-[#3f5f4c] sm:text-[11px] md:text-xs">
+                        {goal.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                  {canShuffleGoal && (
+                    <button
+                      type="button"
+                      onClick={onCycleNextGoal}
+                      title="Shuffle to a different activity"
+                      aria-label="Shuffle to a different activity"
+                      className="flex w-7 shrink-0 items-center justify-center border-l border-[#d8eee0] text-[#288450] transition-colors hover:bg-[#e8f8ee] active:bg-[#d5f2e0] sm:w-8"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               )}
 
               {primaryAlert && (
@@ -324,6 +367,18 @@ export function TopHud({
                         </span>
                       )}
                     </button>
+
+                    {primaryAlert.kind === 'farm_game' && (
+                      <button
+                        type="button"
+                        onClick={onCancelFarmMiniGame}
+                        title="Stop farm challenge"
+                        aria-label="Stop farm challenge"
+                        className="flex w-6 shrink-0 items-center justify-center border-l border-white/20 bg-black/10 transition-colors hover:bg-black/20 sm:w-7"
+                      >
+                        <X className="h-3.5 w-3.5 text-white" />
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -534,4 +589,4 @@ export function TopHud({
       </div>
     </header>
   );
-}
+});

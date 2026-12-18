@@ -8,15 +8,21 @@ import {
   ScarfColorId,
 } from './types';
 import { createCurvedBunnyEarGeometries } from './bunnyModel';
+import { isPointInRiverOrLake } from './riverData';
+import { VILLAGE_PROJECTS } from './villageProjects';
 import {
   BABY_BUNNIES,
+  FARM_BUNNY_HUT_POS,
   LANDMARKS,
   WORLD_LAYOUT,
+  getStreamDepth,
   getTerrainHeight,
   getWalkableHeight,
 } from './worldData';
 
-type BabyMode = 'lost' | 'reunion' | 'following' | 'village';
+export const MAX_DOWNTOWN_BABIES = 20;
+
+type BabyMode = 'lost' | 'reunion' | 'following' | 'village' | 'farm_hut';
 type VillageActivity = 'well_play' | 'wander' | 'nap' | 'gather';
 
 interface RuntimeBaby {
@@ -95,6 +101,9 @@ export interface BabyBunnySystem {
     facingYaw?: number,
   ) => { def: BabyBunnyDef; x: number; y: number; z: number } | null;
   getBabyPosition: (id: string) => { x: number; z: number } | null;
+  getDowntownCount: () => number;
+  getFarmHutCount: () => number;
+  getFarmHutBunnyNames: () => string[];
   getMapStates: (
     exploredCells: string[],
     discoveredLandmarks: string[],
@@ -185,70 +194,49 @@ function createHeartGeometry(): THREE.ShapeGeometry {
   return new THREE.ShapeGeometry(shape, 8);
 }
 
-// Compute a pleasant, collision-free Cloverfield Village home spot for all 45 babies
+// Compute a spacious, collision-free Cloverfield Village home spot for the 20 downtown resident bunnies
 function getVillageSlot(index: number): {
   x: number;
   z: number;
   role: 'well' | 'wander' | 'nap';
 } {
-  // 8 play near Stone Well (0, -7) with generous breathing room
-  if (index < 8) {
-    const angle = (index / 8) * Math.PI * 2 + 0.35;
-    const rad = 3.8 + (index % 2) * 1.3;
+  const slot = index % MAX_DOWNTOWN_BABIES;
+  // 5 play near the central Stone Well (0, -7) with generous breathing room
+  if (slot < 5) {
+    const angle = (slot / 5) * Math.PI * 2 + 0.35;
+    const rad = 4.2 + (slot % 2) * 1.1;
     return {
       x: 0.0 + Math.cos(angle) * rad,
       z: -7.0 + Math.sin(angle) * rad,
       role: 'well',
     };
   }
-  // 16 wander around sunny expanded Cloverfield Square, burrow lane & bakery lawn
-  if (index < 24) {
+  // 9 wander around the expanded Cloverfield Square, burrow lane, and garden lawns
+  if (slot < 14) {
     const spots: Array<[number, number]> = [
-      [5.8, -1.0],
-      [-8.5, 2.2],
-      [6.5, 6.2],
-      [-10.2, -7.2],
-      [4.5, -14.2],
-      [-6.4, -15.5],
-      [9.2, -1.2],
-      [-3.6, 8.2],
-      [-14.5, 4.5],
-      [13.5, 9.0],
-      [-4.2, -21.5],
-      [8.2, -19.8],
-      [-15.8, -14.5],
-      [15.8, -9.8],
-      [-19.5, 11.5],
-      [2.5, 11.8],
+      [7.5, -1.5],
+      [-10.0, -1.5],
+      [7.0, 9.0],
+      [-14.5, -7.5],
+      [5.5, -18.0],
+      [-8.0, -21.0],
+      [-20.5, 4.5],
+      [-4.5, 11.5],
+      [-28.0, -10.5],
     ];
-    const [x, z] = spots[index - 8];
+    const [x, z] = spots[slot - 5];
     return { x, z, role: 'wander' };
   }
-  // 21 cozy sun-nappers & meadow loungers spread cleanly around Cloverfield perimeter
+  // 6 cozy sun-nappers spread around expanded downtown lawns
   const napSpots: Array<[number, number]> = [
-    [-11.8, 12.2],
-    [6.5, 13.5],
-    [-12.2, -19.5],
-    [13.5, -3.0],
-    [3.8, 14.5],
-    [-6.2, 13.5],
-    [14.0, 2.8],
-    [-16.5, -8.5],
-    [16.8, 13.5],
-    [-18.8, -1.5],
-    [-22.0, 6.2],
-    [-19.2, -18.5],
-    [19.2, -15.2],
-    [21.5, -3.2],
-    [18.8, 18.2],
-    [9.8, 22.8],
-    [-5.5, 25.5],
-    [-23.5, 14.2],
-    [-11.0, -24.2],
-    [13.5, -22.5],
-    [-2.0, -24.8],
+    [-16.5, 13.5],
+    [8.5, 16.5],
+    [-16.0, -25.5],
+    [13.0, -26.5],
+    [-34.0, 4.0],
+    [-28.5, -24.0],
   ];
-  const [x, z] = napSpots[(index - 24) % napSpots.length];
+  const [x, z] = napSpots[slot - 14];
   return { x, z, role: 'nap' };
 }
 
@@ -634,7 +622,37 @@ export function createBabyBunnySystem(
     });
   });
 
-  const placeInVillage = (b: RuntimeBaby) => {
+  const countDowntownResidents = () =>
+    entries.reduce((acc, item) => acc + (item.mode === 'village' ? 1 : 0), 0);
+
+  const placeInFarmHut = (b: RuntimeBaby) => {
+    b.mode = 'farm_hut';
+    b.homeX = FARM_BUNNY_HUT_POS.x;
+    b.homeZ = FARM_BUNNY_HUT_POS.z;
+    b.x = FARM_BUNNY_HUT_POS.x;
+    b.z = FARM_BUNNY_HUT_POS.z;
+    b.y = getWalkableHeight(b.x, b.z);
+    b.groundY = b.y;
+    b.moveBlend = 0;
+    b.hopHeight = 0;
+    b.bubbleSprite.visible = false;
+    b.bubbleMat.opacity = 0;
+    b.root.visible = false;
+  };
+
+  const placeInVillage = (b: RuntimeBaby, slotIndex?: number) => {
+    const resolvedSlot = slotIndex ?? countDowntownResidents();
+    if (resolvedSlot >= MAX_DOWNTOWN_BABIES) {
+      placeInFarmHut(b);
+      return;
+    }
+    const slot = getVillageSlot(resolvedSlot);
+    b.villageRole = slot.role;
+    b.activity = slot.role === 'well' ? 'well_play' : slot.role === 'nap' ? 'nap' : 'wander';
+    b.homeX = slot.x;
+    b.homeZ = slot.z;
+    b.targetX = slot.x;
+    b.targetZ = slot.z;
     b.mode = 'village';
     b.x = b.homeX;
     b.z = b.homeZ;
@@ -649,6 +667,7 @@ export function createBabyBunnySystem(
     b.scaleY = 1;
     b.bubbleSprite.visible = false;
     b.bubbleMat.opacity = 0;
+    b.root.visible = true;
     b.root.position.set(b.x, b.y, b.z);
     b.bodyPivot.position.set(0, 0, 0);
     b.bodyPivot.rotation.set(0, 0, 0);
@@ -657,11 +676,23 @@ export function createBabyBunnySystem(
   };
 
   const syncRescued = (rescuedIds: string[]) => {
-    const rescuedSet = new Set(rescuedIds);
+    const rankById = new Map<string, number>();
+    rescuedIds.forEach((id, idx) => {
+      if (!rankById.has(id)) rankById.set(id, idx);
+    });
+
     for (const b of entries) {
-      if (rescuedSet.has(b.def.id)) {
-        if (b.mode === 'lost') {
-          placeInVillage(b);
+      const rank = rankById.get(b.def.id);
+      if (rank !== undefined) {
+        if (b.mode === 'reunion' || b.mode === 'following') {
+          continue;
+        }
+        if (rank < MAX_DOWNTOWN_BABIES) {
+          if (b.mode !== 'village') {
+            placeInVillage(b, rank);
+          }
+        } else {
+          placeInFarmHut(b);
         }
       } else {
         b.mode = 'lost';
@@ -678,6 +709,7 @@ export function createBabyBunnySystem(
         b.scaleY = 1;
         b.reunionTimer = 0;
         b.followTimer = 0;
+        b.root.visible = true;
         b.root.position.set(b.x, b.y, b.z);
         b.bodyPivot.position.set(0, 0, 0);
         b.bodyPivot.rotation.set(0, 0, 0);
@@ -695,6 +727,7 @@ export function createBabyBunnySystem(
     const entry = entries.find((b) => b.def.id === id && b.mode === 'lost');
     if (!entry) return null;
     entry.mode = 'reunion';
+    entry.root.visible = true;
     entry.reunionTimer = 1.6;
     entry.longFollow = longFollow;
     entry.followTimer = longFollow ? 75.0 : 16.0;
@@ -774,6 +807,14 @@ export function createBabyBunnySystem(
     const entry = entries.find((b) => b.def.id === id);
     return entry ? { x: entry.x, z: entry.z } : null;
   };
+
+  const getDowntownCount = () => countDowntownResidents();
+
+  const getFarmHutCount = () =>
+    entries.reduce((acc, item) => acc + (item.mode === 'farm_hut' ? 1 : 0), 0);
+
+  const getFarmHutBunnyNames = () =>
+    entries.filter((item) => item.mode === 'farm_hut').map((item) => item.def.name);
 
   const getMapStates = (
     exploredCells: string[],
@@ -895,6 +936,9 @@ export function createBabyBunnySystem(
     }
 
     for (const b of entries) {
+      if (b.mode === 'farm_hut') {
+        continue;
+      }
       const dxP = playerPos.x - b.x;
       const dzP = playerPos.z - b.z;
       const distToPlayer = Math.hypot(dxP, dzP);
@@ -1008,16 +1052,27 @@ export function createBabyBunnySystem(
           b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 7, dt);
         }
 
-        // Prevent following babies from clipping into solid world structures
+        // Prevent following babies from clipping into solid world structures or village projects
         for (const col of WORLD_LAYOUT.colliders) {
           const cdx = b.x - col.x;
           const cdz = b.z - col.z;
-          const minR = col.radius + 0.32;
+          const minR = col.radius + 0.36;
           const dSq = cdx * cdx + cdz * cdz;
           if (dSq < minR * minR) {
             const d = Math.sqrt(dSq) || 0.001;
             b.x = col.x + (cdx / d) * minR;
             b.z = col.z + (cdz / d) * minR;
+          }
+        }
+        for (const vp of VILLAGE_PROJECTS) {
+          const vdx = b.x - vp.x;
+          const vdz = b.z - vp.z;
+          const minR = 3.8 + 0.36;
+          const dSq = vdx * vdx + vdz * vdz;
+          if (dSq < minR * minR) {
+            const d = Math.sqrt(dSq) || 0.001;
+            b.x = vp.x + (vdx / d) * minR;
+            b.z = vp.z + (vdz / d) * minR;
           }
         }
 
@@ -1235,17 +1290,32 @@ export function createBabyBunnySystem(
         }
       }
 
-      // Keep village babies outside solid building/structure colliders too
+      // Keep village babies outside solid building/structure colliders, village projects, and water
       for (const col of WORLD_LAYOUT.colliders) {
         const cdx = b.x - col.x;
         const cdz = b.z - col.z;
-        const minR = col.radius + 0.34;
+        const minR = col.radius + 0.38;
         const dSq = cdx * cdx + cdz * cdz;
         if (dSq < minR * minR) {
           const d = Math.sqrt(dSq) || 0.001;
           b.x = col.x + (cdx / d) * minR;
           b.z = col.z + (cdz / d) * minR;
         }
+      }
+      for (const vp of VILLAGE_PROJECTS) {
+        const vdx = b.x - vp.x;
+        const vdz = b.z - vp.z;
+        const minR = 3.8 + 0.38;
+        const dSq = vdx * vdx + vdz * vdz;
+        if (dSq < minR * minR) {
+          const d = Math.sqrt(dSq) || 0.001;
+          b.x = vp.x + (vdx / d) * minR;
+          b.z = vp.z + (vdz / d) * minR;
+        }
+      }
+      if (isPointInRiverOrLake(b.x, b.z, 0.8) || getStreamDepth(b.x, b.z) > 0.08) {
+        b.x = b.homeX;
+        b.z = b.homeZ;
       }
 
       const rawGroundY = getWalkableHeight(b.x, b.z);
@@ -1329,6 +1399,9 @@ export function createBabyBunnySystem(
     findNearbyLostBaby,
     findNearbyVillageBaby,
     getBabyPosition,
+    getDowntownCount,
+    getFarmHutCount,
+    getFarmHutBunnyNames,
     getMapStates,
     settleFollowingToVillage,
     update,

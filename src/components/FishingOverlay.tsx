@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -53,7 +53,7 @@ function describeArc(cx: number, cy: number, r: number, t0: number, t1: number):
   return `M ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
 }
 
-/** Handcrafted curved "keep it in the green" reeling gauge scaled cleanly for phone landscape, portrait, tablet & desktop */
+/** Handcrafted curved "keep it in the green" reeling gauge with 60fps fluid needle & sweet-spot interpolation */
 function ReelingArcGauge({
   tension,
   greenMin,
@@ -73,28 +73,75 @@ function ReelingArcGauge({
   isTouch: boolean;
   compact: boolean;
 }) {
+  const targetRef = useRef({ tension, greenMin, greenMax, progress });
+  targetRef.current = { tension, greenMin, greenMax, progress };
+
+  const [smooth, setSmooth] = useState({ tension, greenMin, greenMax, progress });
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+    const cur = {
+      tension: targetRef.current.tension,
+      greenMin: targetRef.current.greenMin,
+      greenMax: targetRef.current.greenMax,
+      progress: targetRef.current.progress,
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      const t = targetRef.current;
+      const alphaNeedle = 1 - Math.exp(-22 * dt);
+      const alphaZone = 1 - Math.exp(-14 * dt);
+      const alphaProg = 1 - Math.exp(-16 * dt);
+      cur.tension += (t.tension - cur.tension) * alphaNeedle;
+      cur.greenMin += (t.greenMin - cur.greenMin) * alphaZone;
+      cur.greenMax += (t.greenMax - cur.greenMax) * alphaZone;
+      cur.progress += (t.progress - cur.progress) * alphaProg;
+      setSmooth({
+        tension: cur.tension,
+        greenMin: cur.greenMin,
+        greenMax: cur.greenMax,
+        progress: cur.progress,
+      });
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
   const cx = 130;
   const cy = 114;
   const trackR = 84;
   const progressR = 60;
-  const pointer = arcPoint(cx, cy, trackR, tension);
-  const sparklePos = arcPoint(cx, cy, trackR, Math.min(0.95, greenMax + 0.04));
-  const isDanger = tension >= 0.84;
-  const isLow = tension < greenMin;
-  const progressPct = Math.round(progress * 100);
+  const sTension = smooth.tension;
+  const sGreenMin = smooth.greenMin;
+  const sGreenMax = smooth.greenMax;
+  const sProgress = smooth.progress;
+  const pointer = arcPoint(cx, cy, trackR, sTension);
+  const sparklePos = arcPoint(cx, cy, trackR, Math.min(0.95, sGreenMax + 0.04));
+  const isDanger = sTension >= 0.84;
+  const isLow = sTension < sGreenMin;
+  const progressPct = Math.round(sProgress * 100);
 
   const guidance = compact
     ? isDanger
       ? 'Release!'
       : inGreen
-        ? 'Green · reeling!'
+        ? thrashing
+          ? 'Surging · steady!'
+          : 'Green · reeling!'
         : isLow
           ? 'Hold · climb to green'
           : 'Ease back to green'
     : isDanger
       ? 'Release — ease out of red!'
       : inGreen
-        ? 'In the green — reeling in!'
+        ? thrashing
+          ? 'Fish surging — feather to stay green!'
+          : 'In the green — reeling in!'
         : isLow
           ? isTouch
             ? 'Hold Reel · climb into green'
@@ -148,7 +195,7 @@ function ReelingArcGauge({
             strokeLinecap="round"
           />
           <path
-            d={describeArc(cx, cy, trackR, greenMin, greenMax)}
+            d={describeArc(cx, cy, trackR, sGreenMin, sGreenMax)}
             fill="none"
             stroke={inGreen ? '#35b554' : '#58bd65'}
             strokeWidth={inGreen ? '22' : '20'}
@@ -156,7 +203,7 @@ function ReelingArcGauge({
           />
           {inGreen && (
             <path
-              d={describeArc(cx, cy, trackR, greenMin + 0.02, greenMax - 0.02)}
+              d={describeArc(cx, cy, trackR, sGreenMin + 0.02, sGreenMax - 0.02)}
               fill="none"
               stroke="#b7f2bc"
               strokeWidth="5"
@@ -188,9 +235,9 @@ function ReelingArcGauge({
             strokeWidth="6.5"
             strokeLinecap="round"
           />
-          {progress > 0.01 && (
+          {sProgress > 0.01 && (
             <path
-              d={describeArc(cx, cy, progressR, 0.08, 0.08 + 0.84 * Math.min(1, progress))}
+              d={describeArc(cx, cy, progressR, 0.08, 0.08 + 0.84 * Math.min(1, sProgress))}
               fill="none"
               stroke="#2a8a52"
               strokeWidth="6.5"

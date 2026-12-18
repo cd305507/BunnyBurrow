@@ -3,6 +3,13 @@ import { ProceduralMaterialSet } from './materials';
 import { QuestCost, VillageProjectId } from './types';
 import { getTerrainHeight } from './worldData';
 
+export interface ProjectLevelUpgrade {
+  level: number;
+  title: string;
+  teaser: string;
+  interactBonusMsg: string;
+}
+
 export interface VillageProjectDef {
   id: VillageProjectId;
   name: string;
@@ -17,22 +24,33 @@ export interface VillageProjectDef {
   accentHex: string;
   interactLabel: string;
   interactMessage: string;
+  levelUpgrades: ProjectLevelUpgrade[];
 }
 
-export const PROJECTS_STAND_POS = { x: 11.5, z: 16.5 };
-export const MAX_PROJECT_LEVEL = 3;
+export const PROJECTS_STAND_POS = { x: 12.5, z: 6.5 };
+export const MAX_PROJECT_LEVEL = 5;
 
 export function getProjectUpgradeCost(project: VillageProjectDef, nextLevel: number): QuestCost {
-  const mult = nextLevel === 2 ? 1.15 : 1.75;
+  const mult =
+    nextLevel === 2 ? 1.15 : nextLevel === 3 ? 1.55 : nextLevel === 4 ? 2.0 : 2.55;
   const out: QuestCost = {};
   if (project.cost.carrots) out.carrots = Math.max(8, Math.round(project.cost.carrots * mult));
-  if (project.cost.goldenCarrots) out.goldenCarrots = Math.max(1, Math.round(project.cost.goldenCarrots * (nextLevel === 2 ? 1 : 1.5)));
+  if (project.cost.goldenCarrots) {
+    out.goldenCarrots = Math.max(
+      1,
+      Math.round(project.cost.goldenCarrots * (nextLevel <= 2 ? 1 : nextLevel === 3 ? 1.4 : nextLevel === 4 ? 1.8 : 2.2)),
+    );
+  }
   if (project.cost.berries) out.berries = Math.max(3, Math.round(project.cost.berries * mult));
   if (project.cost.mushrooms) out.mushrooms = Math.max(2, Math.round(project.cost.mushrooms * mult));
   if (project.cost.apples) out.apples = Math.max(3, Math.round(project.cost.apples * mult));
   if (project.cost.clovers) out.clovers = Math.max(2, Math.round(project.cost.clovers * mult));
-  if (nextLevel >= 3) {
+  if (nextLevel === 3) {
     out.goldenCarrots = (out.goldenCarrots ?? 0) + 1;
+  } else if (nextLevel === 4) {
+    out.goldenCarrots = (out.goldenCarrots ?? 0) + 2;
+  } else if (nextLevel >= 5) {
+    out.goldenCarrots = (out.goldenCarrots ?? 0) + 3;
   }
   return out;
 }
@@ -42,52 +60,130 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     id: 'bunny_playground',
     name: 'Baby Bunny Playground',
     tagline: 'A sunny wooden slide, pastel seesaw, stepping logs & festive bunting for the babies.',
-    perkLabel: '+15% XP from all activities (+5% per upgrade)',
+    perkLabel: '+15% XP from all activities (+6% per upgrade)',
     locationName: 'North Village Lawn',
-    x: -8.5,
-    z: -26.5,
+    x: -18.0,
+    z: -36.0,
     cost: { carrots: 22, berries: 6, clovers: 3 },
     xpReward: 140,
     scoreReward: 380,
     accentHex: '#f06292',
     interactLabel: 'Ride Playground Slide',
     interactMessage: 'Wheee! You zoomed down the sunny playground slide!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Pastel Balloon Bouquet Arch',
+        teaser: 'Bunches of bobbing pastel party balloons framing the slide.',
+        interactBonusMsg: 'Boing! Balloons bobbed as you zoomed down the slide!',
+      },
+      {
+        level: 3,
+        title: 'Giant Springy Carrot-Bouncer Totem',
+        teaser: 'An oversized bouncy carrot mascot wobbling beside the swings.',
+        interactBonusMsg: 'BOING-OING! The Giant Carrot Bouncer launched your giggles sky-high!',
+      },
+      {
+        level: 4,
+        title: 'Spinning Rainbow Disco-Ball Rig',
+        teaser: 'A dazzling rainbow disco party rig lighting up recess!',
+        interactBonusMsg: 'Disco recess! Mirror-ball sparkles rained over the whole playground!',
+      },
+      {
+        level: 5,
+        title: 'Hovering Pink Bunny Blimp',
+        teaser: 'A ridiculous giant pink bunny-eared dirigible circling overhead!',
+        interactBonusMsg: 'TOOT-TOOT! The Pink Bunny Blimp honked its party horn and dropped confetti carrots!',
+      },
+    ],
   },
   {
     id: 'bakery_patio',
     name: "Hazel's Bakery Café Patio",
     tagline: 'A striped berry-and-cream awning with cozy café tables, carrot pies & fairy lights.',
-    perkLabel: '+25% Order Board XP & Score (+10% per upgrade)',
+    perkLabel: '+25% Order Board XP & Score (+12% per upgrade)',
     locationName: "Beside Hazel's Bakery",
-    x: 10.5,
-    z: -25.5,
+    x: 13.5,
+    z: -36.5,
     cost: { carrots: 26, berries: 10, mushrooms: 4 },
     xpReward: 150,
     scoreReward: 420,
     accentHex: '#d95b5b',
     interactLabel: 'Sip Café Carrot Cocoa',
     interactMessage: 'Warm spiced carrot cocoa at Hazel’s sunny patio!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Giant Rotating Frosted Donut Sign',
+        teaser: 'A huge pink-frosted sprinkle donut spinning atop the awning.',
+        interactBonusMsg: 'Warm cocoa + a complimentary sprinkle donut from under the giant spinning sign!',
+      },
+      {
+        level: 3,
+        title: '4-Tier Leaning Carrot Cake Tower',
+        teaser: 'A gravity-defying 4-story carrot cake monument with candles!',
+        interactBonusMsg: 'You sampled a slice from the wildly leaning 4-Tier Carrot Cake Tower!',
+      },
+      {
+        level: 4,
+        title: 'Golden Espresso Fountain',
+        teaser: 'A bubbling 3-tier chocolate-espresso fountain for maximum zoomies.',
+        interactBonusMsg: 'HYPER-COCOA! The Golden Espresso Fountain gave you turbo bunny zoomies!',
+      },
+      {
+        level: 5,
+        title: 'Flying-Saucer Pie Oven',
+        teaser: 'A hovering chrome pie-UFO beaming warm pies straight down onto the patio!',
+        interactBonusMsg: 'BEEP-BEEP-BAKE! The Hovering Pie-Saucer beamed a fresh golden tart straight to you!',
+      },
+    ],
   },
   {
     id: 'butterfly_garden',
     name: 'Butterfly Conservatory',
     tagline: 'Floral vine archways, nectar flowerbeds & fluttering rainbow butterflies.',
-    perkLabel: '+1 bonus Clover or Berry on Orders & Events',
+    perkLabel: '+1 bonus Clover or Berry on Orders & Events (scales up!)',
     locationName: 'West Cloverfield Lawn',
-    x: -26.5,
-    z: 18.0,
+    x: -44.0,
+    z: 24.0,
     cost: { clovers: 6, berries: 8, carrots: 18 },
     xpReward: 155,
     scoreReward: 440,
     accentHex: '#3eb86b',
     interactLabel: 'Flutter with Butterflies',
     interactMessage: 'A swirling cloud of pastel butterflies danced around your ears!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Giant Glowing Sunflower Chandeliers',
+        teaser: 'Towering golden sunflower lanterns illuminating the conservatory.',
+        interactBonusMsg: 'Warm sunflower nectar glowed while butterflies landed on your nose!',
+      },
+      {
+        level: 3,
+        title: 'Crystal Monarch Statue',
+        teaser: 'An oversized shimmering stained-crystal butterfly monument.',
+        interactBonusMsg: 'The Giant Crystal Monarch shimmered and showered you with lucky pollen!',
+      },
+      {
+        level: 4,
+        title: 'Floating Floral Halo Rings',
+        teaser: 'Two spinning rings of levitating meadow blossoms overhead.',
+        interactBonusMsg: 'Levitating flower rings spun a breezy petal cyclone around you!',
+      },
+      {
+        level: 5,
+        title: 'Rainbow Prism Sky-Dome',
+        teaser: 'A giant floating iridescent rainbow arch crowning the garden!',
+        interactBonusMsg: 'PRISM BLOOM! The Rainbow Sky-Dome turned the whole lawn into a butterfly carnival!',
+      },
+    ],
   },
   {
     id: 'wishing_fountain',
     name: 'Starlight Wishing Well',
     tagline: 'Upgrades the Village Well with a sparkling crystal jet, blossoms & golden wish lanterns.',
-    perkLabel: 'Toss a Wish at the Well anytime (+45 XP & Sprint Boost)',
+    perkLabel: 'Toss a Wish at the Well anytime (+XP, Carrots & Sprint Boost!)',
     locationName: 'Center of Cloverfield Square',
     x: 0,
     z: -7,
@@ -97,36 +193,114 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     accentHex: '#3ba6e6',
     interactLabel: 'Toss a Wish into Well',
     interactMessage: 'Your sparkling wish echoed up from the crystal fountain!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Twin Golden Koi Water-Spouts',
+        teaser: 'Two leaping golden koi sculptures arcing water into the basin.',
+        interactBonusMsg: 'Splash! The Twin Golden Koi tossed back extra lucky sparkles!',
+      },
+      {
+        level: 3,
+        title: 'Levitating Crystal Wishing Orb',
+        teaser: 'A giant glowing turquoise crystal hovering above the water jet.',
+        interactBonusMsg: 'The Levitating Crystal Orb hummed and supercharged your wish!',
+      },
+      {
+        level: 4,
+        title: 'Orbiting Mini Solar-System Orrery',
+        teaser: 'Tiny golden planets & moons orbiting the crystal well!',
+        interactBonusMsg: 'Cosmic wish granted! The Mini Solar System aligned in your favor!',
+      },
+      {
+        level: 5,
+        title: 'Spinning Golden Carrot Satellite',
+        teaser: 'A glorious orbiting space-carrot satellite beaming wish-waves!',
+        interactBonusMsg: 'ORBITAL WISH LOCKED! The Golden Carrot Satellite beamed turbo luck straight down!',
+      },
+    ],
   },
   {
     id: 'lantern_promenade',
     name: 'Village Lantern Promenade',
     tagline: 'Four warm timber archways hung with swaying honey-gold paper lanterns.',
-    perkLabel: '+12% faster movement across Cloverfield Village',
+    perkLabel: '+12% faster movement across Cloverfield Village (+3% per upgrade)',
     locationName: 'Cloverfield Square Lanes',
     x: 0,
-    z: 9.5,
+    z: 14,
     cost: { carrots: 30, mushrooms: 8, goldenCarrots: 1 },
     xpReward: 170,
     scoreReward: 460,
     accentHex: '#f2a922',
     interactLabel: 'Chime Promenade Lanterns',
     interactMessage: 'The honey-gold lanterns chimed in warm harmony!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Festive Paper Tassel Garlands',
+        teaser: 'Colorful festival pennants & glowing corner finials across the plaza.',
+        interactBonusMsg: 'Festival garlands fluttered while the promenade sang!',
+      },
+      {
+        level: 3,
+        title: 'Twin Cool-Sunglasses Bunny Statues',
+        teaser: 'Two golden guard bunnies wearing oversized star-shades!',
+        interactBonusMsg: 'The Cool-Sunglasses Bunny Statues nodded approvingly at your style!',
+      },
+      {
+        level: 4,
+        title: 'Floating Fireworks Sparklers',
+        teaser: 'Perpetually twirling golden firework pinwheels hovering above the arch.',
+        interactBonusMsg: 'FIZZ-POP! Floating firework pinwheels burst into shimmering trails!',
+      },
+      {
+        level: 5,
+        title: 'Swooping Golden Sky-Lantern Dragon',
+        teaser: 'An undulating glowing festival lantern dragon circling high above the square!',
+        interactBonusMsg: 'ROAR-CHIME! The Golden Sky-Lantern Dragon looped overhead and blessed your paws with speed!',
+      },
+    ],
   },
   {
     id: 'burrow_makeover',
     name: 'Grand Burrow Makeover',
     tagline: 'Flower-box bunting outside & a star-quilt rug, ferns, trophy shelf & star mobile inside!',
-    perkLabel: 'Home Burrow Nap speed boost lasts 2x longer',
+    perkLabel: 'Home Burrow Nap speed boost lasts even longer per upgrade',
     locationName: 'Home Burrow (Inside & Out)',
     x: 0,
-    z: 18.8,
+    z: 27.6,
     cost: { goldenCarrots: 3, carrots: 25, berries: 8, clovers: 5 },
     xpReward: 210,
     scoreReward: 600,
     accentHex: '#8d6ce0',
     interactLabel: 'Admire Burrow Flower Arch',
     interactMessage: 'Fresh clover blooms fill your burrow doorway with sunshine!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Royal Velvet Red Carpet & Ropes',
+        teaser: 'VIP red carpet with golden stanchions right to your front door!',
+        interactBonusMsg: 'VIP arrival! You strutted down your own Royal Velvet Red Carpet!',
+      },
+      {
+        level: 3,
+        title: 'Golden Carrot Mailbox & Topiary Bunnies',
+        teaser: 'Sculpted leafy bunny hedges & a gleaming gold mailbox!',
+        interactBonusMsg: 'The Topiary Bunnies looked extraordinarily fancy while you checked your golden mailbox!',
+      },
+      {
+        level: 4,
+        title: 'Giant Floating Golden Chimney Crown',
+        teaser: 'An absurdly regal floating king-crown hovering over your roof!',
+        interactBonusMsg: 'All hail the Burrow Monarch! Your floating roof crown gleamed in the sun!',
+      },
+      {
+        level: 5,
+        title: 'Rainbow Starlight Aura Beacon',
+        teaser: 'Spinning rainbow prism rings turning your burrow into a VIP palace!',
+        interactBonusMsg: 'ULTRA-COZY PALACE! Your Rainbow Starlight Beacon energized your entire burrow!',
+      },
+    ],
   },
   {
     id: 'meadow_bandstand',
@@ -142,6 +316,32 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     accentHex: '#eab308',
     interactLabel: 'Play Meadow Bandstand Tune',
     interactMessage: 'A joyful countryside fiddle melody drifted across Buttercup Meadows!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Oversized Brass Tuba & Drum Set',
+        teaser: 'Giant shiny marching-band tuba and snare drums on stage!',
+        interactBonusMsg: 'OOM-PAH-PAH! You jammed on the giant brass tuba & meadow drums!',
+      },
+      {
+        level: 3,
+        title: 'Neon Festival Light Rig',
+        teaser: 'Glowing pink, cyan, and gold concert spotlights ringing the eaves!',
+        interactBonusMsg: 'Concert mode ON! Neon meadow spotlights swept across the farm!',
+      },
+      {
+        level: 4,
+        title: 'Spinning Mirror Disco Ball & Confetti',
+        teaser: 'A giant sparkling disco ball spinning beneath the bandstand dome!',
+        interactBonusMsg: 'BARNYARD BOOGIE! Every cow and duck grooved to the disco bandstand!',
+      },
+      {
+        level: 5,
+        title: 'Giant Floating Golden Treble-Clef',
+        teaser: 'A towering spinning holographic musical crest floating above the roof!',
+        interactBonusMsg: 'ENCORE! The Floating Golden Music Crest blasted an epic bunny anthem across the valley!',
+      },
+    ],
   },
   {
     id: 'riverside_gazebo',
@@ -157,6 +357,32 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     accentHex: '#0ea5e9',
     interactLabel: 'Ring Gazebo Windchimes',
     interactMessage: 'Cool river breezes sang through the cedar windchimes!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Brass Spyglass & Fishing Trophy Wall',
+        teaser: 'A shiny riverfront telescope & giant wooden fish trophy plaque!',
+        interactBonusMsg: 'You spotted a whopper through the Westbank Brass Spyglass!',
+      },
+      {
+        level: 3,
+        title: 'Giant Rubber Ducky Mascot',
+        teaser: 'A hilariously huge bright-yellow rubber ducky perched on the roof!',
+        interactBonusMsg: 'SQUEAK-SQUEAK! The Giant Roof Rubber Ducky cheered on your river voyage!',
+      },
+      {
+        level: 4,
+        title: "Captain's Ship Wheel & Signal Flags",
+        teaser: 'A brass ship helm & fluttering nautical pennants along the railing!',
+        interactBonusMsg: 'AHOY MATEY! You spun the Captain’s Wheel and caught a mighty tailwind!',
+      },
+      {
+        level: 5,
+        title: 'Floating Pirate Bunny Crow’s Nest',
+        teaser: 'A hovering sky-crow’s nest with spinning golden compass & bunny-pirate banner!',
+        interactBonusMsg: 'SHIVER ME CARROTS! The Floating Pirate Crow’s Nest showered you in river treasure!',
+      },
+    ],
   },
   {
     id: 'orchard_cider_press',
@@ -172,6 +398,32 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     accentHex: '#e11d48',
     interactLabel: 'Press Fresh Orchard Cider',
     interactMessage: 'Sweet honey-apple cider poured fresh from the press!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Giant Smiling Apple Mascot',
+        teaser: 'A massive cheerful crimson apple statue grinning from the canopy!',
+        interactBonusMsg: 'The Giant Smiling Apple beamed while you pressed extra-sweet cider!',
+      },
+      {
+        level: 3,
+        title: 'Foaming Mega-Cider Mug Monument',
+        teaser: 'An oversized frothy mug bubbling with golden autumn cider!',
+        interactBonusMsg: 'CHEERS! You clinked mugs with the Foaming Mega-Cider Monument!',
+      },
+      {
+        level: 4,
+        title: 'Whirling Golden Apple-Juggling Gears',
+        teaser: 'Spinning clockwork rings juggling floating golden apples!',
+        interactBonusMsg: 'CLANK-WHIRR! The Golden Juggling Gears tossed extra crisp apples straight into your pack!',
+      },
+      {
+        level: 5,
+        title: 'Hovering Apple-Juice Jetpack Fountain',
+        teaser: 'A wildly fizzy floating golden apple jetpack spraying sparkling cider rings!',
+        interactBonusMsg: 'FIZZ-BLAST! The Cider Jetpack Fountain launched an apple-scented speed boost!',
+      },
+    ],
   },
   {
     id: 'starlight_pavilion',
@@ -187,6 +439,32 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     accentHex: '#7c3aed',
     interactLabel: 'Gaze from Starlight Pavilion',
     interactMessage: 'Constellations twinkled softly above the Starlight Pavilion!',
+    levelUpgrades: [
+      {
+        level: 2,
+        title: 'Dual Brass Planetary Telescopes',
+        teaser: 'Two gleaming twin observatory brass scopes aimed at the cosmos!',
+        interactBonusMsg: 'You spotted the Great Carrot Constellation through the twin brass telescopes!',
+      },
+      {
+        level: 3,
+        title: 'Glowing Saturn Rings around the Dome',
+        teaser: 'Massive tilted golden & lavender planetary rings orbiting the pavilion!',
+        interactBonusMsg: 'The Pavilion’s Saturn Rings hummed with stardust energy!',
+      },
+      {
+        level: 4,
+        title: 'Floating Constellations Crystal Mobile',
+        teaser: 'Orbiting glowing diamond stars & comet trails swirling overhead!',
+        interactBonusMsg: 'Shooting stars danced inside the Crystal Mobile and supercharged your paws!',
+      },
+      {
+        level: 5,
+        title: 'Friendly Bunny UFO & Tractor Beam',
+        teaser: 'A hovering pastel bunny-eared flying saucer projecting a glowing cosmic beam!',
+        interactBonusMsg: 'WE COME IN CARROTS! The Friendly Bunny UFO beamed cosmic speed & loot right to you!',
+      },
+    ],
   },
 ];
 
@@ -243,9 +521,10 @@ export function createVillageProjectsSystem(
   const outdoorGroup = new THREE.Group();
   const burrowInteriorGroup = new THREE.Group();
   const projectGroups = new Map<VillageProjectId, THREE.Group>();
-  const level2Groups = new Map<VillageProjectId, THREE.Group>();
-  const level3Groups = new Map<VillageProjectId, THREE.Group>();
-  const level3Spinners: THREE.Group[] = [];
+  const levelTierGroups = new Map<VillageProjectId, Map<number, THREE.Group>>();
+  const animatedSpinners: Array<{ obj: THREE.Object3D; speed: number; axis?: 'y' | 'z' | 'x' }> = [];
+  const animatedBobbers: Array<{ obj: THREE.Object3D; baseY: number; amp: number; speed: number; phase: number }> = [];
+  const animatedOrbiters: Array<{ obj: THREE.Object3D; cx: number; cy: number; cz: number; radius: number; speed: number; phase: number; faceTangent?: boolean }> = [];
 
   // Animated handles
   let seesawBeam: THREE.Group | null = null;
@@ -730,11 +1009,11 @@ export function createVillageProjectsSystem(
     outdoorGroup.add(workshop);
   }
 
-  // --- 1. BABY BUNNY PLAYGROUND (-8.5, -26.5) ---
+  // --- 1. BABY BUNNY PLAYGROUND (-18.0, -36.0) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-8.5, -26.5);
-    g.position.set(-8.5, gy, -26.5);
+    const gy = getTerrainHeight(-18.0, -36.0);
+    g.position.set(-18.0, gy, -36.0);
 
     // Soft clover-mint ground pad
     const pad = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.4, 4.6, 0.1, 20)), pastelMintMat);
@@ -865,11 +1144,11 @@ export function createVillageProjectsSystem(
     projectGroups.set('bunny_playground', g);
   }
 
-  // --- 2. HAZEL'S BAKERY CAFÉ PATIO (10.5, -25.5) ---
+  // --- 2. HAZEL'S BAKERY CAFÉ PATIO (13.5, -36.5) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(10.5, -25.5);
-    g.position.set(10.5, gy, -25.5);
+    const gy = getTerrainHeight(13.5, -36.5);
+    g.position.set(13.5, gy, -36.5);
     g.rotation.y = -0.35;
 
     // Warm wooden patio deck
@@ -928,11 +1207,11 @@ export function createVillageProjectsSystem(
     projectGroups.set('bakery_patio', g);
   }
 
-  // --- 3. BUTTERFLY CONSERVATORY GARDEN (-26.5, 18.0) ---
+  // --- 3. BUTTERFLY CONSERVATORY GARDEN (-44.0, 24.0) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-26.5, 18.0);
-    g.position.set(-26.5, gy, 18.0);
+    const gy = getTerrainHeight(-44.0, 24.0);
+    g.position.set(-44.0, gy, 24.0);
 
     // Circular floral garden border
     const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(3.6, 0.28, 8, 24)), materials.stone);
@@ -1187,10 +1466,10 @@ export function createVillageProjectsSystem(
   {
     const g = new THREE.Group();
     const archSpots: Array<{ x: number; z: number; rotY: number }> = [
-      { x: 0, z: 9.5, rotY: 0 },
-      { x: 0, z: -19.5, rotY: 0 },
-      { x: -15.5, z: -7, rotY: Math.PI / 2 },
-      { x: 10.5, z: -4.2, rotY: Math.PI / 2 },
+      { x: 0, z: 14, rotY: 0 },
+      { x: 0, z: -24, rotY: 0 },
+      { x: -19, z: -7, rotY: Math.PI / 2 },
+      { x: 11, z: -5, rotY: Math.PI / 2 },
     ];
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.13, 3.6, 8));
     const beamGeo = trackGeo(new THREE.BoxGeometry(4.4, 0.22, 0.26));
@@ -1234,8 +1513,8 @@ export function createVillageProjectsSystem(
   // --- 6. GRAND HOME BURROW MAKEOVER (Outdoor Welcome Arch + Indoor Decor) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(0, 18.8);
-    g.position.set(0, gy, 18.8);
+    const gy = getTerrainHeight(0, 27.6);
+    g.position.set(0, gy, 27.6);
 
     // Outdoor welcome flower arch & planter boxes framing Home Burrow door
     const arch = new THREE.Mesh(
@@ -1519,54 +1798,750 @@ export function createVillageProjectsSystem(
     projectGroups.set('starlight_pavilion', g);
   }
 
-  // --- Attach Level 2 & Level 3 Visual Upgrade Toppers to ALL 10 Projects ---
-  const upgLanternPostGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 2.35, 8));
-  const upgLanternBulbGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
-  const upgFlowerGeo = trackGeo(new THREE.SphereGeometry(0.2, 8, 8));
-  const upgStarGeo = trackGeo(new THREE.OctahedronGeometry(0.38, 0));
-  const upgHaloGeo = trackGeo(new THREE.TorusGeometry(0.68, 0.055, 8, 20));
+  // --- BESPOKE PROGRESSIVELY WILD & FUNNY UPGRADE TIERS (Lv 2, 3, 4, 5) FOR ALL 10 PROJECTS ---
+  const neonPinkMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xff5ca8,
+      emissive: 0xd92678,
+      emissiveIntensity: 0.45,
+      roughness: 0.28,
+    }),
+  );
+  const neonCyanMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x38e8ff,
+      emissive: 0x0aa2c0,
+      emissiveIntensity: 0.5,
+      roughness: 0.25,
+    }),
+  );
+  const carrotOrangeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.5 }),
+  );
+  const velvetRedMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xc81e3a, roughness: 0.65 }),
+  );
+  const espressoBrownMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x4b2a17, roughness: 0.35 }),
+  );
+  const chromeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xdbe6f0, metalness: 0.85, roughness: 0.16 }),
+  );
+  const duckYellowMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xffe033, roughness: 0.35 }),
+  );
+  const darkGlassesMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.2, metalness: 0.5 }),
+  );
+  const beamGlowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x72f2ff,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const rainbowMats = [
+    velvetRedMat,
+    carrotOrangeMat,
+    pastelYellowMat,
+    pastelMintMat,
+    pastelBlueMat,
+    neonPinkMat,
+  ];
 
-  for (const def of VILLAGE_PROJECTS) {
-    const parent = projectGroups.get(def.id);
-    if (!parent) continue;
+  const registerTier = (id: VillageProjectId, level: number, grp: THREE.Group) => {
+    const parent = projectGroups.get(id);
+    if (!parent) return;
+    grp.visible = false;
+    parent.add(grp);
+    let map = levelTierGroups.get(id);
+    if (!map) {
+      map = new Map<number, THREE.Group>();
+      levelTierGroups.set(id, map);
+    }
+    map.set(level, grp);
+  };
 
-    // Level 2: Twin festive glowing lantern posts + pastel flower clusters flanking the project
+  // Shared helper geometries for upgrades
+  const uSphereSmall = trackGeo(new THREE.SphereGeometry(0.28, 10, 8));
+  const uSphereMed = trackGeo(new THREE.SphereGeometry(0.45, 12, 10));
+  const uStringGeo = trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 1.35, 5));
+  const uStarGeo = trackGeo(new THREE.OctahedronGeometry(0.26, 0));
+
+  // 1. BABY BUNNY PLAYGROUND — Balloons -> Giant Carrot Bouncer -> Disco Rig -> Pink Bunny Blimp!
+  {
     const lv2 = new THREE.Group();
-    const spread = def.id === 'wishing_fountain' ? 2.4 : def.id === 'lantern_promenade' ? 2.8 : 3.6;
-    const baseZ = def.id === 'lantern_promenade' ? 9.5 : 0;
-    const baseY = def.id === 'lantern_promenade' ? getTerrainHeight(0, 9.5) : 0;
-    [-spread, spread].forEach((ox, idx) => {
-      const post = new THREE.Mesh(upgLanternPostGeo, materials.woodTimber);
-      post.position.set(ox, baseY + 1.18, baseZ);
-      const bulb = new THREE.Mesh(upgLanternBulbGeo, lanternGlowMat);
-      bulb.position.set(ox, baseY + 2.48, baseZ);
-      const fl = new THREE.Mesh(upgFlowerGeo, idx === 0 ? pastelPinkMat : pastelYellowMat);
-      fl.position.set(ox, baseY + 0.25, baseZ + 0.42);
-      lv2.add(post, bulb, fl);
+    [-2.8, 2.8].forEach((bx, side) => {
+      for (let i = 0; i < 4; i++) {
+        const b = new THREE.Group();
+        const ox = bx + (i - 1.5) * 0.32;
+        const oy = 2.4 + (i % 2) * 0.48;
+        b.position.set(ox, oy, 1.45);
+        const bal = new THREE.Mesh(uSphereSmall, rainbowMats[(i + side * 2) % rainbowMats.length]);
+        bal.scale.set(0.95, 1.18, 0.95);
+        const str = new THREE.Mesh(uStringGeo, creamMat);
+        str.position.y = -0.82;
+        b.add(bal, str);
+        lv2.add(b);
+        animatedBobbers.push({ obj: b, baseY: oy, amp: 0.16, speed: 2.2 + i * 0.3, phase: i + side });
+      }
     });
-    lv2.visible = false;
-    parent.add(lv2);
-    level2Groups.set(def.id, lv2);
+    registerTier('bunny_playground', 2, lv2);
 
-    // Level 3: Radiant spinning golden crown star & halo floating proudly above the project!
     const lv3 = new THREE.Group();
-    const crestY =
-      def.id === 'starlight_pavilion'
-        ? 8.2
-        : def.id === 'meadow_bandstand' || def.id === 'riverside_gazebo'
-          ? 6.3
-          : def.id === 'lantern_promenade'
-            ? baseY + 4.7
-            : 4.55;
-    lv3.position.set(0, crestY, baseZ);
-    const star = new THREE.Mesh(upgStarGeo, goldMat);
-    const halo = new THREE.Mesh(upgHaloGeo, waterJetMat);
-    halo.rotation.x = Math.PI / 2.5;
-    lv3.add(star, halo);
-    lv3.visible = false;
-    parent.add(lv3);
-    level3Groups.set(def.id, lv3);
-    level3Spinners.push(lv3);
+    const springBase = new THREE.Group();
+    springBase.position.set(-2.6, 0.1, 1.2);
+    for (let s = 0; s < 4; s++) {
+      const coil = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.26, 0.055, 8, 14)), chromeMat);
+      coil.rotation.x = Math.PI / 2;
+      coil.position.y = 0.15 + s * 0.18;
+      springBase.add(coil);
+    }
+    const giantCarrot = new THREE.Group();
+    giantCarrot.position.set(0, 0.9, 0);
+    const cBody = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.55, 2.1, 12)), carrotOrangeMat);
+    cBody.rotation.x = Math.PI;
+    cBody.position.y = 1.05;
+    cBody.castShadow = true;
+    const cLeafGeo = trackGeo(new THREE.ConeGeometry(0.18, 0.72, 6));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const lf = new THREE.Mesh(cLeafGeo, pastelMintMat);
+      lf.position.set(Math.cos(a) * 0.22, 2.28, Math.sin(a) * 0.22);
+      lf.rotation.z = Math.cos(a) * 0.4;
+      lf.rotation.x = Math.sin(a) * 0.4;
+      giantCarrot.add(lf);
+    }
+    giantCarrot.add(cBody);
+    springBase.add(giantCarrot);
+    lv3.add(springBase);
+    animatedBobbers.push({ obj: giantCarrot, baseY: 0.95, amp: 0.26, speed: 4.1, phase: 0.4 });
+    registerTier('bunny_playground', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const rig = new THREE.Group();
+    rig.position.set(0, 3.9, 0);
+    const discoBall = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(0.68, 1)), chromeMat);
+    const discoRing1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.35, 0.06, 8, 22)), neonPinkMat);
+    discoRing1.rotation.x = Math.PI / 2.6;
+    const discoRing2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.35, 0.06, 8, 22)), neonCyanMat);
+    discoRing2.rotation.x = -Math.PI / 2.6;
+    discoRing2.rotation.y = Math.PI / 3;
+    rig.add(discoBall, discoRing1, discoRing2);
+    lv4.add(rig);
+    animatedSpinners.push({ obj: rig, speed: 1.6, axis: 'y' });
+    registerTier('bunny_playground', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const blimp = new THREE.Group();
+    const hull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.2, 16, 12)), neonPinkMat);
+    hull.scale.set(0.85, 0.8, 1.75);
+    const stripe = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.98, 0.09, 8, 20)), pastelYellowMat);
+    const earGeo = trackGeo(new THREE.CapsuleGeometry(0.18, 0.95, 6, 8));
+    [-0.36, 0.36].forEach((ex) => {
+      const ear = new THREE.Mesh(earGeo, pastelPinkMat);
+      ear.position.set(ex, 1.25, 0.55);
+      ear.rotation.x = -0.3;
+      blimp.add(ear);
+    });
+    const gondola = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.62, 0.42, 1.0)), goldMat);
+    gondola.position.set(0, -1.15, 0);
+    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 8, 8)), creamMat);
+    nose.position.set(0, 0.05, 2.08);
+    blimp.add(hull, stripe, gondola, nose);
+    lv5.add(blimp);
+    animatedOrbiters.push({ obj: blimp, cx: 0, cy: 6.9, cz: 0, radius: 4.1, speed: 0.58, phase: 0, faceTangent: true });
+    registerTier('bunny_playground', 5, lv5);
+  }
+
+  // 2. HAZEL'S BAKERY PATIO — Rotating Donut -> 4-Tier Leaning Cake -> Espresso Fountain -> Pie-UFO!
+  {
+    const lv2 = new THREE.Group();
+    const donutHolder = new THREE.Group();
+    donutHolder.position.set(0, 4.15, 0);
+    const dough = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.88, 0.34, 12, 22)), pastelYellowMat);
+    const icing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.9, 0.28, 10, 22)), neonPinkMat);
+    icing.position.z = 0.09;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const sp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.07, 0.07)), rainbowMats[i % rainbowMats.length]);
+      sp.position.set(Math.cos(a) * 0.9, Math.sin(a) * 0.9, 0.36);
+      sp.rotation.z = a + 0.7;
+      donutHolder.add(sp);
+    }
+    donutHolder.add(dough, icing);
+    lv2.add(donutHolder);
+    animatedSpinners.push({ obj: donutHolder, speed: 1.25, axis: 'y' });
+    registerTier('bakery_patio', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    const cakeTower = new THREE.Group();
+    cakeTower.position.set(-2.95, 0.16, 1.35);
+    const tierRadii = [0.78, 0.62, 0.46, 0.32];
+    const tierTilts = [0.06, -0.1, 0.12, -0.08];
+    let cy = 0.28;
+    tierRadii.forEach((r, idx) => {
+      const layer = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(r, r * 1.03, 0.52, 16)),
+        idx % 2 === 0 ? carrotOrangeMat : creamMat,
+      );
+      layer.position.set(idx * 0.06, cy, 0);
+      layer.rotation.z = tierTilts[idx];
+      layer.castShadow = true;
+      cakeTower.add(layer);
+      cy += 0.5;
+    });
+    const candle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 8)), neonPinkMat);
+    candle.position.set(0.18, cy + 0.05, 0);
+    const flame = new THREE.Mesh(uStarGeo, lanternGlowMat);
+    flame.position.set(0.18, cy + 0.34, 0);
+    flame.scale.setScalar(0.65);
+    cakeTower.add(candle, flame);
+    lv3.add(cakeTower);
+    registerTier('bakery_patio', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const fountain = new THREE.Group();
+    fountain.position.set(2.95, 0.16, 1.25);
+    [0.72, 0.5, 0.3].forEach((r, idx) => {
+      const bowl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(r, r * 0.6, 0.24, 16)), goldMat);
+      bowl.position.y = 0.45 + idx * 0.58;
+      const choc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.08, 16)), espressoBrownMat);
+      choc.position.y = 0.58 + idx * 0.58;
+      fountain.add(bowl, choc);
+    });
+    const spout = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.16, 1.9, 10)), espressoBrownMat);
+    spout.position.y = 1.1;
+    fountain.add(spout);
+    lv4.add(fountain);
+    registerTier('bakery_patio', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const saucer = new THREE.Group();
+    saucer.position.set(0, 6.45, 0);
+    const rim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.75, 1.25, 0.42, 20)), chromeMat);
+    const dome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.95, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), pastelYellowMat);
+    dome.position.y = 0.18;
+    const beam = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.65, 3.2, 16, 1, true)), beamGlowMat);
+    beam.position.y = -1.78;
+    const floatingPie = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.52, 0.22, 14)), carrotOrangeMat);
+    floatingPie.position.y = -1.65;
+    saucer.add(rim, dome, beam, floatingPie);
+    lv5.add(saucer);
+    animatedSpinners.push({ obj: saucer, speed: 0.9, axis: 'y' });
+    animatedBobbers.push({ obj: saucer, baseY: 6.45, amp: 0.34, speed: 1.8, phase: 1.1 });
+    registerTier('bakery_patio', 5, lv5);
+  }
+
+  // 3. BUTTERFLY CONSERVATORY — Giant Sunflowers -> Crystal Monarch -> Floral Halos -> Rainbow Sky-Dome!
+  {
+    const lv2 = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const sx = Math.cos(a) * 3.85;
+      const sz = Math.sin(a) * 3.85;
+      const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 2.9, 8)), pastelMintMat);
+      stem.position.set(sx, 1.45, sz);
+      const center = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 0.18, 12)), espressoBrownMat);
+      center.position.set(sx, 2.95, sz);
+      center.rotation.x = Math.PI / 2;
+      center.rotation.z = -a;
+      const petals = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.55, 0.18, 8, 14)), lanternGlowMat);
+      petals.position.set(sx, 2.95, sz);
+      petals.rotation.y = -a + Math.PI / 2;
+      lv2.add(stem, center, petals);
+    }
+    registerTier('butterfly_garden', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    const monarch = new THREE.Group();
+    monarch.position.set(0, 3.65, 0);
+    const wingGeo = trackGeo(new THREE.BoxGeometry(1.65, 1.15, 0.1));
+    const lw = new THREE.Mesh(wingGeo, neonCyanMat);
+    lw.position.set(-0.95, 0.2, 0);
+    lw.rotation.z = 0.24;
+    const rw = new THREE.Mesh(wingGeo, neonPinkMat);
+    rw.position.set(0.95, 0.2, 0);
+    rw.rotation.z = -0.24;
+    const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.16, 1.1, 6, 8)), goldMat);
+    monarch.add(lw, rw, body);
+    lv3.add(monarch);
+    animatedSpinners.push({ obj: monarch, speed: 0.75, axis: 'y' });
+    animatedBobbers.push({ obj: monarch, baseY: 3.65, amp: 0.24, speed: 2.1, phase: 0.7 });
+    registerTier('butterfly_garden', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const haloGrp = new THREE.Group();
+    haloGrp.position.set(0, 4.9, 0);
+    const haloRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.6, 0.08, 8, 28)), goldMat);
+    haloRing.rotation.x = Math.PI / 2;
+    haloGrp.add(haloRing);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const fl = new THREE.Mesh(uSphereSmall, rainbowMats[i % rainbowMats.length]);
+      fl.position.set(Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6);
+      haloGrp.add(fl);
+    }
+    lv4.add(haloGrp);
+    animatedSpinners.push({ obj: haloGrp, speed: 0.85, axis: 'y' });
+    registerTier('butterfly_garden', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    rainbowMats.forEach((mat, idx) => {
+      const arc = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(4.6 + idx * 0.22, 0.11, 8, 28, Math.PI)),
+        mat,
+      );
+      arc.position.y = 0.25;
+      lv5.add(arc);
+    });
+    registerTier('butterfly_garden', 5, lv5);
+  }
+
+  // 4. STARLIGHT WISHING WELL — Twin Golden Koi -> Levitating Orb -> Solar Orrery -> Golden Carrot Satellite!
+  {
+    const lv2 = new THREE.Group();
+    [-1.75, 1.75].forEach((kx) => {
+      const koi = new THREE.Group();
+      koi.position.set(kx, 1.4, 0);
+      const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.22, 0.72, 6, 10)), goldMat);
+      body.rotation.z = kx > 0 ? 0.65 : -0.65;
+      const tail = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.26, 0.4, 4)), carrotOrangeMat);
+      tail.position.set(kx > 0 ? 0.35 : -0.35, -0.35, 0);
+      tail.rotation.z = kx > 0 ? -0.8 : 0.8;
+      koi.add(body, tail);
+      lv2.add(koi);
+      animatedBobbers.push({ obj: koi, baseY: 1.45, amp: 0.16, speed: 2.6, phase: kx });
+    });
+    registerTier('wishing_fountain', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    const orb = new THREE.Group();
+    orb.position.set(0, 3.65, 0);
+    const core = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.58, 1)), neonCyanMat);
+    const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.88, 0.06, 8, 20)), goldMat);
+    ring.rotation.x = Math.PI / 3;
+    orb.add(core, ring);
+    lv3.add(orb);
+    animatedSpinners.push({ obj: orb, speed: 1.4, axis: 'y' });
+    animatedBobbers.push({ obj: orb, baseY: 3.65, amp: 0.25, speed: 2.0, phase: 0.3 });
+    registerTier('wishing_fountain', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const orrery = new THREE.Group();
+    orrery.position.set(0, 4.85, 0);
+    const orbitTrack = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.15, 0.04, 6, 28)), goldMat);
+    orbitTrack.rotation.x = Math.PI / 2;
+    orrery.add(orbitTrack);
+    [
+      { r: 1.35, c: pastelPinkMat, s: 0.24, a: 0 },
+      { r: 2.15, c: pastelBlueMat, s: 0.32, a: 2.1 },
+      { r: 2.75, c: pastelYellowMat, s: 0.28, a: 4.2 },
+    ].forEach((p) => {
+      const planet = new THREE.Mesh(uSphereMed, p.c);
+      planet.scale.setScalar(p.s / 0.45);
+      planet.position.set(Math.cos(p.a) * p.r, 0.15, Math.sin(p.a) * p.r);
+      orrery.add(planet);
+    });
+    lv4.add(orrery);
+    animatedSpinners.push({ obj: orrery, speed: 0.95, axis: 'y' });
+    registerTier('wishing_fountain', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const sat = new THREE.Group();
+    const carrotSat = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.45, 1.85, 10)), goldMat);
+    carrotSat.rotation.x = Math.PI / 2;
+    const panelL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.06, 0.65)), neonCyanMat);
+    panelL.position.set(-1.1, 0, 0);
+    const panelR = panelL.clone();
+    panelR.position.set(1.1, 0, 0);
+    const dish = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.32, 10, 8)), neonPinkMat);
+    dish.position.set(0, 0.45, 0);
+    sat.add(carrotSat, panelL, panelR, dish);
+    lv5.add(sat);
+    animatedOrbiters.push({ obj: sat, cx: 0, cy: 6.4, cz: 0, radius: 3.1, speed: 0.72, phase: 1.2, faceTangent: true });
+    registerTier('wishing_fountain', 5, lv5);
+  }
+
+  // 5. VILLAGE LANTERN PROMENADE — Tassel Banners -> Cool-Sunglasses Bunnies -> Fireworks -> Sky-Lantern Dragon!
+  {
+    const baseY = getTerrainHeight(0, 14);
+    const lv2 = new THREE.Group();
+    lv2.position.set(0, baseY, 14);
+    for (let i = 0; i < 7; i++) {
+      const flag = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.24, 0.55, 3)), rainbowMats[i % rainbowMats.length]);
+      flag.position.set(-1.8 + i * 0.6, 3.35, 0.25);
+      flag.rotation.z = Math.PI;
+      lv2.add(flag);
+    }
+    registerTier('lantern_promenade', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    lv3.position.set(0, baseY, 14);
+    [-2.75, 2.75].forEach((sx) => {
+      const statue = new THREE.Group();
+      statue.position.set(sx, 0, 0.4);
+      const ped = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.56, 0.6, 10)), materials.stone);
+      ped.position.y = 0.3;
+      const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.36, 0.55, 6, 10)), goldMat);
+      body.position.y = 1.02;
+      const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.34, 10, 8)), goldMat);
+      head.position.y = 1.65;
+      [-0.14, 0.14].forEach((ex) => {
+        const ear = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.08, 0.48, 4, 8)), goldMat);
+        ear.position.set(ex, 2.22, 0);
+        statue.add(ear);
+      });
+      const shades = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.54, 0.14, 0.14)), darkGlassesMat);
+      shades.position.set(0, 1.68, 0.3);
+      statue.add(ped, body, head, shades);
+      lv3.add(statue);
+    });
+    registerTier('lantern_promenade', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    lv4.position.set(0, baseY, 14);
+    [-1.4, 1.4].forEach((fx, fi) => {
+      const wheel = new THREE.Group();
+      wheel.position.set(fx, 4.6, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const ray = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 1.05, 6)), rainbowMats[i]);
+        ray.rotation.z = a;
+        wheel.add(ray);
+      }
+      lv4.add(wheel);
+      animatedSpinners.push({ obj: wheel, speed: fi === 0 ? 2.1 : -2.1, axis: 'z' });
+    });
+    registerTier('lantern_promenade', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const dragon = new THREE.Group();
+    for (let seg = 0; seg < 7; seg++) {
+      const r = seg === 0 ? 0.52 : 0.42 - seg * 0.035;
+      const orb = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(r, 10, 8)),
+        seg % 2 === 0 ? lanternGlowMat : velvetRedMat,
+      );
+      orb.position.set(0, Math.sin(seg * 0.9) * 0.25, -seg * 0.65);
+      dragon.add(orb);
+    }
+    const whiskerGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 6));
+    [-0.36, 0.36].forEach((wx) => {
+      const w = new THREE.Mesh(whiskerGeo, goldMat);
+      w.position.set(wx, 0.15, 0.32);
+      w.rotation.z = wx > 0 ? -0.9 : 0.9;
+      dragon.add(w);
+    });
+    lv5.add(dragon);
+    animatedOrbiters.push({ obj: dragon, cx: 0, cy: baseY + 6.4, cz: 14, radius: 5.4, speed: 0.62, phase: 0.5, faceTangent: true });
+    registerTier('lantern_promenade', 5, lv5);
+  }
+
+  // 6. GRAND BURROW MAKEOVER — Red Carpet -> Topiary Bunnies & Gold Mailbox -> Floating Crown -> Rainbow Palace Beacon!
+  {
+    const lv2 = new THREE.Group();
+    const carpet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.04, 5.2)), velvetRedMat);
+    carpet.position.set(0, 0.05, -2.5);
+    const trimL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.05, 5.2)), goldMat);
+    trimL.position.set(-1.02, 0.055, -2.5);
+    const trimR = trimL.clone();
+    trimR.position.x = 1.02;
+    lv2.add(carpet, trimL, trimR);
+    [-1.25, 1.25].forEach((rx) => {
+      [-1.0, -3.8].forEach((rz) => {
+        const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 0.95, 8)), goldMat);
+        post.position.set(rx, 0.48, rz);
+        lv2.add(post);
+      });
+    });
+    registerTier('burrow_makeover', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    [-2.75, 2.75].forEach((tx) => {
+      const topiary = new THREE.Group();
+      topiary.position.set(tx, 0, -1.5);
+      const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.32, 0.5, 10)), berryAwningMat);
+      pot.position.y = 0.25;
+      const body = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.45, 10, 8)), pastelMintMat);
+      body.position.y = 0.85;
+      const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.32, 10, 8)), pastelMintMat);
+      head.position.y = 1.42;
+      [-0.12, 0.12].forEach((ex) => {
+        const ear = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.07, 0.4, 4, 6)), pastelMintMat);
+        ear.position.set(ex, 1.9, 0);
+        topiary.add(ear);
+      });
+      topiary.add(pot, body, head);
+      lv3.add(topiary);
+    });
+    const mPost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 1.15, 8)), goldMat);
+    mPost.position.set(2.2, 0.58, -3.5);
+    const mBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.36, 0.72)), goldMat);
+    mBox.position.set(2.2, 1.24, -3.5);
+    lv3.add(mPost, mBox);
+    registerTier('burrow_makeover', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const crown = new THREE.Group();
+    crown.position.set(0, 6.2, 4.2);
+    const band = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.15, 1.0, 0.55, 12, 1, true)), goldMat);
+    crown.add(band);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.24, 0.65, 4)), goldMat);
+      spike.position.set(Math.cos(a) * 1.05, 0.55, Math.sin(a) * 1.05);
+      const gem = new THREE.Mesh(uStarGeo, rainbowMats[i]);
+      gem.scale.setScalar(0.55);
+      gem.position.set(Math.cos(a) * 1.08, 0.02, Math.sin(a) * 1.08);
+      crown.add(spike, gem);
+    }
+    lv4.add(crown);
+    animatedSpinners.push({ obj: crown, speed: 0.9, axis: 'y' });
+    animatedBobbers.push({ obj: crown, baseY: 6.2, amp: 0.28, speed: 1.9, phase: 0.2 });
+    registerTier('burrow_makeover', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const beacon = new THREE.Group();
+    beacon.position.set(0, 7.6, 4.2);
+    const r1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.1, 0.08, 8, 28)), neonPinkMat);
+    r1.rotation.x = Math.PI / 3;
+    const r2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(2.5, 0.08, 8, 28)), neonCyanMat);
+    r2.rotation.x = -Math.PI / 3;
+    r2.rotation.y = Math.PI / 2;
+    beacon.add(r1, r2);
+    lv5.add(beacon);
+    animatedSpinners.push({ obj: beacon, speed: 1.15, axis: 'y' });
+    registerTier('burrow_makeover', 5, lv5);
+  }
+
+  // 7. BUTTERCUP MEADOW BANDSTAND — Brass Tuba & Drums -> Neon Lights -> Disco Ball -> Floating Music Crest!
+  {
+    const lv2 = new THREE.Group();
+    const tubaBell = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.62, 1.05, 14)), goldMat);
+    tubaBell.position.set(-1.45, 2.05, 0.65);
+    tubaBell.rotation.z = -0.35;
+    const tubaPipe = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.45, 0.14, 8, 16)), goldMat);
+    tubaPipe.position.set(-1.45, 1.25, 0.65);
+    const drum = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 0.62, 14)), velvetRedMat);
+    drum.position.set(1.45, 0.92, 0.65);
+    const drumRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.56, 0.05, 6, 16)), creamMat);
+    drumRim.rotation.x = Math.PI / 2;
+    drumRim.position.set(1.45, 1.24, 0.65);
+    lv2.add(tubaBell, tubaPipe, drum, drumRim);
+    registerTier('meadow_bandstand', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const bulb = new THREE.Mesh(uSphereSmall, i % 2 === 0 ? neonPinkMat : neonCyanMat);
+      bulb.position.set(Math.cos(a) * 3.45, 3.45, Math.sin(a) * 3.45);
+      lv3.add(bulb);
+    }
+    registerTier('meadow_bandstand', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const mDisco = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(0.58, 1)), chromeMat);
+    mDisco.position.set(0, 2.85, 0);
+    lv4.add(mDisco);
+    animatedSpinners.push({ obj: mDisco, speed: 1.9, axis: 'y' });
+    registerTier('meadow_bandstand', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const note = new THREE.Group();
+    note.position.set(0, 6.8, 0);
+    const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 1.85, 8)), goldMat);
+    const noteHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.45, 12, 10)), goldMat);
+    noteHead.scale.set(1.25, 0.85, 0.7);
+    noteHead.position.set(-0.32, -0.78, 0);
+    const flag = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.85, 0.25, 0.16)), neonPinkMat);
+    flag.position.set(0.38, 0.78, 0);
+    flag.rotation.z = -0.3;
+    const halo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.35, 0.06, 8, 24)), neonCyanMat);
+    note.add(stem, noteHead, flag, halo);
+    lv5.add(note);
+    animatedSpinners.push({ obj: note, speed: 1.25, axis: 'y' });
+    animatedBobbers.push({ obj: note, baseY: 6.8, amp: 0.3, speed: 2.1, phase: 0.6 });
+    registerTier('meadow_bandstand', 5, lv5);
+  }
+
+  // 8. WESTBANK RIVERSIDE GAZEBO — Spyglass -> Giant Rubber Ducky -> Captain's Wheel -> Pirate Crow's Nest!
+  {
+    const lv2 = new THREE.Group();
+    const sPost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.07, 0.09, 1.2, 8)), goldMat);
+    sPost.position.set(1.65, 1.05, 1.2);
+    const scope = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.08, 0.95, 10)), goldMat);
+    scope.rotation.x = Math.PI / 2 - 0.18;
+    scope.position.set(1.65, 1.65, 1.35);
+    lv2.add(sPost, scope);
+    registerTier('riverside_gazebo', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    const ducky = new THREE.Group();
+    ducky.position.set(0, 5.55, 0);
+    const dBody = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.82, 14, 10)), duckYellowMat);
+    dBody.scale.set(0.95, 0.82, 1.25);
+    const dHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.52, 12, 10)), duckYellowMat);
+    dHead.position.set(0, 0.78, 0.52);
+    const beak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.22, 0.45, 8)), carrotOrangeMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0.72, 1.08);
+    ducky.add(dBody, dHead, beak);
+    lv3.add(ducky);
+    animatedBobbers.push({ obj: ducky, baseY: 5.55, amp: 0.16, speed: 2.5, phase: 0.9 });
+    registerTier('riverside_gazebo', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const helm = new THREE.Group();
+    helm.position.set(-1.6, 1.45, 1.4);
+    const wheelRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.55, 0.07, 8, 16)), materials.woodTimber);
+    helm.add(wheelRim);
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 1.35, 6)), goldMat);
+      sp.rotation.z = (i / 6) * Math.PI;
+      helm.add(sp);
+    }
+    lv4.add(helm);
+    animatedSpinners.push({ obj: helm, speed: 0.85, axis: 'z' });
+    registerTier('riverside_gazebo', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const nest = new THREE.Group();
+    nest.position.set(0, 7.6, 0);
+    const basket = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.15, 0.85, 0.85, 12)), materials.woodPlank);
+    const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.09, 2.2, 8)), goldMat);
+    mast.position.y = 1.1;
+    const pFlag = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.35, 0.72, 0.08)), darkGlassesMat);
+    pFlag.position.set(0.7, 1.75, 0);
+    const emblem = new THREE.Mesh(uStarGeo, goldMat);
+    emblem.position.set(0.7, 1.75, 0.08);
+    nest.add(basket, mast, pFlag, emblem);
+    lv5.add(nest);
+    animatedSpinners.push({ obj: nest, speed: 0.7, axis: 'y' });
+    animatedBobbers.push({ obj: nest, baseY: 7.6, amp: 0.32, speed: 1.7, phase: 0.4 });
+    registerTier('riverside_gazebo', 5, lv5);
+  }
+
+  // 9. ORCHARD APPLE CIDER PRESS — Giant Apple -> Mega Cider Mug -> Juggling Gears -> Cider Jetpack Fountain!
+  {
+    const lv2 = new THREE.Group();
+    const gApple = new THREE.Group();
+    gApple.position.set(0, 5.15, 0);
+    const aSphere = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.82, 14, 12)), velvetRedMat);
+    aSphere.scale.set(1.06, 0.96, 1.06);
+    const aStem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 0.55, 8)), materials.woodTimber);
+    aStem.position.y = 0.85;
+    const aLeaf = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.28, 8, 6)), pastelMintMat);
+    aLeaf.scale.set(1.6, 0.35, 0.8);
+    aLeaf.position.set(0.32, 0.96, 0);
+    gApple.add(aSphere, aStem, aLeaf);
+    lv2.add(gApple);
+    animatedSpinners.push({ obj: gApple, speed: 0.8, axis: 'y' });
+    registerTier('orchard_cider_press', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    const mug = new THREE.Group();
+    mug.position.set(2.9, 0.2, 1.0);
+    const cup = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.65, 0.58, 1.45, 14)), materials.woodPlank);
+    cup.position.y = 0.72;
+    const handle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.42, 0.09, 8, 14, Math.PI)), goldMat);
+    handle.rotation.z = -Math.PI / 2;
+    handle.position.set(0.62, 0.78, 0);
+    const foam = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.66, 12, 8)), creamMat);
+    foam.scale.set(1.08, 0.55, 1.08);
+    foam.position.y = 1.5;
+    mug.add(cup, handle, foam);
+    lv3.add(mug);
+    registerTier('orchard_cider_press', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const gears = new THREE.Group();
+    gears.position.set(0, 6.2, 0);
+    const gRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.75, 0.1, 8, 24)), goldMat);
+    gRing.rotation.x = Math.PI / 2;
+    gears.add(gRing);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const ap = new THREE.Mesh(uSphereSmall, i % 2 === 0 ? velvetRedMat : goldMat);
+      ap.position.set(Math.cos(a) * 1.75, 0.18, Math.sin(a) * 1.75);
+      gears.add(ap);
+    }
+    lv4.add(gears);
+    animatedSpinners.push({ obj: gears, speed: 1.55, axis: 'y' });
+    registerTier('orchard_cider_press', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const jetpack = new THREE.Group();
+    const tankL = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.36, 1.15, 10)), goldMat);
+    tankL.position.set(-0.42, 0, 0);
+    const tankR = tankL.clone();
+    tankR.position.set(0.42, 0, 0);
+    const jetPlume = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.75, 1.45, 12)), lanternGlowMat);
+    jetPlume.rotation.x = Math.PI;
+    jetPlume.position.set(0, -1.1, 0);
+    jetpack.add(tankL, tankR, jetPlume);
+    lv5.add(jetpack);
+    animatedOrbiters.push({ obj: jetpack, cx: 0, cy: 7.4, cz: 0, radius: 2.8, speed: 0.95, phase: 2.0, faceTangent: true });
+    registerTier('orchard_cider_press', 5, lv5);
+  }
+
+  // 10. STARLIGHT PAVILION — Dual Telescopes -> Saturn Rings -> Constellation Mobile -> Friendly Bunny UFO!
+  {
+    const lv2 = new THREE.Group();
+    [-2.4, 2.4].forEach((tx) => {
+      const stand = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.1, 0.14, 1.5, 8)), goldMat);
+      stand.position.set(tx, 1.0, 1.8);
+      const tube = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.14, 1.6, 12)), goldMat);
+      tube.position.set(tx, 1.9, 1.95);
+      tube.rotation.x = -0.65;
+      lv2.add(stand, tube);
+    });
+    registerTier('starlight_pavilion', 2, lv2);
+
+    const lv3 = new THREE.Group();
+    const saturn = new THREE.Group();
+    saturn.position.set(0, 5.15, 0);
+    const sRing1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(4.5, 0.14, 8, 32)), goldMat);
+    sRing1.rotation.set(Math.PI / 2.35, 0.25, 0);
+    const sRing2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(5.15, 0.08, 8, 32)), neonPinkMat);
+    sRing2.rotation.set(Math.PI / 2.35, 0.25, 0);
+    saturn.add(sRing1, sRing2);
+    lv3.add(saturn);
+    animatedSpinners.push({ obj: saturn, speed: 0.55, axis: 'y' });
+    registerTier('starlight_pavilion', 3, lv3);
+
+    const lv4 = new THREE.Group();
+    const mobile = new THREE.Group();
+    mobile.position.set(0, 8.2, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const st = new THREE.Mesh(uStarGeo, i % 2 === 0 ? neonCyanMat : goldMat);
+      st.position.set(Math.cos(a) * 2.4, Math.sin(a * 2) * 0.55, Math.sin(a) * 2.4);
+      mobile.add(st);
+    }
+    lv4.add(mobile);
+    animatedSpinners.push({ obj: mobile, speed: 1.05, axis: 'y' });
+    registerTier('starlight_pavilion', 4, lv4);
+
+    const lv5 = new THREE.Group();
+    const ufo = new THREE.Group();
+    const uDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.9, 1.4, 0.45, 22)), chromeMat);
+    const uDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.05, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), neonCyanMat);
+    uDome.position.y = 0.2;
+    [-0.4, 0.4].forEach((ex) => {
+      const ear = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.16, 0.85, 6, 8)), neonPinkMat);
+      ear.position.set(ex, 1.45, 0);
+      ufo.add(ear);
+    });
+    const tBeam = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.1, 3.8, 18, 1, true)), beamGlowMat);
+    tBeam.position.y = -2.1;
+    ufo.add(uDisc, uDome, tBeam);
+    lv5.add(ufo);
+    animatedOrbiters.push({ obj: ufo, cx: 0, cy: 10.6, cz: 0, radius: 3.4, speed: 0.52, phase: 0 });
+    animatedSpinners.push({ obj: ufo, speed: 1.1, axis: 'y' });
+    registerTier('starlight_pavilion', 5, lv5);
   }
 
   const syncBuilt = (
@@ -1581,10 +2556,12 @@ export function createVillageProjectsSystem(
         grp.scale.set(1, 1, 1);
       }
       const lvl = isBuilt ? Math.max(1, projectLevels[id] ?? 1) : 0;
-      const lv2 = level2Groups.get(id);
-      if (lv2) lv2.visible = lvl >= 2;
-      const lv3 = level3Groups.get(id);
-      if (lv3) lv3.visible = lvl >= 3;
+      const tiers = levelTierGroups.get(id);
+      if (tiers) {
+        tiers.forEach((tierGrp, tierLvl) => {
+          tierGrp.visible = lvl >= tierLvl;
+        });
+      }
     });
     burrowInteriorGroup.visible = builtSet.has('burrow_makeover');
   };
@@ -1642,7 +2619,6 @@ export function createVillageProjectsSystem(
         const next = Math.min(1, progress + dt * 1.05);
         const grp = projectGroups.get(id);
         if (grp) {
-          // Elastic ease-out overshoot so new structures spring joyfully into the world
           const s =
             next >= 1
               ? 1
@@ -1714,11 +2690,31 @@ export function createVillageProjectsSystem(
       starMobile.rotation.y = time * 0.6;
     }
 
-    for (let i = 0; i < level3Spinners.length; i++) {
-      const sp = level3Spinners[i];
-      if (!sp.visible) continue;
-      sp.rotation.y = time * 1.45 + i;
-      sp.children[1].rotation.z = time * 1.2;
+    // Animate bespoke Lv 2-5 upgrade flourishes only when visible
+    for (let i = 0; i < animatedSpinners.length; i++) {
+      const s = animatedSpinners[i];
+      if (!s.obj.parent?.visible || !s.obj.parent.parent?.visible) continue;
+      if (s.axis === 'z') s.obj.rotation.z = time * s.speed;
+      else if (s.axis === 'x') s.obj.rotation.x = time * s.speed;
+      else s.obj.rotation.y = time * s.speed;
+    }
+    for (let i = 0; i < animatedBobbers.length; i++) {
+      const b = animatedBobbers[i];
+      if (!b.obj.parent?.visible || !b.obj.parent.parent?.visible) continue;
+      b.obj.position.y = b.baseY + Math.sin(time * b.speed + b.phase) * b.amp;
+    }
+    for (let i = 0; i < animatedOrbiters.length; i++) {
+      const o = animatedOrbiters[i];
+      if (!o.obj.parent?.visible || !o.obj.parent.parent?.visible) continue;
+      const a = time * o.speed + o.phase;
+      const nx = o.cx + Math.cos(a) * o.radius;
+      const nz = o.cz + Math.sin(a) * o.radius;
+      o.obj.position.set(nx, o.cy + Math.sin(time * 1.6 + o.phase) * 0.35, nz);
+      if (o.faceTangent) {
+        const dx = -Math.sin(a);
+        const dz = Math.cos(a);
+        o.obj.rotation.y = Math.atan2(dx, dz);
+      }
     }
   };
 

@@ -26,7 +26,7 @@
         },
         "photoURL": {
           "type": "string",
-          "maxLength": 500,
+          "maxLength": 1000,
           "description": "Google account avatar URL."
         },
         "activeSlotId": {
@@ -41,7 +41,7 @@
         },
         "saveData": {
           "type": "object",
-          "description": "Active embedded GameSave snapshot (XP, level, score, quests, inventory, rescued bunnies, garden, boating, appearance, settings)."
+          "description": "Active embedded GameSave snapshot (XP, level, score, quests, inventory, fishing diary, rescued bunnies, garden, boating, appearance, settings)."
         },
         "slots": {
           "type": "object",
@@ -172,6 +172,9 @@
         "boating": {
           "type": "object"
         },
+        "fishing": {
+          "type": "object"
+        },
         "bouncedMushrooms": {
           "type": "array"
         },
@@ -255,7 +258,7 @@
         },
         "photoURL": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 1000
         },
         "isPublic": {
           "type": "boolean"
