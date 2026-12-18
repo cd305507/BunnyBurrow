@@ -2153,6 +2153,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   let hopRunEmblemPivot: THREE.Group | null = null;
   let hopRunRingMat: THREE.MeshBasicMaterial | null = null;
   const hopRunFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
+  let hareVesterEmblemPivot: THREE.Group | null = null;
+  let hareVesterRingMat: THREE.MeshBasicMaterial | null = null;
+  const hareVesterFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
 
   interface DeliveryArcProp {
     group: THREE.Group;
@@ -3838,6 +3841,216 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     group.add(g);
   };
 
+  const buildHareVesterBooth = (b: BuildingPlacement) => {
+    const g = new THREE.Group();
+    const creamMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff8ea, roughness: 0.72 }));
+    const timberMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8b5a34, roughness: 0.85 }));
+    const darkWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x56341c, roughness: 0.88 }));
+    const tractorGreenMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2a964f, roughness: 0.45 }));
+    const goldMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xffcf3d, roughness: 0.3, metalness: 0.65 }),
+    );
+    const hayMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6b94c, roughness: 0.9 }));
+    const barnRedMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xcf3f36, roughness: 0.58 }));
+    const tireMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.85 }));
+
+    // Wide wooden platform pad
+    const floorBase = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(4.4, 0.16, 3.0)),
+      materials.woodPlank,
+    );
+    floorBase.position.y = 0.08;
+    floorBase.receiveShadow = true;
+    g.add(floorBase);
+
+    // Timber booth counter
+    const desk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 1.05, 0.9)), timberMat);
+    desk.position.set(0, 0.62, 0.45);
+    desk.castShadow = true;
+    const deskTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.48, 0.14, 1.12)), creamMat);
+    deskTop.position.set(0, 1.18, 0.45);
+    deskTop.castShadow = true;
+    g.add(desk, deskTop);
+
+    // Corn-bale booth trim flanking the counter
+    [
+      [-1.92, 0.55, 0.15],
+      [1.92, 0.55, -0.18],
+      [-1.88, -0.35, -0.08],
+      [1.9, -0.38, 0.12],
+    ].forEach(([bx, bz, ry], idx) => {
+      const bale = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.58, 0.58)), hayMat);
+      bale.position.set(bx, idx < 2 ? 0.37 : 0.37, bz);
+      bale.rotation.y = ry;
+      bale.castShadow = true;
+      bale.receiveShadow = true;
+      g.add(bale);
+    });
+    // Stacked upper hay bale on left
+    const topBale = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 0.5, 0.52)), hayMat);
+    topBale.position.set(-1.92, 0.91, 0.52);
+    topBale.rotation.y = -0.12;
+    topBale.castShadow = true;
+    g.add(topBale);
+
+    // Parked miniature green-and-gold "JOHN HARE" tractor prop on counter-side pad!
+    const miniTractor = new THREE.Group();
+    miniTractor.position.set(1.38, 0.2, 1.25);
+    miniTractor.rotation.y = -0.45;
+    const trBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 0.44, 1.05)), tractorGreenMat);
+    trBody.position.set(0, 0.38, 0);
+    trBody.castShadow = true;
+    const trStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.79, 0.1, 0.85)), goldMat);
+    trStripe.position.set(0, 0.42, 0.08);
+    const trCab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.62, 0.42, 0.5)), creamMat);
+    trCab.position.set(0, 0.72, -0.2);
+    const trStack = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.055, 0.065, 0.42, 8)), tireMat);
+    trStack.position.set(0.22, 0.74, 0.32);
+    const rearWheelGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 14));
+    rearWheelGeo.rotateZ(Math.PI / 2);
+    const frontWheelGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12));
+    frontWheelGeo.rotateZ(Math.PI / 2);
+    [-0.44, 0.44].forEach((wx) => {
+      const rw = new THREE.Mesh(rearWheelGeo, tireMat);
+      rw.position.set(wx, 0.28, -0.32);
+      const rr = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.18, 10)).rotateZ(Math.PI / 2), goldMat);
+      rr.position.set(wx, 0.28, -0.32);
+      const fw = new THREE.Mesh(frontWheelGeo, tireMat);
+      fw.position.set(wx * 0.92, 0.18, 0.34);
+      miniTractor.add(rw, rr, fw);
+    });
+    // Spinning front cutter bar prop on mini tractor
+    const cutterBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.14, 0.22)), goldMat);
+    cutterBar.position.set(0, 0.18, 0.62);
+    miniTractor.add(trBody, trStripe, trCab, trStack, cutterBar);
+    g.add(miniTractor);
+
+    // Four sturdy timber posts + green & cream County Fair pitched awning
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 3.15, 10));
+    [
+      [-1.72, 0.78],
+      [1.72, 0.78],
+      [-1.72, -0.82],
+      [1.72, -0.82],
+    ].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(postGeo, timberMat);
+      post.position.set(px, 1.66, pz);
+      post.castShadow = true;
+      g.add(post);
+    });
+
+    const awningCanvas = document.createElement('canvas');
+    awningCanvas.width = 256;
+    awningCanvas.height = 128;
+    const awCtx = awningCanvas.getContext('2d')!;
+    for (let i = 0; i < 8; i++) {
+      awCtx.fillStyle = i % 2 === 0 ? '#2a964f' : '#fff6de';
+      awCtx.fillRect(i * 32, 0, 32, 128);
+    }
+    const awningTex = new THREE.CanvasTexture(awningCanvas);
+    awningTex.colorSpace = THREE.SRGBColorSpace;
+    const awningRoof = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(4.25, 0.22, 2.35)),
+      trackMat(new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.6 })),
+    );
+    awningRoof.position.set(0, 3.24, -0.02);
+    awningRoof.rotation.x = 0.16;
+    awningRoof.castShadow = true;
+    g.add(awningRoof);
+
+    // Bold painted wooden "HARE-VESTER" overhead sign
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512;
+    signCanvas.height = 160;
+    const ctx = signCanvas.getContext('2d')!;
+    ctx.fillStyle = '#fff6de';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#2a964f';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, 492, 140);
+    ctx.fillStyle = '#195f32';
+    ctx.font = 'bold 56px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HARE-VESTER', 256, 62);
+    ctx.fillStyle = '#c87707';
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillText('★ TRACTOR DERBY · PLAY ★', 256, 118);
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.45, 1.06, 0.16)), darkWoodMat);
+    signFrame.position.set(0, 3.78, 0.56);
+    signFrame.castShadow = true;
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.26, 0.92, 0.18)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.44 })),
+    );
+    signBoard.position.set(0, 3.78, 0.56);
+    g.add(signFrame, signBoard);
+
+    // County Fair triangular bunting along the front beam
+    const buntGeo = trackGeo(new THREE.ConeGeometry(0.18, 0.34, 3));
+    const buntColors = [goldMat, barnRedMat, tractorGreenMat, creamMat];
+    for (let i = 0; i < 8; i++) {
+      const flag = new THREE.Mesh(buntGeo, buntColors[i % buntColors.length]);
+      flag.rotation.z = Math.PI;
+      flag.scale.set(1, 1, 0.2);
+      flag.position.set(-1.54 + i * 0.44, 2.78 - Math.sin((i / 7) * Math.PI) * 0.15, 0.85);
+      g.add(flag);
+    }
+
+    // Twin tall fluttering pennants flanking the booth
+    const poleGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.075, 5.1, 10));
+    const flagGeo = trackGeo(new THREE.BoxGeometry(1.1, 0.48, 0.04));
+    flagGeo.translate(0.55, 0, 0);
+    [-2.35, 2.35].forEach((fx, idx) => {
+      const pole = new THREE.Mesh(poleGeo, creamMat);
+      pole.position.set(fx, 2.55, 0.45);
+      pole.castShadow = true;
+      const finial = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), goldMat);
+      finial.position.set(fx, 5.15, 0.45);
+      const pennant = new THREE.Mesh(flagGeo, idx === 0 ? goldMat : barnRedMat);
+      pennant.position.set(fx, 4.72, 0.45);
+      g.add(pole, finial, pennant);
+      hareVesterFlags.push({ mesh: pennant, phase: idx * 2.0, baseY: 4.72 });
+    });
+
+    // Overhead spinning golden corn-wheel emblem
+    const emblemPivot = new THREE.Group();
+    emblemPivot.position.set(0, 5.02, 0.56);
+    const outerRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.58, 0.09, 10, 24)), goldMat);
+    const cob = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.2, 0.48, 6, 12)), goldMat);
+    cob.rotation.z = 0.25;
+    const huskL = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.16, 0.52, 6)), tractorGreenMat);
+    huskL.position.set(-0.18, -0.18, 0);
+    huskL.rotation.z = 0.45;
+    const huskR = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.16, 0.52, 6)), tractorGreenMat);
+    huskR.position.set(0.18, -0.18, 0);
+    huskR.rotation.z = -0.45;
+    emblemPivot.add(outerRing, cob, huskL, huskR);
+    g.add(emblemPivot);
+    hareVesterEmblemPivot = emblemPivot;
+
+    // Pulsing golden-green ground prompt ring
+    const ringMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffcf38,
+        transparent: true,
+        opacity: 0.6,
+        side: THREE.DoubleSide,
+      }),
+    );
+    hareVesterRingMat = ringMat;
+    const padRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.85, 3.22, 32)), ringMat);
+    padRing.rotation.x = -Math.PI / 2;
+    padRing.position.y = 0.06;
+    g.add(padRing);
+
+    g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
+    g.rotation.y = b.rotation;
+    group.add(g);
+  };
+
   for (const b of BUILDINGS) {
     if (b.kind === 'burrow') buildBurrow(b);
     else if (b.kind === 'cottage') buildCottage(b);
@@ -3848,6 +4061,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     else if (b.kind === 'regrow_bell') buildRegrowBell(b);
     else if (b.kind === 'brigade_post') buildBrigadePost(b);
     else if (b.kind === 'hop_run_booth') buildHopRunBooth(b);
+    else if (b.kind === 'hare_vester_booth') buildHareVesterBooth(b);
     else if (b.kind === 'windmill') buildWindmill(b);
   }
 
@@ -8450,6 +8664,18 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       const f = hopRunFlags[i];
       f.mesh.rotation.y = Math.sin(time * 4.2 + f.phase) * 0.28;
       f.mesh.position.y = f.baseY + Math.sin(time * 2.4 + f.phase) * 0.03;
+    }
+    if (hareVesterEmblemPivot) {
+      hareVesterEmblemPivot.rotation.y = time * 1.35;
+      hareVesterEmblemPivot.position.y = 5.02 + Math.sin(time * 2.3) * 0.16;
+    }
+    if (hareVesterRingMat) {
+      hareVesterRingMat.opacity = 0.42 + Math.sin(time * 3.4 + 1.4) * 0.22;
+    }
+    for (let i = 0; i < hareVesterFlags.length; i++) {
+      const f = hareVesterFlags[i];
+      f.mesh.rotation.y = Math.sin(time * 4.0 + f.phase) * 0.28;
+      f.mesh.position.y = f.baseY + Math.sin(time * 2.2 + f.phase) * 0.03;
     }
 
     if (regrowBellMesh) {

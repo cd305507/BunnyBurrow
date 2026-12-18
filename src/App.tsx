@@ -7,6 +7,7 @@ import { CostumeUnlockToast } from './components/CostumeUnlockToast';
 import { CustomizeModal } from './components/CustomizeModal';
 import { FishingOverlay } from './components/FishingOverlay';
 import { GardenModal } from './components/GardenModal';
+import { HareVesterOverlay } from './components/HareVesterOverlay';
 import { HopRunOverlay } from './components/HopRunOverlay';
 import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
@@ -42,6 +43,7 @@ import { HorseScorecardResult } from './game/coursesAndCorn';
 import { resolveTouchControlsEnabled, useDeviceInfo } from './game/device';
 import { BunnyburrowEngine, SaveMilestoneReason, mountBunnyburrowEngine } from './game/engine';
 import type { HopRunRewardPayload } from './game/hopRun/types';
+import type { HareVesterRewardPayload } from './game/hareVester/types';
 import { isFullSunflowerGarden } from './game/garden';
 import {
   SeasonalDecorPreference,
@@ -114,6 +116,7 @@ export default function App() {
   const [activeNpcChat, setActiveNpcChat] = useState<ActiveNpcChat | null>(null);
   const [horseScorecard, setHorseScorecard] = useState<HorseScorecardResult | null>(null);
   const [hopRunActive, setHopRunActive] = useState(false);
+  const [hareVesterActive, setHareVesterActive] = useState(false);
   const [miniMapMinimized, setMiniMapMinimized] = useState(false);
   const [journalInitialPage, setJournalInitialPage] = useState<
     'bunnies' | 'fish' | 'garden' | 'levels'
@@ -453,6 +456,13 @@ export default function App() {
           setActiveModal('none');
           engineRef.current?.setSuspended(true);
           setHopRunActive(true);
+          return;
+        }
+        if (action === 'hare_vester') {
+          setActiveNpcChat(null);
+          setActiveModal('none');
+          engineRef.current?.setSuspended(true);
+          setHareVesterActive(true);
           return;
         }
         setActiveNpcChat(null);
@@ -805,11 +815,12 @@ export default function App() {
 
   // Pause movement physics when a modal is open (never re-fetch user doc on menu switches!)
   useEffect(() => {
-    engineRef.current?.setPaused(activeModal !== 'none' || hopRunActive);
-    if (activeModal !== 'none' || hopRunActive) {
+    const anyFullScreen = hopRunActive || hareVesterActive;
+    engineRef.current?.setPaused(activeModal !== 'none' || anyFullScreen);
+    if (activeModal !== 'none' || anyFullScreen) {
       setActiveNpcChat(null);
     }
-  }, [activeModal, hopRunActive]);
+  }, [activeModal, hopRunActive, hareVesterActive]);
 
   // Auto-expire single HUD toast cleanly
   useEffect(() => {
@@ -1193,6 +1204,13 @@ export default function App() {
       setHopRunActive(true);
       return;
     }
+    if (gameId === 'hare_vester') {
+      setActiveNpcChat(null);
+      setActiveModal('none');
+      engineRef.current?.setSuspended(true);
+      setHareVesterActive(true);
+      return;
+    }
     setActiveModal('none');
     engineRef.current?.launchMiniGame(gameId);
   }, []);
@@ -1206,6 +1224,15 @@ export default function App() {
     engineRef.current?.setSuspended(false);
   }, []);
 
+  const handleHareVesterReward = useCallback((reward: HareVesterRewardPayload) => {
+    engineRef.current?.recordHareVesterResult(reward);
+  }, []);
+
+  const handleExitHareVester = useCallback(() => {
+    setHareVesterActive(false);
+    engineRef.current?.setSuspended(false);
+  }, []);
+
   const handleToggleHopRunMute = useCallback(() => {
     setSettings((prev) => {
       const next = { ...prev, soundEnabled: !prev.soundEnabled };
@@ -1214,10 +1241,12 @@ export default function App() {
     });
   }, []);
 
+  const fullScreenMiniGame = hopRunActive || hareVesterActive;
+
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#a7dcf2]">
-      {/* Dedicated isolated WebGL canvas container (cleanly hidden during full-screen Hop-Run) */}
-      <div ref={canvasMountRef} className={`h-full w-full ${hopRunActive ? 'invisible' : ''}`} />
+      {/* Dedicated isolated WebGL canvas container (cleanly hidden during full-screen mini-games) */}
+      <div ref={canvasMountRef} className={`h-full w-full ${fullScreenMiniGame ? 'invisible' : ''}`} />
 
       {/* Smooth warm fade overlay when stepping through cottage/burrow doors */}
       <div
@@ -1240,8 +1269,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Semantic HUD Overlay (hidden during active fishing or full-screen Hop-Run) */}
-      {!hud.activeFishing && !hopRunActive && (
+      {/* Semantic HUD Overlay (hidden during active fishing or full-screen mini-games) */}
+      {!hud.activeFishing && !fullScreenMiniGame && (
         <TopHud
           hud={hud}
           isTouchMode={isTouchMode}
@@ -1267,7 +1296,7 @@ export default function App() {
           - Desktop: larger centered banner at top-[76px] (high enough not to block view, low enough to be super noticeable)
           - Horizontal iPhone (compact landscape): slim centered toast tucked cleanly into top-center gap
           - Mobile Portrait: centered below TopHud so it NEVER overlaps top-right buttons */}
-      {activeModal === 'none' && !hopRunActive && (activeCostumeUnlock || activeToast) && (
+      {activeModal === 'none' && !fullScreenMiniGame && (activeCostumeUnlock || activeToast) && (
         <div
           className={`pointer-events-none fixed inset-x-0 z-35 flex justify-center ${
             viewport.isCompactLandscape
@@ -1293,7 +1322,7 @@ export default function App() {
       )}
 
       {/* Desktop radar & keyboard bar OR Mobile touch thumbstick & buttons */}
-      {!hopRunActive &&
+      {!fullScreenMiniGame &&
         (isTouchMode ? (
           activeModal === 'none' && (
             <TouchControls
@@ -1326,7 +1355,7 @@ export default function App() {
         ))}
 
       {/* Active Fishing HUD Overlay & Catch Card */}
-      {activeModal === 'none' && !hopRunActive && hud.activeFishing && (
+      {activeModal === 'none' && !fullScreenMiniGame && hud.activeFishing && (
         <FishingOverlay
           hud={hud}
           isTouch={isTouchMode}
@@ -1339,7 +1368,7 @@ export default function App() {
         />
       )}
 
-      {activeModal === 'none' && !hopRunActive && activeNpcChat && (
+      {activeModal === 'none' && !fullScreenMiniGame && activeNpcChat && (
         <NpcChatCard
           chat={activeNpcChat}
           isTouchMode={isTouchMode}
@@ -1565,6 +1594,17 @@ export default function App() {
           isTouchMode={isTouchMode}
           onRewardEarned={handleHopRunReward}
           onExit={handleExitHopRun}
+          onToggleMute={handleToggleHopRunMute}
+        />
+      )}
+
+      {hareVesterActive && (
+        <HareVesterOverlay
+          appearance={appearance}
+          settings={settings}
+          isTouchMode={isTouchMode}
+          onRewardEarned={handleHareVesterReward}
+          onExit={handleExitHareVester}
           onToggleMute={handleToggleHopRunMute}
         />
       )}

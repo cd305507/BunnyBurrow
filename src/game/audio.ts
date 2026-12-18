@@ -505,6 +505,95 @@ class BunnyAudio {
     });
   }
 
+  public playTractorHorn(): void {
+    this.unlock();
+    // Chunky cartoon twin-tone brass honk ("HONK-HONK!")
+    this.playTone(235, 224, 0.16, 'sawtooth', 0.085, 0);
+    this.playTone(312, 298, 0.16, 'triangle', 0.095, 0);
+    this.playTone(248, 232, 0.22, 'sawtooth', 0.095, 0.16);
+    this.playTone(329, 308, 0.22, 'triangle', 0.11, 0.16);
+  }
+
+  public playBladeCut(): void {
+    if (!this.ctx || !this.masterGain || !this.settings.soundEnabled) return;
+    const pitch = 950 + Math.random() * 520;
+    this.playFilteredNoise(0.055, 'bandpass', pitch, pitch * 0.45, 0.05, 0);
+  }
+
+  public playCobPop(golden = false, dew = false): void {
+    if (!this.ctx || !this.masterGain || !this.settings.soundEnabled) return;
+    const base = golden ? 780 : dew ? 620 : 480 + Math.random() * 90;
+    this.playTone(base, base * 1.42, 0.075, golden ? 'triangle' : 'sine', golden ? 0.11 : 0.065, 0);
+    if (golden) {
+      this.playTone(base * 1.5, base * 2.0, 0.14, 'triangle', 0.09, 0.04);
+    }
+  }
+
+  public playCrowScatter(): void {
+    this.unlock();
+    this.playTone(690, 420, 0.12, 'sawtooth', 0.065, 0);
+    this.playTone(740, 450, 0.1, 'sawtooth', 0.055, 0.08);
+    this.playFilteredNoise(0.16, 'bandpass', 1500, 600, 0.09, 0.02);
+  }
+
+  public playRockBump(): void {
+    this.unlock();
+    this.playTone(135, 48, 0.22, 'sawtooth', 0.14, 0);
+    this.playFilteredNoise(0.18, 'lowpass', 540, 150, 0.16, 0);
+    this.playTone(280, 140, 0.18, 'triangle', 0.09, 0.09);
+  }
+
+  public playSiloDumpTick(progress: number): void {
+    if (!this.ctx || !this.masterGain || !this.settings.soundEnabled) return;
+    const base = 420 + Math.min(1, Math.max(0, progress)) * 560;
+    this.playTone(base, base * 1.1, 0.055, 'triangle', 0.075, 0);
+  }
+
+  public playSiloBankComplete(mult = 1): void {
+    this.unlock();
+    const notes =
+      mult >= 2
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
+        : [440, 554.37, 659.25, 880];
+    notes.forEach((n, idx) => {
+      this.playTone(n, n * 1.005, 0.24, 'triangle', 0.12, idx * 0.055);
+    });
+  }
+
+  public playTurboIgnite(): void {
+    this.unlock();
+    this.playFilteredNoise(0.28, 'bandpass', 600, 2800, 0.13, 0);
+    this.playTone(220, 880, 0.28, 'sawtooth', 0.08, 0);
+    this.playTone(440, 1174.66, 0.3, 'triangle', 0.11, 0.06);
+  }
+
+  public playCountdownTick(finalBuzzer = false): void {
+    this.unlock();
+    if (finalBuzzer) {
+      this.playTone(196, 185, 0.38, 'sawtooth', 0.12, 0);
+      this.playTone(392, 370, 0.34, 'triangle', 0.12, 0);
+    } else {
+      this.playTone(680, 620, 0.09, 'triangle', 0.09, 0);
+    }
+  }
+
+  public playWeighInRibbon(tier: 'none' | 'bronze' | 'silver' | 'gold' | 'blue'): void {
+    this.unlock();
+    this.playTone(145, 78, 0.08, 'triangle', 0.12, 0);
+    if (tier === 'blue') {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, i) => {
+        this.playTone(n, n * 1.006, 0.28, 'triangle', 0.12, 0.05 + i * 0.06);
+      });
+    } else if (tier === 'gold') {
+      [493.88, 622.25, 739.99, 987.77].forEach((n, i) => {
+        this.playTone(n, n, 0.24, 'triangle', 0.11, 0.05 + i * 0.06);
+      });
+    } else if (tier === 'silver' || tier === 'bronze') {
+      this.playTone(440, 554.37, 0.18, 'triangle', 0.1, 0.05);
+      this.playTone(659.25, 659.25, 0.22, 'sine', 0.09, 0.12);
+    }
+  }
+
   public dispose(): void {
     if (this.ambienceTimer !== null) {
       clearTimeout(this.ambienceTimer);

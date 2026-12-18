@@ -50,7 +50,8 @@ export interface BuildingPlacement {
     | 'order_board'
     | 'regrow_bell'
     | 'brigade_post'
-    | 'hop_run_booth';
+    | 'hop_run_booth'
+    | 'hare_vester_booth';
   x: number;
   z: number;
   rotation: number;
@@ -409,6 +410,7 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: -46.0, z: -38.0, innerR: 5.8, outerR: 12.0 }, // Oliver's Den
   { x: -33.0, z: 15.0, innerR: 5.5, outerR: 11.0 }, // Bunny Brigade Rally Arena
   { x: -25.5, z: 16.5, innerR: 3.4, outerR: 6.5 }, // Hop-Run Registration Booth
+  { x: 164.5, z: 6.5, innerR: 4.0, outerR: 7.5 }, // Hare-vester Tractor Derby Booth
   { x: 15.5, z: 9.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
   { x: 17.5, z: -14.5, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
   { x: -21.0, z: -39.0, innerR: 5.8, outerR: 11.0 }, // Baby Bunny Playground Plot
@@ -678,6 +680,7 @@ export const ORDER_BOARD_POS = { x: 17.5, z: -14.5 };
 export const REGROW_BELL_POS = { x: -16.0, z: 4.0 };
 export const BRIGADE_POST_POS = { x: -33.0, z: 15.0 };
 export const HOP_RUN_BOOTH_POS = { x: -25.5, z: 16.5 };
+export const HARE_VESTER_BOOTH_POS = { x: 164.5, z: 6.5 };
 export const CELEBRATION_CAKE_POS = { x: 0.0, z: -24.0 };
 export const RIDGE_CRYSTAL_ARCH_POS = { x: -62, z: 74 };
 export const MEADOW_BARN_POS = { x: 84, z: 36 };
@@ -1580,6 +1583,15 @@ export const BUILDINGS: BuildingPlacement[] = [
     rotation: Math.PI * 0.34,
     scale: 1,
     label: 'Hop-Run Registration Booth',
+  },
+  {
+    id: 'hare_vester_booth',
+    kind: 'hare_vester_booth',
+    x: HARE_VESTER_BOOTH_POS.x,
+    z: HARE_VESTER_BOOTH_POS.z,
+    rotation: Math.PI * 0.14,
+    scale: 1,
+    label: 'Hare-vester Tractor Derby Booth',
   },
   {
     id: 'distant_windmill',
@@ -3256,6 +3268,8 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       colliders.push({ x: b.x, z: b.z, radius: 1.45 });
     } else if (b.kind === 'hop_run_booth') {
       colliders.push({ x: b.x, z: b.z, radius: 2.15 });
+    } else if (b.kind === 'hare_vester_booth') {
+      colliders.push({ x: b.x, z: b.z, radius: 2.35 });
     } else if (b.kind === 'regrow_bell') {
       colliders.push({ x: b.x, z: b.z, radius: 0.95 });
     }
@@ -3402,6 +3416,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     // Keep initial player spawn Plaza & Hop-Run Registration Booth completely unobstructed
     if (Math.hypot(x - 0, z - 5.2) < 7.5) return true;
     if (Math.hypot(x - HOP_RUN_BOOTH_POS.x, z - HOP_RUN_BOOTH_POS.z) < 5.5) return true;
+    if (Math.hypot(x - HARE_VESTER_BOOTH_POS.x, z - HARE_VESTER_BOOTH_POS.z) < 6.5) return true;
     for (const lm of LANDMARKS) {
       if (Math.hypot(x - lm.x, z - lm.z) < landmarkPad) return true;
     }

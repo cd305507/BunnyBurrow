@@ -154,6 +154,7 @@ import {
   HOLLOW_LOG,
   HOP_ROCKS,
   HOP_RUN_BOOTH_POS,
+  HARE_VESTER_BOOTH_POS,
   HOUSE_DOORS,
   HouseDoorDef,
   LAND_CHESTS,
@@ -186,6 +187,7 @@ import {
 import { MerchantTradeOffer, createWorldEventsSystem } from './worldEvents';
 import { BRIGADE_UPGRADE_COSTS } from '../components/BunnyBrigadeModal';
 import type { HopRunRewardPayload } from './hopRun/types';
+import type { HareVesterRewardPayload } from './hareVester/types';
 
 export type EngineShortcutAction =
   | 'pause'
@@ -196,6 +198,7 @@ export type EngineShortcutAction =
   | 'journal'
   | 'brigade'
   | 'hop_run'
+  | 'hare_vester'
   | 'orders'
   | 'projects'
   | 'merchant'
@@ -242,6 +245,7 @@ export interface BunnyburrowEngine {
   selectActiveOrder: (order: CountrysideOrder) => void;
   recordBrigadeResult: (scoreEarned: number, xpEarned: number, bonusCarrots?: number) => void;
   recordHopRunResult: (reward: HopRunRewardPayload) => void;
+  recordHareVesterResult: (reward: HareVesterRewardPayload) => void;
   buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => boolean;
   buildVillageProject: (projectId: VillageProjectId) => boolean;
   upgradeVillageProject: (projectId: VillageProjectId) => boolean;
@@ -5082,6 +5086,28 @@ export function mountBunnyburrowEngine(
       });
     }
 
+    const dHareVester = Math.hypot(
+      playerPos.x - HARE_VESTER_BOOTH_POS.x,
+      playerPos.z - HARE_VESTER_BOOTH_POS.z,
+    );
+    if (dHareVester <= 5.0) {
+      addCandidate(dHareVester, 0.85, {
+        info: {
+          id: 'hare_vester_booth',
+          kind: 'hare_vester_booth',
+          label: 'Hare-vester Tractor Derby Booth',
+          actionShort: 'Play Hare-vester',
+          description: 'Full-screen corn-harvesting tractor derby & County Fair scale!',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('hare_vester');
+        },
+      });
+    }
+
     const dOrders = Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z);
     if (dOrders <= 4.6) {
       addCandidate(dOrders, 1.0, {
@@ -6046,6 +6072,23 @@ export function mountBunnyburrowEngine(
           document.exitPointerLock();
         }
         callbacks.onShortcut('hop_run');
+      },
+      2,
+    );
+
+    consider(
+      HARE_VESTER_BOOTH_POS.x,
+      getWalkableHeight(HARE_VESTER_BOOTH_POS.x, HARE_VESTER_BOOTH_POS.z) + 1.9,
+      HARE_VESTER_BOOTH_POS.z,
+      2.85,
+      8.0,
+      'Hare-vester Tractor Derby Booth',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('hare_vester');
       },
       2,
     );
@@ -7940,6 +7983,7 @@ export function mountBunnyburrowEngine(
         { x: ORDER_BOARD_POS.x, z: ORDER_BOARD_POS.z, radius: 4.15 },
         { x: BRIGADE_POST_POS.x, z: BRIGADE_POST_POS.z, radius: 3.6 },
         { x: HOP_RUN_BOOTH_POS.x, z: HOP_RUN_BOOTH_POS.z, radius: 3.3 },
+        { x: HARE_VESTER_BOOTH_POS.x, z: HARE_VESTER_BOOTH_POS.z, radius: 3.6 },
         { x: REGROW_BELL_POS.x, z: REGROW_BELL_POS.z, radius: 2.4 },
         { x: PROJECTS_STAND_POS.x, z: PROJECTS_STAND_POS.z, radius: 3.6 },
         { x: GARDEN_CENTER.x, z: GARDEN_CENTER.z, radius: 5.5 },
@@ -8975,6 +9019,25 @@ export function mountBunnyburrowEngine(
       persistProgress(true);
       pushHudSnapshot(false);
     },
+    recordHareVesterResult: (reward: HareVesterRewardPayload) => {
+      const safeScore = Math.max(0, Math.round(reward.scoreEarned));
+      const safeXp = Math.max(0, Math.round(reward.xpEarned));
+      const safeCarrots = Math.max(0, Math.round(reward.carrotsEarned));
+      const safeGolden = Math.max(0, Math.round(reward.goldenCarrotsEarned));
+      if (safeCarrots > 0) saveState.carrots += safeCarrots;
+      if (safeGolden > 0) saveState.goldenCarrots += safeGolden;
+      if (safeScore > 0) awardScore(safeScore);
+      if (safeXp > 0) awardXp(safeXp, true);
+      emitToast({
+        kind: 'trial',
+        title: reward.isNewBest
+          ? `Hare-vester Record: ${reward.finalWeightLb.toLocaleString()} lb!`
+          : `Hare-vester Complete · ${reward.finalWeightLb.toLocaleString()} lb`,
+        subtitle: `${reward.cleanlinessPct}% cleared · ${reward.ribbonCount} Ribbons · +${safeXp} XP · +${safeScore} pts · +${safeCarrots} Carrots${safeGolden > 0 ? ` · +${safeGolden} Golden` : ''}`,
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+    },
     buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => {
       const curLvl = saveState.brigadeUpgrades[key] ?? 0;
       if (curLvl >= 5) return false;
@@ -9355,6 +9418,10 @@ export function mountBunnyburrowEngine(
       }
       if (gameId === 'hop_run') {
         callbacks.onShortcut('hop_run');
+        return;
+      }
+      if (gameId === 'hare_vester') {
+        callbacks.onShortcut('hare_vester');
         return;
       }
       if (currentInterior) {
