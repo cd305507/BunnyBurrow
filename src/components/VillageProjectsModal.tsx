@@ -1,17 +1,25 @@
 import {
+  ArrowUpCircle,
   CheckCircle2,
   Compass,
   Hammer,
   Play,
   Sparkles,
+  Star,
   Sun,
   Timer,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { HudSnapshot, QuestCost, VillageProjectId, WorldEventKind } from '../game/types';
-import { VILLAGE_PROJECTS, VillageProjectDef } from '../game/villageProjects';
 import {
+  MAX_PROJECT_LEVEL,
+  VILLAGE_PROJECTS,
+  VillageProjectDef,
+  getProjectUpgradeCost,
+} from '../game/villageProjects';
+import {
+  AppleIcon,
   BerryIcon,
   CarrotIcon,
   CloverIcon,
@@ -22,6 +30,7 @@ import {
 interface VillageProjectsModalProps {
   hud: HudSnapshot;
   onBuildProject: (projectId: VillageProjectId) => boolean;
+  onUpgradeProject: (projectId: VillageProjectId) => boolean;
   onStartHideAndSeek: () => boolean;
   onCancelHideAndSeek: () => void;
   onTriggerWorldEvent: (kind?: WorldEventKind) => void;
@@ -35,6 +44,7 @@ function canAffordCost(hud: HudSnapshot, cost: QuestCost): boolean {
   if ((cost.clovers ?? 0) > hud.clovers) return false;
   if ((cost.berries ?? 0) > hud.berries) return false;
   if ((cost.mushrooms ?? 0) > hud.mushrooms) return false;
+  if ((cost.apples ?? 0) > hud.apples) return false;
   return true;
 }
 
@@ -80,6 +90,13 @@ function CostChips({ hud, cost }: { hud: HudSnapshot; cost: QuestCost }) {
       have: hud.clovers,
       icon: <CloverIcon className="h-3.5 w-3.5" />,
     });
+  if (cost.apples)
+    entries.push({
+      key: 'apples',
+      need: cost.apples,
+      have: hud.apples,
+      icon: <AppleIcon className="h-3.5 w-3.5" />,
+    });
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -106,6 +123,7 @@ function CostChips({ hud, cost }: { hud: HudSnapshot; cost: QuestCost }) {
 export function VillageProjectsModal({
   hud,
   onBuildProject,
+  onUpgradeProject,
   onStartHideAndSeek,
   onCancelHideAndSeek,
   onTriggerWorldEvent,
@@ -113,7 +131,7 @@ export function VillageProjectsModal({
   onClose,
 }: VillageProjectsModalProps) {
   const [tab, setTab] = useState<'projects' | 'events'>('projects');
-  const [justBuiltId, setJustBuiltId] = useState<VillageProjectId | null>(null);
+  const [justBuiltMsg, setJustBuiltMsg] = useState<string | null>(null);
 
   const builtCount = hud.builtProjects.length;
   const totalProjects = VILLAGE_PROJECTS.length;
@@ -121,10 +139,22 @@ export function VillageProjectsModal({
   const handleBuild = (p: VillageProjectDef) => {
     const ok = onBuildProject(p.id);
     if (ok) {
-      setJustBuiltId(p.id);
+      setJustBuiltMsg(`${p.name} constructed! Close this menu to walk up and try it out.`);
       window.setTimeout(() => {
         onClose();
-      }, 220);
+      }, 260);
+    }
+  };
+
+  const handleUpgrade = (p: VillageProjectDef, nextLevel: number) => {
+    const ok = onUpgradeProject(p.id);
+    if (ok) {
+      setJustBuiltMsg(
+        `${p.name} upgraded to Lv.${nextLevel}! New lanterns & golden flourishes added in the valley.`,
+      );
+      window.setTimeout(() => {
+        onClose();
+      }, 260);
     }
   };
 
@@ -141,7 +171,7 @@ export function VillageProjectsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border-[3px] border-[#8fd6a8] bg-[#fffdf7] text-[#1d3526] shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-[28px] border-[3px] border-[#8fd6a8] bg-[#fffdf7] text-[#1d3526] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b-2 border-[#d8efe0] bg-gradient-to-r from-[#eafaf0] via-[#fff9e8] to-[#eef7ff] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -150,10 +180,11 @@ export function VillageProjectsModal({
             </div>
             <div>
               <h2 className="font-display text-lg font-extrabold text-[#1d3526]">
-                Cloverfield Village Builder
+                Cloverfield &amp; Valley Builder
               </h2>
               <p className="text-xs font-semibold text-[#4b6e58]">
-                {builtCount}/{totalProjects} Village Projects Built · {hud.hideAndSeekWins} Hide &amp; Seek Wins · {hud.eventsCompleted} Events Cleared
+                {builtCount}/{totalProjects} Projects Built · Upgrade up to Lv.{MAX_PROJECT_LEVEL} ·{' '}
+                {hud.hideAndSeekWins} Hide &amp; Seek Wins · {hud.eventsCompleted} Events Cleared
               </p>
             </div>
           </div>
@@ -180,7 +211,7 @@ export function VillageProjectsModal({
             }`}
           >
             <Hammer className="h-3.5 w-3.5" />
-            Village Projects ({builtCount}/{totalProjects})
+            Valley Projects ({builtCount}/{totalProjects})
           </button>
           <button
             type="button"
@@ -200,23 +231,34 @@ export function VillageProjectsModal({
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {tab === 'projects' ? (
             <div className="space-y-3">
-              {justBuiltId && (
+              {justBuiltMsg && (
                 <div className="rounded-2xl border-2 border-[#7edba0] bg-[#edfff3] px-4 py-2.5 text-xs font-extrabold text-[#167a3c]">
-                  Project constructed in Cloverfield Village! Close this menu to walk around and admire your new village upgrade.
+                  {justBuiltMsg}
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {VILLAGE_PROJECTS.map((project) => {
                   const built = hud.builtProjects.includes(project.id);
+                  const level = built ? Math.max(1, hud.projectLevels[project.id] ?? 1) : 0;
+                  const canUpgrade = built && level < MAX_PROJECT_LEVEL;
+                  const nextLevel = level + 1;
+                  const upgradeCost = canUpgrade
+                    ? getProjectUpgradeCost(project, nextLevel)
+                    : null;
                   const affordable = !built && canAffordCost(hud, project.cost);
+                  const upgradeAffordable =
+                    canUpgrade && upgradeCost !== null && canAffordCost(hud, upgradeCost);
+
                   return (
                     <div
                       key={project.id}
                       className={`flex flex-col justify-between rounded-2xl border-2 p-3.5 transition ${
-                        built
-                          ? 'border-[#86daa4] bg-[#f1fff5]'
-                          : 'border-[#e3eee6] bg-white'
+                        level >= MAX_PROJECT_LEVEL
+                          ? 'border-[#f4c44e] bg-gradient-to-br from-[#fffdf2] to-[#f1fff5]'
+                          : built
+                            ? 'border-[#86daa4] bg-[#f1fff5]'
+                            : 'border-[#e3eee6] bg-white'
                       }`}
                     >
                       <div>
@@ -230,9 +272,17 @@ export function VillageProjectsModal({
                             </p>
                           </div>
                           {built ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#2eb85c] px-2.5 py-0.5 text-[10px] font-extrabold text-white">
-                              <CheckCircle2 className="h-3 w-3" />
-                              Built
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white ${
+                                level >= MAX_PROJECT_LEVEL ? 'bg-[#e59a13]' : 'bg-[#2eb85c]'
+                              }`}
+                            >
+                              {level >= MAX_PROJECT_LEVEL ? (
+                                <Star className="h-3 w-3 fill-current" />
+                              ) : (
+                                <CheckCircle2 className="h-3 w-3" />
+                              )}
+                              Lv.{level}/{MAX_PROJECT_LEVEL}
                             </span>
                           ) : (
                             <span className="shrink-0 rounded-full bg-[#fff3d6] px-2 py-0.5 text-[10px] font-extrabold text-[#b86b00]">
@@ -252,11 +302,20 @@ export function VillageProjectsModal({
 
                       <div className="mt-3 space-y-2">
                         {!built && <CostChips hud={hud} cost={project.cost} />}
-                        {built ? (
-                          <div className="text-center text-[11px] font-extrabold text-[#228c4a]">
-                            Active &amp; shining in Cloverfield Village!
+                        {canUpgrade && upgradeCost && (
+                          <div className="space-y-1.5 rounded-xl border border-[#cdecd7] bg-white/80 p-2">
+                            <p className="text-[10.5px] font-extrabold text-[#8a5706]">
+                              Lv.{nextLevel} Upgrade{' '}
+                              {nextLevel === 2
+                                ? '(Lanterns & Flower Planters)'
+                                : '(Golden Starlight Crest)'}
+                              :
+                            </p>
+                            <CostChips hud={hud} cost={upgradeCost} />
                           </div>
-                        ) : (
+                        )}
+
+                        {!built ? (
                           <button
                             type="button"
                             disabled={!affordable}
@@ -268,8 +327,28 @@ export function VillageProjectsModal({
                             }`}
                           >
                             <Hammer className="h-3.5 w-3.5" />
-                            {affordable ? 'Build in Village!' : 'Gather More Harvest'}
+                            {affordable ? 'Build Project!' : 'Gather More Harvest'}
                           </button>
+                        ) : canUpgrade ? (
+                          <button
+                            type="button"
+                            disabled={!upgradeAffordable}
+                            onClick={() => handleUpgrade(project, nextLevel)}
+                            className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
+                              upgradeAffordable
+                                ? 'bg-[#eb9c19] text-white shadow-[0_3px_0_#b87407] hover:bg-[#d88c0f] active:translate-y-0.5'
+                                : 'cursor-not-allowed bg-[#e9ece7] text-[#84998b]'
+                            }`}
+                          >
+                            <ArrowUpCircle className="h-3.5 w-3.5" />
+                            {upgradeAffordable
+                              ? `Upgrade to Lv.${nextLevel}!`
+                              : `Need Harvest for Lv.${nextLevel}`}
+                          </button>
+                        ) : (
+                          <div className="rounded-xl bg-[#fff8df] py-1.5 text-center text-[11px] font-extrabold text-[#9e6404]">
+                            ★ Max Level! Walk up &amp; press E to enjoy
+                          </div>
                         )}
                       </div>
                     </div>
@@ -279,7 +358,7 @@ export function VillageProjectsModal({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Baby Bunny Hide-and-Seek Card */}
+              {/* Baby Bunny Hide-and-Seek Card + Clear How-to-Play */}
               <div className="rounded-2xl border-2 border-[#f4acc5] bg-[#fff7fa] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -287,11 +366,11 @@ export function VillageProjectsModal({
                       Baby Bunny Hide-and-Seek
                     </h3>
                     <p className="mt-0.5 text-xs font-semibold text-[#6e4255]">
-                      3 of your rescued babies dash off to hide in a region! Find all 3 for{' '}
+                      Reward:{' '}
                       <span className="font-extrabold text-[#b86700]">
                         +120 XP, +2 Golden Carrots &amp; +12 Carrots
-                      </span>
-                      .
+                      </span>{' '}
+                      per round!
                     </p>
                   </div>
                   <span className="rounded-full bg-[#ffe3ee] px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#b8285c]">
@@ -299,12 +378,28 @@ export function VillageProjectsModal({
                   </span>
                 </div>
 
+                <ol className="mt-2.5 grid grid-cols-1 gap-1.5 rounded-xl border border-[#f5cad9] bg-white/85 p-2.5 text-[11px] font-semibold text-[#613b4b] sm:grid-cols-3">
+                  <li>
+                    <strong className="text-[#c72c61]">1. Start Round:</strong> 3 rescued babies
+                    scamper to a valley region.
+                  </li>
+                  <li>
+                    <strong className="text-[#c72c61]">2. Follow Beams:</strong> Follow your compass
+                    &amp; pink glowing beacons.
+                  </li>
+                  <li>
+                    <strong className="text-[#c72c61]">3. Tag All 3:</strong> Walk near each peeking
+                    bunny before time runs out!
+                  </li>
+                </ol>
+
                 {hud.activeHideAndSeek ? (
                   <div className="mt-3 rounded-xl border border-[#f5b8ce] bg-white p-3">
                     <div className="flex items-center justify-between text-xs font-extrabold text-[#8a234b]">
                       <span>
-                        Searching {hud.activeHideAndSeek.regionName} ({hud.activeHideAndSeek.foundIds.length}/
-                        {hud.activeHideAndSeek.totalCount} found)
+                        Searching {hud.activeHideAndSeek.regionName} (
+                        {hud.activeHideAndSeek.foundIds.length}/{hud.activeHideAndSeek.totalCount}{' '}
+                        found)
                       </span>
                       <span className="font-mono text-[#d6336c]">
                         {formatCountdown(Math.ceil(hud.activeHideAndSeek.timeLeft))}
@@ -338,7 +433,8 @@ export function VillageProjectsModal({
                   <div className="mt-3">
                     {hud.rescuedBabies.length < 3 ? (
                       <p className="text-xs font-bold text-[#9c4b68]">
-                        Rescue at least 3 lost baby bunnies to unlock Hide-and-Seek ({hud.rescuedBabies.length}/3 rescued).
+                        Rescue at least 3 lost baby bunnies to unlock Hide-and-Seek (
+                        {hud.rescuedBabies.length}/3 rescued).
                       </p>
                     ) : (
                       <button
@@ -356,7 +452,7 @@ export function VillageProjectsModal({
                 )}
               </div>
 
-              {/* Rotating Live World Events Card */}
+              {/* Rotating Live World Events Card + Clear How-to-Play */}
               <div className="rounded-2xl border-2 border-[#ffd280] bg-[#fffaf0] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -364,7 +460,7 @@ export function VillageProjectsModal({
                       Live Rotating Valley Events
                     </h3>
                     <p className="mt-0.5 text-xs font-semibold text-[#6e5534]">
-                      Every few minutes, a special event rolls into the valley: Golden Carrot Showers, Glowing Firefly Swarms, or Pippin’s Traveling Merchant Cart!
+                      Timed valley-wide mini-events happen automatically—or launch one right now!
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#ffefc9] px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#a65f00]">
@@ -374,6 +470,21 @@ export function VillageProjectsModal({
                       : `Next in ${formatCountdown(hud.nextEventInSec)}`}
                   </span>
                 </div>
+
+                <ol className="mt-2.5 grid grid-cols-1 gap-1.5 rounded-xl border border-[#f5d89e] bg-white/85 p-2.5 text-[11px] font-semibold text-[#664e2b] sm:grid-cols-3">
+                  <li>
+                    <strong className="text-[#b86700]">Golden Shower:</strong> Hop into the target
+                    region &amp; grab falling golden carrots!
+                  </li>
+                  <li>
+                    <strong className="text-[#1e783d]">Firefly Swarm:</strong> Run &amp; jump
+                    through glowing firefly orbs in the marked clearing.
+                  </li>
+                  <li>
+                    <strong className="text-[#2a5da8]">Pippin&apos;s Cart:</strong> Visit Pippin in
+                    Cloverfield Square to swap harvest for rare rewards.
+                  </li>
+                </ol>
 
                 {hud.activeWorldEvent ? (
                   <div className="mt-3 rounded-xl border border-[#f5d38c] bg-white p-3">
@@ -407,7 +518,7 @@ export function VillageProjectsModal({
                       }}
                       className="rounded-xl border border-[#f2c977] bg-white px-3 py-1.5 text-xs font-extrabold text-[#8c5406] hover:bg-[#fff4d9]"
                     >
-                      Golden Carrot Shower
+                      Launch Golden Carrot Shower
                     </button>
                     <button
                       type="button"
@@ -417,7 +528,7 @@ export function VillageProjectsModal({
                       }}
                       className="rounded-xl border border-[#a6e09e] bg-white px-3 py-1.5 text-xs font-extrabold text-[#1e783d] hover:bg-[#ecfff0]"
                     >
-                      Firefly Swarm
+                      Launch Firefly Swarm
                     </button>
                     <button
                       type="button"
@@ -427,7 +538,7 @@ export function VillageProjectsModal({
                       }}
                       className="rounded-xl border border-[#a8c6f5] bg-white px-3 py-1.5 text-xs font-extrabold text-[#2a5da8] hover:bg-[#edf5ff]"
                     >
-                      Pippin’s Merchant Cart
+                      Summon Pippin&apos;s Cart
                     </button>
                   </div>
                 )}
@@ -437,8 +548,12 @@ export function VillageProjectsModal({
               <div className="flex items-start gap-2.5 rounded-2xl border border-[#c7e6d2] bg-[#f2fbf5] p-3.5 text-xs font-semibold text-[#395e47]">
                 <Sun className="mt-0.5 h-4 w-4 shrink-0 text-[#28a85a]" />
                 <span>
-                  <strong className="font-extrabold text-[#1d3526]">Natural Valley Regrowth:</strong>{' '}
-                  Picked outdoor carrots, berries, mushrooms, and clovers naturally sprout back every 5–10 minutes while you roam elsewhere—or ring the Springtime Bell in Cloverfield Square for an instant full bloom!
+                  <strong className="font-extrabold text-[#1d3526]">
+                    Natural Valley Regrowth:
+                  </strong>{' '}
+                  Picked outdoor carrots, berries, mushrooms, and clovers naturally sprout back
+                  every 5–10 minutes while you roam elsewhere—or ring the Springtime Bell in
+                  Cloverfield Square for an instant full bloom!
                 </span>
               </div>
             </div>

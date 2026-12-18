@@ -181,7 +181,9 @@ export function createCurvedBunnyEarGeometries(options: CurvedBunnyEarOptions): 
   return { outerGeo, innerGeo };
 }
 
-function makeScarfPatternTexture(kind: 'knit_stripe' | 'polka_dot'): THREE.CanvasTexture {
+function makeScarfPatternTexture(
+  kind: 'knit_stripe' | 'polka_dot' | 'candy_cane' | 'tinsel_garland',
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
@@ -192,12 +194,37 @@ function makeScarfPatternTexture(kind: 'knit_stripe' | 'polka_dot'): THREE.Canva
     bands.forEach((col, i) => {
       ctx.fillStyle = col;
       ctx.fillRect(0, i * bandH, canvas.width, bandH + 1);
-      // Soft knit stitches
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       for (let x = 0; x < canvas.width; x += 12) {
         ctx.fillRect(x, i * bandH + 4, 6, 3);
       }
     });
+  } else if (kind === 'candy_cane') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#d92638';
+    for (let i = -128; i < 256; i += 32) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 15, 0);
+      ctx.lineTo(i + 143, 128);
+      ctx.lineTo(i + 128, 128);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (kind === 'tinsel_garland') {
+    ctx.fillStyle = '#196e3c';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 16) {
+      for (let x = 0; x < 128; x += 16) {
+        ctx.fillStyle = (x + y) % 32 === 0 ? '#ffd740' : '#ff5e78';
+        ctx.beginPath();
+        ctx.arc(x + 8, y + 8, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + 6, y + 6, 2, 2);
+      }
+    }
   } else {
     ctx.fillStyle = '#d4487e';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -217,6 +244,54 @@ function makeScarfPatternTexture(kind: 'knit_stripe' | 'polka_dot'): THREE.Canva
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 1.5);
+  return tex;
+}
+
+function makeUglyXmasSweaterTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  // Festive crimson knit base
+  ctx.fillStyle = '#c81e30';
+  ctx.fillRect(0, 0, 256, 128);
+  // Pine-green center knit band
+  ctx.fillStyle = '#1b6e3a';
+  ctx.fillRect(0, 34, 256, 60);
+  // Crisp white & gold Fair-Isle zigzags
+  ctx.strokeStyle = '#fff8eb';
+  ctx.lineWidth = 5;
+  [26, 102].forEach((zy) => {
+    ctx.beginPath();
+    for (let x = 0; x <= 256; x += 16) {
+      ctx.lineTo(x, zy + ((x / 16) % 2 === 0 ? -7 : 7));
+    }
+    ctx.stroke();
+  });
+  // Mini golden pine trees + snowflakes around the sweater
+  for (let x = 18; x < 256; x += 42) {
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath();
+    ctx.moveTo(x, 42);
+    ctx.lineTo(x + 11, 82);
+    ctx.lineTo(x - 11, 82);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ff4d6d';
+    ctx.beginPath();
+    ctx.arc(x, 60, 3, 0, Math.PI * 2);
+    ctx.arc(x - 4, 73, 2.6, 0, Math.PI * 2);
+    ctx.arc(x + 4, 71, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    // White snowflakes in between
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 19, 58, 6, 2);
+    ctx.fillRect(x + 21, 56, 2, 6);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 }
 
@@ -389,7 +464,70 @@ export function createBunnyRig(
   // New Costume Materials & Procedural Textures
   const knitStripeTex = makeScarfPatternTexture('knit_stripe');
   const polkaDotTex = makeScarfPatternTexture('polka_dot');
+  const candyCaneTex = makeScarfPatternTexture('candy_cane');
+  const tinselGarlandTex = makeScarfPatternTexture('tinsel_garland');
+  const uglyXmasTex = makeUglyXmasSweaterTexture();
   const wickerTex = makeWickerTexture();
+
+  const holidayRedMat = new THREE.MeshPhysicalMaterial({
+    color: 0xd42235,
+    roughness: 0.52,
+    sheen: 0.75,
+    sheenColor: new THREE.Color(0xffb3bd),
+  });
+  const holidayPineMat = new THREE.MeshStandardMaterial({
+    color: 0x1b7a3d,
+    roughness: 0.74,
+  });
+  const holidaySnowMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.88,
+    sheen: 0.9,
+    sheenColor: new THREE.Color(0xeef8ff),
+  });
+  const holidayFrostMat = new THREE.MeshPhysicalMaterial({
+    color: 0x73c9f5,
+    emissive: 0x2a88c9,
+    emissiveIntensity: 0.3,
+    roughness: 0.18,
+    metalness: 0.2,
+    clearcoat: 1.0,
+  });
+  const uglyXmasMat = new THREE.MeshStandardMaterial({
+    map: uglyXmasTex,
+    roughness: 0.72,
+  });
+  const cardiganMat = new THREE.MeshStandardMaterial({ color: 0xe6cda6, roughness: 0.85 });
+  const denimMat = new THREE.MeshStandardMaterial({ color: 0x3b6ea5, roughness: 0.82 });
+  const parkaMat = new THREE.MeshStandardMaterial({ color: 0x5aa6dc, roughness: 0.65 });
+  const cloakMat = new THREE.MeshPhysicalMaterial({
+    color: 0x392f85,
+    roughness: 0.62,
+    sheen: 0.9,
+    sheenColor: new THREE.Color(0x9d90ff),
+  });
+  const anglerMat = new THREE.MeshStandardMaterial({ color: 0x8f875e, roughness: 0.86 });
+  const sparkleMatGold = new THREE.MeshStandardMaterial({
+    color: 0xffe45e,
+    emissive: 0xffb703,
+    emissiveIntensity: 0.85,
+    roughness: 0.15,
+    metalness: 0.8,
+  });
+  const sparkleMatRed = new THREE.MeshStandardMaterial({
+    color: 0xff4d6d,
+    emissive: 0xd90429,
+    emissiveIntensity: 0.75,
+    roughness: 0.18,
+    metalness: 0.65,
+  });
+  const sparkleMatMint = new THREE.MeshStandardMaterial({
+    color: 0x52f29b,
+    emissive: 0x16a34a,
+    emissiveIntensity: 0.72,
+    roughness: 0.18,
+    metalness: 0.65,
+  });
 
   const wizardFabricMat = new THREE.MeshPhysicalMaterial({
     color: 0x3b3582,
@@ -530,6 +668,110 @@ export function createBunnyRig(
   lifeVestGroup.visible = false;
   bodyPivot.add(lifeVestGroup);
 
+  // 2c. Personalized & Holiday Torso Outfits (Sweaters, Overalls, Parka, Velvet Cloak)
+  const outfitUglyXmasGroup = new THREE.Group();
+  outfitUglyXmasGroup.position.set(0, 0.53, 0);
+  const xmasBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.382, 24, 18, 0, Math.PI * 2, Math.PI * 0.16, Math.PI * 0.66),
+    uglyXmasMat,
+  );
+  xmasBody.scale.set(0.99, 1.15, 1.09);
+  const xmasCollar = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.042, 8, 22), holidayPineMat);
+  xmasCollar.rotation.x = Math.PI / 2;
+  xmasCollar.position.y = 0.27;
+  const xmasHem = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.044, 8, 24), holidayPineMat);
+  xmasHem.rotation.x = Math.PI / 2;
+  xmasHem.position.y = -0.17;
+  outfitUglyXmasGroup.add(xmasBody, xmasCollar, xmasHem);
+  // Sparkly twinkling 3D ornament sequins stitched onto the sweater!
+  const sweaterSparkles: THREE.Mesh[] = [];
+  const seqGeo = new THREE.OctahedronGeometry(0.032, 0);
+  const seqMats = [sparkleMatGold, sparkleMatRed, sparkleMatMint];
+  for (let s = 0; s < 12; s++) {
+    const a = (s / 12) * Math.PI * 2;
+    const rowY = s % 2 === 0 ? 0.08 : -0.05;
+    const seq = new THREE.Mesh(seqGeo, seqMats[s % 3]);
+    seq.position.set(Math.sin(a) * 0.375, rowY, Math.cos(a) * 0.415);
+    outfitUglyXmasGroup.add(seq);
+    sweaterSparkles.push(seq);
+  }
+  outfitUglyXmasGroup.visible = false;
+  bodyPivot.add(outfitUglyXmasGroup);
+
+  const outfitCardiganGroup = new THREE.Group();
+  outfitCardiganGroup.position.set(0, 0.53, 0);
+  const cardBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.378, 22, 16, 0, Math.PI * 2, Math.PI * 0.18, Math.PI * 0.64),
+    cardiganMat,
+  );
+  cardBody.scale.set(0.99, 1.15, 1.08);
+  const cardTrimL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.42, 0.08), leatherMat);
+  cardTrimL.position.set(-0.07, 0.03, 0.38);
+  const cardTrimR = cardTrimL.clone();
+  cardTrimR.position.x = 0.07;
+  outfitCardiganGroup.add(cardBody, cardTrimL, cardTrimR);
+  [0.14, 0.02, -0.1].forEach((by) => {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), leatherMat);
+    btn.position.set(0, by, 0.41);
+    outfitCardiganGroup.add(btn);
+  });
+  outfitCardiganGroup.visible = false;
+  bodyPivot.add(outfitCardiganGroup);
+
+  const outfitOverallsGroup = new THREE.Group();
+  outfitOverallsGroup.position.set(0, 0.47, 0);
+  const ovPants = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.355, 0.38, 0.34, 20),
+    denimMat,
+  );
+  ovPants.scale.set(1.01, 1.0, 1.08);
+  ovPants.position.y = -0.04;
+  const ovBib = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.14), denimMat);
+  ovBib.position.set(0, 0.16, 0.34);
+  [-0.14, 0.14].forEach((sx) => {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.34, 0.44), denimMat);
+    strap.position.set(sx, 0.24, 0.06);
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), brassMat);
+    btn.position.set(sx, 0.24, 0.415);
+    outfitOverallsGroup.add(strap, btn);
+  });
+  outfitOverallsGroup.add(ovPants, ovBib);
+  outfitOverallsGroup.visible = false;
+  bodyPivot.add(outfitOverallsGroup);
+
+  const outfitParkaGroup = new THREE.Group();
+  outfitParkaGroup.position.set(0, 0.53, 0);
+  const parkaBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.388, 22, 16, 0, Math.PI * 2, Math.PI * 0.16, Math.PI * 0.66),
+    parkaMat,
+  );
+  parkaBody.scale.set(1.01, 1.15, 1.1);
+  const parkaCollar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.065, 10, 22), holidaySnowMat);
+  parkaCollar.rotation.x = Math.PI / 2;
+  parkaCollar.position.y = 0.28;
+  const parkaHem = new THREE.Mesh(new THREE.TorusGeometry(0.365, 0.06, 10, 24), holidaySnowMat);
+  parkaHem.rotation.x = Math.PI / 2;
+  parkaHem.position.y = -0.18;
+  outfitParkaGroup.add(parkaBody, parkaCollar, parkaHem);
+  outfitParkaGroup.visible = false;
+  bodyPivot.add(outfitParkaGroup);
+
+  const outfitCloakGroup = new THREE.Group();
+  outfitCloakGroup.position.set(0, 0.58, -0.06);
+  const cloakCape = new THREE.Mesh(
+    new THREE.ConeGeometry(0.47, 0.72, 18, 1, true, Math.PI * 0.45, Math.PI * 1.1),
+    cloakMat,
+  );
+  cloakCape.position.set(0, -0.06, -0.06);
+  const cloakClasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), sparkleMatGold);
+  cloakClasp.position.set(0, 0.22, 0.34);
+  const cloakCollar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.036, 8, 22), wizardGoldMat);
+  cloakCollar.rotation.x = Math.PI / 2;
+  cloakCollar.position.set(0, 0.24, 0.06);
+  outfitCloakGroup.add(cloakCape, cloakClasp, cloakCollar);
+  outfitCloakGroup.visible = false;
+  bodyPivot.add(outfitCloakGroup);
+
   // 3. Customizable Explorer / Toadstool / Honeybee Backpack + Hip Satchel
   const packGroup = new THREE.Group();
   packGroup.position.set(0, 0.56, -0.29);
@@ -641,6 +883,39 @@ export function createBunnyRig(
   dewDrop.position.set(0.06, 0.08, -0.11);
   leafPackGroup.add(centerLeaf, leftLeaf, rightLeaf, leafStem, dewDrop);
   bodyPivot.add(leafPackGroup);
+
+  // 3d. Holiday Gift Box Backpack (wrapped crimson box + golden ribbon bow!)
+  const giftBoxPackGroup = new THREE.Group();
+  giftBoxPackGroup.position.set(0, 0.56, -0.32);
+  giftBoxPackGroup.rotation.x = 0.1;
+  const gBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.26), holidayRedMat);
+  gBox.castShadow = true;
+  const gRib1 = new THREE.Mesh(new THREE.BoxGeometry(0.375, 0.07, 0.275), sparkleMatGold);
+  const gRib2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.355, 0.275), sparkleMatGold);
+  const gBowL = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), sparkleMatGold);
+  gBowL.scale.set(1.2, 0.7, 0.7);
+  gBowL.position.set(-0.07, 0.2, 0);
+  const gBowR = gBowL.clone();
+  gBowR.position.x = 0.07;
+  giftBoxPackGroup.add(gBox, gRib1, gRib2, gBowL, gBowR);
+  giftBoxPackGroup.visible = false;
+  bodyPivot.add(giftBoxPackGroup);
+
+  // 3e. Angler's Fishing Creel Pack
+  const creelPackGroup = new THREE.Group();
+  creelPackGroup.position.set(0, 0.54, -0.3);
+  creelPackGroup.rotation.x = 0.12;
+  const creelBody = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.34, 14), wickerMat);
+  creelBody.scale.set(1.25, 1, 0.72);
+  creelBody.castShadow = true;
+  const creelLid = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 14), leatherMat);
+  creelLid.scale.set(1.26, 1, 0.74);
+  creelLid.position.y = 0.17;
+  const creelBobber = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), holidayRedMat);
+  creelBobber.position.set(0.14, 0.06, -0.14);
+  creelPackGroup.add(creelBody, creelLid, creelBobber);
+  creelPackGroup.visible = false;
+  bodyPivot.add(creelPackGroup);
 
   // 4. Cozy Knit Scarf Accessory
   const scarfGroup = new THREE.Group();
@@ -860,6 +1135,110 @@ export function createBunnyRig(
   hatCaptainGroup.rotation.x = -0.08;
   headGroup.add(hatCaptainGroup);
 
+  // Festive Santa Hat (tilted plush crimson cone, fluffy white brim & pom-pom!)
+  const hatSantaGroup = new THREE.Group();
+  const santaBrim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.065, 12, 24), holidaySnowMat);
+  santaBrim.rotation.x = Math.PI / 2;
+  santaBrim.position.set(0, 0.26, 0);
+  const santaCone = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.52, 20), holidayRedMat);
+  santaCone.position.set(0.04, 0.48, -0.05);
+  santaCone.rotation.set(-0.28, 0, -0.26);
+  const santaTip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 14), holidayRedMat);
+  santaTip.position.set(0.19, 0.62, -0.17);
+  santaTip.rotation.set(-1.1, 0, -0.85);
+  const santaPom = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 12), holidaySnowMat);
+  santaPom.position.set(0.28, 0.58, -0.24);
+  hatSantaGroup.add(santaBrim, santaCone, santaTip, santaPom);
+  hatSantaGroup.visible = false;
+  headGroup.add(hatSantaGroup);
+
+  // Festive Christmas Tree Hat (3 layered pine tiers + colorful ornament baubles + glowing star!)
+  const hatXmasTreeGroup = new THREE.Group();
+  const treeTier1 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.26, 16), holidayPineMat);
+  treeTier1.position.y = 0.34;
+  const treeTier2 = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.24, 16), holidayPineMat);
+  treeTier2.position.y = 0.49;
+  const treeTier3 = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.22, 16), holidayPineMat);
+  treeTier3.position.y = 0.63;
+  const treeStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.072, 0), sparkleMatGold);
+  treeStar.position.y = 0.77;
+  hatXmasTreeGroup.add(treeTier1, treeTier2, treeTier3, treeStar);
+  const baubleGeo = new THREE.SphereGeometry(0.036, 10, 8);
+  const baubleMats = [sparkleMatRed, sparkleMatGold, holidayFrostMat, sparkleMatMint];
+  for (let b = 0; b < 8; b++) {
+    const a = (b / 8) * Math.PI * 2;
+    const tierR = b % 2 === 0 ? 0.25 : 0.18;
+    const tierY = b % 2 === 0 ? 0.31 : 0.48;
+    const bauble = new THREE.Mesh(baubleGeo, baubleMats[b % baubleMats.length]);
+    bauble.position.set(Math.cos(a) * tierR, tierY, Math.sin(a) * tierR);
+    hatXmasTreeGroup.add(bauble);
+  }
+  hatXmasTreeGroup.visible = false;
+  headGroup.add(hatXmasTreeGroup);
+
+  // Jingle Reindeer Antlers Headband
+  const hatReindeerGroup = new THREE.Group();
+  const deerBand = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.028, 10, 24, Math.PI), holidayRedMat);
+  deerBand.position.set(0, 0.08, 0);
+  hatReindeerGroup.add(deerBand);
+  [-1, 1].forEach((side) => {
+    const main = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.34, 6, 8), acornCapMat);
+    main.position.set(side * 0.22, 0.44, 0.02);
+    main.rotation.z = -side * 0.32;
+    const tine1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.16, 6, 8), acornCapMat);
+    tine1.position.set(side * 0.16, 0.48, 0.04);
+    tine1.rotation.z = side * 0.45;
+    const tine2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.15, 6, 8), acornCapMat);
+    tine2.position.set(side * 0.31, 0.54, 0.02);
+    tine2.rotation.z = -side * 0.72;
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), sparkleMatGold);
+    bell.position.set(side * 0.17, 0.32, 0.08);
+    hatReindeerGroup.add(main, tine1, tine2, bell);
+  });
+  hatReindeerGroup.visible = false;
+  headGroup.add(hatReindeerGroup);
+
+  // Frost Snowflake Crown
+  const hatSnowflakeGroup = new THREE.Group();
+  const snowBand = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.026, 10, 24), holidayFrostMat);
+  snowBand.rotation.x = Math.PI / 2;
+  snowBand.position.set(0, 0.25, 0.01);
+  hatSnowflakeGroup.add(snowBand);
+  for (let p = 0; p < 6; p++) {
+    const a = (p / 6) * Math.PI * 2;
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(p === 0 ? 0.072 : 0.048, 0), holidayFrostMat);
+    gem.scale.set(0.75, 1.45, 0.55);
+    gem.position.set(Math.sin(a) * 0.255, 0.31 + (p === 0 ? 0.03 : 0), Math.cos(a) * 0.255 + 0.01);
+    hatSnowflakeGroup.add(gem);
+  }
+  hatSnowflakeGroup.visible = false;
+  headGroup.add(hatSnowflakeGroup);
+
+  // Countryside Baker's Chef Toque
+  const hatChefGroup = new THREE.Group();
+  const chefBand = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.14, 20), holidaySnowMat);
+  chefBand.position.set(0, 0.3, 0);
+  const chefTop = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 14), holidaySnowMat);
+  chefTop.scale.set(1.12, 0.85, 1.12);
+  chefTop.position.set(0, 0.46, 0);
+  hatChefGroup.add(chefBand, chefTop);
+  hatChefGroup.visible = false;
+  headGroup.add(hatChefGroup);
+
+  // Angler Bucket Fishing Hat
+  const hatAnglerGroup = new THREE.Group();
+  const angBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.42, 0.1, 22), anglerMat);
+  angBrim.position.set(0, 0.25, 0);
+  const angCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.18, 20), anglerMat);
+  angCrown.position.set(0, 0.36, 0);
+  const angBand = new THREE.Mesh(new THREE.CylinderGeometry(0.265, 0.265, 0.04, 20), holidayRedMat);
+  angBand.position.set(0, 0.3, 0);
+  const angLure = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), sparkleMatGold);
+  angLure.position.set(0.24, 0.31, 0.11);
+  hatAnglerGroup.add(angBrim, angCrown, angBand, angLure);
+  hatAnglerGroup.visible = false;
+  headGroup.add(hatAnglerGroup);
+
   // 5c. Ear Accessories (Ribbon Bows, Meadow Daisy, Cozy Earmuffs)
   const earBowsGroup = new THREE.Group();
   [-1, 1].forEach((side) => {
@@ -987,6 +1366,25 @@ export function createBunnyRig(
   glassesHeartGroup.add(heartBridge);
   headGroup.add(glassesHeartGroup);
 
+  // Sparkly Holiday Star Glasses (crimson & emerald festive star lenses with gold rims!)
+  const glassesHolidayGroup = new THREE.Group();
+  glassesHolidayGroup.position.set(0, 0.058, 0.32);
+  [-1, 1].forEach((side) => {
+    const frame = new THREE.Mesh(starFrameGeo, sparkleMatGold);
+    frame.position.set(side * 0.145, 0, -0.006);
+    const lens = new THREE.Mesh(starLensGeo, side < 0 ? sparkleMatRed : sparkleMatMint);
+    lens.scale.setScalar(0.82);
+    lens.position.set(side * 0.145, 0, 0.014);
+    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.24), sparkleMatGold);
+    temple.position.set(side * 0.24, 0.01, -0.11);
+    glassesHolidayGroup.add(frame, lens, temple);
+  });
+  const holidayBridge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.018, 0.018), sparkleMatGold);
+  holidayBridge.position.set(0, 0.015, 0.004);
+  glassesHolidayGroup.add(holidayBridge);
+  glassesHolidayGroup.visible = false;
+  headGroup.add(glassesHolidayGroup);
+
   // 6. Dual Articulated Sculpted Plush Bunny Ears
   const buildEar = (side: -1 | 1) => {
     const earPivot = new THREE.Group();
@@ -1087,6 +1485,16 @@ export function createBunnyRig(
         scarfMat.map = polkaDotTex;
         scarfMat.needsUpdate = true;
         scarfStripeMat.color.set(scarf.stripe);
+      } else if (appearance.scarfColor === 'candy_cane') {
+        scarfMat.color.set('#ffffff');
+        scarfMat.map = candyCaneTex;
+        scarfMat.needsUpdate = true;
+        scarfStripeMat.color.set('#ffffff');
+      } else if (appearance.scarfColor === 'tinsel_garland') {
+        scarfMat.color.set('#ffffff');
+        scarfMat.map = tinselGarlandTex;
+        scarfMat.needsUpdate = true;
+        scarfStripeMat.color.set('#ffd740');
       } else {
         if (scarfMat.map !== null) {
           scarfMat.map = null;
@@ -1106,6 +1514,19 @@ export function createBunnyRig(
     hatWizardGroup.visible = hat === 'wizard';
     hatMushroomGroup.visible = hat === 'mushroom_cap';
     hatCaptainGroup.visible = hat === 'captain_hat';
+    hatSantaGroup.visible = hat === 'santa_hat';
+    hatXmasTreeGroup.visible = hat === 'xmas_tree_hat';
+    hatReindeerGroup.visible = hat === 'reindeer_antlers';
+    hatSnowflakeGroup.visible = hat === 'snowflake_crown';
+    hatChefGroup.visible = hat === 'chef_toque';
+    hatAnglerGroup.visible = hat === 'angler_hat';
+
+    const outfit = appearance.outfit ?? 'none';
+    outfitUglyXmasGroup.visible = outfit === 'ugly_xmas';
+    outfitCardiganGroup.visible = outfit === 'cozy_cardigan';
+    outfitOverallsGroup.visible = outfit === 'denim_overalls';
+    outfitParkaGroup.visible = outfit === 'frost_parka';
+    outfitCloakGroup.visible = outfit === 'starlight_cloak';
 
     const earAcc = appearance.earAccessory ?? 'none';
     earBowsGroup.visible = earAcc === 'ribbon_bows';
@@ -1116,11 +1537,20 @@ export function createBunnyRig(
     glassesRoundGroup.visible = glasses === 'round_specs';
     glassesStarGroup.visible = glasses === 'star_shades';
     glassesHeartGroup.visible = glasses === 'heart_glasses';
+    glassesHolidayGroup.visible = glasses === 'star_holiday';
 
     const pack = appearance.packStyle ?? 'explorer';
     picnicBasketGroup.visible = pack === 'picnic_basket';
     leafPackGroup.visible = pack === 'leaf_backpack';
-    if (pack === 'none' || pack === 'picnic_basket' || pack === 'leaf_backpack') {
+    giftBoxPackGroup.visible = pack === 'gift_box';
+    creelPackGroup.visible = pack === 'fishing_creel';
+    if (
+      pack === 'none' ||
+      pack === 'picnic_basket' ||
+      pack === 'leaf_backpack' ||
+      pack === 'gift_box' ||
+      pack === 'fishing_creel'
+    ) {
       packGroup.visible = false;
       satchelGroup.visible = false;
     } else {
@@ -1179,6 +1609,19 @@ export function createBunnyRig(
     boatTilt = 0,
   }) => {
     const moveFactor = THREE.MathUtils.clamp(speed / 9, 0, 1.3);
+
+    // Twinkle sequins on the Sparkly Ugly Xmas Sweater & Christmas Tree star!
+    if (outfitUglyXmasGroup.visible) {
+      for (let s = 0; s < sweaterSparkles.length; s++) {
+        const pulse = 0.8 + Math.sin(time * 7.5 + s * 1.1) * 0.38;
+        sweaterSparkles[s].scale.setScalar(pulse);
+        sweaterSparkles[s].rotation.y = time * 2.2 + s;
+      }
+    }
+    if (hatXmasTreeGroup.visible) {
+      treeStar.rotation.y = time * 2.6;
+      treeStar.scale.setScalar(0.95 + Math.sin(time * 6.0) * 0.16);
+    }
 
     // Nose twitching
     const twitchBurst = Math.max(0, Math.sin(time * 2.1)) * Math.sin(time * 26);
@@ -1372,6 +1815,9 @@ export function createBunnyRig(
       shadowGeo.dispose();
       knitStripeTex.dispose();
       polkaDotTex.dispose();
+      candyCaneTex.dispose();
+      tinselGarlandTex.dispose();
+      uglyXmasTex.dispose();
       wickerTex.dispose();
       [
         furMat,
@@ -1412,6 +1858,19 @@ export function createBunnyRig(
         lifeVestOrangeMat,
         lifeVestNavyMat,
         lifeVestCreamMat,
+        holidayRedMat,
+        holidayPineMat,
+        holidaySnowMat,
+        holidayFrostMat,
+        uglyXmasMat,
+        cardiganMat,
+        denimMat,
+        parkaMat,
+        cloakMat,
+        anglerMat,
+        sparkleMatGold,
+        sparkleMatRed,
+        sparkleMatMint,
       ].forEach((m) => m.dispose());
     },
   };

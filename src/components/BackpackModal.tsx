@@ -1,6 +1,6 @@
 import { Backpack, CheckCircle2, ClipboardList, Gift, Heart, Navigation, Sparkles, X } from 'lucide-react';
 import { HudSnapshot, QuestCost } from '../game/types';
-import { QUESTS } from '../game/worldData';
+import { LAND_CHESTS, QUESTS } from '../game/worldData';
 import { CollectibleIcon, CollectibleIconKind } from './CollectibleIcons';
 
 interface BackpackModalProps {
@@ -48,7 +48,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
       count: hud.berries,
       accentBg: 'bg-[#fff2f7]',
       accentBorder: 'border-[#f7b8cf]',
-      hint: 'Grow near shrubs in Meadows & Orchard',
+      hint: 'Picked from bushes & grown in your Burrow Garden',
     },
     {
       kind: 'mushroom',
@@ -72,7 +72,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
       count: hud.apples,
       accentBg: 'bg-[#fff2f2]',
       accentBorder: 'border-[#f7b2b5]',
-      hint: 'Harvested from Sunny Apple Orchard & baskets',
+      hint: 'Shake Orchard apple trees (E / Enter) or pick baskets',
     },
   ];
 
@@ -123,6 +123,15 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
         need: cost.mushrooms,
       });
     }
+    if (cost.apples) {
+      rows.push({
+        key: 'apples',
+        iconKind: 'apples',
+        label: 'Orchard Apples',
+        have: hud.apples,
+        need: cost.apples,
+      });
+    }
     return rows;
   };
 
@@ -138,7 +147,8 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
             <div>
               <h2 className="font-display text-xl font-bold text-[#1d3526]">Your Backpack</h2>
               <p className="text-xs font-medium text-[#476855]">
-                Check what you have and what you still need before heading out
+                Treasure Chests Opened: {hud.openedLandChests.length}/{LAND_CHESTS.length} · Check
+                harvest &amp; track quests below
               </p>
             </div>
           </div>

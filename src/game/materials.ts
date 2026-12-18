@@ -282,36 +282,87 @@ export function createProceduralMaterials(
   );
   textures.push(plasterTex);
 
-  // Smooth 512px rounded cobblestone texture with soft mortar shading
+  // Crisp 512px hand-laid natural slate flagstones & rocky stone slabs
   const stoneTex = makeCanvasTexture(
     512,
     (ctx, s) => {
-      ctx.fillStyle = '#6f7772';
+      // Deep earthy-slate mortar & crevice bed
+      ctx.fillStyle = '#4f5653';
       ctx.fillRect(0, 0, s, s);
-      const rows = 6;
-      const cols = 6;
-      const cell = s / cols;
-      for (let row = 0; row < rows; row++) {
-        for (let col = 0; col <= cols; col++) {
-          const offset = (row % 2) * (cell * 0.5);
-          const x = ((col * cell + offset) % (s + cell)) - cell * 0.5;
-          const y = row * cell;
+
+      // Subtle mossy pockets in crevices
+      for (let i = 0; i < 45; i++) {
+        const mx = (i * 173) % s;
+        const my = (i * 269) % s;
+        ctx.fillStyle = 'rgba(92, 118, 76, 0.28)';
+        ctx.beginPath();
+        ctx.arc(mx, my, 10 + (i % 12), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Interlocking irregular-feeling hand-laid stone slabs across 5 courses
+      const courses = [
+        { y: 0, h: 102, widths: [132, 98, 152, 130] },
+        { y: 102, h: 96, widths: [94, 158, 116, 144] },
+        { y: 198, h: 112, widths: [148, 122, 106, 136] },
+        { y: 310, h: 98, widths: [112, 138, 154, 108] },
+        { y: 408, h: 104, widths: [136, 118, 124, 134] },
+      ];
+      const palette = [
+        ['#b8b5ab', '#929088'],
+        ['#a4aaa8', '#7e8684'],
+        ['#b2aa9c', '#8b8378'],
+        ['#99a1a4', '#747d81'],
+        ['#c1bdb2', '#9b978c'],
+      ];
+
+      courses.forEach((course, row) => {
+        let curX = 0;
+        course.widths.forEach((w, col) => {
           const pad = 5;
-          const w = cell - pad * 2;
-          const h = cell - pad * 2;
-          const rad = 16;
-          const tone = (row * 7 + col * 11) % 3;
-          const c1 = tone === 0 ? '#aeb6b0' : tone === 1 ? '#9ba49f' : '#8e9792';
-          const c2 = tone === 0 ? '#8a938d' : tone === 1 ? '#7d8680' : '#727b76';
-          const g = ctx.createLinearGradient(x, y, x, y + h);
-          g.addColorStop(0, c1);
-          g.addColorStop(1, c2);
+          const sx = curX + pad;
+          const sy = course.y + pad;
+          const sw = w - pad * 2;
+          const sh = course.h - pad * 2;
+          const rad = 11 + ((row * 3 + col * 5) % 6);
+          const [topCol, botCol] = palette[(row * 3 + col * 2) % palette.length];
+
+          // Stone slab gradient fill
+          const g = ctx.createLinearGradient(sx, sy, sx + sw * 0.3, sy + sh);
+          g.addColorStop(0, topCol);
+          g.addColorStop(1, botCol);
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.roundRect(x + pad, y + pad, w, h, rad);
+          ctx.roundRect(sx, sy, sw, sh, rad);
           ctx.fill();
-        }
-      }
+
+          // Top-left sunlit bevel highlight
+          ctx.strokeStyle = 'rgba(255, 252, 242, 0.34)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(sx + 2, sy + 2, sw - 4, sh - 4, Math.max(4, rad - 2));
+          ctx.stroke();
+
+          // Bottom-right carved shadow rim
+          ctx.strokeStyle = 'rgba(42, 48, 46, 0.42)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(sx + 1, sy + 1, sw - 2, sh - 2, rad);
+          ctx.stroke();
+
+          // Mineral flecks & natural rock hairline grain inside slab
+          for (let f = 0; f < 14; f++) {
+            const fx = sx + 8 + ((f * 37 + row * 23 + col * 41) % Math.max(10, sw - 16));
+            const fy = sy + 8 + ((f * 53 + col * 19 + row * 31) % Math.max(10, sh - 16));
+            ctx.fillStyle = f % 2 === 0 ? 'rgba(255, 255, 248, 0.22)' : 'rgba(54, 58, 56, 0.22)';
+            ctx.beginPath();
+            ctx.arc(fx, fy, 1.5 + (f % 3), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          curX += w;
+        });
+      });
     },
     2,
     maxAnisotropy,

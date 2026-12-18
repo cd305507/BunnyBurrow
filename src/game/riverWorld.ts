@@ -17,6 +17,11 @@ import {
   RIVER_SPLINE_SAMPLES,
   RIVER_WATER_Y,
   sampleRiverPoint,
+  SUNBEAM_CREEK_END,
+  SUNBEAM_CREEK_HALF_WIDTH,
+  SUNBEAM_CREEK_START,
+  SUNBEAM_LAKE_CENTER,
+  SUNBEAM_LAKE_RADIUS,
   SUNKEN_CHESTS,
   TOAD_TACKLE_POS,
   WATERFALL_START_POS,
@@ -68,11 +73,12 @@ function makePaintedSignTexture(
   ctx.fillStyle = textHex;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 46px Georgia, serif';
-  ctx.fillText(title, c.width / 2, 74);
-  ctx.font = 'bold 26px system-ui, sans-serif';
-  ctx.globalAlpha = 0.85;
-  ctx.fillText(subtitle, c.width / 2, 134);
+  const maxTextW = c.width - 56;
+  ctx.font = 'bold 42px Georgia, serif';
+  ctx.fillText(title, c.width / 2, 74, maxTextW);
+  ctx.font = 'bold 24px system-ui, sans-serif';
+  ctx.globalAlpha = 0.88;
+  ctx.fillText(subtitle, c.width / 2, 134, maxTextW);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -373,6 +379,7 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, riverWaterMat);
     mesh.receiveShadow = true;
+    mesh.renderOrder = -10;
     group.add(mesh);
 
     // Overlay bright white-water foam strips on rapids sections (upward-facing +Y normals)
@@ -412,6 +419,7 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
       foamGeo.setIndex(foamIdx);
       foamGeo.computeVertexNormals();
       const foamMesh = new THREE.Mesh(foamGeo, rapidsFoamMat);
+      foamMesh.renderOrder = -9;
       group.add(foamMesh);
     }
   }
@@ -454,6 +462,7 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     const lakeDisc = new THREE.Mesh(lakeGeo, lakeWaterMat);
     lakeDisc.position.set(PINECREST_LAKE_CENTER.x, RIVER_WATER_Y - 0.01, PINECREST_LAKE_CENTER.z);
     lakeDisc.receiveShadow = true;
+    lakeDisc.renderOrder = -10;
     group.add(lakeDisc);
   }
 
@@ -472,7 +481,151 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
       (POND_CHANNEL_START.z + POND_CHANNEL_END.z) * 0.5,
     );
     chanMesh.receiveShadow = true;
+    chanMesh.renderOrder = -10;
     group.add(chanMesh);
+  }
+
+  // Sunbeam Mirror Lake water disc + Sunbeam Creek connecting channel + cozy shoreline scenery!
+  {
+    const rings = 10;
+    const segs = 48;
+    const maxR = SUNBEAM_LAKE_RADIUS + 2.3;
+    const sPos: number[] = [];
+    const sUv: number[] = [];
+    const sIdx: number[] = [];
+    for (let r = 0; r <= rings; r++) {
+      const rad = (r / rings) * maxR;
+      for (let s = 0; s <= segs; s++) {
+        const ang = (s / segs) * Math.PI * 2;
+        const lx = Math.cos(ang) * rad;
+        const lz = Math.sin(ang) * rad;
+        sPos.push(lx, 0, lz);
+        sUv.push(0.5 + lx / (maxR * 2), 0.5 + lz / (maxR * 2));
+      }
+    }
+    const stride = segs + 1;
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < segs; s++) {
+        const a = r * stride + s;
+        const b = a + 1;
+        const c = (r + 1) * stride + s;
+        const d = c + 1;
+        sIdx.push(a, b, c, b, d, c);
+      }
+    }
+    const sbGeo = trackGeo(new THREE.BufferGeometry());
+    sbGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
+    sbGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sUv, 2));
+    sbGeo.setIndex(sIdx);
+    sbGeo.computeVertexNormals();
+    const sbDisc = new THREE.Mesh(sbGeo, lakeWaterMat);
+    sbDisc.position.set(SUNBEAM_LAKE_CENTER.x, RIVER_WATER_Y - 0.01, SUNBEAM_LAKE_CENTER.z);
+    sbDisc.receiveShadow = true;
+    sbDisc.renderOrder = -10;
+    group.add(sbDisc);
+
+    // Sunbeam Creek channel joining Bramble River Meadow Basin to Sunbeam Mirror Lake
+    const dx = SUNBEAM_CREEK_END.x - SUNBEAM_CREEK_START.x;
+    const dz = SUNBEAM_CREEK_END.z - SUNBEAM_CREEK_START.z;
+    const creekLen = Math.hypot(dx, dz);
+    const creekGeo = trackGeo(
+      new THREE.PlaneGeometry(SUNBEAM_CREEK_HALF_WIDTH * 2.4, creekLen + 10, 8, 18),
+    );
+    creekGeo.rotateX(-Math.PI / 2);
+    const creekMesh = new THREE.Mesh(creekGeo, lakeWaterMat);
+    creekMesh.position.set(
+      (SUNBEAM_CREEK_START.x + SUNBEAM_CREEK_END.x) * 0.5,
+      RIVER_WATER_Y - 0.012,
+      (SUNBEAM_CREEK_START.z + SUNBEAM_CREEK_END.z) * 0.5,
+    );
+    creekMesh.rotation.y = Math.atan2(dx, dz);
+    creekMesh.receiveShadow = true;
+    creekMesh.renderOrder = -10;
+    group.add(creekMesh);
+
+    // Scenic lily pads & lotus blooms in quiet coves of Sunbeam Mirror Lake
+    const lilyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3ea856, roughness: 0.72 }));
+    const lotusMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffa8c8, roughness: 0.55 }));
+    const reedStemMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b8742, roughness: 0.85 }));
+    const reedHeadMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4325, roughness: 0.9 }));
+    const lilyGeo = trackGeo(new THREE.CylinderGeometry(0.68, 0.72, 0.05, 12, 1, false, 0.25, Math.PI * 1.82));
+    const lotusGeo = trackGeo(new THREE.DodecahedronGeometry(0.24, 0));
+    const reedStemGeo = trackGeo(new THREE.CylinderGeometry(0.035, 0.045, 1.55, 5));
+    const reedHeadGeo = trackGeo(new THREE.CapsuleGeometry(0.075, 0.26, 4, 6));
+
+    const lilyAngles = [0.35, 0.52, 0.72, 1.85, 2.02, 2.25, 3.85, 4.15, 5.25, 5.55];
+    for (let i = 0; i < lilyAngles.length; i++) {
+      const ang = lilyAngles[i];
+      const rad = SUNBEAM_LAKE_RADIUS - 3.6 - (i % 3) * 1.8;
+      const lx = SUNBEAM_LAKE_CENTER.x + Math.cos(ang) * rad;
+      const lz = SUNBEAM_LAKE_CENTER.z + Math.sin(ang) * rad;
+      const pad = new THREE.Mesh(lilyGeo, lilyMat);
+      pad.position.set(lx, RIVER_WATER_Y + 0.04, lz);
+      pad.rotation.y = ang * 2.1;
+      pad.scale.setScalar(0.85 + (i % 3) * 0.22);
+      group.add(pad);
+      if (i % 2 === 0) {
+        const bloom = new THREE.Mesh(lotusGeo, lotusMat);
+        bloom.position.set(lx, RIVER_WATER_Y + 0.16, lz);
+        group.add(bloom);
+      }
+    }
+
+    // Shoreline cattail clusters around Sunbeam Mirror Lake
+    const reedAngles = [0.25, 0.95, 1.65, 2.38, 3.45, 4.45, 5.1, 5.85];
+    for (let i = 0; i < reedAngles.length; i++) {
+      const ang = reedAngles[i];
+      const rad = SUNBEAM_LAKE_RADIUS + 0.55;
+      const rx = SUNBEAM_LAKE_CENTER.x + Math.cos(ang) * rad;
+      const rz = SUNBEAM_LAKE_CENTER.z + Math.sin(ang) * rad;
+      const baseY = getTerrainHeight(rx, rz);
+      for (let k = 0; k < 3; k++) {
+        const ox = Math.cos(ang + k * 2.1) * 0.45;
+        const oz = Math.sin(ang + k * 2.1) * 0.45;
+        const stem = new THREE.Mesh(reedStemGeo, reedStemMat);
+        stem.position.set(rx + ox, baseY + 0.65, rz + oz);
+        stem.rotation.z = (k - 1) * 0.1;
+        group.add(stem);
+        const head = new THREE.Mesh(reedHeadGeo, reedHeadMat);
+        head.position.set(rx + ox + (k - 1) * 0.06, baseY + 1.32, rz + oz);
+        group.add(head);
+      }
+    }
+
+    // Welcoming wooden signpost at Sunbeam Mirror Lake pier entrance
+    const signTex = trackTex(
+      makePaintedSignTexture(
+        'SUNBEAM MIRROR LAKE',
+        'FISH ANY SHORE · TROPHY HOTSPOTS',
+        '#fff9eb',
+        '#d98b2b',
+        '#3a2a16',
+      ),
+    );
+    const signGroup = new THREE.Group();
+    const sx = SUNBEAM_LAKE_CENTER.x - SUNBEAM_LAKE_RADIUS - 3.6;
+    const sz = SUNBEAM_LAKE_CENTER.z - 2.6;
+    signGroup.position.set(sx, getTerrainHeight(sx, sz), sz);
+    signGroup.rotation.y = -0.45;
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 2.6, 8));
+    const postMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4728, roughness: 0.9 }));
+    const pL = new THREE.Mesh(postGeo, postMat);
+    pL.position.set(-1.1, 1.25, 0);
+    const pR = new THREE.Mesh(postGeo, postMat);
+    pR.position.set(1.1, 1.25, 0);
+    const boardMat = trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.65 }));
+    const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 1.05, 0.14)), [
+      postMat,
+      postMat,
+      postMat,
+      postMat,
+      boardMat,
+      boardMat,
+    ]);
+    board.position.set(0, 2.0, 0);
+    board.castShadow = true;
+    signGroup.add(pL, pR, board);
+    group.add(signGroup);
   }
 
   // ---------------------------------------------------------------------------
@@ -487,30 +640,58 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
       side: THREE.DoubleSide,
     }),
   );
-  const cliffRockMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6f7c85, roughness: 0.92 }));
+  const cliffRockMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x62707a, roughness: 0.92 }));
+  const cliffWetMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4d59, roughness: 0.65 }));
+  const waterfallStreamMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x4cc4f0,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+    }),
+  );
   {
     const wfGroup = new THREE.Group();
-    // Positioned cleanly on the high outer north-east bank so zero rock geometry encroaches into the river channel!
-    wfGroup.position.set(WATERFALL_START_POS.x + 14.5, RIVER_WATER_Y, WATERFALL_START_POS.z - 14.5);
+    // Clean terraced cliff cascade seated flush against the highland bank — ZERO rocks clipping through the waterfall!
+    wfGroup.position.set(WATERFALL_START_POS.x + 13.5, RIVER_WATER_Y, WATERFALL_START_POS.z - 13.5);
     wfGroup.rotation.y = -0.78;
 
-    const cliffMain = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(7.2, 1)), cliffRockMat);
-    cliffMain.scale.set(1.35, 1.15, 0.82);
-    cliffMain.position.set(0, 6.2, -5.8);
-    cliffMain.castShadow = true;
-    cliffMain.receiveShadow = true;
+    // Back dark wet cliff wall seated strictly behind z = -2.2 so water cascades cleanly in front
+    const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(11.5, 11.4, 4.6)), cliffWetMat);
+    backWall.position.set(0, 5.2, -4.6);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
 
-    const cliffL = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(4.8, 1)), cliffRockMat);
-    cliffL.position.set(-8.6, 4.0, -3.8);
-    const cliffR = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(5.0, 1)), cliffRockMat);
-    cliffR.position.set(8.6, 4.2, -3.8);
+    // Sculpted flanking rock shoulders (well outside the 8.8m-wide cascade channel)
+    const shoulderL = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.4, 4.8, 11.2, 8)), cliffRockMat);
+    shoulderL.position.set(-7.6, 5.0, -3.2);
+    shoulderL.castShadow = true;
+    const shoulderR = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.6, 5.0, 11.6, 8)), cliffRockMat);
+    shoulderR.position.set(7.6, 5.2, -3.2);
+    shoulderR.castShadow = true;
 
-    const curtain = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(9.6, 10.2)), waterfallFoamMat);
-    curtain.position.set(0, 4.9, -0.4);
-    curtain.rotation.x = -0.18;
+    // Mossy top lip ledge
+    const topLedge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(18.5, 1.5, 5.8)), cliffRockMat);
+    topLedge.position.set(0, 10.6, -4.4);
+    const mossCap = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(18.0, 0.45, 5.4)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x4a8f4c, roughness: 0.9 })),
+    );
+    mossCap.position.set(0, 11.45, -4.4);
+
+    // Blue water body behind bright cascading foam curtain (cleanly in front of backWall!)
+    const waterBack = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(8.6, 10.6)), waterfallStreamMat);
+    waterBack.position.set(0, 5.1, -1.65);
+    waterBack.rotation.x = -0.14;
+    waterBack.renderOrder = -8;
+
+    const curtain = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(8.4, 10.6)), waterfallFoamMat);
+    curtain.position.set(0, 5.1, -1.45);
+    curtain.rotation.x = -0.14;
+    curtain.renderOrder = -7;
 
     const splashRing = new THREE.Mesh(
-      trackGeo(new THREE.RingGeometry(2.4, 5.8, 24)),
+      trackGeo(new THREE.RingGeometry(2.2, 5.6, 24)),
       trackMat(
         new THREE.MeshBasicMaterial({
           color: 0xe8fbff,
@@ -522,9 +703,10 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
       ),
     );
     splashRing.rotation.x = -Math.PI / 2;
-    splashRing.position.set(0, 0.08, 1.8);
+    splashRing.position.set(0, 0.1, 0.6);
+    splashRing.renderOrder = -7;
 
-    wfGroup.add(cliffMain, cliffL, cliffR, curtain, splashRing);
+    wfGroup.add(backWall, shoulderL, shoulderR, topLedge, mossCap, waterBack, curtain, splashRing);
     group.add(wfGroup);
   }
 
@@ -593,10 +775,29 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     bg.position.set(br.x, 0, br.z);
     bg.rotation.y = br.yaw;
 
-    const totalLen = (br.span + 1.4) * 2;
-    const bankY = RIVER_WATER_Y + 0.52;
+    const cosY = Math.cos(br.yaw);
+    const sinY = Math.sin(br.yaw);
+    // Compute exact ground height at both ends so the bridge NEVER hangs cut off in mid-air!
+    const endSpan = br.span + 2.6;
+    const endNegX = br.x - cosY * endSpan;
+    const endNegZ = br.z + sinY * endSpan;
+    const endPosX = br.x + cosY * endSpan;
+    const endPosZ = br.z - sinY * endSpan;
+    const bankYNeg = Math.min(RIVER_WATER_Y + 0.65, getTerrainHeight(endNegX, endNegZ) - 0.1);
+    const bankYPos = Math.min(RIVER_WATER_Y + 0.65, getTerrainHeight(endPosX, endPosZ) - 0.1);
     const centerY = RIVER_WATER_Y + br.deckHeightAboveWater;
-    const segs = 16;
+
+    const bridgeArchY = (lx: number) => {
+      const f = (lx + endSpan) / (endSpan * 2); // 0 at -endSpan, 1 at +endSpan
+      const clampedF = Math.max(0, Math.min(1, f));
+      const baseEndY = bankYNeg + (bankYPos - bankYNeg) * clampedF;
+      const normX = Math.min(1, Math.abs(lx) / endSpan);
+      const arch = Math.cos(normX * Math.PI * 0.5);
+      return baseEndY + (centerY - baseEndY) * Math.pow(arch, 0.72);
+    };
+
+    const totalLen = endSpan * 2;
+    const segs = 20;
 
     const deckMat =
       br.style === 'stone'
@@ -604,67 +805,78 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
         : br.style === 'fallen_log'
           ? logBarkMat
           : materials.woodPlank;
-    const plankGeo = trackGeo(new THREE.BoxGeometry(totalLen / segs + 0.18, 0.28, br.halfWidth * 2));
+    const plankGeo = trackGeo(new THREE.BoxGeometry(totalLen / segs + 0.24, 0.34, br.halfWidth * 2));
 
     for (let i = 0; i <= segs; i++) {
       const f = i / segs;
       const lx = (f - 0.5) * totalLen;
-      const normX = Math.min(1, Math.abs(lx) / (br.span + 1.4));
-      const arch = Math.cos(normX * Math.PI * 0.5);
-      const y = bankY + (centerY - bankY) * Math.pow(arch, 0.72);
-      const nextLx = lx + 0.4;
-      const nextNorm = Math.min(1, Math.abs(nextLx) / (br.span + 1.4));
-      const nextY = bankY + (centerY - bankY) * Math.pow(Math.cos(nextNorm * Math.PI * 0.5), 0.72);
-      const slope = Math.atan2(nextY - y, 0.4);
+      const y = bridgeArchY(lx);
+      const nextY = bridgeArchY(lx + 0.35);
+      const slope = Math.atan2(nextY - y, 0.35);
 
       const plank = new THREE.Mesh(plankGeo, deckMat);
-      plank.position.set(lx, y - 0.14, 0);
+      plank.position.set(lx, y - 0.16, 0);
       plank.rotation.z = slope;
       plank.castShadow = true;
       plank.receiveShadow = true;
       bg.add(plank);
     }
 
-    // Bridge railings / stone parapets / fallen-log mossy rails
+    // Bridge railings / stone parapets following the exact curved deck (zero floating flat bars!)
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.15, 8));
-    for (let pi = -3; pi <= 3; pi++) {
-      const lx = (pi / 3.4) * br.span;
-      const normX = Math.min(1, Math.abs(lx) / (br.span + 1.4));
-      const y = bankY + (centerY - bankY) * Math.pow(Math.cos(normX * Math.PI * 0.5), 0.72);
+    const railMat =
+      br.style === 'blossom'
+        ? blossomTrimMat
+        : br.style === 'stone'
+          ? stoneBridgeMat
+          : materials.woodTimber;
+    const postXs: number[] = [];
+    for (let pi = -4; pi <= 4; pi++) {
+      postXs.push((pi / 4.2) * (br.span + 1.2));
+    }
+    for (let idx = 0; idx < postXs.length; idx++) {
+      const lx = postXs[idx];
+      const y = bridgeArchY(lx);
       [-br.halfWidth + 0.18, br.halfWidth - 0.18].forEach((lz) => {
         const post = new THREE.Mesh(
           postGeo,
           br.style === 'stone' ? stoneBridgeMat : materials.woodTimber,
         );
-        post.position.set(lx, y + 0.5, lz);
+        post.position.set(lx, y + 0.48, lz);
         post.castShadow = true;
         bg.add(post);
 
-        if (pi === 0 && (br.style === 'stone' || br.style === 'blossom')) {
+        if (idx === 4 && (br.style === 'stone' || br.style === 'blossom')) {
           const lamp = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.2, 10, 8)), warmLanternMat);
-          lamp.position.set(lx, y + 1.2, lz);
+          lamp.position.set(lx, y + 1.18, lz);
           bg.add(lamp);
+        }
+
+        // Connect sloped post-to-post top & mid handrails along the exact arch
+        if (idx < postXs.length - 1) {
+          const nx = postXs[idx + 1];
+          const ny = bridgeArchY(nx);
+          const segDx = nx - lx;
+          const segDy = ny - y;
+          const segLen = Math.hypot(segDx, segDy) + 0.08;
+          const segAngle = Math.atan2(segDy, segDx);
+          const railSeg = new THREE.Mesh(
+            trackGeo(new THREE.CylinderGeometry(0.075, 0.075, segLen, 7)),
+            railMat,
+          );
+          railSeg.rotation.z = segAngle - Math.PI / 2;
+          railSeg.position.set((lx + nx) * 0.5, (y + ny) * 0.5 + 0.94, lz);
+          bg.add(railSeg);
         }
       });
     }
 
-    // Side rail beams & moss/blossom accents
-    const sideRailGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.08, totalLen * 0.88, 8));
-    sideRailGeo.rotateZ(Math.PI / 2);
-    [-br.halfWidth + 0.18, br.halfWidth - 0.18].forEach((lz) => {
-      const rail = new THREE.Mesh(
-        sideRailGeo,
-        br.style === 'blossom' ? blossomTrimMat : br.style === 'stone' ? stoneBridgeMat : materials.woodTimber,
-      );
-      rail.position.set(0, centerY + 0.72, lz);
-      bg.add(rail);
-    });
-
-    // Bank stone abutments
-    const abutGeo = trackGeo(new THREE.BoxGeometry(1.4, 2.2, br.halfWidth * 2.25));
-    [-br.span - 0.6, br.span + 0.6].forEach((ax) => {
+    // Deep bank stone/moss foundations anchoring BOTH ends solidly into the hillsides
+    const abutGeo = trackGeo(new THREE.BoxGeometry(2.6, 3.6, br.halfWidth * 2.3));
+    [-endSpan + 0.5, endSpan - 0.5].forEach((ax) => {
+      const ay = bridgeArchY(ax);
       const ab = new THREE.Mesh(abutGeo, br.style === 'fallen_log' ? mossRoofMat : stoneBridgeMat);
-      ab.position.set(ax, bankY - 0.6, 0);
+      ab.position.set(ax, ay - 1.75, 0);
       ab.castShadow = true;
       ab.receiveShadow = true;
       bg.add(ab);
@@ -828,28 +1040,15 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     group.add(dg);
   }
 
-  // Meadow Picnic Table & Glowing Ferry Beacon at MEADOW_PICNIC_DOCK
+  // Glowing Ferry Beacon at MEADOW_PICNIC_DOCK (no awkward red table blocking the dock!)
   let pieBeaconRing: THREE.Mesh | null = null;
   {
     const pg = new THREE.Group();
-    const px = MEADOW_PICNIC_DOCK.x + 2.8;
-    const pz = MEADOW_PICNIC_DOCK.z - 2.4;
+    const px = MEADOW_PICNIC_DOCK.x;
+    const pz = MEADOW_PICNIC_DOCK.z;
     pg.position.set(px, getTerrainHeight(px, pz), pz);
-    const tableTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.16, 1.4)), materials.woodPlank);
-    tableTop.position.y = 0.95;
-    const cloth = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.6, 0.18, 1.44)),
-      trackMat(new THREE.MeshStandardMaterial({ color: 0xe64855, roughness: 0.78 })),
-    );
-    cloth.position.y = 0.96;
-    const legGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.95, 1.2));
-    const legL = new THREE.Mesh(legGeo, materials.woodTimber);
-    legL.position.set(-0.95, 0.48, 0);
-    const legR = new THREE.Mesh(legGeo, materials.woodTimber);
-    legR.position.set(0.95, 0.48, 0);
-    pg.add(tableTop, cloth, legL, legR);
 
-    const beaconGeo = trackGeo(new THREE.CylinderGeometry(2.6, 3.2, 8.5, 18, 1, true));
+    const beaconGeo = trackGeo(new THREE.CylinderGeometry(2.4, 3.0, 8.2, 18, 1, true));
     pieBeaconRing = new THREE.Mesh(
       beaconGeo,
       trackMat(
@@ -869,27 +1068,44 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
   }
 
   // ---------------------------------------------------------------------------
-  // 6. Cloverfield Riverside Waterwheel + Toad's Tackle & Boat Shop
+  // 6. Cloverfield Riverside Waterwheel (Open Timber Frame — NO cement block!) + Toad's Tackle Shop
   // ---------------------------------------------------------------------------
   let riverWaterwheel: THREE.Group | null = null;
   {
     const wwGroup = new THREE.Group();
-    wwGroup.position.set(22.6, RIVER_WATER_Y + 0.9, -22.0);
-    const millWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 3.2, 3.2)), stoneBridgeMat);
-    millWall.position.set(-1.6, 0.8, 0);
-    millWall.castShadow = true;
+    // Positioned cleanly beside the stream edge away from the dock walkway
+    wwGroup.position.set(17.5, RIVER_WATER_Y + 0.85, -24.5);
+
+    // Open timber A-frame trestle posts holding the waterwheel axle (no solid gray concrete block!)
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 2.8, 8));
+    [-0.78, 0.78].forEach((px) => {
+      const pFront = new THREE.Mesh(postGeo, materials.woodTimber);
+      pFront.position.set(px, -0.35, 0.65);
+      pFront.rotation.x = -0.26;
+      pFront.castShadow = true;
+      const pBack = new THREE.Mesh(postGeo, materials.woodTimber);
+      pBack.position.set(px, -0.35, -0.65);
+      pBack.rotation.x = 0.26;
+      pBack.castShadow = true;
+      wwGroup.add(pFront, pBack);
+    });
+    const axleBeam = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 1.9, 10)), materials.woodTimber);
+    axleBeam.rotation.z = Math.PI / 2;
+    axleBeam.position.set(0, 0.65, 0);
+    wwGroup.add(axleBeam);
+
     const wheelHub = new THREE.Group();
-    wheelHub.position.set(0.55, 0.65, 0);
-    const wheelRimGeo = trackGeo(new THREE.TorusGeometry(2.15, 0.14, 8, 22));
+    wheelHub.position.set(0, 0.65, 0);
+    const wheelRimGeo = trackGeo(new THREE.TorusGeometry(1.95, 0.12, 8, 22));
     const rimL = new THREE.Mesh(wheelRimGeo, materials.woodTimber);
     rimL.rotation.y = Math.PI / 2;
-    rimL.position.x = -0.35;
+    rimL.position.x = -0.34;
     const rimR = new THREE.Mesh(wheelRimGeo, materials.woodTimber);
     rimR.rotation.y = Math.PI / 2;
-    rimR.position.x = 0.35;
+    rimR.position.x = 0.34;
     wheelHub.add(rimL, rimR);
-    const paddleGeo = trackGeo(new THREE.BoxGeometry(0.82, 0.14, 0.56));
-    const spokeGeo = trackGeo(new THREE.BoxGeometry(0.14, 4.2, 0.14));
+    const paddleGeo = trackGeo(new THREE.BoxGeometry(0.76, 0.12, 0.5));
+    const spokeGeo = trackGeo(new THREE.BoxGeometry(0.12, 3.85, 0.12));
     for (let i = 0; i < 4; i++) {
       const sp = new THREE.Mesh(spokeGeo, materials.woodTimber);
       sp.rotation.x = (i / 4) * Math.PI;
@@ -898,11 +1114,11 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       const pd = new THREE.Mesh(paddleGeo, materials.woodPlank);
-      pd.position.set(0, Math.cos(a) * 2.15, Math.sin(a) * 2.15);
+      pd.position.set(0, Math.cos(a) * 1.95, Math.sin(a) * 1.95);
       pd.rotation.x = a;
       wheelHub.add(pd);
     }
-    wwGroup.add(millWall, wheelHub);
+    wwGroup.add(wheelHub);
     riverWaterwheel = wheelHub;
     group.add(wwGroup);
   }
@@ -940,21 +1156,41 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     counter.position.set(0, 0.85, 1.45);
     counter.castShadow = true;
 
-    // Crisp un-obscured front signboard mounted proudly out front of roof eave (z = 2.22)!
+    // Striped coastal awning over counter + nautical porthole windows + corner trim
+    const awningStripeCount = 6;
+    for (let ai = 0; ai < awningStripeCount; ai++) {
+      const stripe = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.68, 0.08, 1.35)),
+        ai % 2 === 0 ? buoyRedMat : creamTrimMat,
+      );
+      stripe.position.set(-1.7 + ai * 0.68, 2.52, 1.62);
+      stripe.rotation.x = 0.28;
+      stripe.castShadow = true;
+      shop.add(stripe);
+    }
+    [-1.4, 1.4].forEach((wx) => {
+      const portRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.32, 0.06, 8, 16)), creamTrimMat);
+      portRing.position.set(wx, 2.0, -1.96);
+      const portGlass = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.28, 14)), warmLanternMat);
+      portGlass.position.set(wx, 2.0, -1.97);
+      portGlass.rotation.y = Math.PI;
+      shop.add(portRing, portGlass);
+    });
+
+    // Crisp un-obscured front signboard mounted cleanly above the striped awning (z = 2.38)!
     const signTex = trackTex(
       makePaintedSignTexture("Toad's Tackle", 'BOATS · PAINTS · FISHING', '#fdf5e6', '#257080', '#184954'),
     );
-    const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.55, 1.12, 0.14)), materials.woodTimber);
-    signFrame.position.set(0, 3.02, 2.18);
+    const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.75, 1.15, 0.14)), materials.woodTimber);
+    signFrame.position.set(0, 3.42, 2.36);
     const signFace = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(3.36, 0.95)),
+      trackGeo(new THREE.PlaneGeometry(3.56, 0.98)),
       trackMat(new THREE.MeshBasicMaterial({ map: signTex })),
     );
-    signFace.position.set(0, 3.02, 2.26);
-    // Neat timber support brackets joining sign to front cabin wall
-    [-1.25, 1.25].forEach((bx) => {
-      const bracket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.12, 0.95)), materials.woodTimber);
-      bracket.position.set(bx, 3.02, 1.7);
+    signFace.position.set(0, 3.42, 2.44);
+    [-1.3, 1.3].forEach((bx) => {
+      const bracket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 0.12, 1.15)), materials.woodTimber);
+      bracket.position.set(bx, 3.42, 1.82);
       shop.add(bracket);
     });
 
@@ -970,32 +1206,125 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     const lifeRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.42, 0.12, 10, 18)), buoyRedMat);
     lifeRing.position.set(1.95, 1.9, 1.32);
 
-    // Adorable animated Toad the Shopkeeper behind counter!
+    // Detailed, charming sculpted Captain Toad Shopkeeper (grounded eyes, vest, cheeks, smile, hands & bobber hat!)
     const toad = new THREE.Group();
-    const toadGreenMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4ea855, roughness: 0.6 }));
-    const toadBellyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd9f2b8, roughness: 0.72 }));
-    const toadHatMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xecc978, roughness: 0.85 }));
-    const toadBody = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.46, 16, 12)), toadGreenMat);
-    toadBody.scale.set(1.12, 0.9, 0.96);
-    const toadBelly = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.35, 14, 10)), toadBellyMat);
+    const toadGreenMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4ca353, roughness: 0.52 }));
+    const toadDarkGreenMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x357a3c, roughness: 0.58 }));
+    const toadBellyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe7f4c9, roughness: 0.72 }));
+    const toadVestMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e4a63, roughness: 0.68 }));
+    const toadButtonMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf6c945, roughness: 0.25, metalness: 0.6 }));
+    const toadHatMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xedd085, roughness: 0.84 }));
+    const toadCheekMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf48ea0, roughness: 0.65 }));
+    const toadEyeIrisMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf4c430, roughness: 0.2 }));
+    const toadEyeWhiteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15 }));
+    const toadPupilMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.1 }));
+
+    // Plump seated torso + cream belly + buttoned captain vest
+    const toadTorso = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.46, 18, 14)), toadGreenMat);
+    toadTorso.scale.set(1.12, 0.96, 0.96);
+    toadTorso.position.set(0, -0.02, 0);
+    const toadVestL = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.45, 14, 12, 0, Math.PI * 0.72)), toadVestMat);
+    toadVestL.scale.set(1.15, 0.92, 0.98);
+    toadVestL.rotation.y = Math.PI * 0.65;
+    toadVestL.position.set(0, -0.04, 0.01);
+    const toadVestR = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.45, 14, 12, 0, Math.PI * 0.72)), toadVestMat);
+    toadVestR.scale.set(1.15, 0.92, 0.98);
+    toadVestR.rotation.y = -Math.PI * 0.37;
+    toadVestR.position.set(0, -0.04, 0.01);
+    const toadBelly = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.35, 16, 12)), toadBellyMat);
+    toadBelly.scale.set(0.95, 0.96, 0.8);
     toadBelly.position.set(0, -0.04, 0.22);
-    const toadEyeWhiteMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    const toadPupilMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
-    [-0.22, 0.22].forEach((ex) => {
-      const bump = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 12, 10)), toadGreenMat);
-      bump.position.set(ex, 0.36, 0.18);
-      const eyeW = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.095, 10, 8)), toadEyeWhiteMat);
-      eyeW.position.set(ex, 0.38, 0.28);
-      const pupil = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.05, 8, 8)), toadPupilMat);
-      pupil.position.set(ex, 0.38, 0.355);
-      toad.add(bump, eyeW, pupil);
+
+    // Brass vest buttons & jaunty red bow tie
+    [-0.14, 0.14].forEach((bx) => {
+      const btn = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.036, 8, 8)), toadButtonMat);
+      btn.position.set(bx, -0.02, 0.43);
+      toad.add(btn);
     });
-    const hatBrim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.48, 0.05, 16)), toadHatMat);
-    hatBrim.position.set(0, 0.52, 0.04);
-    const hatTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 0.22, 14)), toadHatMat);
-    hatTop.position.set(0, 0.64, 0.04);
-    toad.add(toadBody, toadBelly, hatBrim, hatTop);
-    toad.position.set(0, 1.52, 0.92);
+    const bowCenter = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 8, 8)), buoyRedMat);
+    bowCenter.position.set(0, 0.19, 0.41);
+    const bowL = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.09, 0.16, 6)), buoyRedMat);
+    bowL.rotation.z = -Math.PI / 2;
+    bowL.position.set(-0.09, 0.19, 0.4);
+    const bowR = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.09, 0.16, 6)), buoyRedMat);
+    bowR.rotation.z = Math.PI / 2;
+    bowR.position.set(0.09, 0.19, 0.4);
+
+    // Sculpted amphibious head seamlessly connected to torso
+    const toadHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.39, 18, 14)), toadGreenMat);
+    toadHead.scale.set(1.16, 0.84, 1.02);
+    toadHead.position.set(0, 0.43, 0.04);
+    const toadJaw = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.34, 16, 12)), toadBellyMat);
+    toadJaw.scale.set(1.12, 0.56, 0.94);
+    toadJaw.position.set(0, 0.34, 0.16);
+
+    // Warm wide smile + rosy cheeks + tiny nostrils
+    const smileCurve = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.22, 0.022, 8, 16, Math.PI * 0.72)),
+      toadDarkGreenMat,
+    );
+    smileCurve.rotation.z = Math.PI * 1.14;
+    smileCurve.rotation.x = 0.22;
+    smileCurve.position.set(0, 0.41, 0.38);
+    [-0.27, 0.27].forEach((cx) => {
+      const cheek = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.075, 10, 8)), toadCheekMat);
+      cheek.scale.set(1.1, 0.72, 0.55);
+      cheek.position.set(cx, 0.4, 0.34);
+      toad.add(cheek);
+    });
+    [-0.06, 0.06].forEach((nx) => {
+      const nos = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.02, 6, 6)), toadDarkGreenMat);
+      nos.position.set(nx, 0.48, 0.43);
+      toad.add(nos);
+    });
+
+    // Properly socketed eye ridges, golden irises, glossy pupils & crisp white catchlights
+    [-0.21, 0.21].forEach((ex) => {
+      const socket = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.165, 14, 12)), toadGreenMat);
+      socket.position.set(ex, 0.64, 0.17);
+      const lid = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.15, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)), toadDarkGreenMat);
+      lid.position.set(ex, 0.66, 0.18);
+      lid.rotation.x = -0.25;
+      const eyeW = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.115, 12, 10)), toadEyeWhiteMat);
+      eyeW.position.set(ex, 0.64, 0.27);
+      const iris = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.082, 10, 8)), toadEyeIrisMat);
+      iris.position.set(ex, 0.64, 0.325);
+      const pupil = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 8, 8)), toadPupilMat);
+      pupil.position.set(ex, 0.64, 0.365);
+      const glint = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.022, 6, 6)), toadEyeWhiteMat);
+      glint.position.set(ex + 0.028, 0.67, 0.4);
+      toad.add(socket, lid, eyeW, iris, pupil, glint);
+    });
+
+    // Plump green arms & webbed hands resting comfortably on the counter!
+    [-0.46, 0.46].forEach((ax) => {
+      const arm = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.11, 0.26, 6, 10)), toadGreenMat);
+      arm.position.set(ax, 0.02, 0.24);
+      arm.rotation.set(0.92, 0, ax > 0 ? -0.25 : 0.25);
+      const hand = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.125, 10, 8)), toadGreenMat);
+      hand.scale.set(1.15, 0.55, 1.25);
+      hand.position.set(ax * 0.92, -0.06, 0.45);
+      toad.add(arm, hand);
+    });
+
+    // Snug woven straw angler hat with teal band & red-white fishing bobber tucked into brim!
+    const hatGroup = new THREE.Group();
+    hatGroup.position.set(0, 0.74, 0.02);
+    hatGroup.rotation.x = -0.08;
+    const hatBrim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.49, 0.54, 0.055, 20)), toadHatMat);
+    const hatBand = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.3, 0.31, 0.09, 16)), wallMat);
+    hatBand.position.y = 0.06;
+    const hatTop = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.3, 0.23, 16)), toadHatMat);
+    hatTop.position.y = 0.16;
+    const hatBobberR = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 8, 8)), buoyRedMat);
+    hatBobberR.position.set(0.32, 0.08, 0.18);
+    const hatBobberW = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.05, 8, 8)), creamTrimMat);
+    hatBobberW.position.set(0.32, 0.04, 0.18);
+    hatGroup.add(hatBrim, hatBand, hatTop, hatBobberR, hatBobberW);
+
+    toad.add(toadTorso, toadVestL, toadVestR, toadBelly, bowCenter, bowL, bowR, toadHead, toadJaw, smileCurve, hatGroup);
+    // Seated cleanly right behind the open counter with plenty of clearance under the striped awning
+    toad.position.set(0, 1.44, 1.08);
     toadShopkeeper = toad;
 
     shop.add(baseDeck, cabinBody, roof, counter, signFrame, signFace, barrel, lifeRing, toad);
@@ -1003,43 +1332,94 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
   }
 
   // ---------------------------------------------------------------------------
-  // 7. Pinecrest Mountain Town (Chill Lakeside Alpine Village)
+  // 7. Pinecrest Mountain Town (Dynamic Openable Lakeside Cabins + Animated Campfire!)
   // ---------------------------------------------------------------------------
+  const campfireFlames: THREE.Mesh[] = [];
+  const campfireEmbers: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number }> = [];
+  const cabinSmokePuffs: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number }> = [];
+  const cabinPorchLanterns: THREE.Object3D[] = [];
   {
     const townGroup = new THREE.Group();
     const cabinLogMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x875838, roughness: 0.88 }));
     const slateRoofMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4d5e, roughness: 0.82 }));
     const snowTrimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf0f7fa, roughness: 0.72 }));
+    const welcomeMatMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 }));
+    const smokeMat = trackMat(
+      new THREE.MeshBasicMaterial({ color: 0xf4f7fa, transparent: true, opacity: 0.55, depthWrite: false }),
+    );
+    const smokeGeo = trackGeo(new THREE.SphereGeometry(0.36, 8, 6));
 
-    const cabins: Array<[number, number, number, number]> = [
-      [PINECREST_TOWN_POS.x - 4, PINECREST_TOWN_POS.z - 6, 0.9, 1.05],
-      [PINECREST_TOWN_POS.x + 2, PINECREST_TOWN_POS.z + 9, 1.45, 0.96],
-      [PINECREST_TOWN_POS.x - 10, PINECREST_TOWN_POS.z + 6, 0.6, 0.92],
+    // Cabin 0 at (-138, -122) is openable (HOUSE_DOORS: pinecrest_cabin)!
+    const cabins: Array<[number, number, number, number, boolean]> = [
+      [PINECREST_TOWN_POS.x - 4, PINECREST_TOWN_POS.z - 6, 0.9, 1.06, true],
+      [PINECREST_TOWN_POS.x + 2, PINECREST_TOWN_POS.z + 9, 1.45, 0.98, false],
+      [PINECREST_TOWN_POS.x - 10, PINECREST_TOWN_POS.z + 6, 0.6, 0.94, false],
     ];
-    cabins.forEach(([cx, cz, rot, sc]) => {
+    cabins.forEach(([cx, cz, rot, sc, isOpenable], ci) => {
       const c = new THREE.Group();
       const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 3.0, 4.4)), cabinLogMat);
       base.position.y = 1.5;
       base.castShadow = true;
       base.receiveShadow = true;
-      const roof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(4.4, 3.1, 4)), slateRoofMat);
+      // Cozy front timber porch deck + awning posts
+      const porch = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.4, 0.3, 1.65)), materials.woodPlank);
+      porch.position.set(0, 0.16, 2.85);
+      porch.receiveShadow = true;
+      [-2.35, 2.35].forEach((px) => {
+        const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.09, 0.1, 2.6, 6)), materials.woodTimber);
+        post.position.set(px, 1.45, 3.45);
+        c.add(post);
+      });
+      const porchAwning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.18, 1.9)), slateRoofMat);
+      porchAwning.position.set(0, 2.75, 2.95);
+      porchAwning.rotation.x = 0.14;
+
+      const roof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(4.5, 3.1, 4)), slateRoofMat);
       roof.rotation.y = Math.PI / 4;
       roof.position.y = 4.45;
       roof.castShadow = true;
       const snowCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.1, 1.3, 4)), snowTrimMat);
       snowCap.rotation.y = Math.PI / 4;
       snowCap.position.y = 5.4;
-      const win = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.1, 1.0)), warmLanternMat);
-      win.position.set(1.2, 1.65, 2.24);
-      const door = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 1.9, 0.16)), materials.woodTimber);
-      door.position.set(-0.9, 0.95, 2.2);
-      const chim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.8, 2.2, 0.8)), stoneBridgeMat);
-      chim.position.set(1.5, 4.6, -0.8);
-      c.add(base, roof, snowCap, win, door, chim);
-      c.position.set(cx, getTerrainHeight(cx, cz), cz);
+      const win = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.15, 1.05)), warmLanternMat);
+      win.position.set(1.25, 1.68, 2.24);
+      const door = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 2.0, 0.16)), materials.woodTimber);
+      door.position.set(-0.85, 1.05, 2.2);
+      const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 6)), warmLanternMat);
+      knob.position.set(-0.46, 1.02, 2.32);
+      const chim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.82, 2.3, 0.82)), stoneBridgeMat);
+      chim.position.set(1.5, 4.65, -0.8);
+
+      // Swaying glowing porch lantern
+      const porchLantern = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 10, 8)), warmLanternMat);
+      porchLantern.position.set(0.3, 2.32, 3.35);
+      cabinPorchLanterns.push(porchLantern);
+
+      if (isOpenable) {
+        const matMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.45, 0.05, 0.85)), welcomeMatMat);
+        matMesh.position.set(-0.85, 0.34, 2.95);
+        c.add(matMesh);
+      }
+
+      c.add(base, porch, porchAwning, roof, snowCap, win, door, knob, chim, porchLantern);
+      const cy = getTerrainHeight(cx, cz);
+      c.position.set(cx, cy, cz);
       c.rotation.y = rot;
       c.scale.setScalar(sc);
       townGroup.add(c);
+
+      // Rising chimney smoke puffs for dynamic lakeside life!
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
+      const chWx = cx + (1.5 * cosR - 0.8 * sinR) * sc;
+      const chWz = cz + (-1.5 * sinR - 0.8 * cosR) * sc;
+      const chWy = cy + 5.85 * sc;
+      for (let p = 0; p < 3; p++) {
+        const puff = new THREE.Mesh(smokeGeo, smokeMat);
+        puff.position.set(chWx, chWy, chWz);
+        townGroup.add(puff);
+        cabinSmokePuffs.push({ mesh: puff, baseX: chWx, baseY: chWy, baseZ: chWz, phase: ci * 0.35 + p / 3 });
+      }
     });
 
     // Welcome sign for Pinecrest Lake & Mountain Town
@@ -1065,27 +1445,46 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     signGroup.add(sp1, sp2, sBoard, sFace);
     townGroup.add(signGroup);
 
-    // Lakeside stone campfire ring
+    // Animated Lakeside Stone Campfire (crossed logs + 3 flickering flame layers + rising glowing embers!)
     const fx = PINECREST_TOWN_POS.x + 2;
     const fz = PINECREST_TOWN_POS.z + 1;
     const fy = getTerrainHeight(fx, fz);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2;
       const st = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.32, 8, 6)), stoneBridgeMat);
-      st.scale.set(1.2, 0.7, 1.0);
-      st.position.set(fx + Math.cos(a) * 0.95, fy + 0.15, fz + Math.sin(a) * 0.95);
+      st.scale.set(1.2, 0.72, 1.0);
+      st.position.set(fx + Math.cos(a) * 1.0, fy + 0.15, fz + Math.sin(a) * 1.0);
       townGroup.add(st);
     }
-    const flame = new THREE.Mesh(
-      trackGeo(new THREE.ConeGeometry(0.42, 0.95, 7)),
-      trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0xff9338,
-        }),
-      ),
-    );
-    flame.position.set(fx, fy + 0.5, fz);
-    townGroup.add(flame);
+    for (let li = 0; li < 3; li++) {
+      const log = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.14, 1.45, 7)), cabinLogMat);
+      log.position.set(fx, fy + 0.16, fz);
+      log.rotation.set(Math.PI * 0.44, (li / 3) * Math.PI, 0.15);
+      townGroup.add(log);
+    }
+    const flameColors = [0xff5e1a, 0xff9b26, 0xffe46b];
+    const flameSpecs: Array<[number, number, number]> = [
+      [0.48, 1.05, 0.56],
+      [0.34, 0.85, 0.52],
+      [0.2, 0.62, 0.48],
+    ];
+    flameSpecs.forEach(([r, h, yOff], fi) => {
+      const fl = new THREE.Mesh(
+        trackGeo(new THREE.ConeGeometry(r, h, 7)),
+        trackMat(new THREE.MeshBasicMaterial({ color: flameColors[fi] })),
+      );
+      fl.position.set(fx, fy + yOff, fz);
+      campfireFlames.push(fl);
+      townGroup.add(fl);
+    });
+    const emberGeo = trackGeo(new THREE.SphereGeometry(0.065, 6, 6));
+    const emberMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffd15c }));
+    for (let ei = 0; ei < 8; ei++) {
+      const em = new THREE.Mesh(emberGeo, emberMat);
+      em.position.set(fx, fy + 0.7, fz);
+      townGroup.add(em);
+      campfireEmbers.push({ mesh: em, baseX: fx, baseY: fy + 0.65, baseZ: fz, phase: ei / 8 });
+    }
 
     // River Island cozy signpost & palm-like willow shrub
     const islY = getTerrainHeight(RIVER_ISLAND_POS.x, RIVER_ISLAND_POS.z);
@@ -1222,33 +1621,125 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
   }
 
   // ---------------------------------------------------------------------------
-  // 9. River Jump Ramps (Ramp Rocks + Waterfall Drop Chutes)
+  // 9. Sleek Bidirectional Floating Ski-Jump Water Ramps (Flush Painted Arrows!)
   // ---------------------------------------------------------------------------
-  const rampGlowMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xfff3a1,
-      transparent: true,
-      opacity: 0.78,
-      side: THREE.DoubleSide,
+  const rampArrowTex = trackTex(
+    (() => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      // Warm weathered timber deck slats
+      ctx.fillStyle = '#a87042';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 32) {
+        ctx.fillStyle = y % 64 === 0 ? 'rgba(255,235,205,0.12)' : 'rgba(65,36,14,0.12)';
+        ctx.fillRect(0, y, 256, 28);
+        ctx.fillStyle = 'rgba(54,28,10,0.45)';
+        ctx.fillRect(0, y + 28, 256, 4);
+      }
+      // Side painted aqua-white guide stripes
+      ctx.fillStyle = '#fff5d6';
+      ctx.fillRect(14, 0, 12, 256);
+      ctx.fillRect(230, 0, 12, 256);
+      // Crisp bright golden-orange double jump chevrons pointing UP (+Y -> crest)
+      const drawChevron = (cy: number) => {
+        ctx.beginPath();
+        ctx.moveTo(64, cy + 44);
+        ctx.lineTo(128, cy - 18);
+        ctx.lineTo(192, cy + 44);
+        ctx.lineTo(172, cy + 62);
+        ctx.lineTo(128, cy + 18);
+        ctx.lineTo(84, cy + 62);
+        ctx.closePath();
+        ctx.fillStyle = '#ff9d1c';
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#fff9d6';
+        ctx.stroke();
+      };
+      drawChevron(78);
+      drawChevron(164);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    })(),
+  );
+  const rampArrowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: rampArrowTex,
+      roughness: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
+  const rampBuoyRedMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe64949, roughness: 0.45 }));
+  const rampBuoyWhiteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfdf8ec, roughness: 0.5 }));
+  const rampFloatGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 6.1, 10));
+  rampFloatGeo.rotateX(Math.PI / 2);
+
   for (const rmp of RIVER_JUMP_RAMPS) {
     const rg = new THREE.Group();
-    rg.position.set(rmp.x, RIVER_WATER_Y - 0.12, rmp.z);
+    rg.position.set(rmp.x, RIVER_WATER_Y - 0.06, rmp.z);
     rg.rotation.y = rmp.yaw;
 
-    const wedge = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(3.8, 1.25, 4.6)),
-      rmp.isWaterfallDrop ? cliffRockMat : materials.woodPlank,
-    );
-    wedge.position.set(0, 0.32, 0);
-    wedge.rotation.x = -0.32;
-    wedge.castShadow = true;
+    const sideMat = rmp.isWaterfallDrop ? cliffRockMat : materials.woodTimber;
 
-    const chevron = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.85, 1.25, 3)), rampGlowMat);
-    chevron.rotation.x = Math.PI / 2 - 0.32;
-    chevron.position.set(0, 1.02, 0.45);
-    rg.add(wedge, chevron);
+    // Twin timber pontoon floats along the sides so the ramp sits naturally on the water
+    [-2.05, 2.05].forEach((fx) => {
+      const pontoon = new THREE.Mesh(rampFloatGeo, sideMat);
+      pontoon.position.set(fx, 0.08, 0);
+      pontoon.castShadow = true;
+      rg.add(pontoon);
+    });
+
+    // Smooth, gentle double-sided wooden ski-jump slopes (low entry lips dipping right into the water!)
+    const slopeAngle = 0.28;
+    const slopeLen = 3.15;
+    const slopeA = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.9, 0.22, slopeLen)), sideMat);
+    slopeA.position.set(0, 0.44, -1.5);
+    slopeA.rotation.x = -slopeAngle;
+    slopeA.castShadow = true;
+    slopeA.receiveShadow = true;
+
+    // Flush painted chevron deck surface on Slope A (pointing UP toward crest at z=0)
+    const deckA = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.75, slopeLen - 0.08)), rampArrowMat);
+    deckA.position.set(0, 0.56, -1.5);
+    deckA.rotation.x = -Math.PI / 2 - slopeAngle;
+    deckA.rotation.z = Math.PI; // point chevron toward z=0 crest
+
+    const slopeB = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.9, 0.22, slopeLen)), sideMat);
+    slopeB.position.set(0, 0.44, 1.5);
+    slopeB.rotation.x = slopeAngle;
+    slopeB.castShadow = true;
+    slopeB.receiveShadow = true;
+
+    // Flush painted chevron deck surface on Slope B (pointing UP toward crest at z=0)
+    const deckB = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.75, slopeLen - 0.08)), rampArrowMat);
+    deckB.position.set(0, 0.56, 1.5);
+    deckB.rotation.x = -Math.PI / 2 + slopeAngle;
+
+    // Smooth rounded wooden crest cap seamlessly joining both slopes
+    const crestCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 3.96, 10)), materials.woodTimber);
+    crestCap.rotation.z = Math.PI / 2;
+    crestCap.position.set(0, 0.87, 0);
+
+    // 4 cute striped harbor corner buoys so the jump ramp reads clearly from afar
+    [
+      [-2.1, -2.95],
+      [2.1, -2.95],
+      [-2.1, 2.95],
+      [2.1, 2.95],
+    ].forEach(([bx, bz]) => {
+      const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.14, 0.72, 10)), rampBuoyWhiteMat);
+      post.position.set(bx, 0.38, bz);
+      const cap = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), rampBuoyRedMat);
+      cap.position.set(bx, 0.76, bz);
+      rg.add(post, cap);
+    });
+
+    rg.add(slopeA, deckA, slopeB, deckB, crestCap);
     group.add(rg);
   }
 
@@ -1531,6 +2022,41 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
 
     if (pieBeaconRing && pieBeaconRing.visible) {
       pieBeaconRing.rotation.y = time * 1.4;
+    }
+
+    // Animate Pinecrest Lakeside Campfire flames & rising embers!
+    for (let fi = 0; fi < campfireFlames.length; fi++) {
+      const fl = campfireFlames[fi];
+      const fPulse = 0.86 + Math.sin(time * (11.5 + fi * 3.1) + fi * 1.9) * 0.22;
+      const fSway = Math.sin(time * (7.2 + fi * 2.4) + fi) * 0.14;
+      fl.scale.set(0.92 + Math.cos(time * 9 + fi) * 0.1, fPulse, 0.92 + Math.sin(time * 8 + fi) * 0.1);
+      fl.rotation.z = fSway;
+      fl.rotation.x = Math.cos(time * 6.5 + fi) * 0.1;
+    }
+    for (let ei = 0; ei < campfireEmbers.length; ei++) {
+      const em = campfireEmbers[ei];
+      const t = (time * 0.55 + em.phase) % 1;
+      em.mesh.position.set(
+        em.baseX + Math.sin(time * 3.2 + ei * 1.7) * 0.36 * t,
+        em.baseY + t * 2.6,
+        em.baseZ + Math.cos(time * 2.8 + ei * 1.3) * 0.36 * t,
+      );
+      const sc = Math.sin(t * Math.PI) * 1.1;
+      em.mesh.scale.setScalar(Math.max(0.01, sc));
+    }
+    // Rising Pinecrest cabin chimney smoke & swaying porch lanterns
+    for (let si = 0; si < cabinSmokePuffs.length; si++) {
+      const sp = cabinSmokePuffs[si];
+      const t = (time * 0.22 + sp.phase) % 1;
+      sp.mesh.position.set(
+        sp.baseX + Math.sin(time * 1.2 + si) * 0.45 * t,
+        sp.baseY + t * 4.2,
+        sp.baseZ + Math.cos(time * 0.9 + si) * 0.35 * t,
+      );
+      sp.mesh.scale.setScalar(0.55 + t * 1.45);
+    }
+    for (let li = 0; li < cabinPorchLanterns.length; li++) {
+      cabinPorchLanterns[li].position.x = 0.3 + Math.sin(time * 2.2 + li) * 0.05;
     }
 
     // Update leaping riverbank frogs (proximity-culled for phone performance!)

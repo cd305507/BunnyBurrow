@@ -36,16 +36,29 @@ import {
   normalizeSaveData,
   saveGameData,
 } from './storage';
+import { detectDeviceInfo } from './device';
 import { createBoatsSystem } from './boats';
 import { createRiverWorldSystem } from './riverWorld';
+import {
+  FISH_BY_ID,
+  FISHING_BAITS,
+  FISHING_GOALS,
+  FISHING_RODS,
+  FREE_ROD_STANDS,
+  WATER_BODY_LABELS,
+  rollFishCatch,
+} from './fishingData';
+import { createFishingWorldVisuals } from './fishingSystem';
 import {
   BOAT_CATALOG,
   BOAT_DECORS,
   BOAT_FLAGS,
   BOAT_PAINTS,
+  FishingWaterBody,
   MEADOW_PICNIC_DOCK,
   RIVER_BRIDGES,
   RIVER_DOCKS,
+  RIVER_JUMP_RAMPS,
   RIVER_QUESTS,
   RIVER_RACE_BRONZE_SEC,
   RIVER_RACE_CHECKPOINTS,
@@ -58,8 +71,10 @@ import {
   VILLAGE_HOME_DOCK,
   WATERFALL_DOCK,
   getRiverQuery,
+  getWaterBodyAt,
 } from './riverData';
 import {
+  ActiveFishingState,
   ActiveNpcChat,
   ActivePieFerryState,
   ActiveRiverRaceState,
@@ -76,6 +91,10 @@ import {
   CostumeUnlockEvent,
   CountrysideOrder,
   CountrysideQuestDef,
+  FishingBaitId,
+  FishingCatchResult,
+  FishingPhase,
+  FishingRodId,
   GARDEN_MAX_PATCHES,
   GARDEN_PATCH_UNLOCK_COST,
   GARDEN_SEEDS,
@@ -96,30 +115,39 @@ import {
   getLevelInfo,
 } from './types';
 import {
+  MAX_PROJECT_LEVEL,
   PROJECTS_STAND_POS,
   VILLAGE_PROJECTS,
   createVillageProjectsSystem,
+  getProjectUpgradeCost,
 } from './villageProjects';
 import {
+  APPLE_ORCHARD_TREES,
   BABY_BUNNIES,
   BRIDGE_X,
   BRIDGE_Z,
   BRIGADE_POST_POS,
   BUILDINGS,
+  CELEBRATION_CAKE_POS,
+  FARM_ANIMALS,
+  HOLLOW_LOG,
   HOP_ROCKS,
   HOUSE_DOORS,
   HouseDoorDef,
+  LAND_CHESTS,
   LANDMARKS,
   NORTH_BRIDGE_X,
   NORTH_BRIDGE_Z,
   NPCS,
   ORDER_BOARD_POS,
+  OUTDOOR_ACTIVITY_SPOTS,
   QUESTS,
   REGROW_BELL_POS,
   RIDGE_CRYSTAL_ARCH_POS,
   ROCK_PILLAR,
   ROOFTOP_PADS,
   TRIAL_COURSES,
+  WINDMILL_POS,
   WORLD_LAYOUT,
   WORLD_PLAYABLE_RADIUS,
   formatQuestCost,
@@ -178,6 +206,7 @@ export interface BunnyburrowEngine {
   recordBrigadeResult: (scoreEarned: number, xpEarned: number, bonusCarrots?: number) => void;
   buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => boolean;
   buildVillageProject: (projectId: VillageProjectId) => boolean;
+  upgradeVillageProject: (projectId: VillageProjectId) => boolean;
   plantGardenSeed: (patchId: number, seedId: GardenSeedId) => boolean;
   waterGardenPatch: (patchId: number) => boolean;
   harvestGardenPatch: (patchId: number) => boolean;
@@ -191,6 +220,16 @@ export interface BunnyburrowEngine {
   spawnFavoriteBoatNearby: () => boolean;
   startPieFerry: () => boolean;
   startRiverRace: () => boolean;
+  enterFishingMode: () => boolean;
+  exitFishingMode: () => void;
+  setFishingActionPressed: (pressed: boolean) => void;
+  resolveFishingCatch: (action: 'keep' | 'release') => void;
+  claimFreeTwigRod: () => boolean;
+  buyFishingRod: (rodId: FishingRodId) => boolean;
+  equipFishingRod: (rodId: FishingRodId) => boolean;
+  buyFishingBait: (baitId: FishingBaitId) => boolean;
+  selectFishingBait: (baitId: FishingBaitId) => boolean;
+  markFishingTutorialSeen: () => void;
   startHideAndSeek: () => boolean;
   cancelHideAndSeek: () => void;
   triggerWorldEvent: (kind?: WorldEventKind) => void;
@@ -212,6 +251,7 @@ const _moveDir = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _boatSeatPos = new THREE.Vector3();
+const _rodTipPos = new THREE.Vector3();
 
 function normalizeAngle(angle: number): number {
   let diff = angle;
@@ -246,6 +286,9 @@ export function mountBunnyburrowEngine(
   callbacks: EngineCallbacks,
 ): BunnyburrowEngine {
   const isSoftwareGl = detectSoftwareWebGL();
+  const deviceMeta = detectDeviceInfo();
+  const isDesktopOrTablet = !deviceMeta.isSmallScreen;
+  const isTouchPlayer = deviceMeta.isTouchDevice;
   let saveState: SaveData = normalizeSaveData(structuredClone(initialSave));
   bunnyAudio.updateSettings(saveState.settings);
 
@@ -330,6 +373,7 @@ export function mountBunnyburrowEngine(
   const materials = createProceduralMaterials(maxAniso, isSoftwareGl);
   const worldEnv = buildWorldEnvironment(materials);
   worldEnv.setCompletedQuests(saveState.completedQuests);
+  worldEnv.setOpenedLandChests(saveState.openedLandChests);
   scene.add(worldEnv.group);
 
   const interiors = buildHouseInteriors(materials);
@@ -359,7 +403,7 @@ export function mountBunnyburrowEngine(
   scene.add(reactiveWorld.group);
 
   const villageProjects = createVillageProjectsSystem(materials);
-  villageProjects.syncBuilt(saveState.builtProjects);
+  villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
   scene.add(villageProjects.outdoorGroup);
   const burrowDoorDef = HOUSE_DOORS[0];
   villageProjects.burrowInteriorGroup.position.set(
@@ -380,6 +424,503 @@ export function mountBunnyburrowEngine(
   const boatsSystem = createBoatsSystem(saveState.boating);
   boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
   scene.add(boatsSystem.group);
+
+  const fishingVisuals = createFishingWorldVisuals();
+  fishingVisuals.setRodStyle(saveState.fishing.equippedRod);
+  fishingVisuals.syncFreeRodStands(saveState.fishing.hasRod);
+  scene.add(fishingVisuals.group);
+
+  // ---------------------------------------------------------------------------
+  // Fishing Gameplay Runtime (Fortnite-inspired cast, nibbles, bite & tension)
+  // ---------------------------------------------------------------------------
+  interface ShoreSpot {
+    waterBody: FishingWaterBody;
+    waterX: number;
+    waterZ: number;
+    aimYaw: number;
+    label: string;
+  }
+
+  const fishingRuntime: {
+    active: boolean;
+    phase: FishingPhase;
+    actionHeld: boolean;
+    charge: number;
+    castWhip: number;
+    phaseTimer: number;
+    castStartX: number;
+    castStartY: number;
+    castStartZ: number;
+    castTargetX: number;
+    castTargetZ: number;
+    castDuration: number;
+    bobberX: number;
+    bobberY: number;
+    bobberZ: number;
+    waterBody: FishingWaterBody;
+    inHotspot: boolean;
+    hotspotId: string | null;
+    nibblesLeft: number;
+    nextNibbleIn: number;
+    nibblePulse: number;
+    submerge: number;
+    biteWindow: number;
+    perfectHook: boolean;
+    reelProgress: number;
+    reelTension: number;
+    overTensionTimer: number;
+    fishThrashing: boolean;
+    thrashTimer: number;
+    reelTickCooldown: number;
+    fishShadowAngle: number;
+    hookedFightStrength: number;
+    hookedPreviewCatch: FishingCatchResult | null;
+    pendingCatch: FishingCatchResult | null;
+    statusMessage: string;
+    aimInWater: boolean;
+    aimInHotspot: boolean;
+    aimDistance: number;
+  } = {
+    active: false,
+    phase: 'ready',
+    actionHeld: false,
+    charge: 0,
+    castWhip: 0,
+    phaseTimer: 0,
+    castStartX: 0,
+    castStartY: 1,
+    castStartZ: 0,
+    castTargetX: 0,
+    castTargetZ: 0,
+    castDuration: 0.42,
+    bobberX: 0,
+    bobberY: RIVER_WATER_Y,
+    bobberZ: 0,
+    waterBody: 'river',
+    inHotspot: false,
+    hotspotId: null,
+    nibblesLeft: 0,
+    nextNibbleIn: 0,
+    nibblePulse: 0,
+    submerge: 0,
+    biteWindow: 1.85,
+    perfectHook: false,
+    reelProgress: 0,
+    reelTension: 0,
+    overTensionTimer: 0,
+    fishThrashing: false,
+    thrashTimer: 1.0,
+    reelTickCooldown: 0,
+    fishShadowAngle: 0,
+    hookedFightStrength: 0.45,
+    hookedPreviewCatch: null,
+    pendingCatch: null,
+    statusMessage: 'Hold Cast to charge your throw!',
+    aimInWater: true,
+    aimInHotspot: false,
+    aimDistance: 8,
+  };
+
+  const findNearbyFishingShore = (): ShoreSpot | null => {
+    if (
+      currentInterior ||
+      boatsSystem.getActiveBoat() ||
+      isSwimming ||
+      pendingDoorAction ||
+      activeTrialRuntime ||
+      activeRiverRaceRuntime ||
+      activePieFerryRuntime
+    ) {
+      return null;
+    }
+    const radii = [2.6, 4.4, 6.4, 8.6, 10.6];
+    let best: { dist: number; score: number; waterBody: FishingWaterBody; x: number; z: number } | null = null;
+    for (let i = 0; i < 16; i++) {
+      const ang = playerYaw + (i / 16) * Math.PI * 2;
+      const sx = Math.sin(ang);
+      const sz = Math.cos(ang);
+      const alignPenalty = i === 0 ? -1.4 : Math.abs(normalizeAngle(ang - playerYaw)) * 0.65;
+      for (let r = 0; r < radii.length; r++) {
+        const dist = radii[r];
+        const wx = playerPos.x + sx * dist;
+        const wz = playerPos.z + sz * dist;
+        const wb = getWaterBodyAt(wx, wz);
+        if (wb) {
+          const score = dist + alignPenalty;
+          if (!best || score < best.score) {
+            best = { dist, score, waterBody: wb, x: wx, z: wz };
+          }
+          break;
+        }
+      }
+    }
+    if (!best) return null;
+    return {
+      waterBody: best.waterBody,
+      waterX: best.x,
+      waterZ: best.z,
+      aimYaw: Math.atan2(best.x - playerPos.x, best.z - playerPos.z),
+      label: WATER_BODY_LABELS[best.waterBody],
+    };
+  };
+
+  const getActiveBaitForFishing = (): FishingBaitId => {
+    const sel = saveState.fishing.selectedBait;
+    if (sel === 'none') return 'none';
+    if ((saveState.fishing.baitCounts[sel] ?? 0) > 0) return sel;
+    saveState.fishing.selectedBait = 'none';
+    return 'none';
+  };
+
+  const computeBiggerFishHint = (): {
+    direction: ActiveFishingState['biggerFishDirection'];
+    label: string;
+    distance: number | null;
+  } => {
+    const hotspots = fishingVisuals.getHotspots();
+    let bestHs: { x: number; z: number; dist: number } | null = null;
+    for (let i = 0; i < hotspots.length; i++) {
+      const hs = hotspots[i];
+      const d = Math.hypot(hs.x - playerPos.x, hs.z - playerPos.z);
+      if (d <= 44 && (!bestHs || d < bestHs.dist)) {
+        bestHs = { x: hs.x, z: hs.z, dist: d };
+      }
+    }
+    if (bestHs) {
+      const targetYaw = Math.atan2(bestHs.x - playerPos.x, bestHs.z - playerPos.z);
+      const diff = normalizeAngle(targetYaw - playerYaw);
+      const rodMax = (FISHING_RODS[saveState.fishing.equippedRod] ?? FISHING_RODS.twig_rod).castMaxRange;
+      const inRange = bestHs.dist <= rodMax + 2.8;
+      if (Math.abs(diff) <= 0.24) {
+        return {
+          direction: 'ahead',
+          label: inRange
+            ? `Rippling hotspot straight ahead (${Math.round(bestHs.dist)}m)!`
+            : `Big fish ripples straight ahead (${Math.round(bestHs.dist)}m)`,
+          distance: Math.round(bestHs.dist),
+        };
+      }
+      const dir: 'left' | 'right' = diff > 0 ? 'left' : 'right';
+      return {
+        direction: dir,
+        label: `Bigger fish ripples to your ${dir} (${Math.round(bestHs.dist)}m)`,
+        distance: Math.round(bestHs.dist),
+      };
+    }
+    // Fallback: guide toward deeper open water along the current shoreline
+    let deepest: { x: number; z: number; dist: number } | null = null;
+    for (let i = 0; i < 12; i++) {
+      const ang = playerYaw + ((i - 6) / 6) * 1.4;
+      const wx = playerPos.x + Math.sin(ang) * 12;
+      const wz = playerPos.z + Math.cos(ang) * 12;
+      if (getWaterBodyAt(wx, wz)) {
+        const d = Math.hypot(wx - playerPos.x, wz - playerPos.z);
+        if (!deepest) deepest = { x: wx, z: wz, dist: d };
+      }
+    }
+    if (deepest) {
+      const diff = normalizeAngle(Math.atan2(deepest.x - playerPos.x, deepest.z - playerPos.z) - playerYaw);
+      const dir = Math.abs(diff) <= 0.28 ? 'ahead' : diff > 0 ? 'left' : 'right';
+      return {
+        direction: dir,
+        label: dir === 'ahead' ? 'Deep open water ahead — longer casts hook bigger fish!' : `Deeper water to your ${dir}`,
+        distance: null,
+      };
+    }
+    return { direction: 'none', label: 'Aim toward open water to cast', distance: null };
+  };
+
+  const resetFishingToReady = (msg = 'Hold Cast to charge your throw!') => {
+    fishingRuntime.phase = 'ready';
+    fishingRuntime.actionHeld = false;
+    fishingRuntime.charge = 0;
+    fishingRuntime.castWhip = 0;
+    fishingRuntime.phaseTimer = 0;
+    fishingRuntime.submerge = 0;
+    fishingRuntime.perfectHook = false;
+    fishingRuntime.reelProgress = 0;
+    fishingRuntime.reelTension = 0;
+    fishingRuntime.overTensionTimer = 0;
+    fishingRuntime.fishThrashing = false;
+    fishingRuntime.hookedPreviewCatch = null;
+    fishingRuntime.pendingCatch = null;
+    fishingRuntime.statusMessage = msg;
+    fishingVisuals.setBobberState({
+      visible: false,
+      x: 0,
+      y: RIVER_WATER_Y,
+      z: 0,
+      lineStart: _rodTipPos,
+      submerge: 0,
+      showBiteAlert: false,
+      showFishShadow: false,
+      fishShadowAngle: 0,
+      time: 0,
+    });
+  };
+
+  const exitFishingMode = () => {
+    if (!fishingRuntime.active) return;
+    fishingRuntime.active = false;
+    resetFishingToReady();
+    fishingVisuals.setRodVisible(false);
+    fishingVisuals.setAimPreview(false, _rodTipPos, 0, 0, false, false, 0);
+    pushHudSnapshot(false);
+  };
+
+  const claimFreeTwigRod = (fromStand = false): boolean => {
+    if (saveState.fishing.hasRod) return false;
+    saveState.fishing.hasRod = true;
+    if (!saveState.fishing.unlockedRods.includes('twig_rod')) {
+      saveState.fishing.unlockedRods.push('twig_rod');
+    }
+    saveState.fishing.equippedRod = 'twig_rod';
+    // Also tuck 3 starter Clover Crumb baits into the tackle bag so players can try bait right away!
+    saveState.fishing.baitCounts.clover_crumb = Math.max(3, saveState.fishing.baitCounts.clover_crumb ?? 0);
+    fishingVisuals.setRodStyle('twig_rod');
+    fishingVisuals.syncFreeRodStands(true);
+    bunnyAudio.playUnlock();
+    collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.9, playerPos.z, 'golden_carrot', 14);
+    emitToast({
+      kind: 'fish',
+      title: 'Got the Free Twig Rod! (+3 Clover Crumb Bait)',
+      subtitle: fromStand
+        ? 'Quest started: Catch your first fish! Press G or tap Fish near any shore.'
+        : 'Toad gifted your Twig Rod! Head to any river, pond, or Sunbeam Lake to cast!',
+    });
+    persistProgress(true);
+    pushHudSnapshot(false);
+    return true;
+  };
+
+  const enterFishingMode = (): boolean => {
+    if (paused) return false;
+    bunnyAudio.unlock();
+    if (fishingRuntime.active) return true;
+    const shore = findNearbyFishingShore();
+    if (!shore) {
+      emitToast({
+        kind: 'info',
+        title: 'Walk Closer to Water!',
+        subtitle: 'You can fish from any bank, dock, or boulder along rivers, ponds & Sunbeam Lake.',
+      });
+      return false;
+    }
+    if (!saveState.fishing.hasRod) {
+      // If standing near a free rod stand, automatically pick it up and start fishing!
+      const nearStand = FREE_ROD_STANDS.find(
+        (st) => Math.hypot(playerPos.x - st.x, playerPos.z - st.z) <= 6.5,
+      );
+      if (nearStand) {
+        claimFreeTwigRod(true);
+      } else {
+        emitToast({
+          kind: 'fish',
+          title: 'Grab Your Free Twig Rod First!',
+          subtitle: "Pick one up free at Toad's Tackle Shop or any glowing dock Rod Stand!",
+        });
+        return false;
+      }
+    }
+    if (document.pointerLockElement === renderer.domElement) {
+      document.exitPointerLock();
+    }
+    keys.clear();
+    virtualMoveX = 0;
+    virtualMoveY = 0;
+    virtualSprint = false;
+    fishingRuntime.active = true;
+    fishingRuntime.waterBody = shore.waterBody;
+    resetFishingToReady(`Aiming at ${shore.label} — hold Cast to throw!`);
+    playerYaw = shore.aimYaw;
+    targetCameraYaw = shore.aimYaw + Math.PI;
+    manualLookCooldown = 0.25;
+    fishingVisuals.setRodStyle(saveState.fishing.equippedRod);
+    fishingVisuals.setRodVisible(true);
+    bunnyAudio.playInteract();
+    pushHudSnapshot(false);
+    return true;
+  };
+
+  const setFishingActionPressed = (pressed: boolean) => {
+    if (!fishingRuntime.active || paused) return;
+    bunnyAudio.unlock();
+    const wasHeld = fishingRuntime.actionHeld;
+    fishingRuntime.actionHeld = pressed;
+
+    if (pressed && !wasHeld) {
+      if (fishingRuntime.phase === 'ready') {
+        fishingRuntime.phase = 'charging';
+        fishingRuntime.charge = 0.12;
+        fishingRuntime.phaseTimer = 0;
+        fishingRuntime.statusMessage = 'Charging cast... release to launch!';
+        pushHudSnapshot(false);
+      } else if (fishingRuntime.phase === 'waiting') {
+        // Pulled line back early
+        fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, false);
+        bunnyAudio.playFishSplash(false);
+        resetFishingToReady('Reeled in early! Wait for the big splash & "!" bite.');
+        pushHudSnapshot(false);
+      } else if (fishingRuntime.phase === 'bite') {
+        // Hooked the fish!
+        const perfectCutoff = isTouchPlayer ? 0.94 : 0.72;
+        const isPerfect = fishingRuntime.phaseTimer <= perfectCutoff;
+        fishingRuntime.perfectHook = isPerfect;
+        const baitId = getActiveBaitForFishing();
+        const rolled = rollFishCatch({
+          waterBody: fishingRuntime.waterBody,
+          inHotspot: fishingRuntime.inHotspot,
+          rodId: saveState.fishing.equippedRod,
+          baitId,
+          perfectHook: isPerfect,
+          existingRecords: saveState.fishing.records,
+        });
+        const spec = FISH_BY_ID[rolled.speciesId];
+        fishingRuntime.hookedPreviewCatch = rolled;
+        fishingRuntime.hookedFightStrength = spec?.fightStrength ?? 0.45;
+        fishingRuntime.phase = 'reeling';
+        fishingRuntime.phaseTimer = 0;
+        fishingRuntime.reelProgress = isPerfect ? 0.18 : 0.06;
+        fishingRuntime.reelTension = 0.22;
+        fishingRuntime.overTensionTimer = 0;
+        fishingRuntime.fishThrashing = false;
+        fishingRuntime.thrashTimer = 1.05;
+        fishingRuntime.reelTickCooldown = 0;
+        fishingRuntime.statusMessage = isPerfect
+          ? 'PERFECT HOOK! Hold to reel, ease off if red!'
+          : 'Fish hooked! Hold to reel, release to ease tension!';
+        fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, true);
+        if (isPerfect) {
+          bunnyAudio.playFishPerfectHook();
+        } else {
+          bunnyAudio.playFishBite();
+        }
+        pushHudSnapshot(false);
+      }
+    } else if (!pressed && wasHeld) {
+      if (fishingRuntime.phase === 'charging') {
+        const rod = FISHING_RODS[saveState.fishing.equippedRod] ?? FISHING_RODS.twig_rod;
+        const castDist = 4.2 + (rod.castMaxRange - 4.2) * Math.min(1, Math.max(0.08, fishingRuntime.charge));
+        fishingVisuals.getRodTipWorld(_rodTipPos);
+        fishingRuntime.castStartX = _rodTipPos.x;
+        fishingRuntime.castStartY = _rodTipPos.y;
+        fishingRuntime.castStartZ = _rodTipPos.z;
+        fishingRuntime.castTargetX = playerPos.x + Math.sin(playerYaw) * castDist;
+        fishingRuntime.castTargetZ = playerPos.z + Math.cos(playerYaw) * castDist;
+        fishingRuntime.castDuration = 0.34 + fishingRuntime.charge * 0.22;
+        fishingRuntime.castWhip = 1.0;
+        fishingRuntime.phase = 'casting';
+        fishingRuntime.phaseTimer = 0;
+        fishingRuntime.statusMessage = 'Casting bobber...';
+        bunnyAudio.playFishCast();
+        pushHudSnapshot(false);
+      }
+    }
+  };
+
+  const checkFishingGoals = () => {
+    for (const goal of FISHING_GOALS) {
+      if (saveState.fishing.completedGoals.includes(goal.id)) continue;
+      if (goal.getProgress(saveState.fishing) >= goal.targetCount) {
+        saveState.fishing.completedGoals.push(goal.id);
+        saveState.carrots += goal.carrotReward;
+        if (goal.goldenCarrots) saveState.goldenCarrots += goal.goldenCarrots;
+        awardScore(goal.scoreReward);
+        awardXp(goal.xpReward, true);
+        bunnyAudio.playQuestComplete();
+        emitToast({
+          kind: 'fish',
+          title: `Fishing Goal Complete: ${goal.title}!`,
+          subtitle: `+${goal.xpReward} XP · +${goal.carrotReward} Carrots${goal.goldenCarrots ? ` · +${goal.goldenCarrots} Golden` : ''}`,
+        });
+      }
+    }
+  };
+
+  const resolveFishingCatch = (action: 'keep' | 'release') => {
+    const caught = fishingRuntime.pendingCatch;
+    if (!caught) return;
+    const prev = saveState.fishing.records[caught.speciesId];
+    saveState.fishing.records[caught.speciesId] = {
+      count: (prev?.count ?? 0) + 1,
+      bestSizeCm: Math.max(prev?.bestSizeCm ?? 0, caught.sizeCm),
+      firstCaughtAt: prev?.firstCaughtAt ?? Date.now(),
+    };
+    saveState.fishing.totalCaught += 1;
+    if (caught.inHotspot) {
+      saveState.fishing.hotspotCatches += 1;
+    }
+    if (action === 'release') {
+      saveState.fishing.totalReleased += 1;
+      const bonusXp = Math.round(caught.xpEarned * 1.25);
+      awardXp(bonusXp, true);
+      awardScore(bonusXp * 2);
+      bunnyAudio.playFishSplash(false);
+      fishingVisuals.triggerSplash(
+        playerPos.x + Math.sin(playerYaw) * 4.5,
+        playerPos.z + Math.cos(playerYaw) * 4.5,
+        false,
+      );
+      emitToast({
+        kind: 'fish',
+        title: `Released ${caught.name} safely!`,
+        subtitle: `+${bonusXp} XP (+25% Catch & Release Bonus!)`,
+      });
+    } else {
+      saveState.carrots += caught.carrotsEarned;
+      if (caught.goldenCarrotsEarned > 0) saveState.goldenCarrots += caught.goldenCarrotsEarned;
+      if (caught.cloversEarned > 0) saveState.clovers += caught.cloversEarned;
+      awardXp(caught.xpEarned, true);
+      awardScore(caught.xpEarned * 2 + caught.carrotsEarned * 3);
+      bunnyAudio.playCarrotCollect();
+      emitToast({
+        kind: 'fish',
+        title: `Kept ${caught.name} (${caught.sizeCm} cm)!`,
+        subtitle: `+${caught.xpEarned} XP · +${caught.carrotsEarned} Carrots${caught.goldenCarrotsEarned ? ` · +${caught.goldenCarrotsEarned} Golden` : ''}`,
+      });
+    }
+
+    checkFishingGoals();
+    persistProgress(true);
+    resetFishingToReady('Cast again or press Esc to hop along!');
+    pushHudSnapshot(false);
+  };
+
+  const getActiveFishingSnapshot = (): ActiveFishingState | null => {
+    if (!fishingRuntime.active) return null;
+    const rod = FISHING_RODS[saveState.fishing.equippedRod] ?? FISHING_RODS.twig_rod;
+    const baitId = getActiveBaitForFishing();
+    const bigger = computeBiggerFishHint();
+    return {
+      phase: fishingRuntime.phase,
+      waterBody: fishingRuntime.waterBody,
+      waterLabel: WATER_BODY_LABELS[fishingRuntime.waterBody],
+      charge: fishingRuntime.charge,
+      aimInWater: fishingRuntime.aimInWater,
+      aimInHotspot: fishingRuntime.aimInHotspot,
+      aimDistance: fishingRuntime.aimDistance,
+      maxCastRange: rod.castMaxRange,
+      inHotspot: fishingRuntime.inHotspot,
+      nibblePulse: fishingRuntime.nibblePulse,
+      biteTimeLeft:
+        fishingRuntime.phase === 'bite'
+          ? Math.max(0, fishingRuntime.biteWindow - fishingRuntime.phaseTimer)
+          : 0,
+      biteWindow: fishingRuntime.biteWindow,
+      perfectHook: fishingRuntime.perfectHook,
+      reelProgress: fishingRuntime.reelProgress,
+      reelTension: fishingRuntime.reelTension,
+      fishThrashing: fishingRuntime.fishThrashing,
+      statusMessage: fishingRuntime.statusMessage,
+      biggerFishDirection: bigger.direction,
+      biggerFishLabel: bigger.label,
+      biggerFishDistance: bigger.distance,
+      equippedRod: saveState.fishing.equippedRod,
+      selectedBait: baitId,
+      baitRemaining: baitId === 'none' ? 0 : saveState.fishing.baitCounts[baitId] ?? 0,
+      pendingCatch: fishingRuntime.pendingCatch,
+    };
+  };
 
   let wishingWellCooldown = 0;
 
@@ -563,6 +1104,9 @@ export function mountBunnyburrowEngine(
   let cameraDistance = 7.4;
   let currentSpringDist = 7.4;
   let bridgeCamBlend = 0;
+  let hollowLogCamBlend = 0;
+  let edgeSlideTimer = 0;
+  let swimRampCooldown = 0;
 
   // Solid building/mound/rock cylinders for camera sightline spring-arm
   const cameraOccluders: Array<{ x: number; z: number; radius: number; topY: number }> = [];
@@ -670,7 +1214,10 @@ export function mountBunnyburrowEngine(
   };
 
   const awardXp = (amount: number, suppressLevelToast = false): boolean => {
-    const mult = saveState.builtProjects.includes('bunny_playground') ? 1.15 : 1.0;
+    const pgLvl = saveState.builtProjects.includes('bunny_playground')
+      ? Math.max(1, saveState.projectLevels?.bunny_playground ?? 1)
+      : 0;
+    const mult = pgLvl > 0 ? 1.1 + pgLvl * 0.05 : 1.0;
     const finalAmount = Math.max(1, Math.round(amount * mult));
     const prevLevel = getLevelInfo(saveState.xp, saveState.rescuedBabies.length).level;
     saveState.xp += finalAmount;
@@ -724,7 +1271,8 @@ export function mountBunnyburrowEngine(
       saveState.goldenCarrots >= (c.goldenCarrots ?? 0) &&
       saveState.berries >= (c.berries ?? 0) &&
       saveState.clovers >= (c.clovers ?? 0) &&
-      saveState.mushrooms >= (c.mushrooms ?? 0)
+      saveState.mushrooms >= (c.mushrooms ?? 0) &&
+      saveState.apples >= (c.apples ?? 0)
     );
   };
 
@@ -745,6 +1293,9 @@ export function mountBunnyburrowEngine(
     if ((c.mushrooms ?? 0) > saveState.mushrooms) {
       missing.push(`${(c.mushrooms ?? 0) - saveState.mushrooms} Mushrooms`);
     }
+    if ((c.apples ?? 0) > saveState.apples) {
+      missing.push(`${(c.apples ?? 0) - saveState.apples} Apples`);
+    }
     return `Need ${missing.join(', ')}`;
   };
 
@@ -754,6 +1305,7 @@ export function mountBunnyburrowEngine(
     saveState.berries -= c.berries ?? 0;
     saveState.clovers -= c.clovers ?? 0;
     saveState.mushrooms -= c.mushrooms ?? 0;
+    saveState.apples -= c.apples ?? 0;
   };
 
   const grantCostReward = (c: QuestCost) => {
@@ -762,6 +1314,7 @@ export function mountBunnyburrowEngine(
     saveState.berries += c.berries ?? 0;
     saveState.clovers += c.clovers ?? 0;
     saveState.mushrooms += c.mushrooms ?? 0;
+    saveState.apples += c.apples ?? 0;
   };
 
   const resolveTrackedGoal = (): TrackedGoalInfo | null => {
@@ -1420,16 +1973,45 @@ export function mountBunnyburrowEngine(
       bridgeCamBlend = THREE.MathUtils.damp(bridgeCamBlend, targetBridgeBlend, blendLambda, dt);
     }
 
+    // Detect when bunny is walking inside the Hollow Log so camera glides cleanly inside without clipping through walls
+    let targetHollowBlend = 0;
+    if (!currentInterior) {
+      const hdx = playerPos.x - HOLLOW_LOG.x;
+      const hdz = playerPos.z - HOLLOW_LOG.z;
+      const cosH = Math.cos(-HOLLOW_LOG.rotation);
+      const sinH = Math.sin(-HOLLOW_LOG.rotation);
+      const localLogX = hdx * cosH - hdz * sinH;
+      const localLogZ = hdx * sinH + hdz * cosH;
+      if (
+        Math.abs(localLogX) <= HOLLOW_LOG.length * 0.5 + 1.1 &&
+        Math.abs(localLogZ) <= HOLLOW_LOG.radius + 0.85 &&
+        playerPos.y <= getTerrainHeight(HOLLOW_LOG.x, HOLLOW_LOG.z) + HOLLOW_LOG.radius * 1.45
+      ) {
+        targetHollowBlend = 1;
+      }
+    }
+    if (snapSpring) {
+      hollowLogCamBlend = targetHollowBlend;
+    } else {
+      hollowLogCamBlend = THREE.MathUtils.damp(
+        hollowLogCamBlend,
+        targetHollowBlend,
+        targetHollowBlend > hollowLogCamBlend ? 10 : 6,
+        dt,
+      );
+    }
+
     const baseDist = currentInterior
       ? Math.min(cameraDistance, 6.2)
-      : cameraDistance + boatPullback;
+      : THREE.MathUtils.lerp(cameraDistance + boatPullback, 2.75, hollowLogCamBlend);
 
     // ALWAYS keep target right on the bunny so you always see your bunny clearly!
     outTarget.set(playerPos.x, playerPos.y + (boatHud ? 1.45 : 1.15), playerPos.z);
 
+    const bridgePitched = THREE.MathUtils.lerp(cameraPitch, Math.min(cameraPitch, 0.15), bridgeCamBlend);
     const effectivePitch = currentInterior
       ? cameraPitch
-      : THREE.MathUtils.lerp(cameraPitch, Math.min(cameraPitch, 0.15), bridgeCamBlend);
+      : THREE.MathUtils.lerp(bridgePitched, 0.08, hollowLogCamBlend);
     const cosP = Math.max(0.2, Math.cos(effectivePitch));
     const sinP = Math.sin(effectivePitch);
     const hx = Math.sin(cameraYaw);
@@ -2022,7 +2604,11 @@ export function mountBunnyburrowEngine(
     } else {
       bunnyAudio.playQuestComplete();
     }
-    collectibles.spawnEffectBurst(playerPos.x, playerPos.y, playerPos.z, 'golden_carrot', 18);
+    collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.6, playerPos.z, 'golden_carrot', 22);
+    const stX = q.interiorId ? (q.stationX ?? playerPos.x) : q.targetX;
+    const stZ = q.interiorId ? (q.stationZ ?? playerPos.z) : q.targetZ;
+    const stY = q.interiorId ? 1.1 : getWalkableHeight(stX, stZ) + 1.1;
+    collectibles.spawnEffectBurst(stX, stY, stZ, 'clover', 14);
     awardScore(q.scoreReward);
     const leveledUp = awardXp(q.xpReward, true);
     emitToast({
@@ -2078,7 +2664,10 @@ export function mountBunnyburrowEngine(
     worldEnv.playOrderDeliveryExchange(playerPos, buildDeliveryPropList(order.cost));
     npcs.cheerForOrder(order.requester, ORDER_BOARD_POS.x, ORDER_BOARD_POS.z);
     collectibles.spawnEffectBurst(ORDER_BOARD_POS.x, playerPos.y + 0.7, ORDER_BOARD_POS.z, 'golden_carrot', 14);
-    const patioMult = saveState.builtProjects.includes('bakery_patio') ? 1.25 : 1.0;
+    const patioLvl = saveState.builtProjects.includes('bakery_patio')
+      ? Math.max(1, saveState.projectLevels?.bakery_patio ?? 1)
+      : 0;
+    const patioMult = patioLvl > 0 ? 1.15 + patioLvl * 0.1 : 1.0;
     const xpEarned = Math.round(order.xpReward * patioMult);
     const scoreEarned = Math.round(order.scoreReward * patioMult);
     if (saveState.builtProjects.includes('butterfly_garden')) {
@@ -2101,7 +2690,10 @@ export function mountBunnyburrowEngine(
 
   const deliverAllReadyOrders = (): { count: number; xp: number; score: number } => {
     const currentChoices = createOrderBoardChoices(saveState.ordersCompleted);
-    const patioMult = saveState.builtProjects.includes('bakery_patio') ? 1.25 : 1.0;
+    const patioLvl = saveState.builtProjects.includes('bakery_patio')
+      ? Math.max(1, saveState.projectLevels?.bakery_patio ?? 1)
+      : 0;
+    const patioMult = patioLvl > 0 ? 1.15 + patioLvl * 0.1 : 1.0;
     let count = 0;
     let totalXp = 0;
     let totalScore = 0;
@@ -2274,7 +2866,7 @@ export function mountBunnyburrowEngine(
 
   const rescueBabyBunny = (def: BabyBunnyDef) => {
     if (saveState.rescuedBabies.includes(def.id)) return;
-    const rescued = babyBunnies.rescueBaby(def.id, playerPos);
+    const rescued = babyBunnies.rescueBaby(def.id, playerPos, isDesktopOrTablet);
     if (!rescued) return;
 
     saveState.rescuedBabies.push(def.id);
@@ -2457,6 +3049,8 @@ export function mountBunnyburrowEngine(
     if (act.cooldownSec > 0) {
       activityCooldowns.set(act.id, act.cooldownSec);
     }
+    // Show visible 3D result right inside the cottage room!
+    interiors.triggerActivityVisual(act.id);
 
     if (act.kind === 'nap') {
       bunny.triggerActionAnim('wish');
@@ -2569,6 +3163,73 @@ export function mountBunnyburrowEngine(
         title: 'Golden Orrery Spun!',
         subtitle: 'Tiny golden planets whirl in harmony · +15 XP',
       });
+    } else if (act.kind === 'churn_butter') {
+      bunny.triggerActionAnim('mill');
+      bunnyAudio.playCozyChime();
+      saveState.carrots += 2;
+      awardScore(45);
+      awardXp(18, true);
+      emitToast({
+        kind: 'quest',
+        title: 'Creamy Meadow Butter Churned!',
+        subtitle: '+2 Crisp Carrots · +18 XP · +45 pts',
+      });
+    } else if (act.kind === 'feed_chicks') {
+      bunny.triggerActionAnim('garden');
+      bunnyAudio.playCloverCollect();
+      saveState.clovers += 1;
+      awardScore(45);
+      awardXp(18, true);
+      emitToast({
+        kind: 'quest',
+        title: 'Barn Chicks Fed!',
+        subtitle: 'Happy peeps! +1 Lucky Clover · +18 XP · +45 pts',
+      });
+    } else if (act.kind === 'play_piano') {
+      bunny.triggerActionAnim('wish');
+      bunnyAudio.playCrystalChime();
+      speedBuffTimer = Math.max(speedBuffTimer, 20);
+      awardScore(40);
+      awardXp(16, true);
+      emitToast({
+        kind: 'quest',
+        title: 'Sunny Meadow Melody Played!',
+        subtitle: 'Musical Pep Speed Boost (20s) · +16 XP',
+      });
+    } else if (act.kind === 'weave_crown') {
+      bunny.triggerActionAnim('garden');
+      bunnyAudio.playCloverCollect();
+      saveState.clovers += 1;
+      awardScore(45);
+      awardXp(18, true);
+      emitToast({
+        kind: 'clover',
+        title: 'Buttercup Flower Crown Woven!',
+        subtitle: '+1 Lucky Clover · +18 XP · +45 pts',
+      });
+    } else if (act.kind === 'warm_hearth') {
+      bunny.triggerActionAnim('wish');
+      bunnyAudio.playCozyChime();
+      speedBuffTimer = Math.max(speedBuffTimer, 22);
+      awardScore(40);
+      awardXp(16, true);
+      emitToast({
+        kind: 'info',
+        title: 'Warmed Paws by the Lakeside Hearth!',
+        subtitle: 'Toasty Pep Speed Boost (22s) · +16 XP',
+      });
+    } else if (act.kind === 'alpine_cocoa' || act.kind === 'spiced_cider') {
+      bunny.triggerActionAnim('feast');
+      bunnyAudio.playCozyChime();
+      speedBuffTimer = Math.max(speedBuffTimer, 24);
+      saveState.berries += 1;
+      awardScore(50);
+      awardXp(20, true);
+      emitToast({
+        kind: 'quest',
+        title: act.kind === 'alpine_cocoa' ? 'Starlight Alpine Cocoa Sipped!' : 'Warm Spiced Cider Sipped!',
+        subtitle: '+1 Wild Berry · 24s Cozy Speed Boost · +20 XP',
+      });
     }
     persistProgress(false);
     pushHudSnapshot(false);
@@ -2606,274 +3267,1154 @@ export function mountBunnyburrowEngine(
     pushHudSnapshot(false);
   };
 
-  const handleInteract = () => {
-    if (!currentInterior) {
-      const currentBoat = boatsSystem.getActiveBoat();
-      if (currentBoat) {
-        // Check Sunken Chest first when boat is slowed/stopped over a glint!
-        const nearbyChest = findNearbySunkenChest(5.2);
-        const boatSpd = Math.hypot(currentBoat.vx, currentBoat.vz);
-        if (nearbyChest && boatSpd < 7.5) {
-          fishUpSunkenChest(nearbyChest);
-          return;
-        }
-        // Check if near a dock, bank, or island to hop out
-        const exitInfo = boatsSystem.canHopOutHere(currentBoat);
-        if (exitInfo.canExit) {
-          const landed = boatsSystem.exitBoat();
-          if (landed) {
-            playerPos.set(landed.x, getWalkableHeight(landed.x, landed.z), landed.z);
-            verticalVel = 0;
-            isGrounded = true;
-            isSwimming = false;
-            bunny.setWearingLifeVest(false);
-            bunny.contactShadow.visible = true;
-            bunnyAudio.playHop(false);
-            if (activeRiverRaceRuntime) {
-              activeRiverRaceRuntime = null;
-              riverWorld.setRaceVisuals(false, 0, null);
-            }
-            pushHudSnapshot(false);
-          }
-        } else {
-          emitToast({
-            kind: 'info',
-            title: 'Steer Closer to a Bank or Dock!',
-            subtitle: 'Pull near any shore, island, or dock to hop out safely.',
-          });
-        }
-        return;
-      }
+  const openLandChest = (chest: (typeof LAND_CHESTS)[number]) => {
+    if (saveState.openedLandChests.includes(chest.id)) return;
+    saveState.openedLandChests = [...saveState.openedLandChests, chest.id];
+    worldEnv.setOpenedLandChests(saveState.openedLandChests);
+    grantCostReward(chest.reward);
+    awardScore(chest.xpReward * 3);
+    const leveledUp = awardXp(chest.xpReward, true);
+    bunny.triggerActionAnim('wish');
+    bunnyAudio.playGoldenCollect();
+    collectibles.spawnEffectBurst(
+      chest.x,
+      getTerrainHeight(chest.x, chest.z) + 0.9,
+      chest.z,
+      'golden_carrot',
+      20,
+    );
+    emitToast({
+      kind: 'golden',
+      title: leveledUp ? `Opened ${chest.name}! · Level ${saveState.level}!` : `Opened ${chest.name}!`,
+      subtitle: `${formatQuestCost(chest.reward)} · +${chest.xpReward} XP!`,
+    });
+    persistProgress(true);
+    pushHudSnapshot(false);
+  };
 
-      const nearbyBubble = costumeBubbles.getNearestUncollected(
-        playerPos.x,
-        playerPos.y,
-        playerPos.z,
-        3.1,
-      );
-      if (nearbyBubble) {
-        const popped = costumeBubbles.popBubbleById(nearbyBubble.id);
-        if (popped) handlePopCostumeBubble(popped);
-        return;
-      }
+  const shakeAppleTree = (tree: (typeof APPLE_ORCHARD_TREES)[number]) => {
+    const cdKey = `apple_tree_${tree.id}`;
+    const rem = activityCooldowns.get(cdKey) ?? 0;
+    if (rem > 0) {
+      bunnyAudio.playInteract();
+      emitToast({
+        kind: 'info',
+        title: 'Blossom Apple Tree',
+        subtitle: `Fresh apples ripening! Ready again in ${Math.ceil(rem)}s.`,
+      });
+      return;
+    }
+    activityCooldowns.set(cdKey, 25);
+    worldEnv.triggerAppleTreeShake(tree.id);
+    bunny.triggerActionAnim('wish');
+    bunnyAudio.playBerryCollect();
+    saveState.apples += 2;
+    awardScore(45);
+    awardXp(15, true);
+    collectibles.spawnEffectBurst(
+      tree.x,
+      getTerrainHeight(tree.x, tree.z) + 2.2,
+      tree.z,
+      'apple',
+      14,
+    );
+    emitToast({
+      kind: 'apple',
+      title: 'Shook Apple Tree!',
+      subtitle: '+2 Orchard Apples · +15 XP · +45 pts',
+    });
+    persistProgress(false);
+    pushHudSnapshot(false);
+  };
 
-      const nearbyLostBaby = babyBunnies.findNearbyLostBaby(playerPos, 3.25);
-      if (nearbyLostBaby) {
-        rescueBabyBunny(nearbyLostBaby.def);
-        return;
-      }
+  const interactWindmill = () => {
+    const rem = activityCooldowns.get('buttercup_windmill') ?? 0;
+    worldEnv.triggerWindmillBurst();
+    bunny.triggerActionAnim('mill');
+    if (rem > 0) {
+      bunnyAudio.playCozyChime();
+      emitToast({
+        kind: 'info',
+        title: 'Buttercup Windmill',
+        subtitle: `Sails are spinning briskly! Fresh flour ready in ${Math.ceil(rem)}s.`,
+      });
+      return;
+    }
+    activityCooldowns.set('buttercup_windmill', 22);
+    bunnyAudio.playQuestComplete();
+    saveState.carrots += 3;
+    awardScore(65);
+    awardXp(22, true);
+    collectibles.spawnEffectBurst(
+      WINDMILL_POS.x,
+      getTerrainHeight(WINDMILL_POS.x, WINDMILL_POS.z) + 2.4,
+      WINDMILL_POS.z,
+      'golden_carrot',
+      18,
+    );
+    emitToast({
+      kind: 'quest',
+      title: 'Milled Golden Meadow Grain!',
+      subtitle: '+3 Carrots · +22 XP · +65 pts',
+    });
+    persistProgress(false);
+    pushHudSnapshot(false);
+  };
 
-      const nearbyChest = findNearbySunkenChest(4.4);
-      if (nearbyChest) {
-        fishUpSunkenChest(nearbyChest);
-        return;
-      }
+  const celebrateAtCake = () => {
+    const rem = activityCooldowns.get('celebration_cake') ?? 0;
+    worldEnv.triggerCakeCelebrate();
+    bunny.triggerActionAnim('feast');
+    if (rem > 0) {
+      bunnyAudio.playCozyChime();
+      emitToast({
+        kind: 'info',
+        title: 'Grand Celebration Cake',
+        subtitle: `Sparkling frosting! Next celebration slice ready in ${Math.ceil(rem)}s.`,
+      });
+      return;
+    }
+    activityCooldowns.set('celebration_cake', 25);
+    bunnyAudio.playRescueChime();
+    speedBuffTimer = Math.max(speedBuffTimer, 22);
+    awardScore(55);
+    awardXp(18, true);
+    collectibles.spawnEffectBurst(
+      CELEBRATION_CAKE_POS.x,
+      getTerrainHeight(CELEBRATION_CAKE_POS.x, CELEBRATION_CAKE_POS.z) + 1.5,
+      CELEBRATION_CAKE_POS.z,
+      'golden_carrot',
+      16,
+    );
+    emitToast({
+      kind: 'quest',
+      title: 'Shared a Celebration Cake Slice!',
+      subtitle: 'Sweet Sugar Pep Speed Boost (22s) · +18 XP · +55 pts',
+    });
+    persistProgress(false);
+    pushHudSnapshot(false);
+  };
 
-      // Toad's Tackle & Boat Shop
-      if (Math.hypot(playerPos.x - TOAD_TACKLE_POS.x, playerPos.z - TOAD_TACKLE_POS.z) <= 5.4) {
-        bunnyAudio.playInteract();
-        if (document.pointerLockElement === renderer.domElement) {
-          document.exitPointerLock();
-        }
-        callbacks.onShortcut('tackle_shop');
-        return;
-      }
+  const petFarmAnimal = (animal: (typeof FARM_ANIMALS)[number]) => {
+    const cdKey = `animal_${animal.id}`;
+    const rem = activityCooldowns.get(cdKey) ?? 0;
+    worldEnv.triggerAnimalHeart(animal.id);
+    bunny.triggerActionAnim('wish');
+    bunnyAudio.playCozyChime();
+    collectibles.spawnEffectBurst(
+      animal.x,
+      getTerrainHeight(animal.x, animal.z) + 0.9,
+      animal.z,
+      'petal',
+      10,
+    );
+    if (rem <= 0) {
+      activityCooldowns.set(cdKey, 16);
+      awardScore(35);
+      awardXp(12, true);
+      emitToast({
+        kind: 'rescue',
+        title: `${animal.name} (${animal.soundHint})`,
+        subtitle: `Happy farm friend! +12 XP · +35 pts`,
+      });
+      persistProgress(false);
+    } else {
+      emitToast({
+        kind: 'info',
+        title: animal.name,
+        subtitle: `${animal.soundHint} They love the ear scratches!`,
+      });
+    }
+    pushHudSnapshot(false);
+  };
 
-      // Start Bramble River Race at Highland Waterfall Dock
-      if (
-        !activeRiverRaceRuntime &&
-        Math.hypot(playerPos.x - WATERFALL_DOCK.x, playerPos.z - WATERFALL_DOCK.z) <= 5.2
-      ) {
-        startRiverRace();
-        return;
-      }
+  const interactOutdoorSpot = (spot: (typeof OUTDOOR_ACTIVITY_SPOTS)[number]) => {
+    const cdKey = `outdoor_${spot.id}`;
+    const rem = activityCooldowns.get(cdKey) ?? 0;
+    worldEnv.triggerOutdoorSpot(spot.id);
+    bunny.triggerActionAnim('wish');
+    bunnyAudio.playCrystalChime();
+    const gy = getTerrainHeight(spot.x, spot.z);
+    collectibles.spawnEffectBurst(spot.x, gy + 1.4, spot.z, 'golden_carrot', 14);
 
-      // Hop into nearby moored or abandoned shore boat
-      const nearBoat = boatsSystem.getNearestBoat(playerPos.x, playerPos.z, 7.4);
-      if (nearBoat) {
-        const spec = BOAT_CATALOG[nearBoat.boat.type];
-        const canBoardFreely =
-          nearBoat.boat.type !== 'carrot_speedboat' ||
-          saveState.boating.unlockedBoats.includes('carrot_speedboat') ||
-          saveState.level >= 6;
-        if (!canBoardFreely) {
-          emitToast({
-            kind: 'info',
-            title: `${spec.name} Locked`,
-            subtitle: `Unlock it at Toad's Tackle Shop (${spec.unlockCostCarrots} Carrots or Lv ${spec.unlockLevel ?? 6})!`,
-          });
-          return;
-        }
-        if (
-          nearBoat.boat.type === 'carrot_speedboat' &&
-          saveState.level >= 6 &&
-          !saveState.boating.unlockedBoats.includes('carrot_speedboat')
-        ) {
-          saveState.boating.unlockedBoats.push('carrot_speedboat');
-        }
-        boatsSystem.enterBoat(nearBoat.boat, saveState.boating, saveState.rescuedBabies.length);
-        bunny.setWearingLifeVest(true);
-        bunny.contactShadow.visible = false;
-        isSwimming = false;
-        bunnyAudio.playSplash();
-        completeRiverQuest('river_first_ride');
-        pushHudSnapshot(false);
-        return;
-      }
-
-      // Start Hazel's Pie Ferry at Cloverfield Home Dock
-      if (
-        !activePieFerryRuntime &&
-        Math.hypot(playerPos.x - VILLAGE_HOME_DOCK.x, playerPos.z - VILLAGE_HOME_DOCK.z) <= 5.6
-      ) {
-        startPieFerry();
-        return;
-      }
+    if (spot.id === 'meadow_pumpkin_patch') {
+      // Launch the bunny playfully skyward off the giant prize pumpkin!
+      verticalVel = 12.6;
+      isGrounded = false;
+      bunnyAudio.playMushroomBounce();
     }
 
-    const quest = findNearbyQuest();
-    if (quest) {
-      completeQuest(quest);
+    if (rem > 0) {
+      emitToast({
+        kind: 'info',
+        title: spot.name,
+        subtitle: `Enjoyed ${spot.actionLabel}! Next bonus reward ready in ${Math.ceil(rem)}s.`,
+      });
+      pushHudSnapshot(false);
       return;
     }
 
+    activityCooldowns.set(cdKey, 20);
+    if (spot.id === 'meadow_apiary') {
+      saveState.berries += 1;
+      saveState.carrots += 2;
+      awardXp(25, true);
+      awardScore(95);
+      emitToast({
+        kind: 'quest',
+        title: 'Harvested Golden Meadow Honey!',
+        subtitle: 'Fresh honey jar stacked on the bench · +2 Carrots, +1 Berry, +25 XP',
+      });
+    } else if (spot.id === 'meadow_ring_toss') {
+      const bonus = 2 + Math.floor(Math.random() * 3);
+      saveState.carrots += bonus;
+      awardXp(30, true);
+      awardScore(115);
+      emitToast({
+        kind: 'quest',
+        title: 'Ringer! Carrot-Hoop Toss Champion!',
+        subtitle: `All 3 hoops landed on the carrots! +${bonus} Carrots · +30 XP`,
+      });
+    } else if (spot.id === 'meadow_pumpkin_patch') {
+      saveState.carrots += 2;
+      awardXp(22, true);
+      awardScore(85);
+      emitToast({
+        kind: 'quest',
+        title: 'Boing! Giant Pumpkin Launch!',
+        subtitle: 'The scarecrow cheered your super bounce! +2 Carrots · +22 XP',
+      });
+    } else if (spot.id === 'outskirt_balloon') {
+      speedBuffTimer = Math.max(speedBuffTimer, 22);
+      awardXp(35, true);
+      awardScore(130);
+      emitToast({
+        kind: 'quest',
+        title: 'Hot Air Balloon Rising!',
+        subtitle: 'Burner roaring skyward! Wind Tailwind Sprint Boost (22s) · +35 XP',
+      });
+    } else if (spot.id === 'outskirt_fairy_ring') {
+      saveState.clovers += 1;
+      saveState.mushrooms += 1;
+      awardXp(30, true);
+      awardScore(120);
+      emitToast({
+        kind: 'quest',
+        title: 'Fairy Toadstool Rainbow Melody!',
+        subtitle: 'The ring chimed in harmony! +1 Clover, +1 Mushroom, +30 XP',
+      });
+    } else if (spot.id === 'outskirt_cider_stand') {
+      saveState.apples += 2;
+      speedBuffTimer = Math.max(speedBuffTimer, 18);
+      awardXp(28, true);
+      awardScore(110);
+      emitToast({
+        kind: 'quest',
+        title: 'Poured Sparkling Apple Cider!',
+        subtitle: 'Fresh mug on the counter! Cider Pep Boost (18s) · +2 Apples · +28 XP',
+      });
+    } else if (spot.id === 'outskirt_campfire_lookout') {
+      speedBuffTimer = Math.max(speedBuffTimer, 20);
+      awardXp(28, true);
+      awardScore(105);
+      emitToast({
+        kind: 'quest',
+        title: 'Toasted a Golden Marshmallow!',
+        subtitle: 'Warm campfire pep boost (20s) · +28 XP',
+      });
+    } else if (spot.id === 'outskirt_sandcastle_cove') {
+      saveState.clovers += 1;
+      awardXp(32, true);
+      awardScore(125);
+      emitToast({
+        kind: 'quest',
+        title: 'Upgraded the Sunbeam Sandcastle!',
+        subtitle: 'Added new turrets & pennants to the tower! +1 Clover · +32 XP',
+      });
+    }
+    persistProgress(false);
+    pushHudSnapshot(false);
+  };
+
+  let playgroundRide: { mode: 'slide' | 'swing'; t: number; duration: number; baseX: number; baseY: number; baseZ: number } | null = null;
+  let playgroundRideCounter = 0;
+
+  const interactBuiltProject = (proj: (typeof VILLAGE_PROJECTS)[number]) => {
+    const cdKey = `proj_${proj.id}`;
+    const rem = activityCooldowns.get(cdKey) ?? 0;
+    const lvl = Math.max(1, saveState.projectLevels?.[proj.id] ?? 1);
+    bunny.triggerActionAnim('wish');
+    bunnyAudio.playCrystalChime();
+    collectibles.spawnEffectBurst(
+      proj.x,
+      getTerrainHeight(proj.x, proj.z) + 1.6,
+      proj.z,
+      'golden_carrot',
+      14,
+    );
+    // Actually animate the player's 3D bunny using the Baby Bunny Playground slide & swing set!
+    if (proj.id === 'bunny_playground' && !currentInterior && !boatsSystem.getActiveBoat()) {
+      const mode: 'slide' | 'swing' = playgroundRideCounter % 2 === 0 ? 'slide' : 'swing';
+      playgroundRideCounter += 1;
+      playgroundRide = {
+        mode,
+        t: 0,
+        duration: mode === 'slide' ? 2.6 : 3.2,
+        baseX: proj.x,
+        baseY: getTerrainHeight(proj.x, proj.z),
+        baseZ: proj.z,
+      };
+    }
+    const rideMsg =
+      proj.id === 'bunny_playground' && playgroundRide?.mode === 'swing'
+        ? 'Wheee! Your bunny swung high on the playground swing!'
+        : proj.interactMessage;
+    if (rem <= 0) {
+      activityCooldowns.set(cdKey, 24);
+      const bonusXp = 16 + lvl * 6;
+      const bonusScore = 40 + lvl * 15;
+      speedBuffTimer = Math.max(speedBuffTimer, 18 + lvl * 4);
+      if (proj.id === 'orchard_cider_press') {
+        saveState.apples += 1 + (lvl >= 3 ? 1 : 0);
+      }
+      awardScore(bonusScore);
+      awardXp(bonusXp, true);
+      emitToast({
+        kind: 'quest',
+        title: `${proj.name} (Lv ${lvl})`,
+        subtitle: `${rideMsg} (+${bonusXp} XP · Sprint Boost!)`,
+      });
+      persistProgress(false);
+    } else {
+      emitToast({
+        kind: 'info',
+        title: proj.name,
+        subtitle: `${rideMsg} (Bonus ready in ${Math.ceil(rem)}s)`,
+      });
+    }
+    pushHudSnapshot(false);
+  };
+
+  interface ResolvedInteraction {
+    info: NonNullable<HudSnapshot['nearbyInteractable']>;
+    execute: () => void;
+  }
+
+  const resolveNearbyInteraction = (readyOrderCount: number): ResolvedInteraction | null => {
     if (currentInterior) {
+      const quest = findNearbyQuest();
+      if (quest) {
+        const ready = canAffordCost(quest.cost);
+        return {
+          info: {
+            id: quest.id,
+            kind: 'quest',
+            label: ready
+              ? `Press E: ${quest.actionLabel} (+${quest.xpReward} XP)`
+              : `${quest.stationName} · ${getMissingCostText(quest.cost)}`,
+            actionShort: ready ? quest.actionLabel : getMissingCostText(quest.cost),
+            description: `${quest.title} (${formatQuestCost(quest.cost)})`,
+            canAct: ready,
+          },
+          execute: () => completeQuest(quest),
+        };
+      }
       const indoorAct = findNearbyInteriorActivity();
       if (indoorAct) {
-        activateInteriorActivity(indoorAct);
-        return;
+        const rem = activityCooldowns.get(indoorAct.id) ?? 0;
+        return {
+          info: {
+            id: indoorAct.id,
+            kind: 'quest',
+            label: rem > 0 ? `${indoorAct.label} (${Math.ceil(rem)}s)` : indoorAct.label,
+            actionShort: indoorAct.label,
+            description: `Cozy activity inside ${currentInterior.name}`,
+            canAct: rem <= 0,
+          },
+          execute: () => activateInteriorActivity(indoorAct),
+        };
       }
       const distExit = Math.hypot(
         playerPos.x - currentInterior.exitDoorX,
         playerPos.z - currentInterior.exitDoorZ,
       );
       if (distExit <= 2.4) {
-        startExitHouse();
+        return {
+          info: {
+            id: `${currentInterior.id}_exit`,
+            kind: 'exit_house',
+            label: 'Walk onto doorway mat to step outside',
+            actionShort: 'Go Outside',
+            description: 'Return to Countryside',
+            canAct: true,
+          },
+          execute: () => startExitHouse(),
+        };
       }
-      return;
+      return null;
+    }
+
+    // Active boating overrides outdoor walking interactions cleanly
+    const currentBoat = boatsSystem.getActiveBoat();
+    if (currentBoat) {
+      const nearbyChest = findNearbySunkenChest(5.2);
+      const boatSpd = Math.hypot(currentBoat.vx, currentBoat.vz);
+      if (nearbyChest && boatSpd < 7.5) {
+        return {
+          info: {
+            id: nearbyChest.id,
+            kind: 'sunken_chest',
+            label: `Sunken Treasure: ${nearbyChest.name}!`,
+            actionShort: 'Fish it up',
+            description: 'Glinting treasure chest below your boat!',
+            canAct: true,
+          },
+          execute: () => fishUpSunkenChest(nearbyChest),
+        };
+      }
+      const exitInfo = boatsSystem.canHopOutHere(currentBoat);
+      if (exitInfo.canExit) {
+        return {
+          info: {
+            id: currentBoat.id,
+            kind: 'boat_exit',
+            label: `Hop out of ${BOAT_CATALOG[currentBoat.type].name}`,
+            actionShort: 'Hop Out',
+            description: 'Press E or tap to step ashore',
+            canAct: true,
+          },
+          execute: () => {
+            const landed = boatsSystem.exitBoat();
+            if (landed) {
+              playerPos.set(landed.x, getWalkableHeight(landed.x, landed.z), landed.z);
+              verticalVel = 0;
+              isGrounded = true;
+              isSwimming = false;
+              bunny.setWearingLifeVest(false);
+              bunny.contactShadow.visible = true;
+              bunnyAudio.playHop(false);
+              if (activeRiverRaceRuntime) {
+                activeRiverRaceRuntime = null;
+                riverWorld.setRaceVisuals(false, 0, null);
+              }
+              pushHudSnapshot(false);
+            }
+          },
+        };
+      }
+      return null;
+    }
+
+    // Distance-sorted candidate pool so the closest interactable you walked up to ALWAYS wins
+    // (fixes Oliver's Seed Shop, Golden Quest Lights, Doors, and NPCs never being hijacked!)
+    const candidates: Array<{ score: number; item: ResolvedInteraction }> = [];
+    const addCandidate = (dist: number, bonus: number, item: ResolvedInteraction) => {
+      candidates.push({ score: dist - bonus, item });
+    };
+
+    const nearbyBubble = costumeBubbles.getNearestUncollected(playerPos.x, playerPos.y, playerPos.z, 3.1);
+    if (nearbyBubble) {
+      const d = Math.hypot(playerPos.x - nearbyBubble.x, playerPos.z - nearbyBubble.z);
+      addCandidate(d, 1.8, {
+        info: {
+          id: nearbyBubble.id,
+          kind: 'costume_bubble',
+          label: `Open Mystery Costume Bubble! (+50 XP)`,
+          actionShort: 'Pop Prize Bubble',
+          description: `Hidden ${nearbyBubble.categoryLabel} prize in ${nearbyBubble.regionName}`,
+          canAct: true,
+        },
+        execute: () => {
+          const popped = costumeBubbles.popBubbleById(nearbyBubble.id);
+          if (popped) handlePopCostumeBubble(popped);
+        },
+      });
+    }
+
+    const nearbyLostBaby = babyBunnies.findNearbyLostBaby(playerPos, 3.25);
+    if (nearbyLostBaby) {
+      const d = Math.hypot(playerPos.x - nearbyLostBaby.x, playerPos.z - nearbyLostBaby.z);
+      addCandidate(d, 1.9, {
+        info: {
+          id: nearbyLostBaby.def.id,
+          kind: 'baby_rescue',
+          label: `Rescue ${nearbyLostBaby.def.name} (+40 XP)`,
+          actionShort: `Rescue ${nearbyLostBaby.def.name}`,
+          description: nearbyLostBaby.def.personality,
+          canAct: true,
+        },
+        execute: () => rescueBabyBunny(nearbyLostBaby.def),
+      });
+    }
+
+    const quest = findNearbyQuest();
+    if (quest) {
+      const ready = canAffordCost(quest.cost);
+      const d = Math.hypot(playerPos.x - quest.targetX, playerPos.z - quest.targetZ);
+      addCandidate(d, ready ? 2.1 : 1.0, {
+        info: {
+          id: quest.id,
+          kind: 'quest',
+          label: ready
+            ? `Press E: ${quest.actionLabel} (+${quest.xpReward} XP)`
+            : `${quest.stationName} · ${getMissingCostText(quest.cost)}`,
+          actionShort: ready ? quest.actionLabel : getMissingCostText(quest.cost),
+          description: `${quest.title} (${formatQuestCost(quest.cost)})`,
+          canAct: ready,
+        },
+        execute: () => completeQuest(quest),
+      });
+    }
+
+    // Openable Countryside Treasure Chests
+    for (const ch of LAND_CHESTS) {
+      if (saveState.openedLandChests.includes(ch.id)) continue;
+      const d = Math.hypot(playerPos.x - ch.x, playerPos.z - ch.z);
+      if (d <= 3.2) {
+        addCandidate(d, 1.5, {
+          info: {
+            id: ch.id,
+            kind: 'land_chest',
+            label: `Open ${ch.name}! (+${ch.xpReward} XP)`,
+            actionShort: 'Open Chest',
+            description: `Hidden treasure chest (${formatQuestCost(ch.reward)})`,
+            canAct: true,
+          },
+          execute: () => openLandChest(ch),
+        });
+      }
+    }
+
+    const nearbyChestNow = findNearbySunkenChest(4.4);
+    if (nearbyChestNow) {
+      const d = Math.hypot(playerPos.x - nearbyChestNow.x, playerPos.z - nearbyChestNow.z);
+      addCandidate(d, 1.5, {
+        info: {
+          id: nearbyChestNow.id,
+          kind: 'sunken_chest',
+          label: `Sunken Treasure: ${nearbyChestNow.name}!`,
+          actionShort: 'Fish it up',
+          description: 'Pull up hidden river treasure!',
+          canAct: true,
+        },
+        execute: () => fishUpSunkenChest(nearbyChestNow),
+      });
+    }
+
+    const dToad = Math.hypot(playerPos.x - TOAD_TACKLE_POS.x, playerPos.z - TOAD_TACKLE_POS.z);
+    if (dToad <= 5.2) {
+      addCandidate(dToad, 1.1, {
+        info: {
+          id: 'toad_tackle_shop',
+          kind: 'tackle_shop',
+          label: !saveState.fishing.hasRod
+            ? "Toad's Tackle & Boat Shop (FREE Twig Rod!)"
+            : "Toad's Tackle & Boat Shop",
+          actionShort: !saveState.fishing.hasRod ? 'Free Rod & Shop' : 'Tackle & Boats',
+          description: 'Free Twig Rod, fishing rods, bait, boats & river quests',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (!saveState.fishing.hasRod) {
+            claimFreeTwigRod(false);
+          }
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('tackle_shop');
+        },
+      });
+    }
+
+    // Free Twig Rod Stands at major docks & lakes (super obvious until the player has a rod!)
+    if (!saveState.fishing.hasRod) {
+      for (const st of FREE_ROD_STANDS) {
+        const dStand = Math.hypot(playerPos.x - st.x, playerPos.z - st.z);
+        if (dStand <= 4.1) {
+          addCandidate(dStand, 2.0, {
+            info: {
+              id: st.id,
+              kind: 'free_rod_stand',
+              label: 'Pick Up FREE Twig Fishing Rod! (+3 Bait)',
+              actionShort: 'Grab Free Rod',
+              description: `${st.name} — fish from any river, pond, or Sunbeam Lake shore!`,
+              canAct: true,
+            },
+            execute: () => {
+              claimFreeTwigRod(true);
+            },
+          });
+          break;
+        }
+      }
+    }
+
+    const dRace = Math.hypot(playerPos.x - WATERFALL_DOCK.x, playerPos.z - WATERFALL_DOCK.z);
+    if (!activeRiverRaceRuntime && dRace <= 5.0) {
+      addCandidate(dRace, 0.9, {
+        info: {
+          id: 'river_race_start',
+          kind: 'river_race',
+          label: `Bramble River Race (Gold: ${RIVER_RACE_GOLD_SEC}s)`,
+          actionShort: 'Start Race',
+          description: 'Race downstream to Village Dock for the Captain Hat!',
+          canAct: true,
+        },
+        execute: () => startRiverRace(),
+      });
+    }
+
+    // Tighter 5.6m reach so moored boats at docks never steal clicks from nearby land stalls/NPCs
+    const nearBoatNow = boatsSystem.getNearestBoat(playerPos.x, playerPos.z, 5.6);
+    if (nearBoatNow) {
+      const bSpec = BOAT_CATALOG[nearBoatNow.boat.type];
+      const unlocked =
+        nearBoatNow.boat.type !== 'carrot_speedboat' ||
+        saveState.boating.unlockedBoats.includes('carrot_speedboat') ||
+        saveState.level >= 6;
+      addCandidate(nearBoatNow.dist, 0.4, {
+        info: {
+          id: nearBoatNow.boat.id,
+          kind: 'boat_enter',
+          label: unlocked
+            ? `Hop in ${bSpec.name}!`
+            : `${bSpec.name} (Unlock at Toad's Tackle Shop)`,
+          actionShort: unlocked ? 'Hop In' : 'Locked',
+          description: nearBoatNow.boat.isAbandoned
+            ? 'Abandoned shore boat — hop right in and go!'
+            : bSpec.tagline,
+          canAct: unlocked,
+        },
+        execute: () => {
+          if (!unlocked) {
+            emitToast({
+              kind: 'info',
+              title: `${bSpec.name} Locked`,
+              subtitle: `Unlock it at Toad's Tackle Shop (${bSpec.unlockCostCarrots} Carrots or Lv ${bSpec.unlockLevel ?? 6})!`,
+            });
+            return;
+          }
+          if (
+            nearBoatNow.boat.type === 'carrot_speedboat' &&
+            saveState.level >= 6 &&
+            !saveState.boating.unlockedBoats.includes('carrot_speedboat')
+          ) {
+            saveState.boating.unlockedBoats.push('carrot_speedboat');
+          }
+          boatsSystem.enterBoat(nearBoatNow.boat, saveState.boating, saveState.rescuedBabies.length);
+          bunny.setWearingLifeVest(true);
+          bunny.contactShadow.visible = false;
+          isSwimming = false;
+          bunnyAudio.playSplash();
+          completeRiverQuest('river_first_ride');
+          pushHudSnapshot(false);
+        },
+      });
+    }
+
+    const dPie = Math.hypot(playerPos.x - VILLAGE_HOME_DOCK.x, playerPos.z - VILLAGE_HOME_DOCK.z);
+    if (!activePieFerryRuntime && dPie <= 4.6) {
+      addCandidate(dPie, 0.3, {
+        info: {
+          id: 'hazel_pie_ferry',
+          kind: 'pie_ferry',
+          label: "Hazel's Pie Ferry (75s Delivery)",
+          actionShort: 'Ferry Pies',
+          description: 'Deliver warm pies downstream to Meadow Picnic Dock!',
+          canAct: true,
+        },
+        execute: () => startPieFerry(),
+      });
     }
 
     if (worldEvents.isNearMerchantWagon(playerPos, 5.2)) {
-      bunnyAudio.playInteract();
-      if (document.pointerLockElement === renderer.domElement) {
-        document.exitPointerLock();
-      }
-      callbacks.onShortcut('merchant');
-      return;
+      const evt = worldEvents.getActiveWorldEvent();
+      const d = evt ? Math.hypot(playerPos.x - evt.x, playerPos.z - evt.z) : 3.0;
+      addCandidate(d, 1.2, {
+        info: {
+          id: 'merchant_wagon',
+          kind: 'merchant_wagon',
+          label: "Shop Pippin's Traveling Cart (Rare Swaps!)",
+          actionShort: "Pippin's Cart",
+          description: 'Trade harvest for Golden Carrots, Clovers & XP Crates',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('merchant');
+        },
+      });
     }
 
-    if (
-      Math.hypot(playerPos.x - PROJECTS_STAND_POS.x, playerPos.z - PROJECTS_STAND_POS.z) <= 4.5
-    ) {
-      bunnyAudio.playInteract();
-      if (document.pointerLockElement === renderer.domElement) {
-        document.exitPointerLock();
-      }
-      callbacks.onShortcut('projects');
-      return;
+    const dProj = Math.hypot(playerPos.x - PROJECTS_STAND_POS.x, playerPos.z - PROJECTS_STAND_POS.z);
+    if (dProj <= 4.5) {
+      addCandidate(dProj, 1.0, {
+        info: {
+          id: 'projects_stand',
+          kind: 'projects_stand',
+          label: `Carpenter's Workshop (${saveState.builtProjects.length}/${VILLAGE_PROJECTS.length} Built)`,
+          actionShort: 'Village Builder',
+          description: 'Build & upgrade 3D structures, Hide & Seek & Valley Events',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('projects');
+        },
+      });
     }
 
-    if (
-      saveState.builtProjects.includes('wishing_fountain') &&
-      Math.hypot(playerPos.x - 0, playerPos.z - -7) <= 3.7
-    ) {
-      bunny.triggerActionAnim('wish');
-      if (wishingWellCooldown <= 0) {
-        wishingWellCooldown = 35;
-        speedBuffTimer = Math.max(speedBuffTimer, 30);
-        bunnyAudio.playCrystalChime();
-        collectibles.spawnEffectBurst(0, getTerrainHeight(0, -7) + 1.6, -7, 'golden_carrot', 18);
-        awardScore(90);
-        awardXp(45, true);
-        emitToast({
-          kind: 'golden',
-          title: 'Starlight Wish Granted!',
-          subtitle: '+45 XP · +90 pts · 30s Golden Sprint Boost!',
+    const dWell = Math.hypot(playerPos.x - 0, playerPos.z - -7);
+    if (saveState.builtProjects.includes('wishing_fountain') && dWell <= 3.7) {
+      addCandidate(dWell, 0.8, {
+        info: {
+          id: 'wishing_well',
+          kind: 'wishing_well',
+          label:
+            wishingWellCooldown <= 0
+              ? 'Toss a Wish into Starlight Well (+45 XP & Sprint!)'
+              : `Starlight Wishing Well (ready in ${Math.ceil(wishingWellCooldown)}s)`,
+          actionShort: 'Make a Wish',
+          description: 'Upgraded Starlight Wishing Fountain',
+          canAct: wishingWellCooldown <= 0,
+        },
+        execute: () => {
+          bunny.triggerActionAnim('wish');
+          if (wishingWellCooldown <= 0) {
+            wishingWellCooldown = 35;
+            speedBuffTimer = Math.max(speedBuffTimer, 30);
+            bunnyAudio.playCrystalChime();
+            collectibles.spawnEffectBurst(0, getTerrainHeight(0, -7) + 1.6, -7, 'golden_carrot', 18);
+            awardScore(90);
+            awardXp(45, true);
+            emitToast({
+              kind: 'golden',
+              title: 'Starlight Wish Granted!',
+              subtitle: '+45 XP · +90 pts · 30s Golden Sprint Boost!',
+            });
+            persistProgress(false);
+          } else {
+            bunnyAudio.playCozyChime();
+            emitToast({
+              kind: 'info',
+              title: 'Starlight Wishing Well',
+              subtitle: `The waters sparkle softly! Next wish ready in ${Math.ceil(wishingWellCooldown)}s.`,
+            });
+          }
+          pushHudSnapshot(false);
+        },
+      });
+    }
+
+    // All other built Village Projects are directly interactive when you visit them!
+    for (const proj of VILLAGE_PROJECTS) {
+      if (proj.id === 'wishing_fountain' || proj.id === 'burrow_makeover') continue;
+      if (!saveState.builtProjects.includes(proj.id)) continue;
+      const d = Math.hypot(playerPos.x - proj.x, playerPos.z - proj.z);
+      if (d <= 4.3) {
+        const rem = activityCooldowns.get(`proj_${proj.id}`) ?? 0;
+        const lvl = Math.max(1, saveState.projectLevels?.[proj.id] ?? 1);
+        addCandidate(d, 0.6, {
+          info: {
+            id: `proj_${proj.id}`,
+            kind: 'village_project',
+            label:
+              rem > 0
+                ? `${proj.name} Lv ${lvl} (${Math.ceil(rem)}s)`
+                : `${proj.interactLabel} (Lv ${lvl})`,
+            actionShort: proj.interactLabel,
+            description: proj.perkLabel,
+            canAct: rem <= 0,
+          },
+          execute: () => interactBuiltProject(proj),
         });
-        persistProgress(false);
+      }
+    }
+
+    const dBrigade = Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z);
+    if (dBrigade <= 4.5) {
+      const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
+      const squadSize =
+        2 +
+        saveState.rescuedBabies.length +
+        (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
+        sunBonus;
+      addCandidate(dBrigade, 0.9, {
+        info: {
+          id: 'brigade_post',
+          kind: 'brigade_post',
+          label: `Bunny Brigade Arena (Squad: ${squadSize} bunnies)`,
+          actionShort: 'Play Bunny Brigade',
+          description: sunBonus
+            ? 'Lead your herd (+1 Sunflower Garden Bonus!)'
+            : `Lead your herd (+${saveState.rescuedBabies.length} rescued + upgrades!)`,
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('brigade');
+        },
+      });
+    }
+
+    const dOrders = Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z);
+    if (dOrders <= 4.6) {
+      addCandidate(dOrders, 1.0, {
+        info: {
+          id: 'order_board',
+          kind: 'order_board',
+          label:
+            readyOrderCount > 0
+              ? `Cloverfield Delivery Market (${readyOrderCount} Ready!)`
+              : 'Cloverfield Delivery Market (3 Requests)',
+          actionShort: readyOrderCount > 0 ? 'Deliver Order' : 'View Orders',
+          description:
+            readyOrderCount > 0
+              ? 'Exchange harvest goods across the counter!'
+              : 'Check what villagers are requesting',
+          canAct: true,
+        },
+        execute: () => openOrderBoard(),
+      });
+    }
+
+    const nearestPatch = burrowGarden.getNearestPatch(playerPos.x, playerPos.z, 1.75);
+    if (nearestPatch) {
+      const pid = nearestPatch.patchId;
+      let patchInfo: NonNullable<HudSnapshot['nearbyInteractable']>;
+      if (pid >= saveState.garden.unlockedPatches) {
+        const canAfford = saveState.carrots >= GARDEN_PATCH_UNLOCK_COST;
+        patchInfo = {
+          id: `garden_patch_${pid}`,
+          kind: 'garden_patch',
+          label: `Unlock +3 Garden Patches (${GARDEN_PATCH_UNLOCK_COST} Carrots)`,
+          actionShort: canAfford ? 'Unlock +3' : 'Need 150 🥕',
+          description: `${saveState.garden.unlockedPatches}/${GARDEN_MAX_PATCHES} patches currently unlocked`,
+          canAct: canAfford,
+        };
       } else {
-        bunnyAudio.playCozyChime();
-        emitToast({
-          kind: 'info',
-          title: 'Starlight Wishing Well',
-          subtitle: `The waters sparkle softly! Next wish ready in ${Math.ceil(wishingWellCooldown)}s.`,
+        const patch = saveState.garden.patches[pid];
+        if (!patch || !patch.seed) {
+          patchInfo = {
+            id: `garden_patch_${pid}`,
+            kind: 'garden_patch',
+            label: `Garden Patch #${pid + 1} · Plant a Seed`,
+            actionShort: 'Plant',
+            description: 'Choose a seed from your pouch or buy from Oliver',
+            canAct: true,
+          };
+        } else {
+          const def = GARDEN_SEEDS[patch.seed];
+          const status = getPatchGrowthStatus(patch, Date.now());
+          if (status.isReady) {
+            patchInfo = {
+              id: `garden_patch_${pid}`,
+              kind: 'garden_patch',
+              label: `Harvest ${def.shortName}!`,
+              actionShort: 'Harvest',
+              description: patch.watered
+                ? 'Ready to pick! (+25% watered bonus)'
+                : 'Ready to pick! (10% Giant crop chance)',
+              canAct: true,
+            };
+          } else if (!patch.watered) {
+            patchInfo = {
+              id: `garden_patch_${pid}`,
+              kind: 'garden_patch',
+              label: `Water ${def.shortName} (+25% Yield)`,
+              actionShort: 'Water',
+              description: `Growing · ${formatGardenTimer(status.remainingSec)} left`,
+              canAct: true,
+            };
+          } else {
+            patchInfo = {
+              id: `garden_patch_${pid}`,
+              kind: 'garden_patch',
+              label: `${def.shortName} · ${formatGardenTimer(status.remainingSec)} left`,
+              actionShort: 'Growing',
+              description: 'Watered (+25% yield bonus)',
+              canAct: false,
+            };
+          }
+        }
+      }
+      addCandidate(nearestPatch.dist, 1.3, {
+        info: patchInfo,
+        execute: () => interactWithGardenPatch(pid),
+      });
+    }
+
+    const dSeed = Math.hypot(playerPos.x - SEED_STALL_POS.x, playerPos.z - SEED_STALL_POS.z);
+    if (dSeed <= 4.6) {
+      addCandidate(dSeed, 1.6, {
+        info: {
+          id: 'oliver_seed_shop',
+          kind: 'seed_shop',
+          label: "Open Oliver's Seed Shop",
+          actionShort: 'Seed Shop',
+          description: 'Buy Carrot, Clover, Wild Berry & Sunflower seeds',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('seed_shop');
+        },
+      });
+    }
+
+    const dBell = Math.hypot(playerPos.x - REGROW_BELL_POS.x, playerPos.z - REGROW_BELL_POS.z);
+    if (dBell <= 3.6) {
+      addCandidate(dBell, 0.9, {
+        info: {
+          id: 'regrow_bell',
+          kind: 'regrow',
+          label: 'Ring Springtime Bell to regrow carrots & clovers',
+          actionShort: 'Regrow Harvest',
+          description: 'Replenish outdoor items across Bunnyburrow',
+          canAct: true,
+        },
+        execute: () => regrowCountryside(),
+      });
+    }
+
+    const dArch = Math.hypot(
+      playerPos.x - RIDGE_CRYSTAL_ARCH_POS.x,
+      playerPos.z - RIDGE_CRYSTAL_ARCH_POS.z,
+    );
+    if (dArch <= 4.4) {
+      addCandidate(dArch, 0.9, {
+        info: {
+          id: 'ridge_crystal_arch',
+          kind: 'quest',
+          label: 'Chime the Starlight Crystal Arch (+Speed & XP)',
+          actionShort: 'Chime Crystal Arch',
+          description: 'Resonate the sculpted Starlight Ridge crystals',
+          canAct: true,
+        },
+        execute: () => activateCrystalArchChime(),
+      });
+    }
+
+    // Buttercup Windmill Grain Milling Activity
+    const dMill = Math.hypot(playerPos.x - WINDMILL_POS.x, playerPos.z - WINDMILL_POS.z);
+    if (dMill <= 4.6) {
+      const rem = activityCooldowns.get('buttercup_windmill') ?? 0;
+      addCandidate(dMill, 0.8, {
+        info: {
+          id: 'buttercup_windmill',
+          kind: 'windmill',
+          label:
+            rem > 0
+              ? `Buttercup Windmill (ready in ${Math.ceil(rem)}s)`
+              : 'Spin Windmill & Mill Golden Grain (+3 Carrots & +22 XP)',
+          actionShort: 'Mill Grain',
+          description: 'Pull the windmill brake lever to mill fresh flour!',
+          canAct: rem <= 0,
+        },
+        execute: () => interactWindmill(),
+      });
+    }
+
+    // Interactive Celebration Cake (after Hazel's Cake quest!)
+    if (saveState.completedQuests.includes('hazel_celebration_cake')) {
+      const dCake = Math.hypot(
+        playerPos.x - CELEBRATION_CAKE_POS.x,
+        playerPos.z - CELEBRATION_CAKE_POS.z,
+      );
+      if (dCake <= 3.6) {
+        const rem = activityCooldowns.get('celebration_cake') ?? 0;
+        addCandidate(dCake, 0.75, {
+          info: {
+            id: 'celebration_cake',
+            kind: 'celebration_cake',
+            label:
+              rem > 0
+                ? `Celebration Cake (slice ready in ${Math.ceil(rem)}s)`
+                : 'Cut a Celebration Cake Slice (+Speed Boost & +18 XP)',
+            actionShort: 'Taste Cake',
+            description: 'Hazel’s grand village celebration cake!',
+            canAct: rem <= 0,
+          },
+          execute: () => celebrateAtCake(),
         });
       }
-      pushHudSnapshot(false);
-      return;
     }
 
-    if (
-      Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z) <= 4.6
-    ) {
-      bunnyAudio.playInteract();
-      if (document.pointerLockElement === renderer.domElement) {
-        document.exitPointerLock();
+    // Shakeable Apple Orchard Trees (collect apples with E / Enter!)
+    for (const tree of APPLE_ORCHARD_TREES) {
+      const d = Math.hypot(playerPos.x - tree.x, playerPos.z - tree.z);
+      if (d <= 3.45) {
+        const rem = activityCooldowns.get(`apple_tree_${tree.id}`) ?? 0;
+        addCandidate(d, 0.7, {
+          info: {
+            id: tree.id,
+            kind: 'apple_tree',
+            label:
+              rem > 0
+                ? `Apple Tree (ripening ${Math.ceil(rem)}s)`
+                : 'Shake Apple Tree for Fresh Apples (+2 Apples & +15 XP)',
+            actionShort: 'Shake Tree',
+            description: 'Press Enter or E to shake ripe orchard apples down!',
+            canAct: rem <= 0,
+          },
+          execute: () => shakeAppleTree(tree),
+        });
+        break;
       }
-      callbacks.onShortcut('brigade');
-      return;
     }
 
-    if (Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z) <= 4.8) {
-      openOrderBoard();
-      return;
-    }
-
-    const nearbyGardenPatch = burrowGarden.getNearestPatch(playerPos.x, playerPos.z, 1.85);
-    if (nearbyGardenPatch) {
-      interactWithGardenPatch(nearbyGardenPatch.patchId);
-      return;
-    }
-
-    if (Math.hypot(playerPos.x - SEED_STALL_POS.x, playerPos.z - SEED_STALL_POS.z) <= 3.6) {
-      bunnyAudio.playInteract();
-      if (document.pointerLockElement === renderer.domElement) {
-        document.exitPointerLock();
+    // Friendly Animated Farm Animals around Red Barn & Meadow
+    for (const animal of FARM_ANIMALS) {
+      const d = Math.hypot(playerPos.x - animal.x, playerPos.z - animal.z);
+      if (d <= 3.1) {
+        addCandidate(d, 0.65, {
+          info: {
+            id: animal.id,
+            kind: 'farm_animal',
+            label: `Pet ${animal.name} (${animal.soundHint})`,
+            actionShort: `Pet ${animal.name}`,
+            description: 'Cozy Buttercup Meadows farm friend',
+            canAct: true,
+          },
+          execute: () => petFarmAnimal(animal),
+        });
+        break;
       }
-      callbacks.onShortcut('seed_shop');
-      return;
     }
 
-    if (Math.hypot(playerPos.x - REGROW_BELL_POS.x, playerPos.z - REGROW_BELL_POS.z) <= 3.6) {
-      regrowCountryside();
-      return;
-    }
-
-    if (
-      Math.hypot(
-        playerPos.x - RIDGE_CRYSTAL_ARCH_POS.x,
-        playerPos.z - RIDGE_CRYSTAL_ARCH_POS.z,
-      ) <= 4.4
-    ) {
-      activateCrystalArchChime();
-      return;
+    // 8 Buttercup Meadows & Map Outskirts interactive outdoor activity structures
+    for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
+      const d = Math.hypot(playerPos.x - spot.x, playerPos.z - spot.z);
+      if (d <= spot.interactRadius) {
+        addCandidate(d, 0.45, {
+          info: {
+            id: spot.id,
+            kind: 'village_project',
+            label: `${spot.actionLabel} — ${spot.name}`,
+            actionShort: spot.actionLabel,
+            description: 'Interactive countryside landmark & mini-activity',
+            canAct: true,
+          },
+          execute: () => interactOutdoorSpot(spot),
+        });
+        break;
+      }
     }
 
     for (const course of TRIAL_COURSES) {
-      if (Math.hypot(playerPos.x - course.startX, playerPos.z - course.startZ) <= 3.4) {
-        startTrial(course);
-        return;
+      const d = Math.hypot(playerPos.x - course.startX, playerPos.z - course.startZ);
+      if (d <= 3.4) {
+        addCandidate(d, 0.85, {
+          info: {
+            id: course.id,
+            kind: 'trial',
+            label: `${course.name} (${course.timeLimitSec}s)`,
+            actionShort: activeTrialRuntime ? 'Restart Dash' : 'Start Dash',
+            description: `Hop through ${course.rings.length} golden rings`,
+            canAct: true,
+          },
+          execute: () => startTrial(course),
+        });
+        break;
       }
     }
 
-    // Prioritize Villager NPCs (like Hazel) & Doors BEFORE Village Babies so babies never hijack talks!
     const nearbyNpc = npcs.findNearbyNpc(playerPos, 3.45, playerYaw);
     if (nearbyNpc) {
-      talkToNpcDef(nearbyNpc.def);
-      return;
+      const d = Math.hypot(playerPos.x - nearbyNpc.x, playerPos.z - nearbyNpc.z);
+      const isNew = !saveState.befriendedNpcs.includes(nearbyNpc.def.id);
+      addCandidate(d, 0.8, {
+        info: {
+          id: `npc_${nearbyNpc.def.id}`,
+          kind: 'npc',
+          label: isNew
+            ? `Meet ${nearbyNpc.def.name} (${nearbyNpc.def.role})`
+            : `Chat with ${nearbyNpc.def.name}`,
+          actionShort: `Talk to ${nearbyNpc.def.name}`,
+          description: nearbyNpc.def.role,
+          canAct: true,
+        },
+        execute: () => talkToNpcDef(nearbyNpc.def),
+      });
     }
 
     for (const door of HOUSE_DOORS) {
-      if (Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ) <= 2.8) {
-        startEnterHouse(door);
-        return;
+      const d = Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ);
+      if (d <= 2.95) {
+        addCandidate(d, 0.85, {
+          info: {
+            id: door.id,
+            kind: 'enter_house',
+            label: `Enter ${door.name}`,
+            actionShort: 'Go Inside',
+            description: door.name,
+            canAct: true,
+          },
+          execute: () => startEnterHouse(door),
+        });
+        break;
       }
     }
 
     const nearbyVillageBaby = babyBunnies.findNearbyVillageBaby(playerPos, 2.55, playerYaw);
     if (nearbyVillageBaby) {
-      talkToVillageBaby(nearbyVillageBaby.def);
+      const d = Math.hypot(playerPos.x - nearbyVillageBaby.x, playerPos.z - nearbyVillageBaby.z);
+      addCandidate(d, 0.1, {
+        info: {
+          id: `village_${nearbyVillageBaby.def.id}`,
+          kind: 'village_baby',
+          label: `Say hi to ${nearbyVillageBaby.def.name}`,
+          actionShort: `Hug ${nearbyVillageBaby.def.name}`,
+          description: nearbyVillageBaby.def.personality,
+          canAct: true,
+        },
+        execute: () => talkToVillageBaby(nearbyVillageBaby.def),
+      });
+    }
+
+    // Allow starting fishing via E/Enter on ANY quiet shore when no higher-priority NPC/shop/boat is right next to you
+    if (!fishingRuntime.active && saveState.fishing.hasRod) {
+      const shore = findNearbyFishingShore();
+      if (shore) {
+        addCandidate(3.8, -0.35, {
+          info: {
+            id: `fish_${shore.waterBody}`,
+            kind: 'fish_spot',
+            label: `Go Fishing in ${shore.label} (Press G or E)`,
+            actionShort: 'Cast Rod',
+            description: 'Fish from any shore — hold to charge cast & aim for rippling hotspots!',
+            canAct: true,
+          },
+          execute: () => {
+            enterFishingMode();
+          },
+        });
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.score - b.score);
+    return candidates[0].item;
+  };
+
+  const handleInteract = () => {
+    if (fishingRuntime.active) return;
+    const boardChoices = createOrderBoardChoices(saveState.ordersCompleted);
+    const readyOrderCount = boardChoices.filter((o) => canAffordCost(o.cost)).length;
+    const resolved = resolveNearbyInteraction(readyOrderCount);
+    if (resolved) {
+      resolved.execute();
       return;
+    }
+    if (!currentInterior && boatsSystem.getActiveBoat()) {
+      emitToast({
+        kind: 'info',
+        title: 'Steer Closer to a Bank or Dock!',
+        subtitle: 'Pull near any shore, island, or dock to hop out safely.',
+      });
     }
   };
 
@@ -2885,6 +4426,14 @@ export function mountBunnyburrowEngine(
     if (e.code === 'Escape') {
       if (document.pointerLockElement === renderer.domElement) {
         document.exitPointerLock();
+      }
+      if (fishingRuntime.active) {
+        if (fishingRuntime.phase === 'caught' && fishingRuntime.pendingCatch) {
+          resolveFishingCatch('keep');
+        } else {
+          exitFishingMode();
+        }
+        return;
       }
       callbacks.onShortcut('pause');
       return;
@@ -2927,19 +4476,39 @@ export function mountBunnyburrowEngine(
     if (paused) return;
 
     keys.add(e.code);
+    if (e.code === 'KeyG') {
+      e.preventDefault();
+      if (fishingRuntime.active) {
+        if (fishingRuntime.phase !== 'caught') {
+          exitFishingMode();
+        }
+      } else {
+        enterFishingMode();
+      }
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
-      jumpBufferTimer = 0.14;
+      if (fishingRuntime.active) {
+        setFishingActionPressed(true);
+      } else {
+        jumpBufferTimer = 0.14;
+      }
     } else if (e.code === 'KeyF') {
       triggerSqueak();
     } else if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault();
-      handleInteract();
+      if (!fishingRuntime.active) {
+        handleInteract();
+      }
     }
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
     keys.delete(e.code);
+    if (e.code === 'Space' && fishingRuntime.active) {
+      setFishingActionPressed(false);
+    }
   };
 
   interface WorldClickTarget {
@@ -3065,7 +4634,7 @@ export function mountBunnyburrowEngine(
       consider(pos.x, wy, pos.z, 1.45, 5.8, npc.name, () => talkToNpcDef(npc), 2);
     }
 
-    // 3. Outdoor Quest Stations
+    // 3. Outdoor Quest Stations (TOP PRIORITY 5 + generous hit radius so clicking the golden quest light NEVER hits something else!)
     for (const q of QUESTS) {
       if (
         q.interiorId ||
@@ -3077,8 +4646,58 @@ export function mountBunnyburrowEngine(
       }
       if (saveState.completedQuests.includes(q.id)) continue;
       if ((q.minRescuedBabies ?? 0) > saveState.rescuedBabies.length) continue;
-      const wy = getWalkableHeight(q.targetX, q.targetZ) + 1.1;
-      consider(q.targetX, wy, q.targetZ, 1.95, 5.8, q.stationName, () => completeQuest(q), 2);
+      const wy = getWalkableHeight(q.targetX, q.targetZ) + 1.35;
+      consider(q.targetX, wy, q.targetZ, 2.45, 7.2, q.stationName, () => completeQuest(q), 5);
+    }
+
+    // 3a. Openable Land Treasure Chests, Shakeable Apple Trees, Windmill, Farm Animals & Celebration Cake
+    for (const ch of LAND_CHESTS) {
+      if (saveState.openedLandChests.includes(ch.id)) continue;
+      const wy = getTerrainHeight(ch.x, ch.z) + 0.55;
+      consider(ch.x, wy, ch.z, 1.35, 5.2, ch.name, () => openLandChest(ch), 3);
+    }
+    for (const tree of APPLE_ORCHARD_TREES) {
+      const wy = getTerrainHeight(tree.x, tree.z) + 2.0;
+      consider(tree.x, wy, tree.z, 1.75, 5.2, 'Shake Apple Tree', () => shakeAppleTree(tree), 2);
+    }
+    consider(
+      WINDMILL_POS.x,
+      getTerrainHeight(WINDMILL_POS.x, WINDMILL_POS.z) + 2.2,
+      WINDMILL_POS.z,
+      2.6,
+      6.6,
+      'Buttercup Windmill',
+      () => interactWindmill(),
+      2,
+    );
+    if (saveState.completedQuests.includes('hazel_celebration_cake')) {
+      consider(
+        CELEBRATION_CAKE_POS.x,
+        getTerrainHeight(CELEBRATION_CAKE_POS.x, CELEBRATION_CAKE_POS.z) + 1.0,
+        CELEBRATION_CAKE_POS.z,
+        1.5,
+        5.2,
+        'Celebration Cake',
+        () => celebrateAtCake(),
+        2,
+      );
+    }
+    for (const animal of FARM_ANIMALS) {
+      const wy = getTerrainHeight(animal.x, animal.z) + 0.7;
+      consider(animal.x, wy, animal.z, 1.25, 5.0, animal.name, () => petFarmAnimal(animal), 2);
+    }
+    for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
+      const wy = getTerrainHeight(spot.x, spot.z) + 1.3;
+      consider(
+        spot.x,
+        wy,
+        spot.z,
+        2.4,
+        spot.interactRadius + 2.2,
+        spot.actionLabel,
+        () => interactOutdoorSpot(spot),
+        2,
+      );
     }
 
     // 3b. Your Burrow Garden soil patches & Oliver's Seed Stall
@@ -3169,6 +4788,9 @@ export function mountBunnyburrowEngine(
       "Toad's Tackle & Boat Shop",
       () => {
         bunnyAudio.playInteract();
+        if (!saveState.fishing.hasRod) {
+          claimFreeTwigRod(false);
+        }
         if (document.pointerLockElement === renderer.domElement) {
           document.exitPointerLock();
         }
@@ -3227,6 +4849,23 @@ export function mountBunnyburrowEngine(
         () => startEnterHouse(door),
         2,
       );
+    }
+
+    // 7. Free Twig Rod Stands on docks & lakefronts
+    if (!saveState.fishing.hasRod) {
+      for (const st of FREE_ROD_STANDS) {
+        const wy = getTerrainHeight(st.x, st.z) + 1.1;
+        consider(
+          st.x,
+          wy,
+          st.z,
+          1.45,
+          5.6,
+          'Free Twig Rod Stand',
+          () => claimFreeTwigRod(true),
+          3,
+        );
+      }
     }
 
     return best;
@@ -3469,397 +5108,8 @@ export function mountBunnyburrowEngine(
     );
     villageProjects.setCanBuild(canBuildAnyProject);
 
-    let nearbyInteractable: HudSnapshot['nearbyInteractable'] = null;
-
-    const nearbyBubble = !currentInterior
-      ? costumeBubbles.getNearestUncollected(playerPos.x, playerPos.y, playerPos.z, 3.1)
-      : null;
-
-    const nearbyLostBaby = !currentInterior
-      ? babyBunnies.findNearbyLostBaby(playerPos, 3.25)
-      : null;
-
-    const activeBoatNow = !currentInterior ? boatsSystem.getActiveBoat() : null;
-    const nearbyChestNow = !currentInterior
-      ? findNearbySunkenChest(activeBoatNow ? 5.2 : 4.4)
-      : null;
-    const nearBoatNow =
-      !currentInterior && !activeBoatNow
-        ? boatsSystem.getNearestBoat(playerPos.x, playerPos.z, 7.4)
-        : null;
-
-    const quest = findNearbyQuest();
-    if (activeBoatNow) {
-      const boatSpd = Math.hypot(activeBoatNow.vx, activeBoatNow.vz);
-      const exitInfo = boatsSystem.canHopOutHere(activeBoatNow);
-      if (nearbyChestNow && boatSpd < 7.5) {
-        nearbyInteractable = {
-          id: nearbyChestNow.id,
-          kind: 'sunken_chest',
-          label: `Sunken Treasure: ${nearbyChestNow.name}!`,
-          actionShort: 'Fish it up',
-          description: 'Glinting treasure chest below your boat!',
-          canAct: true,
-        };
-      } else if (exitInfo.canExit) {
-        nearbyInteractable = {
-          id: activeBoatNow.id,
-          kind: 'boat_exit',
-          label: `Hop out of ${BOAT_CATALOG[activeBoatNow.type].name}`,
-          actionShort: 'Hop Out',
-          description: 'Press E or tap to step ashore',
-          canAct: true,
-        };
-      }
-    } else if (nearbyBubble) {
-      nearbyInteractable = {
-        id: nearbyBubble.id,
-        kind: 'costume_bubble',
-        label: `Open Mystery Costume Bubble! (+50 XP)`,
-        actionShort: 'Pop Prize Bubble',
-        description: `Hidden ${nearbyBubble.categoryLabel} prize in ${nearbyBubble.regionName}`,
-        canAct: true,
-      };
-    } else if (nearbyLostBaby) {
-      nearbyInteractable = {
-        id: nearbyLostBaby.def.id,
-        kind: 'baby_rescue',
-        label: `Rescue ${nearbyLostBaby.def.name} (+40 XP)`,
-        actionShort: `Rescue ${nearbyLostBaby.def.name}`,
-        description: nearbyLostBaby.def.personality,
-        canAct: true,
-      };
-    } else if (nearbyChestNow) {
-      nearbyInteractable = {
-        id: nearbyChestNow.id,
-        kind: 'sunken_chest',
-        label: `Sunken Treasure: ${nearbyChestNow.name}!`,
-        actionShort: 'Fish it up',
-        description: 'Pull up hidden river treasure!',
-        canAct: true,
-      };
-    } else if (
-      !currentInterior &&
-      Math.hypot(playerPos.x - TOAD_TACKLE_POS.x, playerPos.z - TOAD_TACKLE_POS.z) <= 5.4
-    ) {
-      nearbyInteractable = {
-        id: 'toad_tackle_shop',
-        kind: 'tackle_shop',
-        label: "Toad's Tackle & Boat Shop",
-        actionShort: 'Boat Shop',
-        description: 'Unlock boats, paints, flags, decorations & river quests',
-        canAct: true,
-      };
-    } else if (
-      !currentInterior &&
-      !activeRiverRaceRuntime &&
-      Math.hypot(playerPos.x - WATERFALL_DOCK.x, playerPos.z - WATERFALL_DOCK.z) <= 5.2
-    ) {
-      nearbyInteractable = {
-        id: 'river_race_start',
-        kind: 'river_race',
-        label: `Bramble River Race (Gold: ${RIVER_RACE_GOLD_SEC}s)`,
-        actionShort: 'Start Race',
-        description: 'Race downstream to Village Dock for the Captain Hat!',
-        canAct: true,
-      };
-    } else if (nearBoatNow) {
-      const bSpec = BOAT_CATALOG[nearBoatNow.boat.type];
-      const unlocked =
-        nearBoatNow.boat.type !== 'carrot_speedboat' ||
-        saveState.boating.unlockedBoats.includes('carrot_speedboat') ||
-        saveState.level >= 6;
-      nearbyInteractable = {
-        id: nearBoatNow.boat.id,
-        kind: 'boat_enter',
-        label: unlocked
-          ? `Hop in ${bSpec.name}!`
-          : `${bSpec.name} (Unlock at Toad's Tackle Shop)`,
-        actionShort: unlocked ? 'Hop In' : 'Locked',
-        description: nearBoatNow.boat.isAbandoned
-          ? `Abandoned shore boat — hop right in and go!`
-          : bSpec.tagline,
-        canAct: unlocked,
-      };
-    } else if (
-      !currentInterior &&
-      !activePieFerryRuntime &&
-      Math.hypot(playerPos.x - VILLAGE_HOME_DOCK.x, playerPos.z - VILLAGE_HOME_DOCK.z) <= 5.6
-    ) {
-      nearbyInteractable = {
-        id: 'hazel_pie_ferry',
-        kind: 'pie_ferry',
-        label: "Hazel's Pie Ferry (75s Delivery)",
-        actionShort: 'Ferry Pies',
-        description: 'Deliver warm pies downstream to Meadow Picnic Dock!',
-        canAct: true,
-      };
-    } else if (quest) {
-      const ready = canAffordCost(quest.cost);
-      nearbyInteractable = {
-        id: quest.id,
-        kind: 'quest',
-        label: ready
-          ? `Press E: ${quest.actionLabel} (+${quest.xpReward} XP)`
-          : `${quest.stationName} · ${getMissingCostText(quest.cost)}`,
-        actionShort: ready ? quest.actionLabel : getMissingCostText(quest.cost),
-        description: `${quest.title} (${formatQuestCost(quest.cost)})`,
-        canAct: ready,
-      };
-    } else if (currentInterior) {
-      const indoorAct = findNearbyInteriorActivity();
-      if (indoorAct) {
-        const rem = activityCooldowns.get(indoorAct.id) ?? 0;
-        nearbyInteractable = {
-          id: indoorAct.id,
-          kind: 'quest',
-          label: rem > 0 ? `${indoorAct.label} (${Math.ceil(rem)}s)` : indoorAct.label,
-          actionShort: indoorAct.label,
-          description: `Cozy activity inside ${currentInterior.name}`,
-          canAct: rem <= 0,
-        };
-      } else {
-        const distExit = Math.hypot(
-          playerPos.x - currentInterior.exitDoorX,
-          playerPos.z - currentInterior.exitDoorZ,
-        );
-        if (distExit <= 2.4) {
-          nearbyInteractable = {
-            id: `${currentInterior.id}_exit`,
-            kind: 'exit_house',
-            label: 'Walk onto doorway mat to step outside',
-            actionShort: 'Go Outside',
-            description: 'Return to Countryside',
-            canAct: true,
-          };
-        }
-      }
-    } else if (worldEvents.isNearMerchantWagon(playerPos, 5.2)) {
-      nearbyInteractable = {
-        id: 'merchant_wagon',
-        kind: 'merchant_wagon',
-        label: "Shop Pippin's Traveling Cart (Rare Swaps!)",
-        actionShort: "Pippin's Cart",
-        description: 'Trade harvest for Golden Carrots, Clovers & XP Crates',
-        canAct: true,
-      };
-    } else if (
-      Math.hypot(playerPos.x - PROJECTS_STAND_POS.x, playerPos.z - PROJECTS_STAND_POS.z) <= 4.5
-    ) {
-      nearbyInteractable = {
-        id: 'projects_stand',
-        kind: 'projects_stand',
-        label: `Carpenter's Workshop (${saveState.builtProjects.length}/${VILLAGE_PROJECTS.length} Built)`,
-        actionShort: 'Village Builder',
-        description: 'Build 3D village upgrades, Hide & Seek & Valley Events',
-        canAct: true,
-      };
-    } else if (
-      saveState.builtProjects.includes('wishing_fountain') &&
-      Math.hypot(playerPos.x - 0, playerPos.z - -7) <= 3.7
-    ) {
-      nearbyInteractable = {
-        id: 'wishing_well',
-        kind: 'wishing_well',
-        label:
-          wishingWellCooldown <= 0
-            ? 'Toss a Wish into Starlight Well (+45 XP & Sprint!)'
-            : `Starlight Wishing Well (ready in ${Math.ceil(wishingWellCooldown)}s)`,
-        actionShort: 'Make a Wish',
-        description: 'Upgraded Starlight Wishing Fountain',
-        canAct: wishingWellCooldown <= 0,
-      };
-    } else if (
-      Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z) <= 4.6
-    ) {
-      const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
-      const squadSize =
-        2 +
-        saveState.rescuedBabies.length +
-        (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
-        sunBonus;
-      nearbyInteractable = {
-        id: 'brigade_post',
-        kind: 'brigade_post',
-        label: `Bunny Brigade Arena (Squad: ${squadSize} bunnies)`,
-        actionShort: 'Play Bunny Brigade',
-        description: sunBonus
-          ? `Lead your herd (+1 Sunflower Garden Bonus!)`
-          : `Lead your herd (+${saveState.rescuedBabies.length} rescued + upgrades!)`,
-        canAct: true,
-      };
-    } else if (
-      Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z) <= 4.8
-    ) {
-      nearbyInteractable = {
-        id: 'order_board',
-        kind: 'order_board',
-        label:
-          readyOrderCount > 0
-            ? `Cloverfield Delivery Market (${readyOrderCount} Ready!)`
-            : 'Cloverfield Delivery Market (3 Requests)',
-        actionShort: readyOrderCount > 0 ? 'Deliver Order' : 'View Orders',
-        description:
-          readyOrderCount > 0
-            ? 'Exchange harvest goods across the counter!'
-            : 'Check what villagers are requesting',
-        canAct: true,
-      };
-    } else if (burrowGarden.getNearestPatch(playerPos.x, playerPos.z, 1.85)) {
-      const nearest = burrowGarden.getNearestPatch(playerPos.x, playerPos.z, 1.85)!;
-      const pid = nearest.patchId;
-      if (pid >= saveState.garden.unlockedPatches) {
-        const canAfford = saveState.carrots >= GARDEN_PATCH_UNLOCK_COST;
-        nearbyInteractable = {
-          id: `garden_patch_${pid}`,
-          kind: 'garden_patch',
-          label: `Unlock +3 Garden Patches (${GARDEN_PATCH_UNLOCK_COST} Carrots)`,
-          actionShort: canAfford ? 'Unlock +3' : 'Need 150 🥕',
-          description: `${saveState.garden.unlockedPatches}/${GARDEN_MAX_PATCHES} patches currently unlocked`,
-          canAct: canAfford,
-        };
-      } else {
-        const patch = saveState.garden.patches[pid];
-        if (!patch || !patch.seed) {
-          nearbyInteractable = {
-            id: `garden_patch_${pid}`,
-            kind: 'garden_patch',
-            label: `Garden Patch #${pid + 1} · Plant a Seed`,
-            actionShort: 'Plant',
-            description: 'Choose a seed from your pouch or buy from Oliver',
-            canAct: true,
-          };
-        } else {
-          const def = GARDEN_SEEDS[patch.seed];
-          const status = getPatchGrowthStatus(patch, Date.now());
-          if (status.isReady) {
-            nearbyInteractable = {
-              id: `garden_patch_${pid}`,
-              kind: 'garden_patch',
-              label: `Harvest ${def.shortName}!`,
-              actionShort: 'Harvest',
-              description: patch.watered
-                ? 'Ready to pick! (+25% watered bonus)'
-                : 'Ready to pick! (10% Giant crop chance)',
-              canAct: true,
-            };
-          } else if (!patch.watered) {
-            nearbyInteractable = {
-              id: `garden_patch_${pid}`,
-              kind: 'garden_patch',
-              label: `Water ${def.shortName} (+25% Yield)`,
-              actionShort: 'Water',
-              description: `Growing · ${formatGardenTimer(status.remainingSec)} left`,
-              canAct: true,
-            };
-          } else {
-            nearbyInteractable = {
-              id: `garden_patch_${pid}`,
-              kind: 'garden_patch',
-              label: `${def.shortName} · ${formatGardenTimer(status.remainingSec)} left`,
-              actionShort: 'Growing',
-              description: 'Watered (+25% yield bonus)',
-              canAct: false,
-            };
-          }
-        }
-      }
-    } else if (
-      Math.hypot(playerPos.x - SEED_STALL_POS.x, playerPos.z - SEED_STALL_POS.z) <= 3.6
-    ) {
-      nearbyInteractable = {
-        id: 'oliver_seed_shop',
-        kind: 'seed_shop',
-        label: "Oliver's Market Stall · Buy Garden Seeds",
-        actionShort: 'Seed Shop',
-        description: 'Carrot, Clover, Wild Berry & Sunflower seeds',
-        canAct: true,
-      };
-    } else if (
-      Math.hypot(playerPos.x - REGROW_BELL_POS.x, playerPos.z - REGROW_BELL_POS.z) <= 3.6
-    ) {
-      nearbyInteractable = {
-        id: 'regrow_bell',
-        kind: 'regrow',
-        label: 'Ring Springtime Bell to regrow carrots & clovers',
-        actionShort: 'Regrow Harvest',
-        description: 'Replenish outdoor items across Bunnyburrow',
-        canAct: true,
-      };
-    } else if (
-      Math.hypot(
-        playerPos.x - RIDGE_CRYSTAL_ARCH_POS.x,
-        playerPos.z - RIDGE_CRYSTAL_ARCH_POS.z,
-      ) <= 4.4
-    ) {
-      nearbyInteractable = {
-        id: 'ridge_crystal_arch',
-        kind: 'quest',
-        label: 'Chime the Starlight Crystal Arch (+Speed & XP)',
-        actionShort: 'Chime Crystal Arch',
-        description: 'Resonate the sculpted Starlight Ridge crystals',
-        canAct: true,
-      };
-    } else {
-      for (const course of TRIAL_COURSES) {
-        if (Math.hypot(playerPos.x - course.startX, playerPos.z - course.startZ) <= 3.4) {
-          nearbyInteractable = {
-            id: course.id,
-            kind: 'trial',
-            label: `${course.name} (${course.timeLimitSec}s)`,
-            actionShort: activeTrialRuntime ? 'Restart Dash' : 'Start Dash',
-            description: `Hop through ${course.rings.length} golden rings`,
-            canAct: true,
-          };
-          break;
-        }
-      }
-      // Prioritize Villager NPCs (like Hazel) & Doors BEFORE Village Babies
-      if (!nearbyInteractable) {
-        const nearbyNpc = npcs.findNearbyNpc(playerPos, 3.45, playerYaw);
-        if (nearbyNpc) {
-          const isNew = !saveState.befriendedNpcs.includes(nearbyNpc.def.id);
-          nearbyInteractable = {
-            id: `npc_${nearbyNpc.def.id}`,
-            kind: 'npc',
-            label: isNew
-              ? `Meet ${nearbyNpc.def.name} (${nearbyNpc.def.role})`
-              : `Chat with ${nearbyNpc.def.name}`,
-            actionShort: `Talk to ${nearbyNpc.def.name}`,
-            description: nearbyNpc.def.role,
-            canAct: true,
-          };
-        }
-      }
-      if (!nearbyInteractable) {
-        for (const door of HOUSE_DOORS) {
-          if (Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ) <= 2.8) {
-            nearbyInteractable = {
-              id: door.id,
-              kind: 'enter_house',
-              label: `Walk onto mat to enter ${door.name}`,
-              actionShort: 'Go Inside',
-              description: door.name,
-              canAct: true,
-            };
-            break;
-          }
-        }
-      }
-      if (!nearbyInteractable) {
-        const nearbyVillageBaby = babyBunnies.findNearbyVillageBaby(playerPos, 2.55, playerYaw);
-        if (nearbyVillageBaby) {
-          nearbyInteractable = {
-            id: `village_${nearbyVillageBaby.def.id}`,
-            kind: 'village_baby',
-            label: `Say hi to ${nearbyVillageBaby.def.name}`,
-            actionShort: `Hug ${nearbyVillageBaby.def.name}`,
-            description: nearbyVillageBaby.def.personality,
-            canAct: true,
-          };
-        }
-      }
-    }
+    const resolvedNearby = resolveNearbyInteraction(readyOrderCount);
+    const nearbyInteractable: HudSnapshot['nearbyInteractable'] = resolvedNearby?.info ?? null;
 
     const trackedGoal = resolveTrackedGoal();
     if (currentInterior) {
@@ -3922,9 +5172,19 @@ export function mountBunnyburrowEngine(
         (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
         (isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0),
       builtProjects: [...saveState.builtProjects],
+      projectLevels: { ...(saveState.projectLevels ?? {}) },
+      openedLandChests: [...(saveState.openedLandChests ?? [])],
       brigadeUpgrades: { ...saveState.brigadeUpgrades },
       garden: structuredClone(saveState.garden),
       boating: structuredClone(saveState.boating),
+      fishing: structuredClone(saveState.fishing),
+      activeFishing: getActiveFishingSnapshot(),
+      fishingHotspots: fishingVisuals.getHotspotPins(),
+      canFishHere: Boolean(!fishingRuntime.active && findNearbyFishingShore()),
+      nearWaterLabel: (() => {
+        const sh = findNearbyFishingShore();
+        return sh ? sh.label : null;
+      })(),
       activeBoat: currentInterior ? null : boatsSystem.getHudState(),
       activeRiverRace: activeRiverRaceRuntime
         ? {
@@ -3955,7 +5215,7 @@ export function mountBunnyburrowEngine(
       bestTrialTimes: { ...saveState.bestTrialTimes },
       activeTrial,
       trackedGoal,
-      nearbyInteractable,
+      nearbyInteractable: fishingRuntime.active ? null : nearbyInteractable,
       isSprinting,
       isAirborne: !isGrounded,
       isPointerLocked: document.pointerLockElement === renderer.domElement,
@@ -3980,6 +5240,8 @@ export function mountBunnyburrowEngine(
       if (speedBuffTimer > 0) speedBuffTimer = Math.max(0, speedBuffTimer - dt);
       if (wishingWellCooldown > 0) wishingWellCooldown = Math.max(0, wishingWellCooldown - dt);
       if (crystalArchCooldown > 0) crystalArchCooldown = Math.max(0, crystalArchCooldown - dt);
+      if (swimRampCooldown > 0) swimRampCooldown = Math.max(0, swimRampCooldown - dt);
+      if (edgeSlideTimer > 0) edgeSlideTimer = Math.max(0, edgeSlideTimer - dt);
       for (const [actId, rem] of activityCooldowns.entries()) {
         if (rem <= dt) activityCooldowns.delete(actId);
         else activityCooldowns.set(actId, rem - dt);
@@ -4072,7 +5334,58 @@ export function mountBunnyburrowEngine(
       let horizSpeed = 0;
       let boatSeatRoll = 0;
 
-      if (activeBoat) {
+      if (playgroundRide) {
+        playgroundRide.t += dt;
+        const p = Math.min(1, playgroundRide.t / playgroundRide.duration);
+        isSwimming = false;
+        isGrounded = false;
+        verticalVel = 0;
+        if (playgroundRide.mode === 'slide') {
+          // Hop up onto the slide tower (0..0.28), zoom joyfully down the yellow slide ramp (0.28..0.85), hop off (0.85..1.0)!
+          if (p < 0.28) {
+            const u = p / 0.28;
+            playerPos.x = playgroundRide.baseX - 1.5;
+            playerPos.z = THREE.MathUtils.lerp(playgroundRide.baseZ - 1.5, playgroundRide.baseZ - 0.55, u);
+            playerPos.y = playgroundRide.baseY + 0.4 + Math.sin(u * Math.PI * 0.5) * 1.48;
+            playerYaw = 0;
+          } else if (p < 0.85) {
+            const u = (p - 0.28) / 0.57;
+            const ease = u * u;
+            playerPos.x = playgroundRide.baseX - 1.5;
+            playerPos.z = THREE.MathUtils.lerp(playgroundRide.baseZ - 0.55, playgroundRide.baseZ + 1.95, ease);
+            playerPos.y = playgroundRide.baseY + THREE.MathUtils.lerp(1.88, 0.22, ease);
+            playerYaw = 0;
+            horizSpeed = 6.5;
+          } else {
+            const u = (p - 0.85) / 0.15;
+            playerPos.x = playgroundRide.baseX - 1.5;
+            playerPos.z = THREE.MathUtils.lerp(playgroundRide.baseZ + 1.95, playgroundRide.baseZ + 2.75, u);
+            playerPos.y = playgroundRide.baseY + Math.sin(u * Math.PI) * 0.55;
+            playerYaw = 0;
+          }
+        } else {
+          // Sit right on the wooden swing seat and swing back & forth in a smooth arc!
+          const swingAng = Math.sin(playgroundRide.t * 4.4) * 0.72 * Math.sin(p * Math.PI);
+          const pivotY = playgroundRide.baseY + 2.42;
+          const pivotX = playgroundRide.baseX + 1.65;
+          const pivotZ = playgroundRide.baseZ - 1.55;
+          const chainLen = 1.62;
+          playerPos.x = pivotX;
+          playerPos.y = pivotY - Math.cos(swingAng) * chainLen + 0.08;
+          playerPos.z = pivotZ + Math.sin(swingAng) * chainLen;
+          playerYaw = 0;
+          horizSpeed = Math.abs(Math.cos(playgroundRide.t * 4.4)) * 3.5;
+        }
+        if (p >= 1) {
+          playerPos.set(
+            playgroundRide.mode === 'slide' ? playgroundRide.baseX - 1.5 : playgroundRide.baseX + 1.65,
+            getWalkableHeight(playgroundRide.baseX, playgroundRide.baseZ + 2.8),
+            playgroundRide.baseZ + 2.8,
+          );
+          isGrounded = true;
+          playgroundRide = null;
+        }
+      } else if (activeBoat) {
         isSwimming = false;
         isGrounded = !activeBoat.isAirborne;
 
@@ -4166,28 +5479,45 @@ export function mountBunnyburrowEngine(
           );
         }
 
-        _forward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
-        _right.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
-        _moveDir.set(0, 0, 0);
-        _moveDir.addScaledVector(_forward, moveForward);
-        _moveDir.addScaledVector(_right, moveRight);
-
-        // Check if bunny is in deep water (River, Pinecrest Lake, Side Channel, or Starlight Pond)
         const rqFoot = !currentInterior ? getRiverQuery(playerPos.x, playerPos.z) : null;
-        const groundCheckY = getGroundY(playerPos.x, playerPos.z, playerPos.y);
-        const inDeepPond =
-          !currentInterior &&
-          getPondOffset(playerPos.x, playerPos.z) < -0.52 &&
-          groundCheckY < RIVER_WATER_Y + 0.12 &&
-          playerPos.y <= RIVER_WATER_Y + 0.28;
-        const inDeepWater = Boolean(
-          inDeepPond ||
-            (rqFoot &&
-              rqFoot.isDeep &&
-              groundCheckY < RIVER_WATER_Y + 0.25 &&
-              playerPos.y <= RIVER_WATER_Y + 0.28),
-        );
-        isSwimming = inDeepWater;
+        if (fishingRuntime.active && !currentInterior) {
+          // Smooth over-the-shoulder aiming while standing calmly on shore with fishing rod
+          const aimTurn = -moveRight;
+          if (fishingRuntime.phase === 'ready' || fishingRuntime.phase === 'charging') {
+            if (isDragging || lookTouchId !== null) {
+              playerYaw = dampAngle(playerYaw, normalizeAngle(cameraYaw + Math.PI), 11, dt);
+            } else if (Math.abs(aimTurn) > 0.05) {
+              playerYaw = normalizeAngle(playerYaw + aimTurn * 1.85 * dt);
+              if (manualLookCooldown <= 0) {
+                targetCameraYaw = dampAngle(targetCameraYaw, playerYaw + Math.PI, 4.5, dt);
+              }
+            }
+          }
+          _moveDir.set(0, 0, 0);
+          isSwimming = false;
+        } else {
+          _forward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
+          _right.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
+          _moveDir.set(0, 0, 0);
+          _moveDir.addScaledVector(_forward, moveForward);
+          _moveDir.addScaledVector(_right, moveRight);
+
+          // Check if bunny is in deep water (River, Pinecrest Lake, Side Channel, Sunbeam Lake, or Starlight Pond)
+          const groundCheckY = getGroundY(playerPos.x, playerPos.z, playerPos.y);
+          const inDeepPond =
+            !currentInterior &&
+            getPondOffset(playerPos.x, playerPos.z) < -0.52 &&
+            groundCheckY < RIVER_WATER_Y + 0.12 &&
+            playerPos.y <= RIVER_WATER_Y + 0.28;
+          const inDeepWater = Boolean(
+            inDeepPond ||
+              (rqFoot &&
+                rqFoot.isDeep &&
+                groundCheckY < RIVER_WATER_Y + 0.25 &&
+                playerPos.y <= RIVER_WATER_Y + 0.28),
+          );
+          isSwimming = inDeepWater;
+        }
 
         if (_moveDir.lengthSq() > 0.002) {
           _moveDir.normalize();
@@ -4251,6 +5581,29 @@ export function mountBunnyburrowEngine(
           // Very light downstream drift so swimming feels fast and low-resistance in all directions!
           playerPos.x += rqFoot.tx * rqFoot.currentSpeed * 0.09 * dt;
           playerPos.z += rqFoot.tz * rqFoot.currentSpeed * 0.09 * dt;
+
+          // Swimming bunny can also launch off bidirectional river ramps and catch big air!
+          if (swimRampCooldown <= 0 && horizSpeed > 1.8) {
+            for (const ramp of RIVER_JUMP_RAMPS) {
+              if (Math.hypot(playerPos.x - ramp.x, playerPos.z - ramp.z) < 3.65) {
+                swimRampCooldown = 1.45;
+                verticalVel = 15.4;
+                isGrounded = false;
+                isSwimming = false;
+                bunnyAudio.playMushroomBounce();
+                reactiveWorld.spawnWaterRipple(playerPos.x, RIVER_WATER_Y + 0.05, playerPos.z, 2.0);
+                collectibles.spawnEffectBurst(playerPos.x, RIVER_WATER_Y + 0.8, playerPos.z, 'golden_carrot', 14);
+                awardScore(60);
+                awardXp(25, true);
+                emitToast({
+                  kind: 'xp',
+                  title: 'Splash Ramp Big Air!',
+                  subtitle: 'Wheee! Jumped right off the river ramp · +25 XP',
+                });
+                break;
+              }
+            }
+          }
         }
       }
 
@@ -4376,9 +5729,25 @@ export function mountBunnyburrowEngine(
           npcs.resolvePlayerSeparation(playerPos);
         }
 
+        // Cute hillside edge boundary: let the bunny climb slightly up the outer ridge, then playfully slide back down!
         const distFromCenter = Math.hypot(playerPos.x, playerPos.z);
-        if (distFromCenter > WORLD_PLAYABLE_RADIUS) {
-          const scale = WORLD_PLAYABLE_RADIUS / distFromCenter;
+        if (distFromCenter > WORLD_PLAYABLE_RADIUS + 2.4 && edgeSlideTimer <= 0) {
+          edgeSlideTimer = 0.62;
+          verticalVel = Math.max(verticalVel, 3.6);
+          isGrounded = false;
+          bunny.triggerLandSquash(0.22);
+          bunnyAudio.playSqueak();
+          reactiveWorld.spawnDustPuff(playerPos.x, playerPos.y, playerPos.z, 1.15);
+        }
+        if (edgeSlideTimer > 0 && distFromCenter > 0.01) {
+          const inX = -playerPos.x / distFromCenter;
+          const inZ = -playerPos.z / distFromCenter;
+          playerPos.x += inX * 11.5 * dt;
+          playerPos.z += inZ * 11.5 * dt;
+        }
+        const postSlideDist = Math.hypot(playerPos.x, playerPos.z);
+        if (postSlideDist > WORLD_PLAYABLE_RADIUS + 4.2) {
+          const scale = (WORLD_PLAYABLE_RADIUS + 4.2) / postSlideDist;
           playerPos.x *= scale;
           playerPos.z *= scale;
         }
@@ -4923,6 +6292,335 @@ export function mountBunnyburrowEngine(
         );
       }
 
+      // Fishing World Visuals & Live Cast / Bite / Tension Loop
+      fishingVisuals.group.visible = !currentInterior;
+      if (!currentInterior) {
+        fishingVisuals.update(elapsed, dt, playerPos, saveState.fishing.hasRod);
+        if (fishingRuntime.active) {
+          const rod = FISHING_RODS[saveState.fishing.equippedRod] ?? FISHING_RODS.twig_rod;
+          const bait = FISHING_BAITS[getActiveBaitForFishing()] ?? FISHING_BAITS.none;
+          fishingRuntime.castWhip = Math.max(0, fishingRuntime.castWhip - dt * 3.8);
+          fishingRuntime.submerge = Math.max(0, fishingRuntime.submerge - dt * 1.4);
+
+          fishingVisuals.setRodVisible(true);
+          fishingVisuals.setRodPose(
+            playerPos,
+            playerYaw,
+            fishingRuntime.phase === 'charging' ? fishingRuntime.charge : 0,
+            fishingRuntime.castWhip,
+            fishingRuntime.phase === 'reeling' ? fishingRuntime.reelTension : 0,
+            elapsed,
+          );
+          fishingVisuals.getRodTipWorld(_rodTipPos);
+
+          if (fishingRuntime.phase === 'ready' || fishingRuntime.phase === 'charging') {
+            if (fishingRuntime.phase === 'charging') {
+              fishingRuntime.phaseTimer += dt;
+              if (fishingRuntime.charge < 1) {
+                fishingRuntime.charge = Math.min(1, fishingRuntime.charge + dt * 0.9);
+              } else {
+                // Gentle breath near max charge so holding too long never auto-fails
+                fishingRuntime.charge = 0.96 + Math.sin(fishingRuntime.phaseTimer * 7) * 0.04;
+              }
+            }
+            const previewRatio =
+              fishingRuntime.phase === 'charging' ? fishingRuntime.charge : 0.42;
+            const previewDist = 4.2 + (rod.castMaxRange - 4.2) * previewRatio;
+            const tx = playerPos.x + Math.sin(playerYaw) * previewDist;
+            const tz = playerPos.z + Math.cos(playerYaw) * previewDist;
+            const wbAtAim = getWaterBodyAt(tx, tz);
+            const hsAtAim = wbAtAim ? fishingVisuals.findHotspotAt(tx, tz, 0.85) : null;
+            fishingRuntime.aimDistance = Number(previewDist.toFixed(1));
+            fishingRuntime.aimInWater = Boolean(wbAtAim);
+            fishingRuntime.aimInHotspot = Boolean(hsAtAim);
+            if (wbAtAim) {
+              fishingRuntime.waterBody = wbAtAim;
+            }
+            fishingVisuals.setAimPreview(
+              true,
+              _rodTipPos,
+              tx,
+              tz,
+              Boolean(wbAtAim),
+              Boolean(hsAtAim),
+              elapsed,
+            );
+            fishingVisuals.setBobberState({
+              visible: false,
+              x: tx,
+              y: RIVER_WATER_Y,
+              z: tz,
+              lineStart: _rodTipPos,
+              submerge: 0,
+              showBiteAlert: false,
+              showFishShadow: false,
+              fishShadowAngle: 0,
+              time: elapsed,
+            });
+          } else {
+            fishingVisuals.setAimPreview(false, _rodTipPos, 0, 0, false, false, elapsed);
+
+            if (fishingRuntime.phase === 'casting') {
+              fishingRuntime.phaseTimer += dt;
+              const u = Math.min(1, fishingRuntime.phaseTimer / fishingRuntime.castDuration);
+              const castDist = Math.hypot(
+                fishingRuntime.castTargetX - fishingRuntime.castStartX,
+                fishingRuntime.castTargetZ - fishingRuntime.castStartZ,
+              );
+              const peakH = Math.max(2.2, Math.min(6.2, castDist * 0.34));
+              fishingRuntime.bobberX =
+                fishingRuntime.castStartX +
+                (fishingRuntime.castTargetX - fishingRuntime.castStartX) * u;
+              fishingRuntime.bobberZ =
+                fishingRuntime.castStartZ +
+                (fishingRuntime.castTargetZ - fishingRuntime.castStartZ) * u;
+              fishingRuntime.bobberY =
+                fishingRuntime.castStartY +
+                (RIVER_WATER_Y + 0.06 - fishingRuntime.castStartY) * u +
+                Math.sin(u * Math.PI) * peakH;
+
+              fishingVisuals.setBobberState({
+                visible: true,
+                x: fishingRuntime.bobberX,
+                y: fishingRuntime.bobberY,
+                z: fishingRuntime.bobberZ,
+                lineStart: _rodTipPos,
+                submerge: 0,
+                showBiteAlert: false,
+                showFishShadow: false,
+                fishShadowAngle: 0,
+                time: elapsed,
+              });
+
+              if (u >= 1) {
+                // Forgiving landing check (center or +-0.85m along cast ray)
+                const fwdX = Math.sin(playerYaw);
+                const fwdZ = Math.cos(playerYaw);
+                const landWb =
+                  getWaterBodyAt(fishingRuntime.castTargetX, fishingRuntime.castTargetZ) ??
+                  getWaterBodyAt(
+                    fishingRuntime.castTargetX + fwdX * 0.85,
+                    fishingRuntime.castTargetZ + fwdZ * 0.85,
+                  ) ??
+                  getWaterBodyAt(
+                    fishingRuntime.castTargetX - fwdX * 0.85,
+                    fishingRuntime.castTargetZ - fwdZ * 0.85,
+                  );
+
+                if (!landWb) {
+                  bunnyAudio.playFootstep('grass');
+                  resetFishingToReady('Landed on shore — aim toward open water & cast again!');
+                  pushHudSnapshot(false);
+                } else {
+                  fishingRuntime.waterBody = landWb;
+                  const hs = fishingVisuals.findHotspotAt(
+                    fishingRuntime.castTargetX,
+                    fishingRuntime.castTargetZ,
+                    0.95,
+                  );
+                  fishingRuntime.inHotspot = Boolean(hs);
+                  fishingRuntime.hotspotId = hs?.id ?? null;
+                  fishingRuntime.bobberX = fishingRuntime.castTargetX;
+                  fishingRuntime.bobberY = RIVER_WATER_Y + 0.05;
+                  fishingRuntime.bobberZ = fishingRuntime.castTargetZ;
+                  fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, Boolean(hs));
+                  bunnyAudio.playFishSplash(Boolean(hs));
+                  fishingRuntime.phase = 'waiting';
+                  fishingRuntime.phaseTimer = 0;
+                  fishingRuntime.nibblesLeft = 1 + Math.floor(Math.random() * 2); // 1 or 2 gentle nibbles before bite
+                  const speedUp = bait.biteSpeedMult * (hs ? 1.18 : 1.0);
+                  fishingRuntime.nextNibbleIn = (1.15 + Math.random() * 1.15) / speedUp;
+                  fishingRuntime.statusMessage = hs
+                    ? 'Hotspot cast! Watch the bobber closely...'
+                    : `Bobber floating in ${WATER_BODY_LABELS[landWb]}... wait for a bite!`;
+                  pushHudSnapshot(false);
+                }
+              }
+            } else if (fishingRuntime.phase === 'waiting') {
+              fishingRuntime.phaseTimer += dt;
+              fishingRuntime.nextNibbleIn -= dt;
+              fishingRuntime.fishShadowAngle += dt * 1.5;
+              if (fishingRuntime.nextNibbleIn <= 0) {
+                if (fishingRuntime.nibblesLeft > 0) {
+                  fishingRuntime.nibblesLeft -= 1;
+                  fishingRuntime.nibblePulse += 1;
+                  fishingRuntime.submerge = 0.55;
+                  const speedUp = bait.biteSpeedMult * (fishingRuntime.inHotspot ? 1.15 : 1.0);
+                  fishingRuntime.nextNibbleIn = (0.95 + Math.random() * 0.95) / speedUp;
+                  fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, false);
+                  bunnyAudio.playFishNibble();
+                  fishingRuntime.statusMessage = 'Nibble... get ready!';
+                  pushHudSnapshot(false);
+                } else {
+                  // REAL BITE!
+                  fishingRuntime.phase = 'bite';
+                  fishingRuntime.phaseTimer = 0;
+                  fishingRuntime.biteWindow = isTouchPlayer ? 2.25 : 1.75;
+                  fishingRuntime.submerge = 1.0;
+                  fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, true);
+                  bunnyAudio.playFishBite();
+                  fishingRuntime.statusMessage = 'BITE! Tap Reel / Space NOW!';
+                  pushHudSnapshot(false);
+                }
+              }
+              fishingVisuals.setBobberState({
+                visible: true,
+                x: fishingRuntime.bobberX,
+                y: RIVER_WATER_Y + 0.05 + Math.sin(elapsed * 3.4) * 0.03,
+                z: fishingRuntime.bobberZ,
+                lineStart: _rodTipPos,
+                submerge: fishingRuntime.submerge,
+                showBiteAlert: false,
+                showFishShadow: fishingRuntime.nibblesLeft === 0 || fishingRuntime.submerge > 0.1,
+                fishShadowAngle: fishingRuntime.fishShadowAngle,
+                time: elapsed,
+              });
+            } else if (fishingRuntime.phase === 'bite') {
+              fishingRuntime.phaseTimer += dt;
+              fishingRuntime.fishShadowAngle += dt * 4.5;
+              fishingVisuals.setBobberState({
+                visible: true,
+                x: fishingRuntime.bobberX + Math.sin(elapsed * 26) * 0.08,
+                y: RIVER_WATER_Y + 0.02,
+                z: fishingRuntime.bobberZ + Math.cos(elapsed * 24) * 0.08,
+                lineStart: _rodTipPos,
+                submerge: 0.92,
+                showBiteAlert: true,
+                showFishShadow: true,
+                fishShadowAngle: fishingRuntime.fishShadowAngle,
+                time: elapsed,
+              });
+              if (fishingRuntime.phaseTimer >= fishingRuntime.biteWindow) {
+                bunnyAudio.playFishEscape();
+                resetFishingToReady('It got away! Cast again for another bite.');
+                pushHudSnapshot(false);
+              }
+            } else if (fishingRuntime.phase === 'reeling') {
+              fishingRuntime.phaseTimer += dt;
+              fishingRuntime.thrashTimer -= dt;
+              if (fishingRuntime.thrashTimer <= 0) {
+                fishingRuntime.fishThrashing = !fishingRuntime.fishThrashing;
+                fishingRuntime.thrashTimer = fishingRuntime.fishThrashing
+                  ? 0.65 + Math.random() * 0.55
+                  : 1.35 + Math.random() * 0.85;
+                if (fishingRuntime.fishThrashing) {
+                  fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, false);
+                  fishingRuntime.statusMessage = 'Fish is splashing! Ease off briefly if tension turns red!';
+                } else {
+                  fishingRuntime.statusMessage = 'Fish tired out — hold to reel it in!';
+                }
+              }
+
+              const fight = fishingRuntime.hookedFightStrength;
+              if (fishingRuntime.actionHeld) {
+                const pullRate =
+                  (fishingRuntime.fishThrashing ? 0.17 : 0.36) * (0.92 + rod.tensionEase * 0.12);
+                fishingRuntime.reelProgress = Math.min(1, fishingRuntime.reelProgress + pullRate * dt);
+                const tensionRate =
+                  ((fishingRuntime.fishThrashing ? 0.54 : 0.2) * (0.65 + fight * 0.5)) /
+                  rod.tensionEase;
+                fishingRuntime.reelTension = Math.min(1, fishingRuntime.reelTension + tensionRate * dt);
+                fishingRuntime.reelTickCooldown -= dt;
+                if (fishingRuntime.reelTickCooldown <= 0) {
+                  bunnyAudio.playFishReelTick(fishingRuntime.reelTension);
+                  fishingRuntime.reelTickCooldown = 0.12;
+                }
+              } else {
+                fishingRuntime.reelTension = Math.max(
+                  0,
+                  fishingRuntime.reelTension - dt * (0.62 * rod.tensionEase),
+                );
+                if (fishingRuntime.fishThrashing) {
+                  fishingRuntime.reelProgress = Math.max(0.02, fishingRuntime.reelProgress - dt * 0.04);
+                }
+              }
+
+              if (fishingRuntime.reelTension >= 0.97) {
+                fishingRuntime.overTensionTimer += dt;
+                if (fishingRuntime.overTensionTimer >= 0.88) {
+                  bunnyAudio.playFishEscape();
+                  resetFishingToReady('Line snapped! Release briefly when tension hits red.');
+                  pushHudSnapshot(false);
+                }
+              } else {
+                fishingRuntime.overTensionTimer = Math.max(0, fishingRuntime.overTensionTimer - dt * 2.0);
+              }
+
+              // Glide bobber & fighting fish shadow smoothly toward the shoreline as reelProgress grows
+              const shoreStopX = playerPos.x + Math.sin(playerYaw) * 2.4;
+              const shoreStopZ = playerPos.z + Math.cos(playerYaw) * 2.4;
+              const pullT = fishingRuntime.reelProgress;
+              const wiggle = fishingRuntime.fishThrashing ? Math.sin(elapsed * 22) * 0.45 : Math.sin(elapsed * 7) * 0.16;
+              const perpX = Math.cos(playerYaw);
+              const perpZ = -Math.sin(playerYaw);
+              fishingRuntime.bobberX =
+                fishingRuntime.castTargetX + (shoreStopX - fishingRuntime.castTargetX) * pullT + perpX * wiggle;
+              fishingRuntime.bobberZ =
+                fishingRuntime.castTargetZ + (shoreStopZ - fishingRuntime.castTargetZ) * pullT + perpZ * wiggle;
+              fishingRuntime.fishShadowAngle += dt * (fishingRuntime.fishThrashing ? 7.5 : 3.2);
+
+              fishingVisuals.setBobberState({
+                visible: true,
+                x: fishingRuntime.bobberX,
+                y: RIVER_WATER_Y + 0.02,
+                z: fishingRuntime.bobberZ,
+                lineStart: _rodTipPos,
+                submerge: fishingRuntime.fishThrashing ? 0.72 : 0.38,
+                showBiteAlert: false,
+                showFishShadow: true,
+                fishShadowAngle: fishingRuntime.fishShadowAngle,
+                time: elapsed,
+              });
+
+              if (fishingRuntime.reelProgress >= 1 && fishingRuntime.hookedPreviewCatch) {
+                // LANDED THE CATCH!
+                const caught = fishingRuntime.hookedPreviewCatch;
+                const usedBait = getActiveBaitForFishing();
+                if (usedBait !== 'none') {
+                  const left = Math.max(0, (saveState.fishing.baitCounts[usedBait] ?? 0) - 1);
+                  saveState.fishing.baitCounts[usedBait] = left;
+                  if (left <= 0) {
+                    saveState.fishing.selectedBait = 'none';
+                  }
+                }
+                if (fishingRuntime.inHotspot && fishingRuntime.hotspotId) {
+                  fishingVisuals.relocateHotspot(fishingRuntime.hotspotId);
+                }
+                fishingRuntime.pendingCatch = caught;
+                fishingRuntime.phase = 'caught';
+                fishingRuntime.actionHeld = false;
+                fishingRuntime.statusMessage = `Landed ${caught.name}!`;
+                fishingVisuals.triggerSplash(fishingRuntime.bobberX, fishingRuntime.bobberZ, true);
+                collectibles.spawnEffectBurst(
+                  playerPos.x + Math.sin(playerYaw) * 1.4,
+                  playerPos.y + 1.1,
+                  playerPos.z + Math.cos(playerYaw) * 1.4,
+                  caught.rarity === 'legendary' || caught.rarity === 'epic' ? 'golden_carrot' : 'clover',
+                  16,
+                );
+                bunnyAudio.playFishCatch(caught.rarity, caught.speciesId === 'squeaky_duck');
+                fishingVisuals.setBobberState({
+                  visible: false,
+                  x: 0,
+                  y: RIVER_WATER_Y,
+                  z: 0,
+                  lineStart: _rodTipPos,
+                  submerge: 0,
+                  showBiteAlert: false,
+                  showFishShadow: false,
+                  fishShadowAngle: 0,
+                  time: elapsed,
+                });
+                pushHudSnapshot(false);
+              }
+            }
+          }
+        } else {
+          fishingVisuals.setRodVisible(false);
+          fishingVisuals.setAimPreview(false, _rodTipPos, 0, 0, false, false, elapsed);
+        }
+      }
+
       materials.setTime(elapsed);
       worldEnv.update(elapsed, dt, horizSpeed, (bx, by, bz) => {
         if (!currentInterior) {
@@ -5049,11 +6747,15 @@ export function mountBunnyburrowEngine(
     }
     riverWorld.syncState(saveState.boating.completedRingTrails, saveState.boating.openedChests);
     boatsSystem.applyCustomization(saveState.boating, saveState.rescuedBabies.length);
+    exitFishingMode();
+    fishingVisuals.setRodStyle(saveState.fishing.equippedRod);
+    fishingVisuals.syncFreeRodStands(saveState.fishing.hasRod);
 
     collectibles.markCollected(saveState.collectedIds);
     babyBunnies.syncRescued(saveState.rescuedBabies);
     costumeBubbles.syncUnlocked(new Set(saveState.unlockedCostumes));
-    villageProjects.syncBuilt(saveState.builtProjects);
+    villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+    worldEnv.setOpenedLandChests(saveState.openedLandChests);
     burrowGarden.syncState(saveState.garden, Date.now());
     worldEvents.cancelHideAndSeek();
     reactiveWorld.resetCrates();
@@ -5174,7 +6876,8 @@ export function mountBunnyburrowEngine(
       if (!def || !canAffordCost(def.cost)) return false;
       spendCost(def.cost);
       saveState.builtProjects = [...saveState.builtProjects, projectId];
-      villageProjects.syncBuilt(saveState.builtProjects);
+      saveState.projectLevels = { ...(saveState.projectLevels ?? {}), [projectId]: 1 };
+      villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
       villageProjects.playBuildCelebration(projectId);
       bunnyAudio.playRescueChime();
       if (!currentInterior) {
@@ -5201,6 +6904,44 @@ export function mountBunnyburrowEngine(
           ? `Built ${def.name}! · Level ${saveState.level}!`
           : `Built ${def.name}!`,
         subtitle: `${def.perkLabel} (+${def.xpReward} XP · +${def.scoreReward} pts)`,
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    upgradeVillageProject: (projectId: VillageProjectId) => {
+      if (!saveState.builtProjects.includes(projectId)) return false;
+      const def = VILLAGE_PROJECTS.find((p) => p.id === projectId);
+      if (!def) return false;
+      const curLvl = Math.max(1, saveState.projectLevels?.[projectId] ?? 1);
+      if (curLvl >= MAX_PROJECT_LEVEL) return false;
+      const nextLvl = curLvl + 1;
+      const upgCost = getProjectUpgradeCost(def, nextLvl);
+      if (!canAffordCost(upgCost)) return false;
+      spendCost(upgCost);
+      saveState.projectLevels = { ...(saveState.projectLevels ?? {}), [projectId]: nextLvl };
+      villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+      villageProjects.playBuildCelebration(projectId);
+      bunnyAudio.playLevelUp();
+      if (!currentInterior) {
+        collectibles.spawnEffectBurst(
+          def.x,
+          getTerrainHeight(def.x, def.z) + 2.0,
+          def.z,
+          'golden_carrot',
+          26,
+        );
+      }
+      const upgXp = Math.round(def.xpReward * (nextLvl === 2 ? 0.8 : 1.15));
+      const upgScore = Math.round(def.scoreReward * (nextLvl === 2 ? 0.8 : 1.15));
+      awardScore(upgScore);
+      const leveledUp = awardXp(upgXp, true);
+      emitToast({
+        kind: 'quest',
+        title: leveledUp
+          ? `Upgraded ${def.name} to Lv ${nextLvl}! · Level ${saveState.level}!`
+          : `Upgraded ${def.name} to Lv ${nextLvl}!`,
+        subtitle: `New ${nextLvl === 2 ? 'Lantern & Blossom' : 'Grand Starlight Crown'} decor added! (+${upgXp} XP)`,
       });
       persistProgress(true);
       pushHudSnapshot(false);
@@ -5310,6 +7051,87 @@ export function mountBunnyburrowEngine(
     },
     startPieFerry,
     startRiverRace,
+    enterFishingMode,
+    exitFishingMode,
+    setFishingActionPressed,
+    resolveFishingCatch,
+    claimFreeTwigRod: () => claimFreeTwigRod(false),
+    buyFishingRod: (rodId: FishingRodId) => {
+      const def = FISHING_RODS[rodId];
+      if (!def) return false;
+      if (rodId === 'twig_rod') {
+        return claimFreeTwigRod(false);
+      }
+      if (saveState.fishing.unlockedRods.includes(rodId)) {
+        saveState.fishing.hasRod = true;
+        saveState.fishing.equippedRod = rodId;
+        fishingVisuals.setRodStyle(rodId);
+        fishingVisuals.syncFreeRodStands(true);
+        bunnyAudio.playInteract();
+        persistProgress(true);
+        pushHudSnapshot(false);
+        return true;
+      }
+      if (saveState.carrots < def.costCarrots) return false;
+      saveState.carrots -= def.costCarrots;
+      saveState.fishing.hasRod = true;
+      saveState.fishing.unlockedRods.push(rodId);
+      saveState.fishing.equippedRod = rodId;
+      fishingVisuals.setRodStyle(rodId);
+      fishingVisuals.syncFreeRodStands(true);
+      bunnyAudio.playUnlock();
+      emitToast({
+        kind: 'fish',
+        title: `Equipped ${def.name}!`,
+        subtitle: def.tagline,
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    equipFishingRod: (rodId: FishingRodId) => {
+      if (!saveState.fishing.unlockedRods.includes(rodId)) return false;
+      saveState.fishing.hasRod = true;
+      saveState.fishing.equippedRod = rodId;
+      fishingVisuals.setRodStyle(rodId);
+      bunnyAudio.playInteract();
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    buyFishingBait: (baitId: FishingBaitId) => {
+      const def = FISHING_BAITS[baitId];
+      if (!def || baitId === 'none') return false;
+      if (saveState.carrots < def.packCostCarrots) return false;
+      saveState.carrots -= def.packCostCarrots;
+      saveState.fishing.baitCounts[baitId] = (saveState.fishing.baitCounts[baitId] ?? 0) + def.packSize;
+      saveState.fishing.selectedBait = baitId;
+      bunnyAudio.playCarrotCollect();
+      emitToast({
+        kind: 'fish',
+        title: `Bought ${def.name} x${def.packSize}!`,
+        subtitle: 'Auto-equipped on your fishing line.',
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return true;
+    },
+    selectFishingBait: (baitId: FishingBaitId) => {
+      if (baitId !== 'none' && (saveState.fishing.baitCounts[baitId] ?? 0) <= 0) {
+        return false;
+      }
+      saveState.fishing.selectedBait = baitId;
+      bunnyAudio.playInteract();
+      persistProgress(false);
+      pushHudSnapshot(false);
+      return true;
+    },
+    markFishingTutorialSeen: () => {
+      if (saveState.fishing.tutorialSeen) return;
+      saveState.fishing.tutorialSeen = true;
+      persistProgress(false);
+      pushHudSnapshot(false);
+    },
     startHideAndSeek: () => {
       const started = worldEvents.startHideAndSeek(saveState.rescuedBabies);
       if (!started) return false;
@@ -5419,6 +7241,7 @@ export function mountBunnyburrowEngine(
       villageProjects.dispose();
       burrowGarden.dispose();
       boatsSystem.dispose();
+      fishingVisuals.dispose();
       riverWorld.dispose();
       worldEvents.dispose();
       collectibles.dispose();

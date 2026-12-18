@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BunnyRig, createBunnyRig } from './bunnyModel';
 import { NpcDef, NpcMapPosition } from './types';
-import { NPCS, getWalkableHeight } from './worldData';
+import { NPCS, WORLD_LAYOUT, getWalkableHeight } from './worldData';
 
 interface RuntimeNpc {
   def: NpcDef;
@@ -122,6 +122,7 @@ export function createNpcSystem(
     const labelSprite = new THREE.Sprite(labelMat);
     labelSprite.position.set(0, 2.08, 0);
     labelSprite.scale.set(2.25, 0.65, 1);
+    labelSprite.renderOrder = 25;
     labelSprite.visible = false;
     rig.root.add(labelSprite);
 
@@ -187,6 +188,26 @@ export function createNpcSystem(
               const targetYaw = Math.atan2(dx, dz);
               npc.yaw = dampAngle(npc.yaw, targetYaw, 6.5, dt);
             }
+          }
+        }
+      }
+
+      // Prevent NPCs from clipping or standing halfway inside cottages, stalls, or rocks
+      const npcRadius = 0.68;
+      for (let ci = 0; ci < WORLD_LAYOUT.colliders.length; ci++) {
+        const col = WORLD_LAYOUT.colliders[ci];
+        const cdx = npc.x - col.x;
+        const cdz = npc.z - col.z;
+        const minDist = col.radius + npcRadius;
+        const distSq = cdx * cdx + cdz * cdz;
+        if (distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq);
+          if (dist < 0.001) {
+            npc.x += minDist;
+          } else {
+            const push = (minDist - dist) / dist;
+            npc.x += cdx * push;
+            npc.z += cdz * push;
           }
         }
       }

@@ -15,6 +15,11 @@ import {
   RIVER_JUMP_RAMPS,
   RIVER_WATER_Y,
   SCATTERED_SHORE_BOATS,
+  SUNBEAM_CREEK_END,
+  SUNBEAM_CREEK_HALF_WIDTH,
+  SUNBEAM_CREEK_START,
+  SUNBEAM_LAKE_CENTER,
+  SUNBEAM_LAKE_RADIUS,
 } from './riverData';
 import {
   ActiveBoatHudState,
@@ -39,6 +44,9 @@ export interface BoatInstance {
   garlandGroup: THREE.Group;
   lanternGroup: THREE.Group;
   umbrellaGroup: THREE.Group;
+  pinwheelGroup: THREE.Group;
+  pinwheelBlades: THREE.Group;
+  bubblesGroup: THREE.Group;
   paddleLeft?: THREE.Group;
   paddleRight?: THREE.Group;
   propeller?: THREE.Group;
@@ -52,9 +60,12 @@ export interface BoatInstance {
   vz: number;
   vy: number;
   yaw: number;
+  yawVel: number;
   roll: number;
   pitch: number;
   spinWobble: number;
+  paddlePhase: number;
+  bankBumpCooldown: number;
   isAirborne: boolean;
   jumpPeakHeight: number;
   jumpRampName: string | null;
@@ -699,6 +710,39 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
     umbrellaGroup.add(uPole, uTop, uTrim);
     visualGroup.add(umbrellaGroup);
 
+    // Decoration 4: Breezy Bow Pinwheel
+    const pinwheelGroup = new THREE.Group();
+    pinwheelGroup.position.set(0, 0.56, type === 'walnut' ? 1.05 : 1.42);
+    const pwStick = new THREE.Mesh(lanternPoleGeo, mastWoodMat);
+    pwStick.position.y = 0.34;
+    const pinwheelBlades = new THREE.Group();
+    pinwheelBlades.position.set(0, 0.66, 0.06);
+    const pwColors = [garlandPinkMat, garlandGoldMat, carrotGreenMat, umbrellaMat];
+    for (let b = 0; b < 4; b++) {
+      const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.34, 0.03)), pwColors[b]);
+      const a = (b / 4) * Math.PI * 2;
+      blade.position.set(Math.sin(a) * 0.16, Math.cos(a) * 0.16, 0);
+      blade.rotation.z = -a + 0.35;
+      pinwheelBlades.add(blade);
+    }
+    const pwHub = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.06, 8, 6)), brassMat);
+    pinwheelBlades.add(pwHub);
+    pinwheelGroup.add(pwStick, pinwheelBlades);
+    visualGroup.add(pinwheelGroup);
+
+    // Decoration 5: Iridescent Bubble Trail Ring
+    const bubblesGroup = new THREE.Group();
+    bubblesGroup.position.set(0, 0.64, type === 'walnut' ? -1.16 : -1.58);
+    const bWand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.24, 0.035, 8, 16)), brassMat);
+    bWand.position.y = 0.35;
+    bubblesGroup.add(bWand);
+    for (let bi = 0; bi < 4; bi++) {
+      const bub = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11 + (bi % 2) * 0.05, 10, 8)), glassWindshieldMat);
+      bub.position.set((bi - 1.5) * 0.22, 0.45 + bi * 0.18, -0.35 - bi * 0.35);
+      bubblesGroup.add(bub);
+    }
+    visualGroup.add(bubblesGroup);
+
     group.add(root);
 
     const inst: BoatInstance = {
@@ -714,6 +758,9 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       garlandGroup,
       lanternGroup,
       umbrellaGroup,
+      pinwheelGroup,
+      pinwheelBlades,
+      bubblesGroup,
       paddleLeft,
       paddleRight,
       propeller,
@@ -727,9 +774,12 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       vz: 0,
       vy: 0,
       yaw,
+      yawVel: 0,
       roll: 0,
       pitch: 0,
       spinWobble: 0,
+      paddlePhase: 0,
+      bankBumpCooldown: 0,
       isAirborne: false,
       jumpPeakHeight: 0,
       jumpRampName: null,
@@ -778,6 +828,8 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
     inst.garlandGroup.visible = decor === 'garland';
     inst.lanternGroup.visible = decor === 'lantern';
     inst.umbrellaGroup.visible = decor === 'umbrella';
+    inst.pinwheelGroup.visible = decor === 'pinwheel';
+    inst.bubblesGroup.visible = decor === 'bubbles';
 
     if (inst.passengerGroup) {
       const seats = Math.min(3, rescuedBabiesCount);
@@ -930,6 +982,16 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         canExit: true,
         landX: PINECREST_LAKE_CENTER.x + Math.cos(ang) * (PINECREST_LAKE_RADIUS + 2.0),
         landZ: PINECREST_LAKE_CENTER.z + Math.sin(ang) * (PINECREST_LAKE_RADIUS + 2.0),
+      };
+    }
+    // Check if near Sunbeam Mirror Lake shore
+    const dSunbeam = Math.hypot(boat.x - SUNBEAM_LAKE_CENTER.x, boat.z - SUNBEAM_LAKE_CENTER.z);
+    if (dSunbeam < SUNBEAM_LAKE_RADIUS + 3.2 && dSunbeam > SUNBEAM_LAKE_RADIUS - 4.8) {
+      const ang = Math.atan2(boat.z - SUNBEAM_LAKE_CENTER.z, boat.x - SUNBEAM_LAKE_CENTER.x);
+      return {
+        canExit: true,
+        landX: SUNBEAM_LAKE_CENTER.x + Math.cos(ang) * (SUNBEAM_LAKE_RADIUS + 2.2),
+        landZ: SUNBEAM_LAKE_CENTER.z + Math.sin(ang) * (SUNBEAM_LAKE_RADIUS + 2.2),
       };
     }
     // Check if near either riverbank along the river spline
@@ -1173,57 +1235,58 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       }
     }
 
-    // Active Driven Boat Physics (Crisp keel-grip steering + anti-stuck bank gliding!)
+    // Active Driven Boat Physics (Smooth agile carving + silky zero-hemorrhage bank gliding!)
     if (activeBoat) {
       const b = activeBoat;
       const spec = BOAT_CATALOG[b.type];
       if (b.lastJumpCooldown > 0) b.lastJumpCooldown = Math.max(0, b.lastJumpCooldown - dt);
+      if (b.bankBumpCooldown > 0) b.bankBumpCooldown = Math.max(0, b.bankBumpCooldown - dt);
 
       const rq = getRiverQuery(b.x, b.z);
       const isBoosting = input.boost && spec.hasBoost && b.boostCharge > 0.05;
       if (isBoosting) {
-        b.boostCharge = Math.max(0, b.boostCharge - dt * 0.32);
+        b.boostCharge = Math.max(0, b.boostCharge - dt * 0.3);
       } else {
-        b.boostCharge = Math.min(1, b.boostCharge + dt * 0.3);
+        b.boostCharge = Math.min(1, b.boostCharge + dt * 0.34);
       }
 
-      // Responsive direct turning (full control even at low speed or reversing!)
-      const turnEffort = input.turn * (spec.turnRate * 1.18) * (b.isAirborne ? 0.5 : 1.0);
-      b.yaw += turnEffort * dt;
+      // Silky-smooth, rock-steady agile steering (effortless carving, zero twitchiness!)
+      const targetYawVel = input.turn * spec.turnRate * (b.isAirborne ? 0.55 : 1.05);
+      b.yawVel = THREE.MathUtils.damp(b.yawVel, targetYawVel, 16, dt);
+      b.yaw += b.yawVel * dt;
+
       const fwdX = Math.sin(b.yaw);
       const fwdZ = Math.cos(b.yaw);
       const rightX = Math.cos(b.yaw);
       const rightZ = -Math.sin(b.yaw);
 
-      // Drive thrust + strong keel grip (carves smoothly where the bow points — zero ice-skating!)
+      // Drive thrust + crisp keel grip (tracks cleanly where you steer without fishtailing!)
       const topSpeed = isBoosting ? spec.boostSpeed : spec.maxSpeed;
       const forwardAccel = input.forward >= 0 ? spec.acceleration * 1.18 : spec.acceleration * 0.95;
       const thrust = input.forward * forwardAccel;
-      const boostBonus = isBoosting ? spec.acceleration * 1.15 : 0;
+      const boostBonus = isBoosting ? spec.acceleration * 1.12 : 0;
 
       if (!b.isAirborne) {
-        // Decompose velocity into forward & sideways slip, strongly damp sideways slip!
         const vFwd = b.vx * fwdX + b.vz * fwdZ;
         const vSide = b.vx * rightX + b.vz * rightZ;
         const newVFwd = vFwd + (thrust + boostBonus) * dt;
-        const dampedVSide = vSide * Math.exp(-dt * 8.2);
+        // Strong lateral keel grip eliminates sloppy drifting and wobbly steering
+        const dampedVSide = vSide * Math.exp(-dt * 14.0);
 
         b.vx = fwdX * newVFwd + rightX * dampedVSide;
         b.vz = fwdZ * newVFwd + rightZ * dampedVSide;
 
-        // Gentle, playable downstream current (helps you zip downstream without ever fighting steering!)
-        const currentPush = rq.currentSpeed * (rq.inRapids ? 0.34 : 0.22);
-        b.vx += rq.tx * currentPush * dt * 1.65;
-        b.vz += rq.tz * currentPush * dt * 1.65;
+        // Subtle friendly current that never fights the player's steering
+        const currentPush = rq.currentSpeed * (rq.inRapids ? 0.18 : 0.1);
+        b.vx += rq.tx * currentPush * dt * 1.2;
+        b.vz += rq.tz * currentPush * dt * 1.2;
 
-        // Crisp water drag so releasing throttle stops cleanly
-        const drag = Math.exp(-dt * (Math.abs(input.forward) < 0.05 && !isBoosting ? 3.2 : 1.5));
+        const drag = Math.exp(-dt * (Math.abs(input.forward) < 0.05 && !isBoosting ? 3.2 : 1.35));
         b.vx *= drag;
         b.vz *= drag;
 
-        // Soft speed cap (with extra downstream flow bonus!)
         const curSpd = Math.hypot(b.vx, b.vz);
-        const cap = topSpeed + rq.currentSpeed * 0.35;
+        const cap = topSpeed + rq.currentSpeed * 0.25;
         if (curSpd > cap) {
           const s = cap / curSpd;
           b.vx *= s;
@@ -1235,84 +1298,180 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       b.x += b.vx * dt;
       b.z += b.vz * dt;
 
-      // Smooth anti-stuck bank & island gliding (auto-deflects nose along open water!)
+      // Unified smooth water containment across River + Pinecrest Lake + Starlight Pond + Side Channel + Sunbeam Mirror Lake + Sunbeam Creek
+      // Proactive soft shoreline cushion curves the boat around banks & islands — NEVER stops dead in your tracks!
       const nextQ = getRiverQuery(b.x, b.z);
       let bumpedBank = false;
-      const inPond = Math.hypot(b.x - POND_CENTER.x, b.z - POND_CENTER.z) < POND_RADIUS - 0.8;
-      const inPondIsland = Math.hypot(b.x - POND_CENTER.x, b.z - POND_CENTER.z) < POND_ISLAND_RADIUS + 1.4;
+      const dPond = Math.hypot(b.x - POND_CENTER.x, b.z - POND_CENTER.z);
       const dLake = Math.hypot(b.x - PINECREST_LAKE_CENTER.x, b.z - PINECREST_LAKE_CENTER.z);
-      const inLakeWater = dLake < PINECREST_LAKE_RADIUS - 1.2;
+      const dSunbeam = Math.hypot(b.x - SUNBEAM_LAKE_CENTER.x, b.z - SUNBEAM_LAKE_CENTER.z);
 
-      // Check Pond Side Channel allowance
       const cdx = POND_CHANNEL_END.x - POND_CHANNEL_START.x;
       const cdz = POND_CHANNEL_END.z - POND_CHANNEL_START.z;
       const ct = Math.max(
         0,
         Math.min(1, ((b.x - POND_CHANNEL_START.x) * cdx + (b.z - POND_CHANNEL_START.z) * cdz) / (cdx * cdx + cdz * cdz)),
       );
-      const distSideChan = Math.hypot(b.x - (POND_CHANNEL_START.x + cdx * ct), b.z - (POND_CHANNEL_START.z + cdz * ct));
-      const inSideChan = distSideChan < POND_CHANNEL_HALF_WIDTH - 0.8;
+      const sideChanCx = POND_CHANNEL_START.x + cdx * ct;
+      const sideChanCz = POND_CHANNEL_START.z + cdz * ct;
+      const distSideChan = Math.hypot(b.x - sideChanCx, b.z - sideChanCz);
 
-      // Smoothly glide around River Island (zero wedging!)
+      const scdx = SUNBEAM_CREEK_END.x - SUNBEAM_CREEK_START.x;
+      const scdz = SUNBEAM_CREEK_END.z - SUNBEAM_CREEK_START.z;
+      const sct = Math.max(
+        0,
+        Math.min(1, ((b.x - SUNBEAM_CREEK_START.x) * scdx + (b.z - SUNBEAM_CREEK_START.z) * scdz) / (scdx * scdx + scdz * scdz)),
+      );
+      const sunCreekCx = SUNBEAM_CREEK_START.x + scdx * sct;
+      const sunCreekCz = SUNBEAM_CREEK_START.z + scdz * sct;
+      const distSunCreek = Math.hypot(b.x - sunCreekCx, b.z - sunCreekCz);
+      const sunCreekLen = Math.hypot(scdx, scdz) || 1;
+
+      // Signed clearance inside each connected navigable body (> 0 means safely inside water)
+      const riverMaxOff = Math.max(2.6, nextQ.halfWidth - 0.85);
+      const riverClearance = riverMaxOff - Math.abs(nextQ.signedDist);
+      const lakeClearance = PINECREST_LAKE_RADIUS - 0.9 - dLake;
+      const sunbeamClearance = SUNBEAM_LAKE_RADIUS - 0.9 - dSunbeam;
+      const pondClearance = POND_RADIUS - 0.85 - dPond;
+      const sideChanClearance = POND_CHANNEL_HALF_WIDTH - 0.65 - distSideChan;
+      const sunCreekClearance = SUNBEAM_CREEK_HALF_WIDTH - 0.6 - distSunCreek;
+      const bestWaterClearance = Math.max(
+        riverClearance,
+        lakeClearance,
+        sunbeamClearance,
+        pondClearance,
+        sideChanClearance,
+        sunCreekClearance,
+      );
+
+      // Helper: softly glide boat tangent around an island or shoreline without losing momentum!
+      const applySoftGlideDeflect = (
+        outX: number,
+        outZ: number,
+        tangentX: number,
+        tangentZ: number,
+        clearance: number,
+        cushionDist: number,
+      ) => {
+        if (clearance >= cushionDist) return;
+        const speedBefore = Math.hypot(b.vx, b.vz);
+        const dirSign =
+          (b.vx * tangentX + b.vz * tangentZ) !== 0
+            ? b.vx * tangentX + b.vz * tangentZ >= 0
+              ? 1
+              : -1
+            : fwdX * tangentX + fwdZ * tangentZ >= 0
+              ? 1
+              : -1;
+        const tx = tangentX * dirSign;
+        const tz = tangentZ * dirSign;
+
+        // Soft proactive cushion zone (0 .. cushionDist): gently guides bow & velocity around the obstacle!
+        const cushionT = 1 - Math.max(0, clearance) / cushionDist;
+        const vIntoEdge = -(b.vx * outX + b.vz * outZ);
+        if (vIntoEdge > 0 && speedBefore > 0.4) {
+          // Redirect inward velocity smoothly into tangential flow around the obstacle/bank
+          const redirect = Math.min(1, cushionT * cushionT * 0.85 + (clearance < 0 ? 1 : 0));
+          b.vx += (outX * vIntoEdge + tx * vIntoEdge * 0.52) * redirect * Math.min(1, dt * 11);
+          b.vz += (outZ * vIntoEdge + tz * vIntoEdge * 0.52) * redirect * Math.min(1, dt * 11);
+        }
+
+        // Smooth bow auto-deflection when approaching edge at an angle so you curve around effortlessly!
+        const noseIntoEdge = -(fwdX * outX + fwdZ * outZ);
+        if (input.forward > 0.08 && noseIntoEdge > 0.14) {
+          const targetYaw = Math.atan2(tx, tz);
+          let diff = targetYaw - b.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const steerHelp = (1.6 + cushionT * 2.4) * (Math.abs(input.turn) < 0.25 ? 1.0 : 0.42);
+          b.yaw += THREE.MathUtils.clamp(diff, -steerHelp * dt, steerHelp * dt);
+        }
+
+        // Hard boundary safety (only if actually past water edge) — preserves 98.5% tangential speed!
+        if (clearance < 0) {
+          const pen = -clearance;
+          const smoothStep = Math.min(pen, Math.max(0.1, pen * Math.min(1, dt * 20)));
+          b.x += outX * smoothStep;
+          b.z += outZ * smoothStep;
+
+          const vTowardWater = b.vx * outX + b.vz * outZ;
+          if (vTowardWater < 0) {
+            b.vx -= outX * vTowardWater * 1.02;
+            b.vz -= outZ * vTowardWater * 1.02;
+            // Convert redirected energy into smooth tangential glide (zero abrupt stopping!)
+            const newSpd = Math.hypot(b.vx, b.vz);
+            const desiredGlide = Math.min(speedBefore * 0.985, Math.max(newSpd, speedBefore * 0.82));
+            if (desiredGlide > newSpd && speedBefore > 0.8) {
+              b.vx = tx * desiredGlide;
+              b.vz = tz * desiredGlide;
+            }
+          }
+          if (pen > 0.28 && vTowardWater < -2.6) {
+            bumpedBank = true;
+          }
+        }
+      };
+
+      // 1) Silky cushion glide around River Island (never snags!)
       const dIsl = Math.hypot(b.x - RIVER_ISLAND_POS.x, b.z - RIVER_ISLAND_POS.z);
-      if (dIsl < RIVER_ISLAND_RADIUS + 1.65 && !b.isAirborne) {
+      const islMinR = RIVER_ISLAND_RADIUS + 1.25;
+      if (!b.isAirborne && dIsl < islMinR + 1.8) {
         const outX = (b.x - RIVER_ISLAND_POS.x) / (dIsl || 1);
         const outZ = (b.z - RIVER_ISLAND_POS.z) / (dIsl || 1);
-        b.x = RIVER_ISLAND_POS.x + outX * (RIVER_ISLAND_RADIUS + 1.72);
-        b.z = RIVER_ISLAND_POS.z + outZ * (RIVER_ISLAND_RADIUS + 1.72);
-        const vIn = b.vx * outX + b.vz * outZ;
-        if (vIn < 0) {
-          b.vx -= outX * vIn * 1.1;
-          b.vz -= outZ * vIn * 1.1;
-        }
-        bumpedBank = true;
+        applySoftGlideDeflect(outX, outZ, -outZ, outX, dIsl - islMinR, 1.8);
       }
 
-      // Smoothly glide around Starlight Pond central island
-      if (inPondIsland && !b.isAirborne) {
-        const dP = Math.hypot(b.x - POND_CENTER.x, b.z - POND_CENTER.z) || 1;
-        const outX = (b.x - POND_CENTER.x) / dP;
-        const outZ = (b.z - POND_CENTER.z) / dP;
-        b.x = POND_CENTER.x + outX * (POND_ISLAND_RADIUS + 1.5);
-        b.z = POND_CENTER.z + outZ * (POND_ISLAND_RADIUS + 1.5);
-        const vIn = b.vx * outX + b.vz * outZ;
-        if (vIn < 0) {
-          b.vx -= outX * vIn * 1.1;
-          b.vz -= outZ * vIn * 1.1;
-        }
-        bumpedBank = true;
+      // 2) Silky cushion glide around Starlight Pond central island
+      const pondIslMinR = POND_ISLAND_RADIUS + 1.15;
+      if (!b.isAirborne && dPond < pondIslMinR + 1.6) {
+        const outX = (b.x - POND_CENTER.x) / (dPond || 1);
+        const outZ = (b.z - POND_CENTER.z) / (dPond || 1);
+        applySoftGlideDeflect(outX, outZ, -outZ, outX, dPond - pondIslMinR, 1.6);
       }
 
-      // Enforce smooth anti-stuck riverbank gliding when not in Lake, Pond, or Side Channel
-      if (!inLakeWater && !inPond && !inSideChan) {
-        const maxBankOffset = Math.max(2.2, nextQ.halfWidth - 1.35);
-        if (Math.abs(nextQ.signedDist) > maxBankOffset) {
+      // 3) Unified smooth shoreline glide across ALL connected waterways (1.6m soft cushion!)
+      if (!b.isAirborne && bestWaterClearance < 1.6) {
+        let inX = 0;
+        let inZ = 0;
+        let tangentX = nextQ.tx;
+        let tangentZ = nextQ.tz;
+
+        if (lakeClearance === bestWaterClearance) {
+          inX = (PINECREST_LAKE_CENTER.x - b.x) / (dLake || 1);
+          inZ = (PINECREST_LAKE_CENTER.z - b.z) / (dLake || 1);
+          tangentX = -inZ;
+          tangentZ = inX;
+        } else if (sunbeamClearance === bestWaterClearance) {
+          inX = (SUNBEAM_LAKE_CENTER.x - b.x) / (dSunbeam || 1);
+          inZ = (SUNBEAM_LAKE_CENTER.z - b.z) / (dSunbeam || 1);
+          tangentX = -inZ;
+          tangentZ = inX;
+        } else if (pondClearance === bestWaterClearance) {
+          inX = (POND_CENTER.x - b.x) / (dPond || 1);
+          inZ = (POND_CENTER.z - b.z) / (dPond || 1);
+          tangentX = -inZ;
+          tangentZ = inX;
+        } else if (sideChanClearance === bestWaterClearance) {
+          inX = (sideChanCx - b.x) / (distSideChan || 1);
+          inZ = (sideChanCz - b.z) / (distSideChan || 1);
+          tangentX = 0;
+          tangentZ = -1;
+        } else if (sunCreekClearance === bestWaterClearance) {
+          inX = (sunCreekCx - b.x) / (distSunCreek || 1);
+          inZ = (sunCreekCz - b.z) / (distSunCreek || 1);
+          tangentX = scdx / sunCreekLen;
+          tangentZ = scdz / sunCreekLen;
+        } else {
           const side = nextQ.signedDist >= 0 ? 1 : -1;
-          b.x = nextQ.centerX + nextQ.nx * side * (maxBankOffset - 0.12);
-          b.z = nextQ.centerZ + nextQ.nz * side * (maxBankOffset - 0.12);
-
-          // Remove ONLY the into-bank velocity component so you keep smoothly gliding along the river!
-          const vn = b.vx * nextQ.nx + b.vz * nextQ.nz;
-          if (vn * side > 0) {
-            b.vx -= nextQ.nx * vn * 1.05;
-            b.vz -= nextQ.nz * vn * 1.05;
-          }
-
-          // Auto-align bow gently away from the bank when pressing forward so the boat NEVER gets stuck nose-first!
-          const noseIntoBank = (fwdX * nextQ.nx + fwdZ * nextQ.nz) * side;
-          if (input.forward > 0.1 && noseIntoBank > 0.08) {
-            const goingDownstream = fwdX * nextQ.tx + fwdZ * nextQ.tz >= 0 ? 1 : -1;
-            const targetYaw = Math.atan2(nextQ.tx * goingDownstream, nextQ.tz * goingDownstream);
-            let diff = targetYaw - b.yaw;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            b.yaw += THREE.MathUtils.clamp(diff, -2.8 * dt, 2.8 * dt);
-          }
-          bumpedBank = true;
+          inX = -nextQ.nx * side;
+          inZ = -nextQ.nz * side;
         }
+
+        applySoftGlideDeflect(inX, inZ, tangentX, tangentZ, bestWaterClearance, 1.6);
       }
 
-      if (bumpedBank) {
+      if (bumpedBank && b.bankBumpCooldown <= 0) {
+        b.bankBumpCooldown = 0.75;
         if (nextQ.inRapids) rapidsBumped = true;
         callbacks.onSplash(b.x, RIVER_WATER_Y + 0.15, b.z, false);
         callbacks.onBankBump(nextQ.inRapids);
@@ -1330,18 +1489,18 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         rapidsBumped = false;
       }
 
-      // Check River Jump Ramps & Waterfall Drop Launches!
+      // Check River Jump Ramps & Waterfall Drop Launches (Works smoothly from BOTH directions!)
       if (!b.isAirborne && b.lastJumpCooldown <= 0) {
         const spd = Math.hypot(b.vx, b.vz);
-        if (spd > 6.5) {
+        if (spd > 5.4) {
           for (const rmp of RIVER_JUMP_RAMPS) {
-            if (Math.hypot(b.x - rmp.x, b.z - rmp.z) < rmp.radius) {
+            if (Math.hypot(b.x - rmp.x, b.z - rmp.z) < rmp.radius + 0.45) {
               b.isAirborne = true;
-              b.vy = rmp.launchVy + Math.min(3.0, spd * 0.14);
+              b.vy = rmp.launchVy + Math.min(3.2, spd * 0.15);
               b.jumpPeakHeight = 0;
               b.jumpRampName = rmp.name;
               b.jumpWasWaterfall = Boolean(rmp.isWaterfallDrop);
-              b.lastJumpCooldown = 2.6;
+              b.lastJumpCooldown = 2.4;
               callbacks.onSplash(b.x, RIVER_WATER_Y + 0.25, b.z, true);
               break;
             }
@@ -1349,7 +1508,7 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         }
       }
 
-      // Vertical physics: jump arc vs buoyancy bob
+      // Vertical physics: jump arc vs calm gentle buoyancy (zero seasick bouncing!)
       const baseWaterY = RIVER_WATER_Y + 0.16;
       const spd = Math.hypot(b.vx, b.vz);
       if (b.isAirborne) {
@@ -1361,7 +1520,6 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
           b.vy = 0;
           b.isAirborne = false;
           callbacks.onSplash(b.x, RIVER_WATER_Y + 0.2, b.z, true);
-          // Big splash burst ring!
           for (let k = 0; k < 12; k++) {
             const a = (k / 12) * Math.PI * 2;
             emitWake(b.x, RIVER_WATER_Y + 0.2, b.z, Math.cos(a) * 4.5, 3.2 + (k % 3), Math.sin(a) * 4.5, 0.72);
@@ -1374,25 +1532,25 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
           }
         }
       } else {
-        const rapidsBounce = nextQ.inRapids ? Math.sin(time * 13.5) * 0.11 * (1.25 - spec.rapidsStability * 0.5) : 0;
-        const bob = Math.sin(time * 4.2 + spd * 0.35) * (0.05 + spec.bounciness * 0.04) + rapidsBounce;
+        const rapidsBounce = nextQ.inRapids ? Math.sin(time * 8.5) * 0.032 * (1.1 - spec.rapidsStability * 0.45) : 0;
+        const bob = Math.sin(time * 2.8) * (0.018 + spec.bounciness * 0.012) + rapidsBounce;
         b.y = THREE.MathUtils.damp(b.y, baseWaterY + bob, 14, dt);
       }
 
-      // Banking tilt into turns + nose pitch on boost/jumps (strictly clamped — never flips!)
-      const targetRoll = THREE.MathUtils.clamp(-input.turn * Math.min(1, spd / 10) * 0.25, -0.26, 0.26);
+      // Subtle, planted banking into turns (no wobbly tilting!)
+      const targetRoll = THREE.MathUtils.clamp(-b.yawVel * Math.min(1, spd / 11) * 0.035, -0.095, 0.095);
       const targetPitch = b.isAirborne
-        ? THREE.MathUtils.clamp(-b.vy * 0.042, -0.34, 0.34)
+        ? THREE.MathUtils.clamp(-b.vy * 0.036, -0.28, 0.28)
         : isBoosting
-          ? -0.11
-          : -Math.min(0.06, spd * 0.003);
-      b.roll = THREE.MathUtils.damp(b.roll, targetRoll, 10, dt);
-      b.pitch = THREE.MathUtils.damp(b.pitch, targetPitch, 9, dt);
+          ? -0.065
+          : -Math.min(0.035, spd * 0.002);
+      b.roll = THREE.MathUtils.damp(b.roll, targetRoll, 12, dt);
+      b.pitch = THREE.MathUtils.damp(b.pitch, targetPitch, 11, dt);
 
-      // Walnut Shell Tub silly spin-wobble in rapids or tight turns!
+      // Gentle charm wiggle on Walnut Shell Tub (subtle & steady, never wobbly)
       if (b.type === 'walnut') {
-        const wobbleTarget = (Math.abs(input.turn) > 0.25 || nextQ.inRapids) ? Math.sin(time * 9.5) * 0.28 : 0;
-        b.spinWobble = THREE.MathUtils.damp(b.spinWobble, wobbleTarget, 8, dt);
+        const wobbleTarget = (Math.abs(input.turn) > 0.3 || nextQ.inRapids) ? Math.sin(time * 5.2) * 0.035 : 0;
+        b.spinWobble = THREE.MathUtils.damp(b.spinWobble, wobbleTarget, 10, dt);
       } else {
         b.spinWobble = 0;
       }
@@ -1401,12 +1559,15 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       b.root.rotation.y = b.yaw;
       b.visualGroup.rotation.set(b.pitch, b.spinWobble, b.roll);
 
-      // Boat-specific animations: Canoe paddles, Speedboat propeller & boost flame, Flag flutter!
+      // Boat-specific animations: SILKY SMOOTH monotonic paddlePhase (ZERO flickering!)
       if (b.paddleLeft && b.paddleRight) {
-        const rowRate = 3.2 + spd * 0.45;
-        const stroke = Math.sin(time * rowRate) * Math.min(1, spd * 0.25 + 0.15);
-        b.paddleLeft.rotation.x = stroke * 0.65;
-        b.paddleRight.rotation.x = -stroke * 0.65;
+        const rowRate = 2.6 + Math.min(18, spd) * 0.36;
+        b.paddlePhase = (b.paddlePhase + dt * rowRate) % (Math.PI * 2);
+        const amp = Math.min(0.68, spd * 0.06 + 0.14);
+        const strokeL = Math.sin(b.paddlePhase) * amp;
+        const strokeR = Math.sin(b.paddlePhase + (b.type === 'canoe' ? Math.PI : 0.3)) * amp;
+        b.paddleLeft.rotation.x = strokeL;
+        b.paddleRight.rotation.x = strokeR;
       }
       if (b.propeller) {
         b.propeller.rotation.z += dt * (8 + spd * 2.2 + (isBoosting ? 24 : 0));
@@ -1418,7 +1579,16 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         }
       }
       if (b.flagGroup.visible) {
-        b.flagCloth.rotation.y = Math.sin(time * (7 + spd * 0.5)) * 0.35;
+        b.flagCloth.rotation.y = Math.sin(time * 6.5) * (0.22 + Math.min(0.2, spd * 0.01));
+      }
+      if (b.pinwheelGroup.visible) {
+        b.pinwheelBlades.rotation.z -= dt * (2.5 + spd * 0.85);
+      }
+      if (b.bubblesGroup.visible) {
+        b.bubblesGroup.children.forEach((ch, idx) => {
+          if (idx === 0) return;
+          ch.position.y = 0.45 + idx * 0.16 + Math.sin(time * 4.2 + idx * 1.4) * 0.12;
+        });
       }
 
       // Emit wake foam & spray particles behind moving boat (near player only!)

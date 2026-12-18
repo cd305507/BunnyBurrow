@@ -5,6 +5,7 @@ import { BottomBar } from './components/BottomBar';
 import { BunnyBrigadeModal } from './components/BunnyBrigadeModal';
 import { CostumeUnlockToast } from './components/CostumeUnlockToast';
 import { CustomizeModal } from './components/CustomizeModal';
+import { FishingOverlay } from './components/FishingOverlay';
 import { GardenModal } from './components/GardenModal';
 import { JournalModal } from './components/JournalModal';
 import { MerchantCartModal } from './components/MerchantCartModal';
@@ -45,6 +46,8 @@ import {
   CloudSaveSlotMeta,
   CostumeUnlockEvent,
   CountrysideOrder,
+  FishingBaitId,
+  FishingRodId,
   GameSettings,
   GardenSeedId,
   HudSnapshot,
@@ -90,6 +93,19 @@ export default function App() {
   const [activeToast, setActiveToast] = useState<HudToast | null>(null);
   const [activeCostumeUnlock, setActiveCostumeUnlock] = useState<CostumeUnlockEvent | null>(null);
   const [activeNpcChat, setActiveNpcChat] = useState<ActiveNpcChat | null>(null);
+  const [miniMapMinimized, setMiniMapMinimized] = useState(false);
+  const [journalInitialPage, setJournalInitialPage] = useState<
+    'bunnies' | 'fish' | 'garden' | 'levels'
+  >('bunnies');
+
+  const activeModalRef = useRef<ActiveModal>('none');
+  const activeNpcChatRef = useRef<ActiveNpcChat | null>(null);
+  useEffect(() => {
+    activeModalRef.current = activeModal;
+  }, [activeModal]);
+  useEffect(() => {
+    activeNpcChatRef.current = activeNpcChat;
+  }, [activeNpcChat]);
 
   // Firebase Auth, Multi-Save Slots, & Live Scoreboard
   const [user, setUser] = useState<User | null>(null);
@@ -144,9 +160,12 @@ export default function App() {
     babyMapStates: [],
     unlockedCostumes: initialSaveRef.current.unlockedCostumes,
     builtProjects: initialSaveRef.current.builtProjects,
+    projectLevels: initialSaveRef.current.projectLevels,
+    openedLandChests: initialSaveRef.current.openedLandChests,
     brigadeUpgrades: initialSaveRef.current.brigadeUpgrades,
     garden: initialSaveRef.current.garden,
     boating: initialSaveRef.current.boating,
+    fishing: initialSaveRef.current.fishing,
     sunflowerBrigadeBonus: isFullSunflowerGarden(initialSaveRef.current.garden, Date.now()),
     hideAndSeekWins: initialSaveRef.current.hideAndSeekWins,
     eventsCompleted: initialSaveRef.current.eventsCompleted,
@@ -166,6 +185,10 @@ export default function App() {
     activeBoat: null,
     activeRiverRace: null,
     activePieFerry: null,
+    activeFishing: null,
+    fishingHotspots: [],
+    canFishHere: false,
+    nearWaterLabel: null,
     isSwimming: false,
     nextEventInSec: 90,
     trackedGoal: null,
@@ -258,9 +281,22 @@ export default function App() {
         });
       },
       onShortcut: (action) => {
+        if (action === 'pause') {
+          if (activeNpcChatRef.current) {
+            setActiveNpcChat(null);
+            return;
+          }
+          if (activeModalRef.current !== 'none') {
+            setActiveModal('none');
+            return;
+          }
+          setActiveModal('pause');
+          return;
+        }
         if (action === 'seed_shop') {
           setSelectedGardenPatchId(null);
         }
+        setActiveNpcChat(null);
         setActiveModal((current) => (current === action ? 'none' : action));
       },
       onOpenGardenPatch: (patchId) => {
@@ -489,7 +525,14 @@ export default function App() {
       activeToast.kind === 'quest' ||
       activeToast.kind === 'trial' ||
       activeToast.kind === 'rescue';
-    const ttl = activeToast.kind === 'rescue' ? 3200 : isMilestone ? 2600 : 1400;
+    const ttl =
+      activeToast.kind === 'rescue'
+        ? 3600
+        : isMilestone
+          ? 3200
+          : activeToast.kind === 'fish'
+            ? 2700
+            : 2100;
     const timer = window.setTimeout(() => {
       setActiveToast(null);
     }, ttl);
@@ -713,6 +756,51 @@ export default function App() {
     return engineRef.current?.startPieFerry() ?? false;
   }, []);
 
+  const handleStartFishing = useCallback(() => {
+    engineRef.current?.enterFishingMode();
+  }, []);
+
+  const handleExitFishing = useCallback(() => {
+    engineRef.current?.exitFishingMode();
+  }, []);
+
+  const handleFishingActionPress = useCallback((pressed: boolean) => {
+    engineRef.current?.setFishingActionPressed(pressed);
+  }, []);
+
+  const handleResolveFishingCatch = useCallback((action: 'keep' | 'release') => {
+    engineRef.current?.resolveFishingCatch(action);
+  }, []);
+
+  const handleClaimFreeRod = useCallback(() => {
+    return engineRef.current?.claimFreeTwigRod() ?? false;
+  }, []);
+
+  const handleBuyFishingRod = useCallback((rodId: FishingRodId) => {
+    return engineRef.current?.buyFishingRod(rodId) ?? false;
+  }, []);
+
+  const handleEquipFishingRod = useCallback((rodId: FishingRodId) => {
+    return engineRef.current?.equipFishingRod(rodId) ?? false;
+  }, []);
+
+  const handleBuyFishingBait = useCallback((baitId: FishingBaitId) => {
+    return engineRef.current?.buyFishingBait(baitId) ?? false;
+  }, []);
+
+  const handleSelectFishingBait = useCallback((baitId: FishingBaitId) => {
+    return engineRef.current?.selectFishingBait(baitId) ?? false;
+  }, []);
+
+  const handleMarkFishingTutorialSeen = useCallback(() => {
+    engineRef.current?.markFishingTutorialSeen();
+  }, []);
+
+  const handleOpenFishJournal = useCallback(() => {
+    setJournalInitialPage('fish');
+    setActiveModal('journal');
+  }, []);
+
   const handleFinishBrigadeRun = useCallback(
     (scoreEarned: number, xpEarned: number, bonusCarrots: number) => {
       engineRef.current?.recordBrigadeResult(scoreEarned, xpEarned, bonusCarrots);
@@ -726,6 +814,10 @@ export default function App() {
 
   const handleBuildProject = useCallback((projectId: VillageProjectId) => {
     return engineRef.current?.buildVillageProject(projectId) ?? false;
+  }, []);
+
+  const handleUpgradeProject = useCallback((projectId: VillageProjectId) => {
+    return engineRef.current?.upgradeVillageProject(projectId) ?? false;
   }, []);
 
   const handleStartHideAndSeek = useCallback(() => {
@@ -812,7 +904,10 @@ export default function App() {
           ) : null
         }
         onOpenBackpack={() => setActiveModal((m) => (m === 'backpack' ? 'none' : 'backpack'))}
-        onOpenJournal={() => setActiveModal((m) => (m === 'journal' ? 'none' : 'journal'))}
+        onOpenJournal={() => {
+          setJournalInitialPage('bunnies');
+          setActiveModal((m) => (m === 'journal' ? 'none' : 'journal'));
+        }}
         onOpenMap={() => setActiveModal((m) => (m === 'map' ? 'none' : 'map'))}
         onOpenProjects={() => setActiveModal((m) => (m === 'projects' ? 'none' : 'projects'))}
         onOpenCustomize={() =>
@@ -831,19 +926,41 @@ export default function App() {
             onJump={handleTouchJump}
             onBoostChange={handleTouchBoost}
             onInteract={handleTouchInteract}
+            onStartFishing={handleStartFishing}
           />
         )
       ) : (
         <>
           {!hud.currentInteriorId && (
-            <MiniMap hud={hud} onOpenFullMap={() => setActiveModal('map')} />
+            <MiniMap
+              hud={hud}
+              minimized={miniMapMinimized}
+              onToggleMinimize={() => setMiniMapMinimized((v) => !v)}
+              onOpenFullMap={() => setActiveModal('map')}
+            />
           )}
           <BottomBar
             hud={hud}
+            miniMapVisible={!hud.currentInteriorId && !miniMapMinimized}
             onSqueak={handleTouchSqueak}
             onInteract={handleTouchInteract}
+            onStartFishing={handleStartFishing}
           />
         </>
+      )}
+
+      {/* Active Fishing HUD Overlay & Catch Card */}
+      {activeModal === 'none' && hud.activeFishing && (
+        <FishingOverlay
+          hud={hud}
+          isTouch={isTouchMode}
+          onActionPressChange={handleFishingActionPress}
+          onExitFishing={handleExitFishing}
+          onResolveCatch={handleResolveFishingCatch}
+          onSelectBait={handleSelectFishingBait}
+          onMarkTutorialSeen={handleMarkFishingTutorialSeen}
+          onOpenFishJournal={handleOpenFishJournal}
+        />
       )}
 
       {activeModal === 'none' && activeNpcChat && (
@@ -923,7 +1040,9 @@ export default function App() {
           completedQuests={hud.completedQuests}
           brigadeStartingSquad={hud.brigadeStartingSquad}
           garden={hud.garden}
+          fishing={hud.fishing}
           sunflowerBrigadeBonus={hud.sunflowerBrigadeBonus}
+          initialPage={journalInitialPage}
           onOpenBrigade={() => setActiveModal('brigade')}
           onOpenSeedShop={() => {
             setSelectedGardenPatchId(null);
@@ -975,6 +1094,7 @@ export default function App() {
         <VillageProjectsModal
           hud={hud}
           onBuildProject={handleBuildProject}
+          onUpgradeProject={handleUpgradeProject}
           onStartHideAndSeek={handleStartHideAndSeek}
           onCancelHideAndSeek={handleCancelHideAndSeek}
           onTriggerWorldEvent={handleTriggerWorldEvent}
@@ -1002,6 +1122,12 @@ export default function App() {
           onSummonBoat={handleSummonFavoriteBoat}
           onStartRiverRace={handleStartRiverRace}
           onStartPieFerry={handleStartPieFerry}
+          onClaimFreeRod={handleClaimFreeRod}
+          onBuyFishingRod={handleBuyFishingRod}
+          onEquipFishingRod={handleEquipFishingRod}
+          onBuyFishingBait={handleBuyFishingBait}
+          onSelectFishingBait={handleSelectFishingBait}
+          onOpenFishJournal={handleOpenFishJournal}
           onClose={() => setActiveModal('none')}
         />
       )}
@@ -1018,7 +1144,10 @@ export default function App() {
           lastSavedAt={hud.lastSavedAt}
           onUpdateSettings={handleChangeSettings}
           onOpenBackpack={() => setActiveModal('backpack')}
-          onOpenJournal={() => setActiveModal('journal')}
+          onOpenJournal={() => {
+            setJournalInitialPage('bunnies');
+            setActiveModal('journal');
+          }}
           onOpenBrigade={() => setActiveModal('brigade')}
           onOpenBoard={() => setActiveModal('board')}
           onRegrowHarvest={handleRegrowHarvest}

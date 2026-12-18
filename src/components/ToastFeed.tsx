@@ -1,4 +1,4 @@
-import { Award, Compass, Flag, Gift, Heart, Sparkles } from 'lucide-react';
+import { Award, Compass, Fish, Flag, Gift, Heart, Sparkles } from 'lucide-react';
 import { HudToast } from '../game/types';
 import {
   AppleIcon,
@@ -25,34 +25,43 @@ export function ToastFeed({ toast }: ToastFeedProps) {
     toast.kind === 'costume';
 
   if (isMilestone) {
+    const accentBorder =
+      toast.kind === 'rescue' || toast.kind === 'costume'
+        ? 'border-[#f39ab6] border-l-[#ec4880] bg-[#fff9fb]'
+        : toast.kind === 'level'
+          ? 'border-[#f6cf78] border-l-[#f59e0b] bg-[#fffdf5]'
+          : toast.kind === 'quest'
+            ? 'border-[#c4b5fd] border-l-[#7c4dff] bg-[#faf8ff]'
+            : toast.kind === 'trial'
+              ? 'border-[#fdba74] border-l-[#ff8c24] bg-[#fffaf5]'
+              : 'border-[#7fd1a0] border-l-[#22a055] bg-[#f8fffb]';
+
     return (
-      <div className="pointer-events-none flex w-full justify-center">
+      <div className="pointer-events-none flex w-full justify-end">
         <div
-          className={`animate-banner-in flex w-fit max-w-[min(28rem,calc(100vw-1.5rem))] items-start gap-2.5 overflow-hidden rounded-2xl border-2 px-3.5 py-2.5 shadow-xl sm:items-center sm:gap-3 sm:px-4 ${
-            toast.kind === 'rescue' || toast.kind === 'costume'
-              ? 'border-[#f59cb8] bg-[#fff7fa]/98'
-              : 'border-[#7fd99b] bg-white/96'
-          }`}
+          className={`animate-banner-in flex w-full max-w-[272px] items-start gap-2.5 overflow-hidden rounded-xl border border-l-4 px-3 py-2 shadow-lg ${accentBorder}`}
         >
-          {toast.kind === 'rescue' ? (
-            <Heart className="mt-0.5 h-5 w-5 shrink-0 fill-[#ec4880] text-[#ec4880] sm:mt-0 sm:h-6 sm:w-6" />
-          ) : toast.kind === 'costume' ? (
-            <Gift className="mt-0.5 h-5 w-5 shrink-0 text-[#ec4880] sm:mt-0 sm:h-6 sm:w-6" />
-          ) : toast.kind === 'level' ? (
-            <Award className="mt-0.5 h-5 w-5 shrink-0 text-[#f59e0b] sm:mt-0 sm:h-6 sm:w-6" />
-          ) : toast.kind === 'quest' ? (
-            <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-[#7c4dff] sm:mt-0 sm:h-6 sm:w-6" />
-          ) : toast.kind === 'trial' ? (
-            <Flag className="mt-0.5 h-5 w-5 shrink-0 text-[#ff8c24] sm:mt-0 sm:h-6 sm:w-6" />
-          ) : (
-            <Compass className="mt-0.5 h-5 w-5 shrink-0 text-[#2da0e8] sm:mt-0 sm:h-6 sm:w-6" />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="font-display text-sm font-bold leading-snug text-[#1d3526] break-words sm:text-base">
+          <div className="mt-0.5 shrink-0">
+            {toast.kind === 'rescue' ? (
+              <Heart className="h-4 w-4 fill-[#ec4880] text-[#ec4880]" />
+            ) : toast.kind === 'costume' ? (
+              <Gift className="h-4 w-4 text-[#ec4880]" />
+            ) : toast.kind === 'level' ? (
+              <Award className="h-4 w-4 text-[#f59e0b]" />
+            ) : toast.kind === 'quest' ? (
+              <Sparkles className="h-4 w-4 text-[#7c4dff]" />
+            ) : toast.kind === 'trial' ? (
+              <Flag className="h-4 w-4 text-[#ff8c24]" />
+            ) : (
+              <Compass className="h-4 w-4 text-[#2da0e8]" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="font-display text-xs font-extrabold text-[#1d3526] break-words">
               {toast.title}
             </p>
             {toast.subtitle && (
-              <p className="mt-0.5 text-[11px] font-semibold leading-snug text-[#476855] break-words">
+              <p className="mt-0.5 line-clamp-2 text-[11px] font-semibold text-[#476855] break-words">
                 {toast.subtitle}
               </p>
             )}
@@ -65,34 +74,38 @@ export function ToastFeed({ toast }: ToastFeedProps) {
   const renderToastIcon = () => {
     switch (toast.kind) {
       case 'carrot':
-        return <CarrotIcon className="h-4 w-4 shrink-0" />;
+        return <CarrotIcon className="h-3.5 w-3.5 shrink-0" />;
       case 'golden':
-        return <GoldenCarrotIcon className="h-4 w-4 shrink-0" />;
+        return <GoldenCarrotIcon className="h-3.5 w-3.5 shrink-0" />;
       case 'berry':
-        return <BerryIcon className="h-4 w-4 shrink-0" />;
+        return <BerryIcon className="h-3.5 w-3.5 shrink-0" />;
       case 'mushroom':
-        return <MushroomIcon className="h-4 w-4 shrink-0" />;
+        return <MushroomIcon className="h-3.5 w-3.5 shrink-0" />;
       case 'clover':
-        return <CloverIcon className="h-4 w-4 shrink-0" />;
+        return <CloverIcon className="h-3.5 w-3.5 shrink-0" />;
       case 'apple':
-        return <AppleIcon className="h-4 w-4 shrink-0" />;
+        return <AppleIcon className="h-3.5 w-3.5 shrink-0" />;
+      case 'fish':
+        return <Fish className="h-3.5 w-3.5 shrink-0 text-[#0284c7]" />;
       default:
         return <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#2da0e8]" />;
     }
   };
 
   return (
-    <div className="pointer-events-none flex w-full justify-center">
-      <div className="animate-toast-in flex w-fit max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/96 px-3 py-1.5 shadow-md sm:rounded-full sm:px-3.5">
+    <div className="pointer-events-none flex w-full justify-end">
+      <div className="animate-toast-in flex w-fit max-w-[272px] items-center gap-2 overflow-hidden rounded-xl border border-[#8cd4a1] border-l-4 border-l-[#28a85a] bg-white/95 px-2.5 py-1.5 shadow-md">
         {renderToastIcon()}
-        <span className="min-w-0 text-center text-xs font-extrabold leading-snug text-[#1d3526] break-words">
-          {toast.title}
-        </span>
-        {toast.subtitle && (
-          <span className="min-w-0 text-center font-mono text-[11px] font-bold leading-snug text-[#28a85a] break-words">
-            {toast.subtitle}
+        <div className="min-w-0 leading-tight">
+          <span className="block truncate text-[11.5px] font-extrabold text-[#1d3526]">
+            {toast.title}
           </span>
-        )}
+          {toast.subtitle && (
+            <span className="block truncate font-mono text-[10px] font-bold text-[#22964f]">
+              {toast.subtitle}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );

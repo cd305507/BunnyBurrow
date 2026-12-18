@@ -177,11 +177,11 @@ export function TopHud({
             : 'bg-[#df8619] hover:bg-[#cf7910]';
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex max-w-[100vw] flex-col gap-2 overflow-x-clip px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3.5 lg:grid lg:grid-cols-[232px_minmax(0,1fr)_auto] lg:items-start lg:gap-4">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex max-w-[100vw] flex-col gap-2 overflow-x-clip px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3.5 lg:grid lg:grid-cols-[276px_minmax(0,1fr)_auto] lg:items-start lg:gap-4">
       {/* Persistent Top Nav Row (< lg) / Split into Left & Right Grid Tracks (lg+) */}
       <div className="flex w-full min-w-0 items-start justify-between gap-2 lg:contents">
         {/* Top-Left Column: Strict single-column alignment so tracker never intrudes on right nav */}
-        <div className="pointer-events-auto flex w-[142px] max-w-[44vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[158px] sm:w-[232px] sm:max-w-[232px] sm:gap-2 lg:order-1">
+        <div className="pointer-events-auto flex w-[142px] max-w-[44vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[158px] sm:w-[252px] sm:max-w-[252px] sm:gap-2 lg:order-1 lg:w-[276px] lg:max-w-[276px]">
           {/* Card 1: Player Level, Score, XP Bar + Little Bunny Counter */}
           <div className="w-full overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/95 shadow-md">
             <div className="flex items-center gap-1.5 px-2 py-1.5 sm:gap-2.5 sm:px-2.5 sm:py-2">
@@ -246,11 +246,13 @@ export function TopHud({
             </button>
           </div>
 
-          {/* Card 2: Compact Consolidated Goal + Live Events Card (exact same column width) */}
+          {/* Card 2: Clear Goal + Live Events Card (Larger & easier to read on desktop/tablet) */}
           {(goal || primaryAlert) && (
             <div
-              className={`w-full overflow-hidden rounded-2xl border-2 bg-white/95 shadow-md ${
-                goal?.readyToComplete ? 'border-[#45c771]' : 'border-[#c6e4d2]'
+              className={`w-full overflow-hidden rounded-2xl border-2 bg-white/96 shadow-lg ${
+                goal?.readyToComplete
+                  ? 'border-[#38c468] ring-2 ring-[#7de8a0]/40'
+                  : 'border-[#c6e4d2]'
               }`}
             >
               {goal && (
@@ -258,34 +260,34 @@ export function TopHud({
                   type="button"
                   onClick={onOpenMap}
                   title={`${goal.title} — ${goal.subtitle}`}
-                  className={`flex w-full items-center gap-1.5 px-2 py-1.5 text-left transition-colors sm:gap-2 sm:px-2.5 sm:py-2 ${
+                  className={`flex w-full items-center gap-2 px-2.5 py-2 text-left transition-colors sm:gap-2.5 sm:px-3 sm:py-2.5 ${
                     goal.readyToComplete
                       ? 'bg-[#edfff2]/95 hover:bg-[#dffce7]'
                       : 'bg-white/95 hover:bg-[#f4fbff]'
                   }`}
                 >
                   <div
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full shadow-sm sm:h-6 sm:w-6 ${
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-sm sm:h-8 sm:w-8 ${
                       goal.readyToComplete
                         ? 'bg-[#2fb85d] text-white'
                         : 'bg-[#2da0e8] text-white'
                     }`}
                   >
                     <Navigation
-                      className="h-2.5 w-2.5 sm:h-3 sm:w-3"
+                      className="h-3 w-3 sm:h-4 sm:w-4"
                       style={{ transform: `rotate(${arrowDeg}deg)` }}
                     />
                   </div>
-                  <div className="min-w-0 flex-1 leading-tight">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-[10px] font-extrabold text-[#1d3526] sm:text-[11px]">
+                  <div className="min-w-0 flex-1 leading-snug">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="truncate text-[11px] font-extrabold text-[#1d3526] sm:text-xs md:text-[13px]">
                         {goal.title}
                       </span>
-                      <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-[#1b7fb8] tabular-nums sm:text-[10px]">
+                      <span className="shrink-0 rounded-full bg-[#e6f5ff] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#1673aa] tabular-nums sm:text-[11px]">
                         {goal.distance}m
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-[9.5px] font-semibold text-[#476855] sm:text-[10px]">
+                    <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold text-[#3f5f4c] sm:text-[11px] md:text-xs">
                       {goal.subtitle}
                     </p>
                   </div>
@@ -480,11 +482,17 @@ export function TopHud({
               )}
             </button>
           </div>
+          {/* Dedicated Top-Right Notification Rail: Keeps the entire center 3D viewport 100% unobstructed */}
+          {alertSlot && (
+            <div className="pointer-events-none flex w-[236px] max-w-[calc(100vw-16px)] flex-col items-end sm:w-[272px]">
+              {alertSlot}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Dedicated In-Flow Alert Slot: Strictly below navs on mobile/tablet, strictly between columns on desktop — zero overlap possible */}
-      <div className="pointer-events-none flex w-full flex-col items-center gap-1.5 px-1 empty:hidden lg:order-2 lg:px-0">
+      {/* Center Top Track: Reserved only for ultra-compact touch boat speedometer (no notifications dropping into gameplay!) */}
+      <div className="pointer-events-none flex w-full flex-col items-center gap-1 px-1 empty:hidden lg:order-2 lg:px-0">
         {isTouchMode && activeBoat && (
           <>
             {activeBoat.bigAirTimer > 0 && (
@@ -492,7 +500,7 @@ export function TopHud({
                 Big Air! +{activeBoat.bigAirXp} XP
               </div>
             )}
-            <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#67d5f0] bg-[#0e394f]/90 px-3 py-1 text-white shadow-lg backdrop-blur-sm">
+            <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#67d5f0] bg-[#0e394f]/95 px-3 py-1 text-white shadow-lg">
               <Anchor className="h-3 w-3 shrink-0 text-[#7be7ff]" />
               <span className="text-[11px] font-extrabold">{activeBoat.boatName}</span>
               <span className="font-mono text-[11px] font-extrabold text-[#ffe478] tabular-nums">
@@ -523,7 +531,6 @@ export function TopHud({
             </div>
           </>
         )}
-        {alertSlot}
       </div>
     </header>
   );

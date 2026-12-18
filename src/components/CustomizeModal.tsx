@@ -15,6 +15,7 @@ import {
   FurColorId,
   GlassesStyleId,
   HatStyleId,
+  OutfitStyleId,
   PackStyleId,
   SCARF_PALETTES,
   ScarfColorId,
@@ -28,15 +29,25 @@ interface CustomizeModalProps {
   onClose: () => void;
 }
 
-type WardrobeTab = 'fur' | 'scarf' | 'hat' | 'ears' | 'satchel' | 'glasses';
+type WardrobeTab = 'outfit' | 'fur' | 'scarf' | 'hat' | 'ears' | 'satchel' | 'glasses';
 
 const TABS: Array<{ id: WardrobeTab; label: string }> = [
+  { id: 'outfit', label: 'Outfits' },
+  { id: 'hat', label: 'Hats' },
   { id: 'fur', label: 'Fur' },
   { id: 'scarf', label: 'Scarf' },
-  { id: 'hat', label: 'Hat' },
   { id: 'ears', label: 'Ears' },
-  { id: 'satchel', label: 'Satchel' },
+  { id: 'satchel', label: 'Packs' },
   { id: 'glasses', label: 'Glasses' },
+];
+
+const OUTFIT_OPTIONS: Array<{ id: OutfitStyleId; label: string; badge?: string }> = [
+  { id: 'none', label: 'Natural Plush' },
+  { id: 'ugly_xmas', label: 'Sparkly Ugly Xmas Sweater', badge: 'Holiday' },
+  { id: 'frost_parka', label: 'Winter Frost Parka', badge: 'Winter' },
+  { id: 'cozy_cardigan', label: 'Meadow Knit Cardigan' },
+  { id: 'denim_overalls', label: 'Farmer Denim Overalls' },
+  { id: 'starlight_cloak', label: 'Starlight Velvet Cloak' },
 ];
 
 const EAR_OPTIONS: Array<{ id: EarStyleId; label: string; desc: string }> = [
@@ -58,8 +69,15 @@ const HAT_OPTIONS: Array<{
   label: string;
   unlockAtBabies?: number;
   unlockNote?: string;
+  badge?: string;
 }> = [
   { id: 'none', label: 'No Hat' },
+  { id: 'santa_hat', label: 'Santa Hat', badge: 'Holiday' },
+  { id: 'xmas_tree_hat', label: 'Christmas Tree Hat', badge: 'Holiday' },
+  { id: 'reindeer_antlers', label: 'Jingle Antlers', badge: 'Holiday' },
+  { id: 'snowflake_crown', label: 'Snowflake Crown', badge: 'Winter' },
+  { id: 'chef_toque', label: 'Countryside Chef Hat' },
+  { id: 'angler_hat', label: 'Tackle Angler Hat' },
   { id: 'bandana', label: 'Meadow Cap' },
   { id: 'straw', label: 'Sunburst Straw Hat' },
   { id: 'flower_crown', label: 'Flower Crown' },
@@ -70,8 +88,10 @@ const HAT_OPTIONS: Array<{
   { id: 'captain_hat', label: 'River Captain Hat', unlockNote: 'Win Gold in River Race' },
 ];
 
-const PACK_OPTIONS: Array<{ id: PackStyleId; label: string }> = [
+const PACK_OPTIONS: Array<{ id: PackStyleId; label: string; badge?: string }> = [
   { id: 'explorer', label: 'Explorer Bag' },
+  { id: 'gift_box', label: 'Holiday Gift Box', badge: 'Holiday' },
+  { id: 'fishing_creel', label: 'Angler Tackle Creel' },
   { id: 'mushroom', label: 'Toadstool Pack' },
   { id: 'honey', label: 'Honey Satchel' },
   { id: 'picnic_basket', label: 'Picnic Basket' },
@@ -79,12 +99,72 @@ const PACK_OPTIONS: Array<{ id: PackStyleId; label: string }> = [
   { id: 'none', label: 'No Satchel' },
 ];
 
-const GLASSES_OPTIONS: Array<{ id: GlassesStyleId; label: string }> = [
+const GLASSES_OPTIONS: Array<{ id: GlassesStyleId; label: string; badge?: string }> = [
   { id: 'none', label: 'No Glasses' },
+  { id: 'star_holiday', label: 'Sparkly Holiday Stars', badge: 'Holiday' },
   { id: 'round_specs', label: 'Cozy Round Specs' },
   { id: 'star_shades', label: 'Starlight Shades' },
   { id: 'heart_glasses', label: 'Blossom Hearts' },
 ];
+
+function OutfitIcon({ style }: { style: OutfitStyleId }) {
+  if (style === 'none') {
+    return (
+      <span className="flex h-9 w-9 items-center justify-center rounded-full border border-dashed border-[#97b8a4] text-[#6a8e78]">
+        <Ban className="h-4 w-4" />
+      </span>
+    );
+  }
+  return (
+    <svg viewBox="0 0 44 40" className="h-9 w-11" aria-hidden="true">
+      {style === 'ugly_xmas' && (
+        <>
+          <path d="M12 10 L17 7 L27 7 L32 10 L38 18 L32 22 L30 18 L30 34 L14 34 L14 18 L12 22 L6 18 Z" fill="#c81e30" stroke="#5e0d16" strokeWidth="1.5" strokeLinejoin="round" />
+          <rect x="14" y="16" width="16" height="10" fill="#1b6e3a" />
+          <polygon points="22,15 26,24 18,24" fill="#ffd54f" />
+          <circle cx="22" cy="19" r="1.5" fill="#ff4d6d" />
+          <circle cx="17" cy="12" r="1.5" fill="#ffffff" />
+          <circle cx="27" cy="12" r="1.5" fill="#ffffff" />
+          <line x1="14" y1="30" x2="30" y2="30" stroke="#ffd54f" strokeWidth="2" />
+        </>
+      )}
+      {style === 'frost_parka' && (
+        <>
+          <path d="M12 10 L17 7 L27 7 L32 10 L37 19 L32 23 L30 19 L30 34 L14 34 L14 19 L12 23 L7 19 Z" fill="#5aa6dc" stroke="#1e4e73" strokeWidth="1.5" strokeLinejoin="round" />
+          <ellipse cx="22" cy="9" rx="8" ry="3.2" fill="#ffffff" stroke="#7fb3d9" strokeWidth="1.2" />
+          <rect x="13" y="31" width="18" height="4" rx="2" fill="#ffffff" stroke="#7fb3d9" strokeWidth="1.2" />
+        </>
+      )}
+      {style === 'cozy_cardigan' && (
+        <>
+          <path d="M12 10 L17 7 L27 7 L32 10 L37 19 L32 23 L30 19 L30 34 L14 34 L14 19 L12 23 L7 19 Z" fill="#e6cda6" stroke="#7a5a32" strokeWidth="1.5" strokeLinejoin="round" />
+          <line x1="22" y1="9" x2="22" y2="34" stroke="#7a5a32" strokeWidth="1.6" />
+          <circle cx="22" cy="16" r="1.5" fill="#6b4423" />
+          <circle cx="22" cy="22" r="1.5" fill="#6b4423" />
+          <circle cx="22" cy="28" r="1.5" fill="#6b4423" />
+        </>
+      )}
+      {style === 'denim_overalls' && (
+        <>
+          <rect x="13" y="14" width="18" height="20" rx="3" fill="#3b6ea5" stroke="#1e3c5e" strokeWidth="1.5" />
+          <line x1="16" y1="8" x2="16" y2="15" stroke="#3b6ea5" strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="28" y1="8" x2="28" y2="15" stroke="#3b6ea5" strokeWidth="3.2" strokeLinecap="round" />
+          <circle cx="16" cy="16" r="1.6" fill="#ffd24a" />
+          <circle cx="28" cy="16" r="1.6" fill="#ffd24a" />
+        </>
+      )}
+      {style === 'starlight_cloak' && (
+        <>
+          <path d="M14 9 L30 9 L37 34 Q22 38 7 34 Z" fill="#392f85" stroke="#1d1652" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="22" cy="11" r="2.6" fill="#ffd24a" />
+          <circle cx="16" cy="24" r="1.4" fill="#ffe678" />
+          <circle cx="28" cy="22" r="1.4" fill="#ffe678" />
+          <circle cx="22" cy="29" r="1.6" fill="#ffe678" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 function FurIcon({
   primary,
@@ -293,6 +373,53 @@ function HatIcon({ style, locked }: { style: HatStyleId; locked?: boolean }) {
           <circle cx="22" cy="15.5" r="3" fill="#f5c542" stroke="#855a08" strokeWidth="1" />
         </>
       )}
+      {style === 'santa_hat' && (
+        <>
+          <path d="M9 25 Q18 5 35 15 L31 24 Z" fill="#d42235" stroke="#6e0e18" strokeWidth="1.4" strokeLinejoin="round" />
+          <rect x="7" y="23" width="26" height="6" rx="3" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.3" />
+          <circle cx="36" cy="15" r="4.2" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.3" />
+        </>
+      )}
+      {style === 'xmas_tree_hat' && (
+        <>
+          <polygon points="22,6 34,27 10,27" fill="#1b7a3d" stroke="#0e4522" strokeWidth="1.4" strokeLinejoin="round" />
+          <polygon points="22,2 23.6,5.2 27,5.5 24.4,7.6 25.2,11 22,9.2 18.8,11 19.6,7.6 17,5.5 20.4,5.2" fill="#ffe04a" stroke="#996f08" strokeWidth="0.9" />
+          <circle cx="18" cy="21" r="2.2" fill="#ff4d6d" />
+          <circle cx="26" cy="22" r="2.2" fill="#73c9f5" />
+          <circle cx="22" cy="15" r="2" fill="#ffd54f" />
+        </>
+      )}
+      {style === 'reindeer_antlers' && (
+        <>
+          <path d="M10 27 Q22 20 34 27" fill="none" stroke="#d42235" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M14 23 L10 8 M12 15 L6 12 M13 13 L17 9" fill="none" stroke="#7d5131" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M30 23 L34 8 M32 15 L38 12 M31 13 L27 9" fill="none" stroke="#7d5131" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="15" cy="23" r="2.6" fill="#ffd54f" stroke="#855a08" strokeWidth="1" />
+          <circle cx="29" cy="23" r="2.6" fill="#ffd54f" stroke="#855a08" strokeWidth="1" />
+        </>
+      )}
+      {style === 'snowflake_crown' && (
+        <>
+          <path d="M9 26 L12 14 L18 20 L22 9 L26 20 L32 14 L35 26 Z" fill="#89d6ff" stroke="#1e6b99" strokeWidth="1.4" strokeLinejoin="round" />
+          <circle cx="22" cy="9" r="2.4" fill="#ffffff" />
+        </>
+      )}
+      {style === 'chef_toque' && (
+        <>
+          <circle cx="15" cy="14" r="6" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.3" />
+          <circle cx="22" cy="11" r="7" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.3" />
+          <circle cx="29" cy="14" r="6" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.3" />
+          <rect x="12" y="18" width="20" height="9" rx="2" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.4" />
+        </>
+      )}
+      {style === 'angler_hat' && (
+        <>
+          <ellipse cx="22" cy="25" rx="18" ry="5" fill="#8f875e" stroke="#45412b" strokeWidth="1.4" />
+          <path d="M11 23 L13 12 L31 12 L33 23 Z" fill="#9e9669" stroke="#45412b" strokeWidth="1.4" />
+          <line x1="12" y1="20" x2="32" y2="20" stroke="#d42235" strokeWidth="2.8" />
+          <circle cx="27" cy="18" r="2.2" fill="#ffd54f" />
+        </>
+      )}
     </svg>
   );
 }
@@ -352,6 +479,22 @@ function PackIcon({ style, locked }: { style: PackStyleId; locked?: boolean }) {
         <>
           <path d="M19 5 C31 8 34 22 19 34 C4 22 7 8 19 5 Z" fill="#46b85c" stroke="#1e5e2b" strokeWidth="1.6" />
           <path d="M19 7 L19 32 M19 14 L26 11 M19 20 L12 17 M19 25 L26 22" stroke="#a6f29e" strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      )}
+      {style === 'gift_box' && (
+        <>
+          <rect x="7" y="11" width="24" height="22" rx="3" fill="#d42235" stroke="#6e0e18" strokeWidth="1.5" />
+          <rect x="16.5" y="11" width="5" height="22" fill="#ffd54f" />
+          <rect x="7" y="19.5" width="24" height="5" fill="#ffd54f" />
+          <ellipse cx="15" cy="9" rx="4.5" ry="3" fill="#ffd54f" stroke="#855a08" strokeWidth="1.1" />
+          <ellipse cx="23" cy="9" rx="4.5" ry="3" fill="#ffd54f" stroke="#855a08" strokeWidth="1.1" />
+        </>
+      )}
+      {style === 'fishing_creel' && (
+        <>
+          <rect x="7" y="12" width="24" height="20" rx="6" fill="#cfa062" stroke="#5e3a16" strokeWidth="1.5" />
+          <rect x="6" y="10" width="26" height="5" rx="2" fill="#8f5932" stroke="#472811" strokeWidth="1.3" />
+          <circle cx="25" cy="23" r="3.5" fill="#d42235" stroke="#ffffff" strokeWidth="1.1" />
         </>
       )}
     </svg>
@@ -417,6 +560,25 @@ function GlassesIcon({ style, locked }: { style: GlassesStyleId; locked?: boolea
             strokeWidth="1.7"
           />
           <path d="M20 12 Q23 10 26 12" fill="none" stroke="#c72863" strokeWidth="2" />
+        </>
+      )}
+      {style === 'star_holiday' && (
+        <>
+          <polygon
+            points="13,4 15.8,10.2 22.4,10.8 17.3,15 18.8,21.5 13,18 7.2,21.5 8.7,15 3.6,10.8 10.2,10.2"
+            fill="#e63946"
+            stroke="#ffd54f"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="33,4 35.8,10.2 42.4,10.8 37.3,15 38.8,21.5 33,18 27.2,21.5 28.7,15 23.6,10.8 30.2,10.2"
+            fill="#22a858"
+            stroke="#ffd54f"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <line x1="20" y1="13" x2="26" y2="13" stroke="#ffd54f" strokeWidth="2.2" />
         </>
       )}
     </svg>
@@ -495,6 +657,7 @@ export function BunnyPortraitSvg({
   const earAcc = appearance.earAccessory ?? 'none';
   const pack = appearance.packStyle ?? 'explorer';
   const glasses = appearance.glasses ?? 'none';
+  const outfit = appearance.outfit ?? 'none';
   const ear = appearance.earStyle;
 
   return (
@@ -618,9 +781,48 @@ export function BunnyPortraitSvg({
         </>
       )}
 
-      {/* Shoulders & Belly */}
+      {/* Shoulders, Belly & Outfit Overlay */}
       <ellipse cx="55" cy="90" rx="22" ry="16" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
       <ellipse cx="55" cy="93" rx="13" ry="11" fill={fur.belly} />
+      {outfit === 'ugly_xmas' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#c81e30" stroke="#5e0d16" strokeWidth="2" />
+          <rect x="35" y="87" width="40" height="9" rx="3" fill="#1b6e3a" />
+          <polygon points="55,83 61,95 49,95" fill="#ffd54f" />
+          <circle cx="43" cy="91" r="2" fill="#ffd54f" />
+          <circle cx="67" cy="91" r="2" fill="#ffd54f" />
+          <circle cx="55" cy="90" r="1.8" fill="#ff4d6d" />
+        </g>
+      )}
+      {outfit === 'frost_parka' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#5aa6dc" stroke="#1e4e73" strokeWidth="2" />
+          <ellipse cx="55" cy="79" rx="16" ry="4.5" fill="#ffffff" stroke="#7fb3d9" strokeWidth="1.4" />
+        </g>
+      )}
+      {outfit === 'cozy_cardigan' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22" ry="15" fill="#e6cda6" stroke="#7a5a32" strokeWidth="2" />
+          <line x1="55" y1="79" x2="55" y2="106" stroke="#7a5a32" strokeWidth="2" />
+          <circle cx="55" cy="88" r="1.8" fill="#6b4423" />
+          <circle cx="55" cy="96" r="1.8" fill="#6b4423" />
+        </g>
+      )}
+      {outfit === 'denim_overalls' && (
+        <g>
+          <rect x="41" y="83" width="28" height="22" rx="6" fill="#3b6ea5" stroke="#1e3c5e" strokeWidth="2" />
+          <circle cx="46" cy="87" r="2" fill="#ffd24a" />
+          <circle cx="64" cy="87" r="2" fill="#ffd24a" />
+        </g>
+      )}
+      {outfit === 'starlight_cloak' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="23" ry="15.5" fill="#392f85" stroke="#1d1652" strokeWidth="2" />
+          <circle cx="55" cy="82" r="3" fill="#ffd24a" />
+          <circle cx="44" cy="93" r="1.8" fill="#ffe678" />
+          <circle cx="66" cy="93" r="1.8" fill="#ffe678" />
+        </g>
+      )}
 
       {/* Head */}
       <ellipse cx="55" cy="58" rx="24" ry="20.5" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
@@ -680,6 +882,25 @@ export function BunnyPortraitSvg({
             strokeWidth="1.7"
           />
           <path d="M51 53 Q55 51 59 53" fill="none" stroke="#c72863" strokeWidth="2" />
+        </g>
+      )}
+      {glasses === 'star_holiday' && (
+        <g>
+          <polygon
+            points="44,45.5 46.5,51 52.5,51.5 47.8,55.2 49.2,61 44,57.8 38.8,61 40.2,55.2 35.5,51.5 41.5,51"
+            fill="#e63946"
+            stroke="#ffd54f"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="66,45.5 68.5,51 74.5,51.5 69.8,55.2 71.2,61 66,57.8 60.8,61 62.2,55.2 57.5,51.5 63.5,51"
+            fill="#22a858"
+            stroke="#ffd54f"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <line x1="51" y1="53" x2="59" y2="53" stroke="#ffd54f" strokeWidth="2.1" />
         </g>
       )}
 
@@ -784,6 +1005,53 @@ export function BunnyPortraitSvg({
           <circle cx="0" cy="-6.5" r="3.6" fill="#f5c542" stroke="#855a08" strokeWidth="1.1" />
         </g>
       )}
+      {hat === 'santa_hat' && (
+        <g transform="translate(55, 37)">
+          <path d="M-19 3 Q-4 -26 22 -12 L17 2 Z" fill="#d42235" stroke="#6e0e18" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="-21" y="0" width="42" height="8" rx="4" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.6" />
+          <circle cx="24" cy="-11" r="6" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.5" />
+        </g>
+      )}
+      {hat === 'xmas_tree_hat' && (
+        <g transform="translate(55, 38)">
+          <polygon points="0,-28 20,4 -20,4" fill="#1b7a3d" stroke="#0e4522" strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="0,-34 2.5,-28.5 8,-28 3.8,-24.2 5,-18.8 0,-21.8 -5,-18.8 -3.8,-24.2 -8,-28 -2.5,-28.5" fill="#ffe04a" stroke="#996f08" strokeWidth="1.1" />
+          <circle cx="-7" cy="-5" r="3" fill="#ff4d6d" />
+          <circle cx="7" cy="-3" r="3" fill="#73c9f5" />
+          <circle cx="1" cy="-14" r="2.8" fill="#ffd54f" />
+        </g>
+      )}
+      {hat === 'reindeer_antlers' && (
+        <g transform="translate(55, 38)">
+          <path d="M-18 4 Q0 -6 18 4" fill="none" stroke="#d42235" strokeWidth="4" strokeLinecap="round" />
+          <path d="M-13 0 L-20 -22 M-16 -10 L-26 -14 M-15 -14 L-9 -20" fill="none" stroke="#7d5131" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M13 0 L20 -22 M16 -10 L26 -14 M15 -14 L9 -20" fill="none" stroke="#7d5131" strokeWidth="3.6" strokeLinecap="round" />
+          <circle cx="-11" cy="1" r="3.4" fill="#ffd54f" stroke="#855a08" strokeWidth="1.1" />
+          <circle cx="11" cy="1" r="3.4" fill="#ffd54f" stroke="#855a08" strokeWidth="1.1" />
+        </g>
+      )}
+      {hat === 'snowflake_crown' && (
+        <g transform="translate(55, 38)">
+          <path d="M-18 4 L-14 -12 L-6 -4 L0 -18 L6 -4 L14 -12 L18 4 Z" fill="#89d6ff" stroke="#1e6b99" strokeWidth="1.7" strokeLinejoin="round" />
+          <circle cx="0" cy="-18" r="3.2" fill="#ffffff" />
+        </g>
+      )}
+      {hat === 'chef_toque' && (
+        <g transform="translate(55, 37)">
+          <circle cx="-10" cy="-10" r="8.5" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.6" />
+          <circle cx="0" cy="-14" r="10" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.6" />
+          <circle cx="10" cy="-10" r="8.5" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.6" />
+          <rect x="-15" y="-5" width="30" height="11" rx="3" fill="#ffffff" stroke="#8fa6b8" strokeWidth="1.6" />
+        </g>
+      )}
+      {hat === 'angler_hat' && (
+        <g transform="translate(55, 38)">
+          <ellipse cx="0" cy="4" rx="25" ry="6" fill="#8f875e" stroke="#45412b" strokeWidth="1.7" />
+          <path d="M-15 2 L-12 -12 L12 -12 L15 2 Z" fill="#9e9669" stroke="#45412b" strokeWidth="1.7" />
+          <line x1="-13" y1="-2" x2="13" y2="-2" stroke="#d42235" strokeWidth="3.2" />
+          <circle cx="9" cy="-4" r="2.8" fill="#ffd54f" />
+        </g>
+      )}
 
       {/* Scarf */}
       {appearance.scarfColor !== 'none' && (
@@ -868,11 +1136,12 @@ export function CustomizeModal({
   onChange,
   onClose,
 }: CustomizeModalProps) {
-  const [activeTab, setActiveTab] = useState<WardrobeTab>('fur');
+  const [activeTab, setActiveTab] = useState<WardrobeTab>('outfit');
   const hatStyle = appearance.hatStyle ?? 'none';
   const earAccessory = appearance.earAccessory ?? 'none';
   const packStyle = appearance.packStyle ?? 'explorer';
   const glassesStyle = appearance.glasses ?? 'none';
+  const outfitStyle = appearance.outfit ?? 'none';
   const eyeColor = appearance.eyeColor ?? 'espresso';
   const activeFur = FUR_PALETTES[appearance.furColor] ?? FUR_PALETTES.cream;
 
@@ -909,7 +1178,7 @@ export function CustomizeModal({
         <div className="space-y-3 border-b border-[#edf4ee] bg-[#fafdf9] px-5 pt-4 pb-3">
           <BunnyPortraitPreview appearance={appearance} />
 
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+          <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
             {TABS.map((tab) => {
               const isSelected = activeTab === tab.id;
               return (
@@ -917,7 +1186,7 @@ export function CustomizeModal({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-xl px-2.5 py-2 text-xs font-extrabold transition-colors ${
+                  className={`rounded-xl px-2 py-2 text-xs font-extrabold transition-colors ${
                     isSelected
                       ? 'bg-[#ec4880] text-white shadow-sm'
                       : 'border border-[#dceae0] bg-white text-[#3b5e49] hover:bg-[#f1faf4]'
@@ -932,6 +1201,109 @@ export function CustomizeModal({
 
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto p-5">
+          {activeTab === 'outfit' && (
+            <div className="space-y-5">
+              {/* 1-Click Holiday Season Outfit Presets */}
+              <div className="rounded-2xl border-2 border-[#f2c6cc] bg-gradient-to-r from-[#fff5f6] via-[#fffdf6] to-[#f1fbf4] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-[#b81d33]">
+                      Holiday Season Quick-Dress Sets
+                    </p>
+                    <p className="text-[11px] font-medium text-[#4e6d5b]">
+                      Try festive sweaters, hats &amp; sparkly gear in one tap!
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'ugly_xmas',
+                          hatStyle: 'santa_hat',
+                          scarfColor: 'candy_cane',
+                          packStyle: 'gift_box',
+                          glasses: 'star_holiday',
+                        })
+                      }
+                      className="rounded-xl bg-[#d42235] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#b51a2a]"
+                    >
+                      Santa &amp; Ugly Sweater
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'ugly_xmas',
+                          hatStyle: 'xmas_tree_hat',
+                          scarfColor: 'tinsel_garland',
+                          packStyle: 'gift_box',
+                          glasses: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#1b7a3d] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#145e2e]"
+                    >
+                      Festive Xmas Tree
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'frost_parka',
+                          hatStyle: 'reindeer_antlers',
+                          scarfColor: 'candy_cane',
+                          glasses: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#2a88c9] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#206ea6]"
+                    >
+                      Winter Reindeer
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-extrabold text-[#476855]">Sweaters, Coats &amp; Outfits</h3>
+                <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {OUTFIT_OPTIONS.map((opt) => {
+                    const active = outfitStyle === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onChange({ ...appearance, outfit: opt.id })}
+                        className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
+                          active
+                            ? 'border-[#ec4880] bg-[#fff2f7]'
+                            : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                        }`}
+                      >
+                        {opt.badge && (
+                          <span className="absolute top-1.5 left-1.5 rounded-md bg-[#ffe4e8] px-1.5 py-0.5 text-[9px] font-extrabold text-[#b81d33]">
+                            {opt.badge}
+                          </span>
+                        )}
+                        {active && (
+                          <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#ec4880] text-white">
+                            <Check className="h-2.5 w-2.5" />
+                          </span>
+                        )}
+                        <OutfitIcon style={opt.id} />
+                        <span className="text-center text-[11px] font-bold text-[#1d3526]">
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'fur' && (
             <div className="space-y-5">
               <div>

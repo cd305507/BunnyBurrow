@@ -28,13 +28,19 @@ import {
   RIVER_ISLAND_POS,
   RIVER_ISLAND_RADIUS,
   RIVER_SPLINE_SAMPLES,
+  SUNBEAM_CREEK_END,
+  SUNBEAM_CREEK_START,
+  SUNBEAM_LAKE_CENTER,
+  SUNBEAM_LAKE_RADIUS,
   TOAD_TACKLE_POS,
   WATERFALL_START_POS,
 } from '../game/riverData';
+import { WATER_BODY_LABELS } from '../game/fishingData';
 import {
   BABY_BUNNIES,
   BRIGADE_POST_POS,
   HOUSE_DOORS,
+  LAND_CHESTS,
   LANDMARKS,
   NORTH_BRIDGE_X,
   NORTH_BRIDGE_Z,
@@ -50,6 +56,7 @@ import {
   formatQuestCost,
   getRegionAt,
 } from '../game/worldData';
+import { VILLAGE_PROJECTS } from '../game/villageProjects';
 
 interface WorldMapModalProps {
   hud: HudSnapshot;
@@ -69,12 +76,13 @@ interface SelectedMapPin {
 }
 
 const REGION_BADGES = [
-  { label: 'Pinecrest Lake', x: -124, z: -150, bg: 'rgba(20, 74, 96, 0.84)', fg: '#e2f8ff' },
-  { label: 'Whispering Woods', x: -64, z: -102, bg: 'rgba(26, 56, 34, 0.78)', fg: '#dcf7e2' },
-  { label: 'Blossom Orchard', x: 94, z: -106, bg: 'rgba(130, 56, 86, 0.76)', fg: '#fff1f6' },
-  { label: 'Cloverfield', x: -4, z: -34, bg: 'rgba(28, 72, 42, 0.78)', fg: '#f8f5e6' },
-  { label: 'Buttercup Meadows', x: 102, z: 72, bg: 'rgba(116, 78, 16, 0.78)', fg: '#fff9e6' },
-  { label: 'Starlight Ridge', x: -84, z: 120, bg: 'rgba(46, 52, 108, 0.8)', fg: '#eef2ff' },
+  { label: 'Pinecrest Lake', x: -130, z: -158, bg: 'rgba(20, 74, 96, 0.86)', fg: '#e2f8ff' },
+  { label: 'Whispering Woods', x: -72, z: -108, bg: 'rgba(26, 56, 34, 0.82)', fg: '#dcf7e2' },
+  { label: 'Blossom Orchard', x: 108, z: -112, bg: 'rgba(130, 56, 86, 0.8)', fg: '#fff1f6' },
+  { label: 'Cloverfield', x: -4, z: -34, bg: 'rgba(28, 72, 42, 0.82)', fg: '#f8f5e6' },
+  { label: 'Buttercup Meadows', x: 102, z: 50, bg: 'rgba(116, 78, 16, 0.82)', fg: '#fff9e6' },
+  { label: 'Sunbeam Mirror Lake', x: 128, z: 136, bg: 'rgba(12, 94, 130, 0.88)', fg: '#e6f9ff' },
+  { label: 'Starlight Ridge', x: -92, z: 132, bg: 'rgba(46, 52, 108, 0.84)', fg: '#eef2ff' },
 ];
 
 export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps) {
@@ -84,7 +92,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
 
   const width = 500;
   const height = 500;
-  const worldSpan = 386;
+  const worldSpan = 440;
 
   const toX = (wx: number) => width / 2 + (wx / worldSpan) * width;
   const toY = (wz: number) => height / 2 + (wz / worldSpan) * height;
@@ -205,6 +213,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
 
   const exploredSet = new Set(hud.exploredCells);
   const collectedSet = new Set(hud.collectedIds);
+  const openedChestSet = new Set(hud.openedLandChests);
 
   const isQuestReady = (q: CountrysideQuestDef) => {
     if ((q.minRescuedBabies ?? 0) > hud.rescuedBabies.length) return false;
@@ -215,7 +224,8 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
       hud.goldenCarrots >= (c.goldenCarrots ?? 0) &&
       hud.berries >= (c.berries ?? 0) &&
       hud.clovers >= (c.clovers ?? 0) &&
-      hud.mushrooms >= (c.mushrooms ?? 0)
+      hud.mushrooms >= (c.mushrooms ?? 0) &&
+      hud.apples >= (c.apples ?? 0)
     );
   };
 
@@ -263,6 +273,48 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {/* Friendly Current Goal & Next Step Helper Bar */}
+        {hud.trackedGoal && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 sm:px-6 ${
+              hud.trackedGoal.readyToComplete
+                ? 'border-[#b7e8c7] bg-[#edfff2]'
+                : 'border-[#dceee3] bg-[#f4fbff]'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white shadow-sm ${
+                  hud.trackedGoal.readyToComplete ? 'bg-[#2fb85d]' : 'bg-[#2da0e8]'
+                }`}
+              >
+                <Navigation className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-[#1d3526]">
+                  Current Goal: {hud.trackedGoal.title}{' '}
+                  <span className="font-mono text-[#1673aa]">({hud.trackedGoal.distance}m away)</span>
+                </p>
+                <p className="truncate text-[11px] font-semibold text-[#476855]">
+                  {hud.trackedGoal.subtitle} · Follow the glowing ring on this map or your top-left compass!
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setZoom(1.8);
+                setPanCenter(
+                  clampPan(toX(hud.trackedGoal!.x), toY(hud.trackedGoal!.z), 1.8),
+                );
+              }}
+              className="shrink-0 rounded-xl border border-[#b5dfc5] bg-white px-3 py-1 text-[11px] font-extrabold text-[#1f7d43] shadow-sm transition-colors hover:bg-[#e8f9ee]"
+            >
+              Center on Goal
+            </button>
+          </div>
+        )}
 
         {/* Scrollable Two-Column Body */}
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-6 md:flex-row">
@@ -333,21 +385,21 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
               </defs>
 
               <g mask="url(#worldmap-explored-mask)">
-                {/* 6 Countryside Regions (including Pinecrest Mountain Lake) */}
-                <circle cx={toX(-114)} cy={toY(-112)} r={82} fill="#4d796c" />
-                <circle cx={toX(-56)} cy={toY(-56)} r={86} fill="#315c3a" />
-                <circle cx={toX(72)} cy={toY(-52)} r={82} fill="#88c273" />
-                <circle cx={toX(60)} cy={toY(18)} r={86} fill="#76bd55" />
-                <circle cx={toX(-56)} cy={toY(64)} r={86} fill="#5e966c" />
+                {/* 6 Countryside Regions (Expanded Valley + Pinecrest Mountain Lake) */}
+                <circle cx={toX(-124)} cy={toY(-120)} r={86} fill="#4d796c" />
+                <circle cx={toX(-64)} cy={toY(-64)} r={88} fill="#315c3a" />
+                <circle cx={toX(86)} cy={toY(-60)} r={88} fill="#88c273" />
+                <circle cx={toX(74)} cy={toY(42)} r={94} fill="#76bd55" />
+                <circle cx={toX(-66)} cy={toY(80)} r={92} fill="#6c7d78" />
                 <circle cx={toX(0)} cy={toY(-2)} r={48} fill="#66aa56" />
 
                 {/* Dirt Paths */}
                 <line x1={toX(0)} y1={toY(12)} x2={toX(0)} y2={toY(-8)} stroke="#d5b37c" strokeWidth={5} strokeLinecap="round" />
-                <line x1={toX(-8)} y1={toY(-6)} x2={toX(72)} y2={toY(-2)} stroke="#d5b37c" strokeWidth={4.5} strokeLinecap="round" />
-                <line x1={toX(-2)} y1={toY(-8)} x2={toX(-38)} y2={toY(-52)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
+                <line x1={toX(-8)} y1={toY(-6)} x2={toX(86)} y2={toY(18)} stroke="#d5b37c" strokeWidth={4.5} strokeLinecap="round" />
+                <line x1={toX(-2)} y1={toY(-8)} x2={toX(-52)} y2={toY(-58)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
                 <line x1={toX(10)} y1={toY(-10)} x2={toX(NORTH_BRIDGE_X)} y2={toY(NORTH_BRIDGE_Z)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
-                <line x1={toX(NORTH_BRIDGE_X)} y1={toY(NORTH_BRIDGE_Z)} x2={toX(80)} y2={toY(-44)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
-                <line x1={toX(-8)} y1={toY(6)} x2={toX(-54)} y2={toY(62)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
+                <line x1={toX(NORTH_BRIDGE_X)} y1={toY(NORTH_BRIDGE_Z)} x2={toX(94)} y2={toY(-54)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
+                <line x1={toX(-8)} y1={toY(6)} x2={toX(-68)} y2={toY(78)} stroke="#d5b37c" strokeWidth={4} strokeLinecap="round" />
 
                 {/* Shared Bramble River Closed Loop */}
                 <path
@@ -384,6 +436,25 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                   cy={toY(PINECREST_LAKE_CENTER.z)}
                   r={(PINECREST_LAKE_RADIUS / worldSpan) * width}
                   fill="#4bbde6"
+                  stroke="#2f90ba"
+                  strokeWidth={2}
+                />
+
+                {/* Sunbeam Creek & Sunbeam Mirror Lake */}
+                <line
+                  x1={toX(SUNBEAM_CREEK_START.x)}
+                  y1={toY(SUNBEAM_CREEK_START.z)}
+                  x2={toX(SUNBEAM_CREEK_END.x)}
+                  y2={toY(SUNBEAM_CREEK_END.z)}
+                  stroke="#66cef0"
+                  strokeWidth={8.5}
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={toX(SUNBEAM_LAKE_CENTER.x)}
+                  cy={toY(SUNBEAM_LAKE_CENTER.z)}
+                  r={(SUNBEAM_LAKE_RADIUS / worldSpan) * width}
+                  fill="#54cdf2"
                   stroke="#2f90ba"
                   strokeWidth={2}
                 />
@@ -729,6 +800,39 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                 );
               })}
 
+              {/* Active Shimmering Fishing Hotspots */}
+              {hud.fishingHotspots.map((hs) => {
+                const hx = toX(hs.x);
+                const hy = toY(hs.z);
+                return (
+                  <g
+                    key={`map_hs_${hs.id}`}
+                    transform={`translate(${hx}, ${hy})`}
+                    onClick={() =>
+                      selectPinSafe({
+                        key: `hs_${hs.id}`,
+                        x: hs.x,
+                        z: hs.z,
+                        title: `Fishing Hotspot · ${WATER_BODY_LABELS[hs.waterBody]}`,
+                        subtitle: 'Rippling golden rings! Cast here for boosted rare fish & Old Whiskers odds.',
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={5.8}
+                      fill="rgba(250, 204, 21, 0.25)"
+                      stroke="#facc15"
+                      strokeWidth={1.6}
+                      strokeDasharray="2.5 1.8"
+                    />
+                    <circle cx={0} cy={0} r={2} fill="#fff7b2" />
+                  </g>
+                );
+              })}
+
               {/* Toad's Tackle & Boat Shop */}
               <g
                 transform={`translate(${toX(TOAD_TACKLE_POS.x)}, ${toY(TOAD_TACKLE_POS.z)})`}
@@ -946,6 +1050,86 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                   </g>
                 );
               })}
+
+              {/* Unopened Countryside Treasure Chests (Explored Zones) */}
+              {LAND_CHESTS.map((ch) => {
+                if (openedChestSet.has(ch.id)) return null;
+                const cellKey = `${Math.round(ch.x / 10)},${Math.round(ch.z / 10)}`;
+                if (!exploredSet.has(cellKey)) return null;
+                const cx = toX(ch.x);
+                const cy = toY(ch.z);
+                return (
+                  <g
+                    key={`map_chest_${ch.id}`}
+                    transform={`translate(${cx}, ${cy})`}
+                    onClick={() =>
+                      selectPinSafe({
+                        key: `chest_${ch.id}`,
+                        x: ch.x,
+                        z: ch.z,
+                        title: `Treasure Chest: ${ch.name}`,
+                        subtitle: 'Walk up and press E / Enter to crack open for harvest & XP!',
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <rect x={-4.5} y={-3.5} width={9} height={7} rx={1.6} fill="#fbbf24" stroke="#78350f" strokeWidth={1.3} />
+                    <line x1={-4.5} y1={-0.3} x2={4.5} y2={-0.3} stroke="#78350f" strokeWidth={1.1} />
+                  </g>
+                );
+              })}
+
+              {/* Built Village Projects */}
+              {VILLAGE_PROJECTS.map((proj) => {
+                if (!hud.builtProjects.includes(proj.id)) return null;
+                const level = hud.projectLevels[proj.id] ?? 1;
+                const vx = toX(proj.x);
+                const vy = toY(proj.z);
+                return (
+                  <g
+                    key={`map_proj_${proj.id}`}
+                    transform={`translate(${vx}, ${vy})`}
+                    onClick={() =>
+                      selectPinSafe({
+                        key: `proj_${proj.id}`,
+                        x: proj.x,
+                        z: proj.z,
+                        title: `${proj.name} (Lv.${level})`,
+                        subtitle: `${proj.locationName} · ${proj.perkLabel}`,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <circle cx={0} cy={0} r={4.8} fill="#2eb85c" stroke="#ffffff" strokeWidth={1.2} />
+                    <text x={0} y={2.4} textAnchor="middle" fill="#ffffff" fontSize="6.5" fontWeight="900">
+                      ★
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Active Hide & Seek / Valley Event Highlight Rings */}
+              {hud.activeHideAndSeek && (
+                <circle
+                  cx={toX(hud.activeHideAndSeek.centerX)}
+                  cy={toY(hud.activeHideAndSeek.centerZ)}
+                  r={24}
+                  fill="rgba(236, 72, 153, 0.18)"
+                  stroke="#ec4880"
+                  strokeWidth={2.5}
+                  strokeDasharray="5 4"
+                />
+              )}
+              {hud.activeWorldEvent && (
+                <circle
+                  cx={toX(hud.activeWorldEvent.x)}
+                  cy={toY(hud.activeWorldEvent.z)}
+                  r={20}
+                  fill="rgba(245, 158, 11, 0.2)"
+                  stroke="#f59e0b"
+                  strokeWidth={2.5}
+                />
+              )}
 
               {/* Active Waypoint Ring */}
               {hud.trackedGoal && (

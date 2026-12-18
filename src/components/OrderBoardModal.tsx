@@ -40,6 +40,10 @@ const ORDER_NOTES: Record<string, string> = {
   "Barnaby's Starlight Tea": 'Brewing a glowing clover & forest mushroom blend for stargazing.',
   "Maple's Blossom Jam Jars": 'Simmering sunny orchard jam—bring juicy berries & garden carrots!',
   "Bramble's Woodland Stew": 'A hearty kettle of forest mushrooms & sweet root veggies for the square.',
+  "Maple's Warm Apple Cider": 'Pressing crisp orchard apples & wild berries for spiced sunset cider!',
+  "Hazel's Harvest Apple Pie": 'Baking flaky golden apple pies—fresh orchard apples & carrots please!',
+  "Poppy's Meadow Picnic Basket": 'Packing a joyful picnic basket for the rescued bunnies by the brook.',
+  "Oliver's Riverfront Lunchbox": 'Stocking up on apples, berries & mushrooms for a riverside boat voyage!',
 };
 
 function findRequesterAppearance(requester: string): BunnyAppearance {
@@ -125,6 +129,15 @@ export function OrderBoardModal({
         need: cost.clovers,
       });
     }
+    if (cost.apples) {
+      rows.push({
+        key: 'apples',
+        iconKind: 'apples',
+        label: 'Apples',
+        have: hud.apples,
+        need: cost.apples,
+      });
+    }
     return rows;
   };
 
@@ -141,8 +154,6 @@ export function OrderBoardModal({
           xp: prev.xp + order.xpReward,
           score: prev.score + order.scoreReward,
         }));
-        onClose();
-        return;
       }
       setStampedIds([]);
     }, 220);
@@ -159,8 +170,6 @@ export function OrderBoardModal({
           xp: prev.xp + res.xp,
           score: prev.score + res.score,
         }));
-        onClose();
-        return;
       }
       setStampedIds([]);
     }, 240);
@@ -168,8 +177,8 @@ export function OrderBoardModal({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#183828]/45 p-3 sm:p-4">
-      {/* Wooden Timber Outer Frame */}
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[5px] border-[#8b5a2b] bg-[#c89660] text-[#261a10] shadow-2xl">
+      {/* Wooden Timber Outer Frame (Fixed stable height so delivering orders never resizes the modal) */}
+      <div className="flex h-[min(88vh,600px)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-[5px] border-[#8b5a2b] bg-[#c89660] text-[#261a10] shadow-2xl">
         {/* Carved Wood Header Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-[#7a4b21] bg-[#a36b36] px-4 py-3 text-[#fff9eb] sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -181,8 +190,7 @@ export function OrderBoardModal({
                 Cloverfield Village Order Board
               </h2>
               <p className="truncate text-[11px] font-semibold text-[#ffefc7]">
-                Deliver one slip or batch-fill all ready orders · {hud.ordersCompleted} total
-                delivered
+                New slips cycle in automatically · {hud.ordersCompleted} total delivered · Press Esc or X when done
               </p>
             </div>
           </div>
@@ -224,9 +232,9 @@ export function OrderBoardModal({
           </div>
         )}
 
-        {/* Corkboard Interior with 3 Pinned Parchment Slips */}
+        {/* Corkboard Interior with 3 Uniform-Height Pinned Parchment Slips */}
         <div className="flex-1 overflow-y-auto bg-[radial-gradient(#b37e47_1px,transparent_1px)] bg-[length:14px_14px] p-4 sm:p-5">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-3">
             {orders.map((order, idx) => {
               const rows = getRows(order.cost);
               const isReady = rows.every((r) => r.have >= r.need);
@@ -240,7 +248,7 @@ export function OrderBoardModal({
               return (
                 <div
                   key={order.id}
-                  className={`relative flex flex-col justify-between rounded-2xl border-2 px-3.5 pt-5 pb-3.5 shadow-lg transition-transform ${
+                  className={`relative flex h-full min-h-[296px] flex-col justify-between rounded-2xl border-2 px-3.5 pt-5 pb-3.5 shadow-lg transition-transform ${
                     SLIP_TILTS[idx % SLIP_TILTS.length]
                   } ${
                     isReady
@@ -282,7 +290,7 @@ export function OrderBoardModal({
                       </div>
                     </div>
 
-                    <p className="mt-2 text-[11px] font-medium leading-snug text-[#634c32]">
+                    <p className="mt-2 line-clamp-2 min-h-[30px] text-[11px] font-medium leading-snug text-[#634c32]">
                       &ldquo;{note}&rdquo;
                     </p>
 
@@ -376,6 +384,10 @@ export function OrderBoardModal({
             <span className="inline-flex items-center gap-1">
               <CollectibleIcon kind="clover" className="h-4 w-4" />
               {hud.clovers}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <CollectibleIcon kind="apple" className="h-4 w-4" />
+              {hud.apples}
             </span>
           </div>
           <div className="flex items-center gap-2">

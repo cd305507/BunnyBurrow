@@ -15,16 +15,34 @@ export interface VillageProjectDef {
   xpReward: number;
   scoreReward: number;
   accentHex: string;
+  interactLabel: string;
+  interactMessage: string;
 }
 
 export const PROJECTS_STAND_POS = { x: 11.5, z: 16.5 };
+export const MAX_PROJECT_LEVEL = 3;
+
+export function getProjectUpgradeCost(project: VillageProjectDef, nextLevel: number): QuestCost {
+  const mult = nextLevel === 2 ? 1.15 : 1.75;
+  const out: QuestCost = {};
+  if (project.cost.carrots) out.carrots = Math.max(8, Math.round(project.cost.carrots * mult));
+  if (project.cost.goldenCarrots) out.goldenCarrots = Math.max(1, Math.round(project.cost.goldenCarrots * (nextLevel === 2 ? 1 : 1.5)));
+  if (project.cost.berries) out.berries = Math.max(3, Math.round(project.cost.berries * mult));
+  if (project.cost.mushrooms) out.mushrooms = Math.max(2, Math.round(project.cost.mushrooms * mult));
+  if (project.cost.apples) out.apples = Math.max(3, Math.round(project.cost.apples * mult));
+  if (project.cost.clovers) out.clovers = Math.max(2, Math.round(project.cost.clovers * mult));
+  if (nextLevel >= 3) {
+    out.goldenCarrots = (out.goldenCarrots ?? 0) + 1;
+  }
+  return out;
+}
 
 export const VILLAGE_PROJECTS: VillageProjectDef[] = [
   {
     id: 'bunny_playground',
     name: 'Baby Bunny Playground',
     tagline: 'A sunny wooden slide, pastel seesaw, stepping logs & festive bunting for the babies.',
-    perkLabel: '+15% XP from all activities',
+    perkLabel: '+15% XP from all activities (+5% per upgrade)',
     locationName: 'North Village Lawn',
     x: -8.5,
     z: -26.5,
@@ -32,12 +50,14 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     xpReward: 140,
     scoreReward: 380,
     accentHex: '#f06292',
+    interactLabel: 'Ride Playground Slide',
+    interactMessage: 'Wheee! You zoomed down the sunny playground slide!',
   },
   {
     id: 'bakery_patio',
     name: "Hazel's Bakery Café Patio",
     tagline: 'A striped berry-and-cream awning with cozy café tables, carrot pies & fairy lights.',
-    perkLabel: '+25% Order Board XP & Score',
+    perkLabel: '+25% Order Board XP & Score (+10% per upgrade)',
     locationName: "Beside Hazel's Bakery",
     x: 10.5,
     z: -25.5,
@@ -45,6 +65,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     xpReward: 150,
     scoreReward: 420,
     accentHex: '#d95b5b',
+    interactLabel: 'Sip Café Carrot Cocoa',
+    interactMessage: 'Warm spiced carrot cocoa at Hazel’s sunny patio!',
   },
   {
     id: 'butterfly_garden',
@@ -58,6 +80,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     xpReward: 155,
     scoreReward: 440,
     accentHex: '#3eb86b',
+    interactLabel: 'Flutter with Butterflies',
+    interactMessage: 'A swirling cloud of pastel butterflies danced around your ears!',
   },
   {
     id: 'wishing_fountain',
@@ -71,6 +95,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     xpReward: 180,
     scoreReward: 500,
     accentHex: '#3ba6e6',
+    interactLabel: 'Toss a Wish into Well',
+    interactMessage: 'Your sparkling wish echoed up from the crystal fountain!',
   },
   {
     id: 'lantern_promenade',
@@ -84,6 +110,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     xpReward: 170,
     scoreReward: 460,
     accentHex: '#f2a922',
+    interactLabel: 'Chime Promenade Lanterns',
+    interactMessage: 'The honey-gold lanterns chimed in warm harmony!',
   },
   {
     id: 'burrow_makeover',
@@ -97,13 +125,75 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     xpReward: 210,
     scoreReward: 600,
     accentHex: '#8d6ce0',
+    interactLabel: 'Admire Burrow Flower Arch',
+    interactMessage: 'Fresh clover blooms fill your burrow doorway with sunshine!',
+  },
+  {
+    id: 'meadow_bandstand',
+    name: 'Buttercup Meadow Bandstand',
+    tagline: 'A scalloped cream-and-buttercup wooden music gazebo with brass chimes & festival pennants.',
+    perkLabel: 'Ring the Bandstand for a cheerful Meadow Sprint Boost!',
+    locationName: 'Buttercup Meadows',
+    x: 68,
+    z: 36,
+    cost: { carrots: 28, apples: 6, clovers: 4 },
+    xpReward: 175,
+    scoreReward: 480,
+    accentHex: '#eab308',
+    interactLabel: 'Play Meadow Bandstand Tune',
+    interactMessage: 'A joyful countryside fiddle melody drifted across Buttercup Meadows!',
+  },
+  {
+    id: 'riverside_gazebo',
+    name: 'Westbank Riverside Gazebo',
+    tagline: 'An inviting cedar lookout pavilion with hanging windchimes on the far western riverbank.',
+    perkLabel: 'Cheers up your travels on the far side of Bramble River (+XP & Boost)',
+    locationName: 'Far West Riverbank',
+    x: -108,
+    z: 18,
+    cost: { carrots: 26, berries: 8, mushrooms: 6 },
+    xpReward: 190,
+    scoreReward: 520,
+    accentHex: '#0ea5e9',
+    interactLabel: 'Ring Gazebo Windchimes',
+    interactMessage: 'Cool river breezes sang through the cedar windchimes!',
+  },
+  {
+    id: 'orchard_cider_press',
+    name: 'Orchard Apple Cider Press',
+    tagline: 'A rustic timber cider press with stacked apple barrels and warm autumn garlands.',
+    perkLabel: 'Press crisp orchard cider anytime for bonus Apples & XP!',
+    locationName: 'Blossom Orchard',
+    x: 72,
+    z: -48,
+    cost: { apples: 10, carrots: 24, berries: 6 },
+    xpReward: 185,
+    scoreReward: 500,
+    accentHex: '#e11d48',
+    interactLabel: 'Press Fresh Orchard Cider',
+    interactMessage: 'Sweet honey-apple cider poured fresh from the press!',
+  },
+  {
+    id: 'starlight_pavilion',
+    name: 'Starlight Stargazing Pavilion',
+    tagline: 'A shimmering amethyst & gold ridge observatory dome with floating star-lanterns.',
+    perkLabel: 'Gaze into the Starlight Dome for a glittering XP & Speed surge!',
+    locationName: 'Starlight Ridge',
+    x: -88,
+    z: 92,
+    cost: { goldenCarrots: 2, clovers: 8, mushrooms: 6 },
+    xpReward: 225,
+    scoreReward: 640,
+    accentHex: '#7c3aed',
+    interactLabel: 'Gaze from Starlight Pavilion',
+    interactMessage: 'Constellations twinkled softly above the Starlight Pavilion!',
   },
 ];
 
 export interface VillageProjectsSystem {
   outdoorGroup: THREE.Group;
   burrowInteriorGroup: THREE.Group;
-  syncBuilt: (builtIds: VillageProjectId[]) => void;
+  syncBuilt: (builtIds: VillageProjectId[], projectLevels?: Record<string, number>) => void;
   setCanBuild: (canBuild: boolean) => void;
   playBuildCelebration: (projectId: VillageProjectId) => void;
   update: (time: number, dt: number) => void;
@@ -153,6 +243,9 @@ export function createVillageProjectsSystem(
   const outdoorGroup = new THREE.Group();
   const burrowInteriorGroup = new THREE.Group();
   const projectGroups = new Map<VillageProjectId, THREE.Group>();
+  const level2Groups = new Map<VillageProjectId, THREE.Group>();
+  const level3Groups = new Map<VillageProjectId, THREE.Group>();
+  const level3Spinners: THREE.Group[] = [];
 
   // Animated handles
   let seesawBeam: THREE.Group | null = null;
@@ -166,10 +259,11 @@ export function createVillageProjectsSystem(
   let craneAngle = 0;
   const popInAnims = new Map<VillageProjectId, number>();
 
+  let playgroundSwingSeat: THREE.Group | null = null;
   const conservatoryButterflies: Array<{
     group: THREE.Group;
-    leftWing: THREE.Mesh;
-    rightWing: THREE.Mesh;
+    leftWing: THREE.Object3D;
+    rightWing: THREE.Object3D;
     angle: number;
     radius: number;
     speed: number;
@@ -688,6 +782,50 @@ export function createVillageProjectsSystem(
     seesawBeam.add(plank, seatL, seatR);
     g.add(seesawBeam);
 
+    // Classic A-frame timber swing set so the bunny can swing!
+    const swingFrame = new THREE.Group();
+    swingFrame.position.set(1.65, 0, -1.55);
+    const sLegGeo = trackGeo(new THREE.CylinderGeometry(0.07, 0.085, 2.55, 8));
+    [
+      [-1.0, -0.42, 0.16],
+      [-1.0, 0.42, -0.16],
+      [1.0, -0.42, 0.16],
+      [1.0, 0.42, -0.16],
+    ].forEach(([lx, lz, tilt]) => {
+      const leg = new THREE.Mesh(sLegGeo, materials.woodTimber);
+      leg.position.set(lx, 1.24, lz);
+      leg.rotation.x = tilt;
+      leg.castShadow = true;
+      swingFrame.add(leg);
+    });
+    const topBar = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 2.35, 10)),
+      materials.woodTimber,
+    );
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, 2.45, 0);
+    topBar.castShadow = true;
+    swingFrame.add(topBar);
+
+    const swingPivot = new THREE.Group();
+    swingPivot.position.set(0, 2.42, 0);
+    const chainGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 1.65, 6));
+    [-0.32, 0.32].forEach((cx) => {
+      const ch = new THREE.Mesh(chainGeo, creamMat);
+      ch.position.set(cx, -0.82, 0);
+      swingPivot.add(ch);
+    });
+    const seatBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.76, 0.09, 0.34)),
+      pastelPinkMat,
+    );
+    seatBoard.position.set(0, -1.66, 0);
+    seatBoard.castShadow = true;
+    swingPivot.add(seatBoard);
+    swingFrame.add(swingPivot);
+    playgroundSwingSeat = swingPivot;
+    g.add(swingFrame);
+
     // 4 Hopping stepping logs
     const logGeo = trackGeo(new THREE.CylinderGeometry(0.36, 0.4, 0.42, 10));
     [
@@ -839,31 +977,160 @@ export function createVillageProjectsSystem(
       g.add(fl);
     }
 
-    // 8 Animated fluttering butterflies orbiting the garden
-    const wingGeo = trackGeo(new THREE.CircleGeometry(0.16, 8));
-    const bMats = [
-      trackMat(new THREE.MeshBasicMaterial({ color: 0xff85c0, side: THREE.DoubleSide })),
-      trackMat(new THREE.MeshBasicMaterial({ color: 0xffe066, side: THREE.DoubleSide })),
-      trackMat(new THREE.MeshBasicMaterial({ color: 0x74d8ff, side: THREE.DoubleSide })),
-      trackMat(new THREE.MeshBasicMaterial({ color: 0xc299ff, side: THREE.DoubleSide })),
+    // 14 Unmistakable, intricately patterned 3D Butterflies (Monarch, Blue Morpho, Swallowtail, Luna, Rose)
+    const makeButterflyWingTex = (
+      primary: string,
+      secondary: string,
+      border: string,
+      spot: string,
+    ): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d')!;
+      ctx.clearRect(0, 0, 128, 128);
+
+      // Upper forewing silhouette
+      ctx.beginPath();
+      ctx.moveTo(6, 62);
+      ctx.bezierCurveTo(16, 10, 96, 2, 118, 26);
+      ctx.bezierCurveTo(126, 46, 104, 68, 72, 68);
+      ctx.closePath();
+      const fg = ctx.createRadialGradient(40, 48, 8, 75, 36, 75);
+      fg.addColorStop(0, secondary);
+      fg.addColorStop(0.72, primary);
+      fg.addColorStop(1, border);
+      ctx.fillStyle = fg;
+      ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = border;
+      ctx.stroke();
+
+      // Lower hindwing silhouette with gentle swallowtail scallop
+      ctx.beginPath();
+      ctx.moveTo(8, 66);
+      ctx.bezierCurveTo(42, 62, 92, 74, 96, 98);
+      ctx.bezierCurveTo(96, 118, 68, 124, 48, 114);
+      ctx.bezierCurveTo(26, 112, 10, 92, 8, 66);
+      ctx.closePath();
+      const hg = ctx.createRadialGradient(34, 86, 6, 58, 94, 54);
+      hg.addColorStop(0, secondary);
+      hg.addColorStop(0.75, primary);
+      hg.addColorStop(1, border);
+      ctx.fillStyle = hg;
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = border;
+      ctx.stroke();
+
+      // Wing veins
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 2.6;
+      [
+        [10, 58, 102, 24],
+        [10, 60, 110, 46],
+        [10, 64, 82, 82],
+        [10, 68, 66, 108],
+      ].forEach(([x1, y1, x2, y2]) => {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      });
+
+      // Bright decorative wing eyespots & edge pearls
+      ctx.fillStyle = spot;
+      [
+        [86, 30, 7],
+        [104, 42, 5.5],
+        [72, 92, 6.5],
+        [52, 104, 4.5],
+        [98, 22, 3.8],
+      ].forEach(([sx, sy, sr]) => {
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      disposableTex.push(tex);
+      return tex;
+    };
+
+    const speciesSpecs = [
+      { primary: '#ff7b1c', secondary: '#ffbe3d', border: '#1d1614', spot: '#fff7e6' }, // Monarch
+      { primary: '#2aa8ff', secondary: '#7de8ff', border: '#14223b', spot: '#e6f9ff' }, // Blue Morpho
+      { primary: '#ffd43b', secondary: '#fff29c', border: '#2a2216', spot: '#4fc3f7' }, // Swallowtail
+      { primary: '#ff6ba8', secondary: '#ffc2dc', border: '#4a1732', spot: '#fff3f8' }, // Rose Peacock
+      { primary: '#56e39f', secondary: '#b8ffda', border: '#1b4735', spot: '#fff8b8' }, // Luna Emerald
     ];
-    for (let i = 0; i < 8; i++) {
+
+    const speciesMats = speciesSpecs.map((sp) => {
+      const tex = makeButterflyWingTex(sp.primary, sp.secondary, sp.border, sp.spot);
+      return trackMat(
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          transparent: true,
+          alphaTest: 0.35,
+          roughness: 0.4,
+          emissive: new THREE.Color(sp.primary),
+          emissiveIntensity: 0.22,
+          side: THREE.DoubleSide,
+        }),
+      );
+    });
+
+    const bfBodyMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x261d1c, roughness: 0.5 }));
+    const bfWingPlaneGeo = trackGeo(new THREE.PlaneGeometry(0.46, 0.44));
+    const bfBodyGeo = trackGeo(new THREE.CapsuleGeometry(0.026, 0.22, 4, 8));
+    const bfHeadGeo = trackGeo(new THREE.SphereGeometry(0.036, 8, 8));
+    const bfAntGeo = trackGeo(new THREE.CylinderGeometry(0.006, 0.008, 0.14, 5));
+
+    for (let i = 0; i < 14; i++) {
       const bg = new THREE.Group();
-      const mat = bMats[i % bMats.length];
-      const lw = new THREE.Mesh(wingGeo, mat);
-      lw.position.x = -0.1;
-      const rw = new THREE.Mesh(wingGeo, mat);
-      rw.position.x = 0.1;
-      bg.add(lw, rw);
+      const wMat = speciesMats[i % speciesMats.length];
+
+      // Sculpted thorax/abdomen + head + curved antennae
+      const body = new THREE.Mesh(bfBodyGeo, bfBodyMat);
+      body.rotation.x = Math.PI / 2;
+      const head = new THREE.Mesh(bfHeadGeo, bfBodyMat);
+      head.position.set(0, 0.015, 0.14);
+      const antL = new THREE.Mesh(bfAntGeo, bfBodyMat);
+      antL.position.set(-0.04, 0.06, 0.19);
+      antL.rotation.set(0.65, 0, 0.42);
+      const antR = new THREE.Mesh(bfAntGeo, bfBodyMat);
+      antR.position.set(0.04, 0.06, 0.19);
+      antR.rotation.set(0.65, 0, -0.42);
+      bg.add(body, head, antL, antR);
+
+      // Hinged Right & Left wing pivots so they flap from the body centerline like real butterflies!
+      const rightPivot = new THREE.Group();
+      const rw = new THREE.Mesh(bfWingPlaneGeo, wMat);
+      rw.rotation.x = -Math.PI / 2;
+      rw.position.set(0.22, 0, 0);
+      rightPivot.add(rw);
+
+      const leftPivot = new THREE.Group();
+      const lw = new THREE.Mesh(bfWingPlaneGeo, wMat);
+      lw.rotation.x = -Math.PI / 2;
+      lw.scale.x = -1;
+      lw.position.set(-0.22, 0, 0);
+      leftPivot.add(lw);
+
+      bg.add(leftPivot, rightPivot);
+      const bScale = 0.92 + (i % 3) * 0.22;
+      bg.scale.setScalar(bScale);
       g.add(bg);
       conservatoryButterflies.push({
         group: bg,
-        leftWing: lw,
-        rightWing: rw,
-        angle: (i / 8) * Math.PI * 2,
-        radius: 1.3 + (i % 3) * 0.75,
-        speed: 0.7 + (i % 3) * 0.28,
-        baseY: 1.55 + (i % 4) * 0.38,
+        leftWing: leftPivot,
+        rightWing: rightPivot,
+        angle: (i / 14) * Math.PI * 2,
+        radius: 1.05 + (i % 4) * 0.68,
+        speed: 0.55 + (i % 3) * 0.22,
+        baseY: 1.35 + (i % 5) * 0.42,
       });
     }
 
@@ -1043,13 +1310,281 @@ export function createVillageProjectsSystem(
     burrowInteriorGroup.visible = false;
   }
 
-  const syncBuilt = (builtIds: VillageProjectId[]) => {
+  // --- 7. BUTTERCUP MEADOW BANDSTAND (68, 36) ---
+  {
+    const g = new THREE.Group();
+    const gy = getTerrainHeight(68, 36);
+    g.position.set(68, gy, 36);
+
+    const stage = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(3.5, 3.85, 0.52, 8)),
+      materials.woodPlank,
+    );
+    stage.position.y = 0.26;
+    stage.receiveShadow = true;
+    g.add(stage);
+
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 3.1, 8));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const p = new THREE.Mesh(postGeo, creamMat);
+      p.position.set(Math.cos(a) * 3.05, 2.0, Math.sin(a) * 3.05);
+      p.castShadow = true;
+      g.add(p);
+    }
+    const roof = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(4.15, 1.9, 8)),
+      pastelYellowMat,
+    );
+    roof.position.y = 4.45;
+    roof.castShadow = true;
+    const finial = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.32, 0)), goldMat);
+    finial.position.y = 5.65;
+    const lectern = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.18, 0.28, 1.05, 8)),
+      materials.woodTimber,
+    );
+    lectern.position.y = 1.04;
+    const chime = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.5, 0.06, 8, 16)), goldMat);
+    chime.position.y = 3.25;
+    chime.rotation.x = Math.PI / 2;
+    g.add(roof, finial, lectern, chime);
+
+    g.visible = false;
+    outdoorGroup.add(g);
+    projectGroups.set('meadow_bandstand', g);
+  }
+
+  // --- 8. WESTBANK RIVERSIDE GAZEBO (-108, 18) ---
+  {
+    const g = new THREE.Group();
+    const gy = getTerrainHeight(-108, 18);
+    g.position.set(-108, gy, 18);
+
+    const deck = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(3.2, 3.55, 0.45, 6)),
+      materials.woodPlank,
+    );
+    deck.position.y = 0.22;
+    deck.receiveShadow = true;
+    g.add(deck);
+
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 3.0, 8));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const p = new THREE.Mesh(postGeo, materials.woodTimber);
+      p.position.set(Math.cos(a) * 2.75, 1.9, Math.sin(a) * 2.75);
+      p.castShadow = true;
+      g.add(p);
+    }
+    const roof = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(3.85, 1.75, 6)),
+      skyShingleMat,
+    );
+    roof.position.y = 4.25;
+    roof.castShadow = true;
+    const chime = new THREE.Group();
+    chime.position.set(0, 3.25, 0);
+    const chimeRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.36, 0.04, 8, 16)), goldMat);
+    chimeRing.rotation.x = Math.PI / 2;
+    chime.add(chimeRing);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const pipe = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.65 + (i % 2) * 0.2, 8)),
+        waterJetMat,
+      );
+      pipe.position.set(Math.cos(a) * 0.32, -0.42, Math.sin(a) * 0.32);
+      chime.add(pipe);
+    }
+    swayingLanterns.push({ group: chime, phase: 2.4 });
+    g.add(roof, chime);
+
+    g.visible = false;
+    outdoorGroup.add(g);
+    projectGroups.set('riverside_gazebo', g);
+  }
+
+  // --- 9. ORCHARD APPLE CIDER PRESS (72, -48) ---
+  {
+    const g = new THREE.Group();
+    const gy = getTerrainHeight(72, -48);
+    g.position.set(72, gy, -48);
+
+    const floor = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(5.2, 0.24, 4.2)),
+      materials.stone,
+    );
+    floor.position.y = 0.12;
+    floor.receiveShadow = true;
+    g.add(floor);
+
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.12, 3.0, 8));
+    [
+      [-2.1, -1.6],
+      [2.1, -1.6],
+      [-2.1, 1.6],
+      [2.1, 1.6],
+    ].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(postGeo, materials.woodTimber);
+      post.position.set(px, 1.6, pz);
+      post.castShadow = true;
+      g.add(post);
+    });
+    const canopy = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(3.6, 1.5, 4)),
+      berryAwningMat,
+    );
+    canopy.position.y = 3.85;
+    canopy.rotation.y = Math.PI / 4;
+    canopy.castShadow = true;
+    g.add(canopy);
+
+    // Central oak cider press vat & screw wheel
+    const vat = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.85, 0.85, 1.1, 14)),
+      materials.woodPlank,
+    );
+    vat.position.set(0, 0.78, 0);
+    const screw = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 8)),
+      ironMat,
+    );
+    screw.position.set(0, 1.8, 0);
+    const wheel = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.55, 0.06, 8, 16)), goldMat);
+    wheel.rotation.x = Math.PI / 2;
+    wheel.position.set(0, 2.35, 0);
+    g.add(vat, screw, wheel);
+
+    // Side apple barrels
+    const barrelGeo = trackGeo(new THREE.CylinderGeometry(0.45, 0.42, 0.82, 12));
+    [-1.45, 1.45].forEach((bx) => {
+      const b = new THREE.Mesh(barrelGeo, materials.woodTimber);
+      b.position.set(bx, 0.65, 0.4);
+      const applePile = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.32, 10, 8)), berryAwningMat);
+      applePile.position.set(bx, 1.08, 0.4);
+      g.add(b, applePile);
+    });
+
+    g.visible = false;
+    outdoorGroup.add(g);
+    projectGroups.set('orchard_cider_press', g);
+  }
+
+  // --- 10. STARLIGHT STARGAZING PAVILION (-88, 92) ---
+  {
+    const g = new THREE.Group();
+    const gy = getTerrainHeight(-88, 92);
+    g.position.set(-88, gy, 92);
+
+    const amethystMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x7c5cd6,
+        emissive: 0x3b1f7a,
+        emissiveIntensity: 0.4,
+        roughness: 0.35,
+      }),
+    );
+
+    const dais = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(3.6, 4.1, 0.56, 12)),
+      materials.stone,
+    );
+    dais.position.y = 0.28;
+    dais.receiveShadow = true;
+    g.add(dais);
+
+    const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.17, 3.25, 10));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const pil = new THREE.Mesh(pillarGeo, creamMat);
+      pil.position.set(Math.cos(a) * 3.0, 2.15, Math.sin(a) * 3.0);
+      pil.castShadow = true;
+      g.add(pil);
+    }
+    const dome = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(3.35, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+      amethystMat,
+    );
+    dome.position.y = 3.7;
+    const starSpire = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.42, 0)), goldMat);
+    starSpire.position.y = 7.45;
+    const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(1.1, 0.06, 8, 20)), goldMat);
+    ring.position.y = 2.15;
+    ring.rotation.x = 0.55;
+    g.add(dome, starSpire, ring);
+
+    g.visible = false;
+    outdoorGroup.add(g);
+    projectGroups.set('starlight_pavilion', g);
+  }
+
+  // --- Attach Level 2 & Level 3 Visual Upgrade Toppers to ALL 10 Projects ---
+  const upgLanternPostGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 2.35, 8));
+  const upgLanternBulbGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
+  const upgFlowerGeo = trackGeo(new THREE.SphereGeometry(0.2, 8, 8));
+  const upgStarGeo = trackGeo(new THREE.OctahedronGeometry(0.38, 0));
+  const upgHaloGeo = trackGeo(new THREE.TorusGeometry(0.68, 0.055, 8, 20));
+
+  for (const def of VILLAGE_PROJECTS) {
+    const parent = projectGroups.get(def.id);
+    if (!parent) continue;
+
+    // Level 2: Twin festive glowing lantern posts + pastel flower clusters flanking the project
+    const lv2 = new THREE.Group();
+    const spread = def.id === 'wishing_fountain' ? 2.4 : def.id === 'lantern_promenade' ? 2.8 : 3.6;
+    const baseZ = def.id === 'lantern_promenade' ? 9.5 : 0;
+    const baseY = def.id === 'lantern_promenade' ? getTerrainHeight(0, 9.5) : 0;
+    [-spread, spread].forEach((ox, idx) => {
+      const post = new THREE.Mesh(upgLanternPostGeo, materials.woodTimber);
+      post.position.set(ox, baseY + 1.18, baseZ);
+      const bulb = new THREE.Mesh(upgLanternBulbGeo, lanternGlowMat);
+      bulb.position.set(ox, baseY + 2.48, baseZ);
+      const fl = new THREE.Mesh(upgFlowerGeo, idx === 0 ? pastelPinkMat : pastelYellowMat);
+      fl.position.set(ox, baseY + 0.25, baseZ + 0.42);
+      lv2.add(post, bulb, fl);
+    });
+    lv2.visible = false;
+    parent.add(lv2);
+    level2Groups.set(def.id, lv2);
+
+    // Level 3: Radiant spinning golden crown star & halo floating proudly above the project!
+    const lv3 = new THREE.Group();
+    const crestY =
+      def.id === 'starlight_pavilion'
+        ? 8.2
+        : def.id === 'meadow_bandstand' || def.id === 'riverside_gazebo'
+          ? 6.3
+          : def.id === 'lantern_promenade'
+            ? baseY + 4.7
+            : 4.55;
+    lv3.position.set(0, crestY, baseZ);
+    const star = new THREE.Mesh(upgStarGeo, goldMat);
+    const halo = new THREE.Mesh(upgHaloGeo, waterJetMat);
+    halo.rotation.x = Math.PI / 2.5;
+    lv3.add(star, halo);
+    lv3.visible = false;
+    parent.add(lv3);
+    level3Groups.set(def.id, lv3);
+    level3Spinners.push(lv3);
+  }
+
+  const syncBuilt = (
+    builtIds: VillageProjectId[],
+    projectLevels: Record<string, number> = {},
+  ) => {
     const builtSet = new Set(builtIds);
     projectGroups.forEach((grp, id) => {
-      grp.visible = builtSet.has(id);
+      const isBuilt = builtSet.has(id);
+      grp.visible = isBuilt;
       if (!popInAnims.has(id)) {
         grp.scale.set(1, 1, 1);
       }
+      const lvl = isBuilt ? Math.max(1, projectLevels[id] ?? 1) : 0;
+      const lv2 = level2Groups.get(id);
+      if (lv2) lv2.visible = lvl >= 2;
+      const lv3 = level3Groups.get(id);
+      if (lv3) lv3.visible = lvl >= 3;
     });
     burrowInteriorGroup.visible = builtSet.has('burrow_makeover');
   };
@@ -1133,19 +1668,27 @@ export function createVillageProjectsSystem(
     if (seesawBeam && projectGroups.get('bunny_playground')?.visible) {
       seesawBeam.rotation.z = Math.sin(time * 1.8) * 0.24;
     }
+    if (playgroundSwingSeat && projectGroups.get('bunny_playground')?.visible) {
+      playgroundSwingSeat.rotation.x = Math.sin(time * 2.1) * 0.26;
+    }
 
     if (projectGroups.get('butterfly_garden')?.visible) {
       for (const b of conservatoryButterflies) {
         const a = b.angle + time * b.speed;
+        const x = Math.cos(a) * b.radius;
+        const z = Math.sin(a * 2) * b.radius * 0.68;
+        const dx = -Math.sin(a) * b.radius;
+        const dz = Math.cos(a * 2) * 2 * b.radius * 0.68;
         b.group.position.set(
-          Math.cos(a) * b.radius,
-          b.baseY + Math.sin(time * 2.5 + b.angle) * 0.25,
-          Math.sin(a * 2) * b.radius * 0.65,
+          x,
+          b.baseY + Math.sin(time * 2.6 + b.angle) * 0.28,
+          z,
         );
-        b.group.rotation.y = -a;
-        const flap = Math.sin(time * 16 + b.angle) * 0.72;
-        b.leftWing.rotation.y = flap;
-        b.rightWing.rotation.y = -flap;
+        b.group.rotation.y = Math.atan2(dx, dz);
+        b.group.rotation.x = 0.18 + Math.sin(time * 3.1 + b.angle) * 0.1;
+        const flap = 0.15 + Math.sin(time * 13 + b.angle * 3) * 0.78;
+        b.leftWing.rotation.z = -flap;
+        b.rightWing.rotation.z = flap;
       }
     }
 
@@ -1169,6 +1712,13 @@ export function createVillageProjectsSystem(
 
     if (starMobile && burrowInteriorGroup.visible) {
       starMobile.rotation.y = time * 0.6;
+    }
+
+    for (let i = 0; i < level3Spinners.length; i++) {
+      const sp = level3Spinners[i];
+      if (!sp.visible) continue;
+      sp.rotation.y = time * 1.45 + i;
+      sp.children[1].rotation.z = time * 1.2;
     }
   };
 

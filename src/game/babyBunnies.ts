@@ -11,6 +11,7 @@ import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import {
   BABY_BUNNIES,
   LANDMARKS,
+  WORLD_LAYOUT,
   getTerrainHeight,
   getWalkableHeight,
 } from './worldData';
@@ -38,6 +39,7 @@ interface RuntimeBaby {
   yaw: number;
   reunionTimer: number;
   followTimer: number;
+  longFollow: boolean;
   followTrailTimer: number;
   hopPhase: number;
   // Village resident AI state
@@ -81,7 +83,7 @@ export interface BabyKeepOutZone {
 export interface BabyBunnySystem {
   group: THREE.Group;
   syncRescued: (rescuedIds: string[]) => void;
-  rescueBaby: (id: string, playerPos: THREE.Vector3) => BabyBunnyDef | null;
+  rescueBaby: (id: string, playerPos: THREE.Vector3, longFollow?: boolean) => BabyBunnyDef | null;
   triggerVillageCelebrate: (id: string) => void;
   findNearbyLostBaby: (
     playerPos: THREE.Vector3,
@@ -183,7 +185,7 @@ function createHeartGeometry(): THREE.ShapeGeometry {
   return new THREE.ShapeGeometry(shape, 8);
 }
 
-// Compute a pleasant, collision-free Cloverfield Village home spot for each of the 24 babies
+// Compute a pleasant, collision-free Cloverfield Village home spot for all 45 babies
 function getVillageSlot(index: number): {
   x: number;
   z: number;
@@ -192,15 +194,15 @@ function getVillageSlot(index: number): {
   // 8 play near Stone Well (0, -7) with generous breathing room
   if (index < 8) {
     const angle = (index / 8) * Math.PI * 2 + 0.35;
-    const rad = 3.8 + (index % 2) * 1.25;
+    const rad = 3.8 + (index % 2) * 1.3;
     return {
       x: 0.0 + Math.cos(angle) * rad,
       z: -7.0 + Math.sin(angle) * rad,
       role: 'well',
     };
   }
-  // 8 wander around sunny expanded Cloverfield Square & burrow lane
-  if (index < 16) {
+  // 16 wander around sunny expanded Cloverfield Square, burrow lane & bakery lawn
+  if (index < 24) {
     const spots: Array<[number, number]> = [
       [5.8, -1.0],
       [-8.5, 2.2],
@@ -210,11 +212,19 @@ function getVillageSlot(index: number): {
       [-6.4, -15.5],
       [9.2, -1.2],
       [-3.6, 8.2],
+      [-14.5, 4.5],
+      [13.5, 9.0],
+      [-4.2, -21.5],
+      [8.2, -19.8],
+      [-15.8, -14.5],
+      [15.8, -9.8],
+      [-19.5, 11.5],
+      [2.5, 11.8],
     ];
     const [x, z] = spots[index - 8];
     return { x, z, role: 'wander' };
   }
-  // Cozy sun-nappers on sunny clover patches near square edges & riverside dock
+  // 21 cozy sun-nappers & meadow loungers spread cleanly around Cloverfield perimeter
   const napSpots: Array<[number, number]> = [
     [-11.8, 12.2],
     [6.5, 13.5],
@@ -225,8 +235,20 @@ function getVillageSlot(index: number): {
     [14.0, 2.8],
     [-16.5, -8.5],
     [16.8, 13.5],
+    [-18.8, -1.5],
+    [-22.0, 6.2],
+    [-19.2, -18.5],
+    [19.2, -15.2],
+    [21.5, -3.2],
+    [18.8, 18.2],
+    [9.8, 22.8],
+    [-5.5, 25.5],
+    [-23.5, 14.2],
+    [-11.0, -24.2],
+    [13.5, -22.5],
+    [-2.0, -24.8],
   ];
-  const [x, z] = napSpots[(index - 16) % napSpots.length];
+  const [x, z] = napSpots[(index - 24) % napSpots.length];
   return { x, z, role: 'nap' };
 }
 
@@ -560,6 +582,7 @@ export function createBabyBunnySystem(
     const bubbleSprite = new THREE.Sprite(bubbleMat);
     bubbleSprite.position.set(0, 1.38, 0);
     bubbleSprite.scale.set(0.68, 0.68, 1);
+    bubbleSprite.renderOrder = 25;
     bubbleSprite.visible = false;
     root.add(bubbleSprite);
 
@@ -588,6 +611,7 @@ export function createBabyBunnySystem(
       yaw: (idx * 1.1) % (Math.PI * 2),
       reunionTimer: 0,
       followTimer: 0,
+      longFollow: false,
       followTrailTimer: 0,
       hopPhase: idx * 0.7,
       villageRole: slot.role,
@@ -663,12 +687,17 @@ export function createBabyBunnySystem(
     }
   };
 
-  const rescueBaby = (id: string, playerPos: THREE.Vector3): BabyBunnyDef | null => {
+  const rescueBaby = (
+    id: string,
+    playerPos: THREE.Vector3,
+    longFollow = false,
+  ): BabyBunnyDef | null => {
     const entry = entries.find((b) => b.def.id === id && b.mode === 'lost');
     if (!entry) return null;
     entry.mode = 'reunion';
     entry.reunionTimer = 1.6;
-    entry.followTimer = 15.0;
+    entry.longFollow = longFollow;
+    entry.followTimer = longFollow ? 75.0 : 16.0;
     entry.followTrailTimer = 0;
     entry.hopPhase = 0;
     entry.bubbleSprite.visible = false;
@@ -949,14 +978,16 @@ export function createBabyBunnySystem(
         continue;
       }
 
-      // FOLLOWING STATE: hops smoothly behind player with a pastel hop trail, then settles in village
+      // FOLLOWING STATE: hops smoothly behind player in a polite wide trailing arc, then settles in village
       if (b.mode === 'following') {
         followingRank += 1;
         b.followTimer -= dt;
         b.followTrailTimer -= dt;
 
-        const backDist = 1.9 + followingRank * 1.15;
-        const sideOffset = (followingRank % 2 === 0 ? 1 : -1) * 0.65;
+        // Wide, polite V-trail behind/to the sides so rescued babies stay super cute without blocking the camera or play
+        const backDist = (b.longFollow ? 2.55 : 2.0) + followingRank * 1.15;
+        const sideSpread = b.longFollow ? 1.05 + (followingRank % 3) * 0.28 : 0.72;
+        const sideOffset = (followingRank % 2 === 0 ? 1 : -1) * sideSpread;
         const targetX =
           playerPos.x - Math.sin(playerYaw) * backDist + Math.cos(playerYaw) * sideOffset;
         const targetZ =
@@ -967,7 +998,7 @@ export function createBabyBunnySystem(
 
         let speed = 0;
         if (distT > 0.5) {
-          const moveSpeed = Math.min(8.8, 4.2 + distT * 0.8);
+          const moveSpeed = Math.min(9.2, 4.4 + distT * 0.85);
           const step = Math.min(distT, moveSpeed * dt);
           b.x += (dxT / distT) * step;
           b.z += (dzT / distT) * step;
@@ -975,6 +1006,19 @@ export function createBabyBunnySystem(
           speed = moveSpeed;
         } else {
           b.yaw = dampAngle(b.yaw, Math.atan2(dxP, dzP), 7, dt);
+        }
+
+        // Prevent following babies from clipping into solid world structures
+        for (const col of WORLD_LAYOUT.colliders) {
+          const cdx = b.x - col.x;
+          const cdz = b.z - col.z;
+          const minR = col.radius + 0.32;
+          const dSq = cdx * cdx + cdz * cdz;
+          if (dSq < minR * minR) {
+            const d = Math.sqrt(dSq) || 0.001;
+            b.x = col.x + (cdx / d) * minR;
+            b.z = col.z + (cdz / d) * minR;
+          }
         }
 
         const rawGroundY = getWalkableHeight(b.x, b.z);
@@ -1026,7 +1070,8 @@ export function createBabyBunnySystem(
         b.rightArm.position.y = 0.33;
 
         const distVillage = Math.hypot(b.x - 0, b.z - -6);
-        if (b.followTimer <= 0 || (distVillage < 14.5 && b.followTimer < 12.5)) {
+        const settleThreshold = b.longFollow ? 12.0 : 12.5;
+        if (b.followTimer <= 0 || (distVillage < 14.5 && b.followTimer < settleThreshold)) {
           placeInVillage(b);
           spawnHeartsBurst(b.x, b.y, b.z, 5);
         }
@@ -1187,6 +1232,19 @@ export function createBabyBunnySystem(
               moveSpeed = Math.max(moveSpeed, 1.2);
             }
           }
+        }
+      }
+
+      // Keep village babies outside solid building/structure colliders too
+      for (const col of WORLD_LAYOUT.colliders) {
+        const cdx = b.x - col.x;
+        const cdz = b.z - col.z;
+        const minR = col.radius + 0.34;
+        const dSq = cdx * cdx + cdz * cdz;
+        if (dSq < minR * minR) {
+          const d = Math.sqrt(dSq) || 0.001;
+          b.x = col.x + (cdx / d) * minR;
+          b.z = col.z + (cdz / d) * minR;
         }
       }
 

@@ -24,7 +24,9 @@ export type ScarfColorId =
   | 'obsidian'
   | 'sunbeam'
   | 'knit_stripe'
-  | 'polka_dot';
+  | 'polka_dot'
+  | 'candy_cane'
+  | 'tinsel_garland';
 
 export type HatStyleId =
   | 'none'
@@ -35,7 +37,13 @@ export type HatStyleId =
   | 'acorn_cap'
   | 'wizard'
   | 'mushroom_cap'
-  | 'captain_hat';
+  | 'captain_hat'
+  | 'santa_hat'
+  | 'xmas_tree_hat'
+  | 'reindeer_antlers'
+  | 'snowflake_crown'
+  | 'chef_toque'
+  | 'angler_hat';
 
 export type EarAccessoryId =
   | 'none'
@@ -49,13 +57,24 @@ export type PackStyleId =
   | 'honey'
   | 'picnic_basket'
   | 'leaf_backpack'
+  | 'gift_box'
+  | 'fishing_creel'
   | 'none';
 
 export type GlassesStyleId =
   | 'none'
   | 'round_specs'
   | 'star_shades'
-  | 'heart_glasses';
+  | 'heart_glasses'
+  | 'star_holiday';
+
+export type OutfitStyleId =
+  | 'none'
+  | 'ugly_xmas'
+  | 'cozy_cardigan'
+  | 'denim_overalls'
+  | 'frost_parka'
+  | 'starlight_cloak';
 
 export type EyeColorId = 'espresso' | 'amber' | 'emerald' | 'sky';
 
@@ -67,6 +86,7 @@ export interface BunnyAppearance {
   earAccessory?: EarAccessoryId;
   packStyle: PackStyleId;
   glasses?: GlassesStyleId;
+  outfit?: OutfitStyleId;
   eyeColor: EyeColorId;
 }
 
@@ -189,7 +209,11 @@ export type VillageProjectId =
   | 'butterfly_garden'
   | 'wishing_fountain'
   | 'lantern_promenade'
-  | 'burrow_makeover';
+  | 'burrow_makeover'
+  | 'meadow_bandstand'
+  | 'riverside_gazebo'
+  | 'orchard_cider_press'
+  | 'starlight_pavilion';
 
 export interface BrigadeUpgrades {
   volley: number; // 0..5 faster fire rate
@@ -200,6 +224,8 @@ export interface BrigadeUpgrades {
 export interface ActiveHideAndSeekState {
   region: RegionId;
   regionName: string;
+  centerX: number;
+  centerZ: number;
   foundIds: string[];
   totalCount: number;
   timeLeft: number;
@@ -269,13 +295,13 @@ export const GARDEN_SEEDS: Record<GardenSeedId, GardenSeedDef> = {
   berry: {
     id: 'berry',
     name: 'Wild Berry Bush Seeds',
-    shortName: 'Berry Bush',
+    shortName: 'Wild Berry',
     costCarrots: 8,
     growDurationSec: 180, // 3 min real time
     unlockGardenLevel: 2,
     yieldLabel: '3 Wild Berries',
     xpReward: 20,
-    description: 'Unlocks at Garden Lv 2. Grows juicy ruby valley berries.',
+    description: 'Unlocks at Garden Lv 2. Harvests Wild Berries straight into your Backpack for orders, quests & Pippin!',
     accentHex: '#e11d64',
   },
   sunflower: {
@@ -450,9 +476,26 @@ export interface TrackedGoalInfo {
 }
 
 export type BoatTypeId = 'leaf' | 'walnut' | 'lilypad' | 'canoe' | 'carrot_speedboat';
-export type BoatPaintId = 'natural' | 'sunset' | 'ocean' | 'berry' | 'mint' | 'gold';
-export type BoatFlagId = 'none' | 'carrot' | 'clover' | 'bunny_pirate' | 'starlight' | 'checkered';
-export type BoatDecorId = 'none' | 'garland' | 'lantern' | 'umbrella';
+export type BoatPaintId =
+  | 'natural'
+  | 'sunset'
+  | 'ocean'
+  | 'berry'
+  | 'mint'
+  | 'gold'
+  | 'lavender'
+  | 'coral'
+  | 'midnight';
+export type BoatFlagId =
+  | 'none'
+  | 'carrot'
+  | 'clover'
+  | 'bunny_pirate'
+  | 'starlight'
+  | 'checkered'
+  | 'rainbow'
+  | 'acorn';
+export type BoatDecorId = 'none' | 'garland' | 'lantern' | 'umbrella' | 'pinwheel' | 'bubbles';
 
 export interface RiverRaceGhostSample {
   t: number;
@@ -507,6 +550,90 @@ export interface ActivePieFerryState {
   targetZ: number;
 }
 
+export type FishingRodId = 'twig_rod' | 'bamboo_rod' | 'starlight_rod';
+export type FishingBaitId = 'none' | 'clover_crumb' | 'berry_lure' | 'starlight_spinner';
+export type FishRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'surprise';
+
+export interface FishSpeciesRecord {
+  count: number;
+  bestSizeCm: number;
+  firstCaughtAt: number;
+}
+
+export interface FishingSaveState {
+  hasRod: boolean;
+  unlockedRods: FishingRodId[];
+  equippedRod: FishingRodId;
+  baitCounts: Record<Exclude<FishingBaitId, 'none'>, number>;
+  selectedBait: FishingBaitId;
+  records: Record<string, FishSpeciesRecord>;
+  totalCaught: number;
+  totalReleased: number;
+  hotspotCatches: number;
+  completedGoals: string[];
+  tutorialSeen: boolean;
+}
+
+export type FishingPhase =
+  | 'ready'
+  | 'charging'
+  | 'casting'
+  | 'waiting'
+  | 'bite'
+  | 'reeling'
+  | 'caught';
+
+export interface FishingCatchResult {
+  speciesId: string;
+  name: string;
+  rarity: FishRarity;
+  sizeCm: number;
+  sizeTier: 'Small' | 'Standard' | 'Big' | 'Trophy!';
+  isNewSpecies: boolean;
+  isNewRecord: boolean;
+  inHotspot: boolean;
+  perfectHook: boolean;
+  waterBody: 'river' | 'pond' | 'pinecrest_lake' | 'sunbeam_lake';
+  xpEarned: number;
+  carrotsEarned: number;
+  goldenCarrotsEarned: number;
+  cloversEarned: number;
+}
+
+export interface ActiveFishingState {
+  phase: FishingPhase;
+  waterBody: 'river' | 'pond' | 'pinecrest_lake' | 'sunbeam_lake';
+  waterLabel: string;
+  charge: number; // 0..1 cast power
+  aimInWater: boolean;
+  aimInHotspot: boolean;
+  aimDistance: number;
+  maxCastRange: number;
+  inHotspot: boolean;
+  nibblePulse: number; // increments on each gentle nibble cue
+  biteTimeLeft: number; // seconds left in forgiving hook window
+  biteWindow: number;
+  perfectHook: boolean;
+  reelProgress: number; // 0..1
+  reelTension: number; // 0..1
+  fishThrashing: boolean;
+  statusMessage: string | null;
+  biggerFishDirection: 'left' | 'right' | 'ahead' | 'hotspot_locked' | 'none';
+  biggerFishLabel: string;
+  biggerFishDistance: number | null;
+  equippedRod: FishingRodId;
+  selectedBait: FishingBaitId;
+  baitRemaining: number;
+  pendingCatch: FishingCatchResult | null;
+}
+
+export interface FishingHotspotMapPin {
+  id: string;
+  x: number;
+  z: number;
+  waterBody: 'river' | 'pond' | 'pinecrest_lake' | 'sunbeam_lake';
+}
+
 export interface SaveData {
   version: number;
   slotId: string;
@@ -534,11 +661,14 @@ export interface SaveData {
   unlockedCostumes: string[];
   brigadeBestScore: number;
   builtProjects: VillageProjectId[];
+  projectLevels: Record<string, number>;
+  openedLandChests: string[];
   brigadeUpgrades: BrigadeUpgrades;
   hideAndSeekWins: number;
   eventsCompleted: number;
   garden: GardenSaveState;
   boating: BoatingSaveState;
+  fishing: FishingSaveState;
   exploredCells: string[];
   trailPoints: TrailPoint[];
   activeOrder: CountrysideOrder | null;
@@ -597,6 +727,7 @@ export interface HudToast {
     | 'trial'
     | 'rescue'
     | 'costume'
+    | 'fish'
     | 'info';
   title: string;
   subtitle?: string;
@@ -651,7 +782,15 @@ export interface NearbyInteractable {
     | 'tackle_shop'
     | 'sunken_chest'
     | 'river_race'
-    | 'pie_ferry';
+    | 'pie_ferry'
+    | 'apple_tree'
+    | 'windmill'
+    | 'celebration_cake'
+    | 'land_chest'
+    | 'farm_animal'
+    | 'village_project'
+    | 'fish_spot'
+    | 'free_rod_stand';
   label: string;
   actionShort: string;
   description: string;
@@ -692,14 +831,21 @@ export interface HudSnapshot {
   brigadeBestScore: number;
   brigadeStartingSquad: number;
   builtProjects: VillageProjectId[];
+  projectLevels: Record<string, number>;
+  openedLandChests: string[];
   brigadeUpgrades: BrigadeUpgrades;
   hideAndSeekWins: number;
   eventsCompleted: number;
   garden: GardenSaveState;
   boating: BoatingSaveState;
+  fishing: FishingSaveState;
   activeBoat: ActiveBoatHudState | null;
   activeRiverRace: ActiveRiverRaceState | null;
   activePieFerry: ActivePieFerryState | null;
+  activeFishing: ActiveFishingState | null;
+  fishingHotspots: FishingHotspotMapPin[];
+  canFishHere: boolean;
+  nearWaterLabel: string | null;
   isSwimming: boolean;
   sunflowerBrigadeBonus: boolean;
   activeHideAndSeek: ActiveHideAndSeekState | null;
@@ -804,6 +950,8 @@ export const SCARF_PALETTES: Record<
   sunbeam: { name: 'Sunbeam Ribbon', hex: '#ffd038', stripe: '#fff7c2' },
   knit_stripe: { name: 'Rainbow Knit', hex: '#e8685a', stripe: '#56c2d6' },
   polka_dot: { name: 'Berry Polka Dot', hex: '#d4487e', stripe: '#fff5f8' },
+  candy_cane: { name: 'Candy Cane Twist', hex: '#d92b3a', stripe: '#ffffff' },
+  tinsel_garland: { name: 'Sparkly Tinsel', hex: '#1e7e46', stripe: '#ffd740' },
 };
 
 export const EYE_COLORS: Record<EyeColorId, { name: string; hex: string }> = {

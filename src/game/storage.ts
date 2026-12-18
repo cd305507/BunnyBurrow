@@ -5,6 +5,10 @@ import {
   BoatingSaveState,
   BoatTypeId,
   CountrysideOrder,
+  FishSpeciesRecord,
+  FishingBaitId,
+  FishingRodId,
+  FishingSaveState,
   GARDEN_MAX_PATCHES,
   GardenPatchState,
   GardenSaveState,
@@ -102,9 +106,35 @@ export function normalizeGardenState(
 }
 
 const VALID_BOATS = new Set<BoatTypeId>(['leaf', 'walnut', 'lilypad', 'canoe', 'carrot_speedboat']);
-const VALID_PAINTS = new Set<BoatPaintId>(['natural', 'sunset', 'ocean', 'berry', 'mint', 'gold']);
-const VALID_FLAGS = new Set<BoatFlagId>(['none', 'carrot', 'clover', 'bunny_pirate', 'starlight', 'checkered']);
-const VALID_DECORS = new Set<BoatDecorId>(['none', 'garland', 'lantern', 'umbrella']);
+const VALID_PAINTS = new Set<BoatPaintId>([
+  'natural',
+  'sunset',
+  'ocean',
+  'berry',
+  'mint',
+  'gold',
+  'lavender',
+  'coral',
+  'midnight',
+]);
+const VALID_FLAGS = new Set<BoatFlagId>([
+  'none',
+  'carrot',
+  'clover',
+  'bunny_pirate',
+  'starlight',
+  'checkered',
+  'rainbow',
+  'acorn',
+]);
+const VALID_DECORS = new Set<BoatDecorId>([
+  'none',
+  'garland',
+  'lantern',
+  'umbrella',
+  'pinwheel',
+  'bubbles',
+]);
 
 export function createDefaultBoatingState(): BoatingSaveState {
   return {
@@ -232,6 +262,108 @@ export function normalizeBoatingState(
   };
 }
 
+const VALID_RODS = new Set<FishingRodId>(['twig_rod', 'bamboo_rod', 'starlight_rod']);
+const VALID_BAITS = new Set<FishingBaitId>(['none', 'clover_crumb', 'berry_lure', 'starlight_spinner']);
+
+export function createDefaultFishingState(): FishingSaveState {
+  return {
+    hasRod: false,
+    unlockedRods: [],
+    equippedRod: 'twig_rod',
+    baitCounts: {
+      clover_crumb: 0,
+      berry_lure: 0,
+      starlight_spinner: 0,
+    },
+    selectedBait: 'none',
+    records: {},
+    totalCaught: 0,
+    totalReleased: 0,
+    hotspotCatches: 0,
+    completedGoals: [],
+    tutorialSeen: false,
+  };
+}
+
+export function normalizeFishingState(
+  raw: Partial<FishingSaveState> | null | undefined,
+): FishingSaveState {
+  const defaults = createDefaultFishingState();
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const safeNum = (v: unknown, max = 99999) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(max, Math.round(v)) : 0;
+
+  const unlockedRods = Array.isArray(raw.unlockedRods)
+    ? Array.from(
+        new Set(raw.unlockedRods.filter((r): r is FishingRodId => VALID_RODS.has(r as FishingRodId))),
+      )
+    : [];
+  const hasRod = Boolean(raw.hasRod || unlockedRods.length > 0);
+  if (hasRod && !unlockedRods.includes('twig_rod')) {
+    unlockedRods.unshift('twig_rod');
+  }
+  const equippedRod: FishingRodId =
+    typeof raw.equippedRod === 'string' &&
+    VALID_RODS.has(raw.equippedRod as FishingRodId) &&
+    unlockedRods.includes(raw.equippedRod as FishingRodId)
+      ? (raw.equippedRod as FishingRodId)
+      : unlockedRods[0] ?? 'twig_rod';
+
+  const rawBaits =
+    raw.baitCounts && typeof raw.baitCounts === 'object'
+      ? raw.baitCounts
+      : ({} as Partial<FishingSaveState['baitCounts']>);
+  const baitCounts = {
+    clover_crumb: safeNum(rawBaits.clover_crumb, 999),
+    berry_lure: safeNum(rawBaits.berry_lure, 999),
+    starlight_spinner: safeNum(rawBaits.starlight_spinner, 999),
+  };
+
+  let selectedBait: FishingBaitId =
+    typeof raw.selectedBait === 'string' && VALID_BAITS.has(raw.selectedBait as FishingBaitId)
+      ? (raw.selectedBait as FishingBaitId)
+      : 'none';
+  if (selectedBait !== 'none' && baitCounts[selectedBait] <= 0) {
+    selectedBait = 'none';
+  }
+
+  const records: Record<string, FishSpeciesRecord> = {};
+  if (raw.records && typeof raw.records === 'object') {
+    for (const [id, rec] of Object.entries(raw.records)) {
+      if (rec && typeof rec === 'object' && typeof rec.count === 'number' && rec.count > 0) {
+        records[id] = {
+          count: safeNum(rec.count, 9999),
+          bestSizeCm:
+            typeof rec.bestSizeCm === 'number' && Number.isFinite(rec.bestSizeCm) && rec.bestSizeCm > 0
+              ? Number(rec.bestSizeCm.toFixed(1))
+              : 10,
+          firstCaughtAt:
+            typeof rec.firstCaughtAt === 'number' && Number.isFinite(rec.firstCaughtAt)
+              ? Math.round(rec.firstCaughtAt)
+              : Date.now(),
+        };
+      }
+    }
+  }
+
+  return {
+    hasRod,
+    unlockedRods,
+    equippedRod,
+    baitCounts,
+    selectedBait,
+    records,
+    totalCaught: safeNum(raw.totalCaught, 99999),
+    totalReleased: safeNum(raw.totalReleased, 99999),
+    hotspotCatches: safeNum(raw.hotspotCatches, 99999),
+    completedGoals: Array.isArray(raw.completedGoals)
+      ? Array.from(new Set(raw.completedGoals.filter((g): g is string => typeof g === 'string'))).slice(0, 20)
+      : [],
+    tutorialSeen: Boolean(raw.tutorialSeen),
+  };
+}
+
 const ROTATING_ORDERS: Array<Omit<CountrysideOrder, 'id' | 'seedIndex'>> = [
   {
     title: "Hazel's Morning Pastry Batch",
@@ -275,6 +407,34 @@ const ROTATING_ORDERS: Array<Omit<CountrysideOrder, 'id' | 'seedIndex'>> = [
     xpReward: 110,
     scoreReward: 320,
   },
+  {
+    title: "Maple's Warm Apple Cider",
+    requester: 'Maple the Orchard Keeper',
+    cost: { apples: 3, berries: 2 },
+    xpReward: 95,
+    scoreReward: 270,
+  },
+  {
+    title: "Hazel's Harvest Apple Pie",
+    requester: 'Hazel the Baker',
+    cost: { apples: 4, carrots: 4 },
+    xpReward: 105,
+    scoreReward: 300,
+  },
+  {
+    title: "Poppy's Meadow Picnic Basket",
+    requester: 'Poppy the Gardener',
+    cost: { carrots: 5, clovers: 2, apples: 2 },
+    xpReward: 115,
+    scoreReward: 330,
+  },
+  {
+    title: "Oliver's Riverfront Lunchbox",
+    requester: 'Oliver the Explorer',
+    cost: { berries: 3, mushrooms: 2, apples: 2 },
+    xpReward: 120,
+    scoreReward: 350,
+  },
 ];
 
 export function createOrderForIndex(index: number): CountrysideOrder {
@@ -297,6 +457,9 @@ export function createOrderBoardChoices(ordersCompleted: number): CountrysideOrd
     createOrderForIndex(base),
     createOrderForIndex(base + 1),
     createOrderForIndex(base + 2),
+    createOrderForIndex(base + 3),
+    createOrderForIndex(base + 4),
+    createOrderForIndex(base + 5),
   ];
 }
 
@@ -308,7 +471,7 @@ export function createDefaultSave(
     version: 2,
     slotId,
     slotName,
-    playerPos: { x: 0, y: 0, z: 11.4 },
+    playerPos: { x: 0, y: 0, z: 5.2 },
     playerYaw: Math.PI,
     cameraYaw: 0,
     score: 0,
@@ -331,13 +494,16 @@ export function createDefaultSave(
     unlockedCostumes: [],
     brigadeBestScore: 0,
     builtProjects: [],
+    projectLevels: {},
+    openedLandChests: [],
     brigadeUpgrades: { volley: 0, power: 0, recruits: 0 },
     hideAndSeekWins: 0,
     eventsCompleted: 0,
     garden: createDefaultGarden(),
     boating: createDefaultBoatingState(),
+    fishing: createDefaultFishingState(),
     exploredCells: ['0,1', '0,2'],
-    trailPoints: [{ x: 0, z: 11.4 }],
+    trailPoints: [{ x: 0, z: 5.2 }],
     activeOrder: createOrderForIndex(0),
     bestTrialTimes: {},
     trackedGoalId: null,
@@ -349,6 +515,7 @@ export function createDefaultSave(
       earAccessory: 'none',
       packStyle: 'explorer',
       glasses: 'none',
+      outfit: 'none',
       eyeColor: 'espresso',
     },
     settings: {
@@ -377,6 +544,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     ...(raw.appearance ?? {}),
     earAccessory: raw.appearance?.earAccessory ?? 'none',
     glasses: raw.appearance?.glasses ?? 'none',
+    outfit: raw.appearance?.outfit ?? 'none',
   };
 
   // Preserve any bubble-unlockable outfit items already worn on legacy saves
@@ -459,6 +627,25 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
           ),
         )
       : [],
+    projectLevels: (() => {
+      const levels: Record<string, number> = {};
+      if (raw.projectLevels && typeof raw.projectLevels === 'object') {
+        for (const [k, v] of Object.entries(raw.projectLevels)) {
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            levels[k] = Math.max(1, Math.min(3, Math.round(v)));
+          }
+        }
+      }
+      if (Array.isArray(raw.builtProjects)) {
+        for (const id of raw.builtProjects) {
+          if (typeof id === 'string' && !levels[id]) levels[id] = 1;
+        }
+      }
+      return levels;
+    })(),
+    openedLandChests: Array.isArray(raw.openedLandChests)
+      ? Array.from(new Set(raw.openedLandChests.filter((id): id is string => typeof id === 'string')))
+      : [],
     brigadeUpgrades: {
       volley: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.volley ?? 0))),
       power: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.power ?? 0))),
@@ -474,6 +661,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
         : 0,
     garden: normalizeGardenState(raw.garden),
     boating: normalizeBoatingState(raw.boating),
+    fishing: normalizeFishingState(raw.fishing),
     apples:
       typeof raw.apples === 'number' && Number.isFinite(raw.apples) && raw.apples >= 0
         ? Math.round(raw.apples)

@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private authenticated Google user profile and active save slot pointer.",
+      "description": "Single-document private authenticated Google player profile and embedded game progress (saveData + up to 5 adventure slots) stored at /users/{userId} to minimize Firestore reads and writes.",
       "type": "object",
       "properties": {
         "uid": {
@@ -33,7 +33,19 @@
           "type": "string",
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]*$",
-          "description": "Most recently played cloud save slot ID."
+          "description": "Most recently played adventure slot ID."
+        },
+        "lastUpdated": {
+          "type": "integer",
+          "description": "Client epoch millisecond timestamp of the latest save for safe cross-device sync comparisons."
+        },
+        "saveData": {
+          "type": "object",
+          "description": "Active embedded GameSave snapshot (XP, level, score, quests, inventory, rescued bunnies, garden, boating, appearance, settings)."
+        },
+        "slots": {
+          "type": "object",
+          "description": "Bounded map (max 5 entries) of saved adventure slots stored inside the single user document."
         },
         "createdAt": {
           "type": "string",
@@ -48,7 +60,7 @@
     },
     "GameSave": {
       "title": "GameSave",
-      "description": "A named cloud adventure save slot belonging to an authenticated player.",
+      "description": "Legacy subcollection adventure save slot retained for one-time migration into /users/{userId}.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -91,6 +103,9 @@
         "mushrooms": {
           "type": "integer"
         },
+        "apples": {
+          "type": "integer"
+        },
         "ordersCompleted": {
           "type": "integer"
         },
@@ -122,48 +137,40 @@
           "type": "array"
         },
         "befriendedNpcs": {
-          "type": "array",
-          "description": "Optional list of befriended villager NPC IDs (max 30)."
+          "type": "array"
         },
         "rescuedBabies": {
-          "type": "array",
-          "description": "Optional list of rescued lost baby bunny IDs (max 30)."
+          "type": "array"
         },
         "unlockedCostumes": {
-          "type": "array",
-          "description": "Optional list of unlocked hidden costume bubble IDs (max 30)."
+          "type": "array"
         },
         "brigadeBestScore": {
-          "type": "integer",
-          "description": "Optional personal best score in the Bunny Brigade mini-game."
+          "type": "integer"
         },
         "builtProjects": {
-          "type": "array",
-          "description": "Optional list of built 3D Cloverfield Village project IDs (max 20)."
+          "type": "array"
+        },
+        "projectLevels": {
+          "type": "object"
+        },
+        "openedLandChests": {
+          "type": "array"
         },
         "brigadeUpgrades": {
-          "type": "object",
-          "description": "Optional permanent Bunny Brigade upgrade levels (volley, power, recruits)."
+          "type": "object"
         },
         "hideAndSeekWins": {
-          "type": "integer",
-          "description": "Optional number of Baby Bunny Hide-and-Seek rounds completed."
+          "type": "integer"
         },
         "eventsCompleted": {
-          "type": "integer",
-          "description": "Optional number of rotating valley world events completed."
+          "type": "integer"
         },
         "garden": {
-          "type": "object",
-          "description": "Optional Burrow Garden state including 12 real-time crop patches, seed pouch, and harvest totals."
-        },
-        "apples": {
-          "type": "integer",
-          "description": "Optional harvested orchard apples count."
+          "type": "object"
         },
         "boating": {
-          "type": "object",
-          "description": "Optional Bramble River boating unlocks, boat customizations, golden ring trails, sunken chests, river quests, and River Race best time & ghost."
+          "type": "object"
         },
         "bouncedMushrooms": {
           "type": "array"
@@ -227,7 +234,7 @@
     },
     "LeaderboardEntry": {
       "title": "LeaderboardEntry",
-      "description": "Public live scoreboard entry per Google-authenticated player (no raw email PII).",
+      "description": "Public scoreboard entry per Google-authenticated player (no raw email PII), updated only on major milestones and queried on demand with limit(25).",
       "type": "object",
       "properties": {
         "uid": {
@@ -318,15 +325,15 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private Google user profile and active save slot metadata."
+      "description": "Single-document private Google player profile and complete embedded save state (active saveData + up to 5 adventure slots + lastUpdated)."
     },
     "/users/{userId}/saves/{saveId}": {
       "schema": { "$ref": "#/entities/GameSave" },
-      "description": "Named cloud save slots for jumping back into different adventures."
+      "description": "Legacy subcollection save slots retained strictly for backward-compatible one-time migration into /users/{userId}."
     },
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
-      "description": "Live public scoreboard showing Google display names, handles, scores, and ranks."
+      "description": "On-demand public scoreboard (queried with limit(25) and cached for 3 minutes) updated only on major milestones."
     }
   }
 }

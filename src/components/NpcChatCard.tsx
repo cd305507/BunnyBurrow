@@ -86,26 +86,26 @@ export function NpcChatCard({
   return (
     <div
       className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3 sm:px-4 ${
-        isTouchMode ? 'bottom-44 sm:bottom-48' : 'bottom-32 sm:bottom-36'
+        isTouchMode ? 'bottom-44 sm:bottom-48' : 'bottom-36 sm:bottom-40'
       }`}
     >
       <div
-        className={`pointer-events-auto animate-toast-in w-full max-w-[min(27rem,calc(100vw-1.5rem))] overflow-hidden rounded-3xl border-2 bg-[#fffdf7] p-3.5 text-[#1d3526] shadow-2xl sm:p-4 ${
+        className={`pointer-events-auto animate-toast-in w-full max-w-[min(29rem,calc(100vw-1.5rem))] overflow-hidden rounded-3xl border-2 bg-[#fffdf7] p-4 text-[#1d3526] shadow-2xl sm:p-5 ${
           chat.isBaby ? 'border-[#f5a7c0]' : 'border-[#8cd4a1]'
         }`}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3.5">
           <NpcAvatarBadge chat={chat} />
 
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="font-display text-sm font-bold text-[#1d3526] sm:text-base">
+                  <h3 className="font-display text-base font-extrabold text-[#1d3526] sm:text-lg">
                     {chat.name}
                   </h3>
                   <span
-                    className={`rounded-lg px-2 py-0.5 text-[10px] font-extrabold ${
+                    className={`rounded-lg px-2 py-0.5 text-[10.5px] font-extrabold ${
                       chat.isBaby
                         ? 'bg-[#ffe8f0] text-[#c72c61]'
                         : 'bg-[#e6f7ec] text-[#1f8a48]'
@@ -114,14 +114,14 @@ export function NpcChatCard({
                     {chat.role}
                   </span>
                   {chat.isFirstMeeting && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#fff2d6] px-2 py-0.5 text-[10px] font-extrabold text-[#b86700]">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#fff2d6] px-2 py-0.5 text-[10.5px] font-extrabold text-[#b86700]">
                       <HeartHandshake className="h-3 w-3" />
                       New Friend!
                     </span>
                   )}
                 </div>
                 {chat.isBaby && chat.personality && (
-                  <p className="mt-0.5 text-[10px] font-bold text-[#a64b6e] break-words">
+                  <p className="mt-0.5 text-[11px] font-bold text-[#a64b6e] break-words">
                     {chat.personality}
                   </p>
                 )}
@@ -137,56 +137,68 @@ export function NpcChatCard({
               </button>
             </div>
 
-            <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[#294835] break-words sm:text-[13px]">
-              “{chat.message}”
-            </p>
+            <div className="mt-2 rounded-2xl border border-[#e8f2eb] bg-white/90 px-3.5 py-2.5">
+              <p className="text-xs font-semibold leading-relaxed text-[#244230] break-words sm:text-sm">
+                “{chat.message}”
+              </p>
+            </div>
 
             {chat.giftNote && (
-              <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-[#9ce0b5] bg-[#ecfff3] px-2.5 py-1 text-[11px] font-extrabold text-[#15783c] break-words">
+              <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-[#9ce0b5] bg-[#ecfff3] px-3 py-1.5 text-[11px] font-extrabold text-[#15783c] break-words">
                 <Gift className="h-3.5 w-3.5 shrink-0" />
                 <span>{chat.giftNote}</span>
               </div>
             )}
 
-            <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
-              {chat.isBaby && canPlayHideAndSeek && onPlayHideAndSeek && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              {!isTouchMode ? (
+                <span className="text-[10.5px] font-bold text-[#6c8c78]">
+                  Press <span className="rounded border border-[#cfe5d7] bg-white px-1.5 py-0.5 font-mono text-[10px]">Esc</span> to close
+                </span>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {chat.isBaby && canPlayHideAndSeek && onPlayHideAndSeek && (
+                  <button
+                    type="button"
+                    onClick={onPlayHideAndSeek}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#f5c76e] bg-[#fff7e0] px-3 py-1.5 text-xs font-extrabold text-[#a85e00] transition-colors hover:bg-[#ffefc4]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Hide &amp; Seek!</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={onPlayHideAndSeek}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#f5c76e] bg-[#fff7e0] px-3 py-1 text-[11px] font-extrabold text-[#a85e00] transition-colors hover:bg-[#ffefc4]"
+                  onClick={onWaveBack}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#f5a7c0] bg-[#fff0f5] px-3 py-1.5 text-xs font-extrabold text-[#c72c61] transition-colors hover:bg-[#ffe1eb]"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Hide &amp; Seek!</span>
+                  {chat.isBaby ? (
+                    <>
+                      <Heart className="h-3.5 w-3.5 fill-current" />
+                      <span>Give Hug</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>Next Tip</span>
+                    </>
+                  )}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={onWaveBack}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#f5a7c0] bg-[#fff0f5] px-3 py-1 text-[11px] font-extrabold text-[#c72c61] transition-colors hover:bg-[#ffe1eb]"
-              >
-                {chat.isBaby ? (
-                  <>
-                    <Heart className="h-3.5 w-3.5 fill-current" />
-                    <span>Give Hug</span>
-                  </>
-                ) : (
-                  <>
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    <span>Next Tip / Wave</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className={`rounded-xl px-3 py-1 text-[11px] font-extrabold text-white shadow-sm transition-colors ${
-                  chat.isBaby
-                    ? 'bg-[#e64072] hover:bg-[#cc2f60]'
-                    : 'bg-[#2fb85d] hover:bg-[#269e4e]'
-                }`}
-              >
-                {chat.isBaby ? 'See you!' : 'Bye!'}
-              </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm transition-colors ${
+                    chat.isBaby
+                      ? 'bg-[#e64072] hover:bg-[#cc2f60]'
+                      : 'bg-[#2fb85d] hover:bg-[#269e4e]'
+                  }`}
+                >
+                  {chat.isBaby ? 'See you!' : 'Bye!'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

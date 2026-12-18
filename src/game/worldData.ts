@@ -9,6 +9,7 @@ import {
   TrialCourseDef,
 } from './types';
 import {
+  getBeachMoundHeight,
   getRiverDepthAt,
   getRiverQuery,
   isPointInRiverOrLake,
@@ -20,12 +21,15 @@ import {
   RIVER_ISLAND_POS,
   RIVER_ISLAND_RADIUS,
   RIVER_WATER_Y,
+  RIVER_WORLD_COLLIDERS,
+  SUNBEAM_LAKE_CENTER,
+  SUNBEAM_LAKE_RADIUS,
   TOAD_TACKLE_POS,
   WATERFALL_START_POS,
 } from './riverData';
 
-export const WORLD_PLAYABLE_RADIUS = 185;
-export const WORLD_MESH_SIZE = 460;
+export const WORLD_PLAYABLE_RADIUS = 212;
+export const WORLD_MESH_SIZE = 520;
 
 export interface StaticCollider {
   x: number;
@@ -161,6 +165,10 @@ export function getPathFactor(x: number, z: number): number {
   const dRidge = distToSegment(x, z, -12, 11, -54, 62);
   const pathRidge = Math.max(0, 1 - dRidge / 2.7);
 
+  // Path 6: Scenic meadow footpath to Sunbeam Mirror Lake pier
+  const dSunbeamTrail = distToSegment(x, z, 74, 48, SUNBEAM_LAKE_CENTER.x - SUNBEAM_LAKE_RADIUS - 3, SUNBEAM_LAKE_CENTER.z + 2);
+  const pathSunbeam = Math.max(0, 1 - dSunbeamTrail / 2.6);
+
   // Wide, airy Cloverfield Square cobblestone plaza around the Stone Well (0, -7)
   const villagePlaza = Math.max(0, 1 - Math.max(0, dVillage - 13.8) / 4.2);
 
@@ -175,6 +183,7 @@ export function getPathFactor(x: number, z: number): number {
       pathWoods,
       pathOrchard,
       pathRidge,
+      pathSunbeam,
       villagePlaza,
     ),
   );
@@ -200,6 +209,9 @@ export const HOP_ROCKS: Array<{ x: number; z: number; radius: number; height: nu
   { x: 59.5, z: 34.5, radius: 1.65, height: 1.15 },
   { x: 66.5, z: -62.0, radius: 1.65, height: 1.15 },
   { x: -70.0, z: 72.0, radius: 1.75, height: 1.25 },
+  // Optional scenic casting boulders along Sunbeam Mirror Lake shoreline
+  { x: SUNBEAM_LAKE_CENTER.x + 14.5, z: SUNBEAM_LAKE_CENTER.z - 19.2, radius: 1.85, height: 0.72 },
+  { x: SUNBEAM_LAKE_CENTER.x + 22.8, z: SUNBEAM_LAKE_CENTER.z + 8.5, radius: 1.9, height: 0.68 },
 ];
 
 export const BABY_HIDING_BUSHES: Array<{ x: number; z: number; scale: number; hasBerries: boolean }> = [
@@ -251,8 +263,8 @@ export const WATERFALLS: WaterfallDef[] = [
 ];
 
 export const HOLLOW_LOG = {
-  x: -32.0,
-  z: -35.5,
+  x: -56.0,
+  z: -38.0,
   rotation: 0.42,
   length: 7.4,
   radius: 1.65,
@@ -291,45 +303,7 @@ export interface BreakablePropDef {
   carrots: number;
 }
 
-export const BREAKABLE_CRATES: BreakablePropDef[] = [
-  // Cloverfield Village (spaced neatly along cottage/stall edges)
-  { id: 'crate_v1', kind: 'crate', x: -16.5, z: -17.5, rotY: 0.35, carrots: 3 },
-  { id: 'barrel_v2', kind: 'barrel', x: -15.2, z: -16.8, rotY: 0.1, carrots: 2 },
-  { id: 'crate_v3', kind: 'crate', x: -26.5, z: -25.5, rotY: 0.65, carrots: 3 },
-  { id: 'barrel_v4', kind: 'barrel', x: 14.5, z: -30.5, rotY: 0.2, carrots: 3 },
-  { id: 'crate_v5', kind: 'crate', x: -29.0, z: 3.5, rotY: -0.4, carrots: 2 },
-  // Buttercup Meadows (inner + outer farmstead)
-  { id: 'crate_m1', kind: 'crate', x: 35.5, z: -2.0, rotY: 0.25, carrots: 3 },
-  { id: 'barrel_m2', kind: 'barrel', x: 42.5, z: 12.0, rotY: 0.5, carrots: 3 },
-  { id: 'crate_m3', kind: 'crate', x: 49.5, z: 7.5, rotY: -0.3, carrots: 2 },
-  { id: 'barrel_m4', kind: 'barrel', x: 61.5, z: 22.0, rotY: 0.8, carrots: 3 },
-  { id: 'crate_m5', kind: 'crate', x: 76.0, z: 42.0, rotY: 0.15, carrots: 4 },
-  { id: 'barrel_m6', kind: 'barrel', x: 96.0, z: 26.0, rotY: 0.7, carrots: 4 },
-  { id: 'crate_m7', kind: 'crate', x: 108.0, z: 54.0, rotY: -0.2, carrots: 4 },
-  { id: 'barrel_m8', kind: 'barrel', x: 54.0, z: 92.0, rotY: 0.4, carrots: 4 },
-  // Whispering Woods (inner + deep outer grove)
-  { id: 'crate_w1', kind: 'crate', x: -25.0, z: -34.0, rotY: 0.42, carrots: 3 },
-  { id: 'barrel_w2', kind: 'barrel', x: -41.0, z: -46.5, rotY: 0.12, carrots: 3 },
-  { id: 'crate_w3', kind: 'crate', x: -49.0, z: -38.0, rotY: -0.5, carrots: 2 },
-  { id: 'crate_w4', kind: 'crate', x: -74.0, z: -66.0, rotY: 0.22, carrots: 4 },
-  { id: 'barrel_w5', kind: 'barrel', x: -94.0, z: -46.0, rotY: 0.65, carrots: 4 },
-  { id: 'crate_w6', kind: 'crate', x: -56.0, z: -96.0, rotY: -0.3, carrots: 4 },
-  // Blossom Orchard (inner + outer hillside)
-  { id: 'crate_o1', kind: 'crate', x: 52.0, z: -46.0, rotY: 0.2, carrots: 3 },
-  { id: 'barrel_o2', kind: 'barrel', x: 74.0, z: -36.5, rotY: 0.7, carrots: 3 },
-  { id: 'crate_o3', kind: 'crate', x: 85.0, z: -49.5, rotY: -0.25, carrots: 3 },
-  { id: 'barrel_o4', kind: 'barrel', x: 106.0, z: -42.0, rotY: 0.5, carrots: 4 },
-  { id: 'crate_o5', kind: 'crate', x: 74.0, z: -94.0, rotY: 0.1, carrots: 4 },
-  { id: 'barrel_o6', kind: 'barrel', x: 46.0, z: -102.0, rotY: -0.4, carrots: 4 },
-  // Starlight Ridge (inner + outer alpine rim)
-  { id: 'barrel_r1', kind: 'barrel', x: -29.0, z: 34.0, rotY: 0.4, carrots: 3 },
-  { id: 'crate_r2', kind: 'crate', x: -47.5, z: 58.0, rotY: -0.18, carrots: 3 },
-  { id: 'barrel_r3', kind: 'barrel', x: -60.0, z: 68.0, rotY: 0.6, carrots: 2 },
-  { id: 'crate_r4', kind: 'crate', x: -84.0, z: 82.0, rotY: 0.3, carrots: 4 },
-  { id: 'barrel_r5', kind: 'barrel', x: -98.0, z: 48.0, rotY: -0.2, carrots: 4 },
-  { id: 'crate_r6', kind: 'crate', x: -42.0, z: 104.0, rotY: 0.55, carrots: 4 },
-  { id: 'barrel_r7', kind: 'barrel', x: 8.0, z: 108.0, rotY: 0.15, carrots: 4 },
-];
+export const BREAKABLE_CRATES: BreakablePropDef[] = [];
 
 export function getStreamDepth(x: number, z: number): number {
   return getRiverDepthAt(x, z);
@@ -425,9 +399,11 @@ const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: n
   { x: PINECREST_TOWN_POS.x, z: PINECREST_TOWN_POS.z, innerR: 15.0, outerR: 26.0 }, // Pinecrest Mountain Town
   { x: 78, z: -42, innerR: 6.0, outerR: 13.0 }, // Windmill Millhouse
   { x: -54, z: 62, innerR: 6.5, outerR: 14.5 }, // Barnaby's Observatory & front terrace
-  { x: 92, z: -52, innerR: 5.2, outerR: 12.0 }, // Distant Windmill
-  { x: 84, z: 36, innerR: 7.4, outerR: 15.0 }, // Meadow Barn & Silo
-  { x: HOLLOW_LOG.x, z: HOLLOW_LOG.z, innerR: 4.4, outerR: 9.0 }, // Hollow Mossy Log glade
+  { x: 92, z: -52, innerR: 5.8, outerR: 13.0 }, // Distant Windmill
+  { x: 84, z: 36, innerR: 8.0, outerR: 16.0 }, // Meadow Barn & Silo
+  { x: 116, z: 18, innerR: 6.2, outerR: 13.5 }, // Buttercup Meadow Cottage
+  { x: -108, z: 108, innerR: 6.5, outerR: 14.5 }, // Starlight Alpine Chalet
+  { x: HOLLOW_LOG.x, z: HOLLOW_LOG.z, innerR: 4.8, outerR: 9.8 }, // Hollow Mossy Log glade
 ];
 
 // Continuous world terrain height function
@@ -472,7 +448,12 @@ export function getTerrainHeight(x: number, z: number): number {
     const t = Math.max(0, 1 - Math.max(0, dLake - PINECREST_LAKE_RADIUS) / 8.5);
     corridorBlend = Math.max(corridorBlend, t * t * (3 - 2 * t));
   }
-  if (rq.inSideChannel || rq.bedDepth > 0) {
+  const dSunbeam = Math.hypot(x - SUNBEAM_LAKE_CENTER.x, z - SUNBEAM_LAKE_CENTER.z);
+  if (dSunbeam < SUNBEAM_LAKE_RADIUS + 9.5) {
+    const t = Math.max(0, 1 - Math.max(0, dSunbeam - SUNBEAM_LAKE_RADIUS) / 9.5);
+    corridorBlend = Math.max(corridorBlend, t * t * (3 - 2 * t));
+  }
+  if (rq.inSideChannel || rq.inSunbeamCreek || rq.bedDepth > 0) {
     corridorBlend = Math.max(corridorBlend, Math.min(1, rq.bedDepth * 1.1));
   }
 
@@ -581,6 +562,12 @@ export function getWalkableHeight(x: number, z: number, actorY?: number): number
     }
   }
 
+  // Structural Sand Mounds along Bramble River & Pinecrest beaches (bunnies walk ON TOP of sand!)
+  const sandMoundY = getBeachMoundHeight(x, z);
+  if (sandMoundY !== null) {
+    h = Math.max(h, sandMoundY);
+  }
+
   return h;
 }
 
@@ -609,6 +596,84 @@ export const BRIGADE_POST_POS = { x: -21.5, z: 11.5 };
 export const CELEBRATION_CAKE_POS = { x: 5.5, z: -17.5 };
 export const RIDGE_CRYSTAL_ARCH_POS = { x: -62, z: 74 };
 export const MEADOW_BARN_POS = { x: 84, z: 36 };
+export const MEADOW_COTTAGE_POS = { x: 116, z: 18 };
+export const PINECREST_CABIN_POS = { x: -138, z: -122 };
+export const RIDGE_CHALET_POS = { x: -108, z: 108 };
+export const WINDMILL_POS = { x: 92, z: -52 };
+
+export interface AppleTreeDef {
+  id: string;
+  x: number;
+  z: number;
+  scale: number;
+}
+
+export const APPLE_ORCHARD_TREES: AppleTreeDef[] = [
+  { id: 'apple_tree_0', x: 52, z: -54, scale: 1.04 },
+  { id: 'apple_tree_1', x: 64, z: -55, scale: 0.98 },
+  { id: 'apple_tree_2', x: 76, z: -57, scale: 1.08 },
+  { id: 'apple_tree_3', x: 88, z: -60, scale: 1.0 },
+  { id: 'apple_tree_4', x: 51, z: -68, scale: 1.0 },
+  { id: 'apple_tree_5', x: 64, z: -70, scale: 1.12 },
+  { id: 'apple_tree_6', x: 77, z: -72, scale: 0.96 },
+  { id: 'apple_tree_7', x: 90, z: -74, scale: 1.06 },
+  { id: 'apple_tree_8', x: 53, z: -83, scale: 1.08 },
+  { id: 'apple_tree_9', x: 66, z: -85, scale: 1.0 },
+  { id: 'apple_tree_10', x: 79, z: -86, scale: 1.1 },
+  { id: 'apple_tree_11', x: 93, z: -88, scale: 0.98 },
+  { id: 'apple_tree_12', x: 45, z: -36, scale: 0.96 },
+  { id: 'apple_tree_13', x: 62, z: -42, scale: 1.04 },
+  { id: 'apple_tree_14', x: 102, z: -48, scale: 1.02 },
+  { id: 'apple_tree_15', x: 106, z: -72, scale: 1.06 },
+];
+
+export interface LandChestDef {
+  id: string;
+  name: string;
+  region: RegionId;
+  x: number;
+  z: number;
+  rotY: number;
+  reward: QuestCost;
+  xpReward: number;
+  scoreReward: number;
+}
+
+export const LAND_CHESTS: LandChestDef[] = [
+  { id: 'chest_village_south', name: 'Cloverfield Trail Chest', region: 'village', x: -16.5, z: 33.0, rotY: 0.4, reward: { carrots: 6, clovers: 2 }, xpReward: 45, scoreReward: 150 },
+  { id: 'chest_meadow_barn', name: 'Red Barn Hayloft Chest', region: 'meadows', x: 94.0, z: 42.0, rotY: -0.6, reward: { carrots: 8, berries: 4 }, xpReward: 55, scoreReward: 180 },
+  { id: 'chest_meadow_cottage', name: 'Buttercup Porch Chest', region: 'meadows', x: 126.0, z: 24.0, rotY: 1.2, reward: { goldenCarrots: 1, clovers: 3 }, xpReward: 70, scoreReward: 220 },
+  { id: 'chest_meadow_south', name: 'Sunflower Glade Chest', region: 'meadows', x: 86.0, z: 86.0, rotY: 0.8, reward: { carrots: 10, berries: 3 }, xpReward: 60, scoreReward: 200 },
+  { id: 'chest_woods_log', name: 'Hollow Log Stash', region: 'woods', x: -64.0, z: -42.0, rotY: -0.4, reward: { mushrooms: 5, clovers: 2 }, xpReward: 55, scoreReward: 180 },
+  { id: 'chest_woods_deep', name: 'Deep Grove Reliquary', region: 'woods', x: -98.0, z: -68.0, rotY: 0.9, reward: { goldenCarrots: 1, mushrooms: 4 }, xpReward: 75, scoreReward: 240 },
+  { id: 'chest_orchard_north', name: 'Orchard Cider Chest', region: 'orchard', x: 106.0, z: -62.0, rotY: -0.8, reward: { apples: 6, berries: 4 }, xpReward: 65, scoreReward: 210 },
+  { id: 'chest_orchard_hill', name: 'Windmill Crest Chest', region: 'orchard', x: 86.0, z: -98.0, rotY: 0.3, reward: { goldenCarrots: 1, apples: 4 }, xpReward: 75, scoreReward: 230 },
+  { id: 'chest_ridge_west', name: 'West River Bluff Chest', region: 'ridge', x: -116.0, z: 42.0, rotY: 1.5, reward: { clovers: 4, mushrooms: 4 }, xpReward: 65, scoreReward: 210 },
+  { id: 'chest_ridge_chalet', name: 'Alpine Chalet Chest', region: 'ridge', x: -116.0, z: 118.0, rotY: 0.5, reward: { goldenCarrots: 2, clovers: 3 }, xpReward: 85, scoreReward: 280 },
+  { id: 'chest_pinecrest_dock', name: 'Pinecrest Cabin Trunk', region: 'mountain', x: -146.0, z: -124.0, rotY: -0.7, reward: { goldenCarrots: 1, apples: 5 }, xpReward: 80, scoreReward: 260 },
+  { id: 'chest_far_west', name: 'Far-Bank Explorer Chest', region: 'woods', x: -124.0, z: -24.0, rotY: 0.2, reward: { carrots: 12, goldenCarrots: 1 }, xpReward: 80, scoreReward: 250 },
+];
+
+export interface FarmAnimalDef {
+  id: string;
+  name: string;
+  kind: 'cow' | 'sheep' | 'chicken' | 'pig';
+  x: number;
+  z: number;
+  rotY: number;
+  soundHint: string;
+}
+
+export const FARM_ANIMALS: FarmAnimalDef[] = [
+  { id: 'animal_cow_bella', name: 'Bella the Cow', kind: 'cow', x: 75.5, z: 44.5, rotY: 0.8, soundHint: 'Mooo!' },
+  { id: 'animal_cow_clover', name: 'Clover the Calf', kind: 'cow', x: 96.5, z: 27.5, rotY: -1.1, soundHint: 'Mooo!' },
+  { id: 'animal_sheep_cotton', name: 'Cotton the Sheep', kind: 'sheep', x: 69.0, z: 33.5, rotY: 1.4, soundHint: 'Baaa!' },
+  { id: 'animal_sheep_cloud', name: 'Cloud the Lamb', kind: 'sheep', x: 105.0, z: 22.0, rotY: -0.6, soundHint: 'Baaa!' },
+  { id: 'animal_chicken_peep', name: 'Peep the Hen', kind: 'chicken', x: 79.5, z: 42.0, rotY: 0.3, soundHint: 'Cluck cluck!' },
+  { id: 'animal_chicken_sunny', name: 'Sunny the Chick', kind: 'chicken', x: 82.0, z: 44.2, rotY: 2.1, soundHint: 'Cheep!' },
+  { id: 'animal_chicken_henny', name: 'Henny Penny', kind: 'chicken', x: 111.5, z: 24.0, rotY: -0.9, soundHint: 'Bawk bawk!' },
+  { id: 'animal_pig_rosie', name: 'Rosie the Piglet', kind: 'pig', x: 92.5, z: 38.5, rotY: -2.2, soundHint: 'Oink oink!' },
+];
 
 export const LANDMARKS: LandmarkDef[] = [
   {
@@ -772,6 +837,249 @@ export const LANDMARKS: LandmarkDef[] = [
     xpReward: 110,
     description: 'A peaceful grassy islet surrounded by deep water — reachable by boat!',
   },
+  {
+    id: 'meadow_barn',
+    name: 'Buttercup Red Barn & Farm',
+    region: 'meadows',
+    x: MEADOW_BARN_POS.x,
+    z: MEADOW_BARN_POS.z,
+    radius: 14,
+    xpReward: 90,
+    description: 'A bustling countryside red barn with friendly cows, fluffy sheep, chickens, and cozy indoor farm chores!',
+    interactHint: 'Step up to the red barn doors to head inside',
+  },
+  {
+    id: 'meadow_cottage',
+    name: 'Buttercup Flower Cottage',
+    region: 'meadows',
+    x: MEADOW_COTTAGE_POS.x,
+    z: MEADOW_COTTAGE_POS.z,
+    radius: 12,
+    xpReward: 95,
+    description: 'A sunlit eastern meadow cottage surrounded by towering sunflowers and wildflowers.',
+    interactHint: 'Step onto the welcome mat to explore inside',
+  },
+  {
+    id: 'ridge_chalet',
+    name: 'Starlight Alpine Chalet',
+    region: 'ridge',
+    x: RIDGE_CHALET_POS.x,
+    z: RIDGE_CHALET_POS.z,
+    radius: 13,
+    xpReward: 110,
+    description: 'A warm mountain lodge overlooking the western canyons and Bramble River bend.',
+    interactHint: 'Step onto the porch mat to warm up inside',
+  },
+  {
+    id: 'sunbeam_lake',
+    name: 'Sunbeam Mirror Lake',
+    region: 'meadows',
+    x: SUNBEAM_LAKE_CENTER.x,
+    z: SUNBEAM_LAKE_CENTER.z,
+    radius: 28,
+    xpReward: 115,
+    description: 'A sunlit emerald-blue lakeside haven fed by Sunbeam Creek, with wide sandy shores, lily coves, and trophy fish!',
+    interactHint: 'Cast your fishing rod from any shore or the wooden pier',
+  },
+  {
+    id: 'meadow_apiary',
+    name: 'Buttercup Honeybee Apiary',
+    region: 'meadows',
+    x: 56,
+    z: -8,
+    radius: 10,
+    xpReward: 70,
+    description: 'Striped wooden beehives humming with friendly meadow bees and a wildflower honey press.',
+    interactHint: 'Harvest golden honey jars right from the hive bench',
+  },
+  {
+    id: 'meadow_ring_toss',
+    name: 'Carrot-Hoop Toss Carnival',
+    region: 'meadows',
+    x: 78,
+    z: 18,
+    radius: 11,
+    xpReward: 75,
+    description: 'A cheerful striped meadow carnival booth with giant wooden carrot pegs for hoop-tossing!',
+    interactHint: 'Play Carrot-Hoop Toss for bonus carrots & XP',
+  },
+  {
+    id: 'meadow_pumpkin_patch',
+    name: 'Scarecrow Pumpkin Patch',
+    region: 'meadows',
+    x: 116,
+    z: 48,
+    radius: 12,
+    xpReward: 80,
+    description: 'A sunny harvest patch guarded by a smiling bunny-eared scarecrow and giant bouncy pumpkins.',
+    interactHint: 'Bounce on the giant prize pumpkin!',
+  },
+  {
+    id: 'outskirt_balloon',
+    name: 'Starlight Hot Air Balloon Pad',
+    region: 'ridge',
+    x: -144,
+    z: 92,
+    radius: 13,
+    xpReward: 95,
+    description: 'A colorful tethered hot air balloon moored on the breezy southwestern overlook.',
+    interactHint: 'Fire the burner to lift the balloon skyward!',
+  },
+  {
+    id: 'outskirt_fairy_ring',
+    name: 'Whispering Fairy Music Ring',
+    region: 'woods',
+    x: -144,
+    z: -66,
+    radius: 12,
+    xpReward: 90,
+    description: 'Seven musical pastel toadstools arranged around a sparkling crystal woodland harp.',
+    interactHint: 'Play the musical fairy toadstool melody',
+  },
+  {
+    id: 'outskirt_cider_stand',
+    name: 'Orchard Cider & Harvest Stand',
+    region: 'orchard',
+    x: 140,
+    z: -96,
+    radius: 12,
+    xpReward: 90,
+    description: 'A rustic orchard press stand stocked with oak cider barrels and sparkling apple mugs.',
+    interactHint: 'Pour a sparkling mug of fresh apple cider',
+  },
+  {
+    id: 'outskirt_campfire_lookout',
+    name: 'Pinecrest Marshmallow Lookout',
+    region: 'mountain',
+    x: 20,
+    z: -140,
+    radius: 13,
+    xpReward: 95,
+    description: 'A northern ridge firepit with cozy log benches, marshmallow sticks, and valley views.',
+    interactHint: 'Roast a golden marshmallow over the dancing flames',
+  },
+  {
+    id: 'outskirt_sandcastle_cove',
+    name: 'Sunbeam Sandcastle Cove',
+    region: 'meadows',
+    x: 148,
+    z: 136,
+    radius: 13,
+    xpReward: 95,
+    description: 'A warm sunny cove with a striped beach umbrella and a towering buildable sandcastle!',
+    interactHint: 'Build and upgrade the 3-tier sandcastle tower',
+  },
+];
+
+export interface OutdoorActivitySpotDef {
+  id:
+    | 'meadow_apiary'
+    | 'meadow_ring_toss'
+    | 'meadow_pumpkin_patch'
+    | 'outskirt_balloon'
+    | 'outskirt_fairy_ring'
+    | 'outskirt_cider_stand'
+    | 'outskirt_campfire_lookout'
+    | 'outskirt_sandcastle_cove';
+  name: string;
+  actionLabel: string;
+  region: RegionId;
+  x: number;
+  z: number;
+  rotY: number;
+  interactRadius: number;
+  colliderRadius: number;
+}
+
+export const OUTDOOR_ACTIVITY_SPOTS: OutdoorActivitySpotDef[] = [
+  {
+    id: 'meadow_apiary',
+    name: 'Buttercup Honeybee Apiary',
+    actionLabel: 'Harvest Golden Honey',
+    region: 'meadows',
+    x: 56,
+    z: -8,
+    rotY: -0.4,
+    interactRadius: 5.4,
+    colliderRadius: 2.2,
+  },
+  {
+    id: 'meadow_ring_toss',
+    name: 'Carrot-Hoop Toss Booth',
+    actionLabel: 'Play Carrot-Hoop Toss!',
+    region: 'meadows',
+    x: 78,
+    z: 18,
+    rotY: -0.75,
+    interactRadius: 5.8,
+    colliderRadius: 2.4,
+  },
+  {
+    id: 'meadow_pumpkin_patch',
+    name: 'Giant Pumpkin Patch',
+    actionLabel: 'Bounce on Giant Pumpkin!',
+    region: 'meadows',
+    x: 116,
+    z: 48,
+    rotY: -1.1,
+    interactRadius: 5.6,
+    colliderRadius: 2.1,
+  },
+  {
+    id: 'outskirt_balloon',
+    name: 'Hot Air Balloon Pad',
+    actionLabel: 'Fire Balloon Burner!',
+    region: 'ridge',
+    x: -144,
+    z: 92,
+    rotY: 0.6,
+    interactRadius: 6.4,
+    colliderRadius: 2.3,
+  },
+  {
+    id: 'outskirt_fairy_ring',
+    name: 'Fairy Music Ring',
+    actionLabel: 'Play Fairy Melody',
+    region: 'woods',
+    x: -144,
+    z: -66,
+    rotY: 0.35,
+    interactRadius: 5.8,
+    colliderRadius: 1.5,
+  },
+  {
+    id: 'outskirt_cider_stand',
+    name: 'Orchard Cider Stand',
+    actionLabel: 'Pour Sparkling Cider',
+    region: 'orchard',
+    x: 140,
+    z: -96,
+    rotY: -2.2,
+    interactRadius: 5.6,
+    colliderRadius: 2.3,
+  },
+  {
+    id: 'outskirt_campfire_lookout',
+    name: 'Marshmallow Lookout',
+    actionLabel: 'Roast Marshmallow',
+    region: 'mountain',
+    x: 20,
+    z: -140,
+    rotY: 0.1,
+    interactRadius: 5.8,
+    colliderRadius: 1.7,
+  },
+  {
+    id: 'outskirt_sandcastle_cove',
+    name: 'Sunbeam Sandcastle Cove',
+    actionLabel: 'Build Sandcastle Tower!',
+    region: 'meadows',
+    x: 148,
+    z: 136,
+    rotY: -2.5,
+    interactRadius: 6.0,
+    colliderRadius: 2.2,
+  },
 ];
 
 export const BUILDINGS: BuildingPlacement[] = [
@@ -885,10 +1193,30 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'distant_windmill',
     kind: 'windmill',
-    x: 92,
-    z: -52,
+    x: WINDMILL_POS.x,
+    z: WINDMILL_POS.z,
     rotation: -0.6,
     scale: 1.35,
+  },
+  {
+    id: 'meadow_cottage',
+    kind: 'cottage',
+    x: MEADOW_COTTAGE_POS.x,
+    z: MEADOW_COTTAGE_POS.z,
+    rotation: -Math.PI * 0.52,
+    scale: 1.0,
+    roofColor: '#e09b3d',
+    label: 'Buttercup Cottage',
+  },
+  {
+    id: 'ridge_chalet',
+    kind: 'cottage',
+    x: RIDGE_CHALET_POS.x,
+    z: RIDGE_CHALET_POS.z,
+    rotation: Math.PI * 0.78,
+    scale: 1.06,
+    roofColor: '#4e6c96',
+    label: 'Starlight Chalet',
   },
 ];
 
@@ -906,6 +1234,22 @@ const oliverDoor = getBuildingDoorWorld(BUILDINGS[3], 3.65);
 const millhouseDoor = getBuildingDoorWorld(BUILDINGS[4], 3.65);
 const observatoryDoor = getBuildingDoorWorld(BUILDINGS[5], 3.65);
 
+const meadowCottageBuilding = BUILDINGS.find((b) => b.id === 'meadow_cottage')!;
+const ridgeChaletBuilding = BUILDINGS.find((b) => b.id === 'ridge_chalet')!;
+const meadowCottageDoor = getBuildingDoorWorld(meadowCottageBuilding, 3.65);
+const ridgeChaletDoor = getBuildingDoorWorld(ridgeChaletBuilding, 3.65);
+
+// Meadow Red Barn front door (rotY = -0.55, local front door at z = +3.55)
+const meadowBarnDoor = {
+  x: MEADOW_BARN_POS.x + Math.sin(-0.55) * 3.85,
+  z: MEADOW_BARN_POS.z + Math.cos(-0.55) * 3.85,
+};
+// Pinecrest Lakeside Cabin 0 front porch door (rotY = 0.55, local front at z = +3.65)
+const pinecrestCabinDoor = {
+  x: PINECREST_CABIN_POS.x + Math.sin(0.55) * 3.65,
+  z: PINECREST_CABIN_POS.z + Math.cos(0.55) * 3.65,
+};
+
 export interface HouseDoorDef {
   id: string;
   name: string;
@@ -919,7 +1263,17 @@ export interface HouseDoorDef {
   spawnZ: number;
   exitDoorX: number;
   exitDoorZ: number;
-  theme: 'burrow' | 'garden' | 'bakery' | 'explorer' | 'millhouse' | 'observatory';
+  theme:
+    | 'burrow'
+    | 'garden'
+    | 'bakery'
+    | 'explorer'
+    | 'millhouse'
+    | 'observatory'
+    | 'barn'
+    | 'meadow_cottage'
+    | 'cabin'
+    | 'chalet';
   region: RegionId;
 }
 
@@ -1020,6 +1374,70 @@ export const HOUSE_DOORS: HouseDoorDef[] = [
     theme: 'observatory',
     region: 'ridge',
   },
+  {
+    id: 'meadow_barn',
+    name: 'Buttercup Red Barn',
+    description: 'Golden hay stalls, a butter churn, warm chick coop, and harvest loft.',
+    outsideX: meadowBarnDoor.x,
+    outsideZ: meadowBarnDoor.z,
+    outsideYaw: -0.55,
+    interiorCenterX: 640,
+    interiorCenterZ: 0,
+    spawnX: 640,
+    spawnZ: 4.5,
+    exitDoorX: 640,
+    exitDoorZ: 7.8,
+    theme: 'barn',
+    region: 'meadows',
+  },
+  {
+    id: 'meadow_cottage',
+    name: 'Buttercup Flower Cottage',
+    description: 'Sunlit floral weaving table, vintage upright piano, and honey jars.',
+    outsideX: meadowCottageDoor.x,
+    outsideZ: meadowCottageDoor.z,
+    outsideYaw: meadowCottageBuilding.rotation,
+    interiorCenterX: 680,
+    interiorCenterZ: 0,
+    spawnX: 680,
+    spawnZ: 4.5,
+    exitDoorX: 680,
+    exitDoorZ: 7.8,
+    theme: 'meadow_cottage',
+    region: 'meadows',
+  },
+  {
+    id: 'pinecrest_cabin',
+    name: 'Pinecrest Lakeside Cabin',
+    description: 'Crackling pinewood hearth, alpine cocoa kettle, and lake boat charts.',
+    outsideX: pinecrestCabinDoor.x,
+    outsideZ: pinecrestCabinDoor.z,
+    outsideYaw: 0.55,
+    interiorCenterX: 720,
+    interiorCenterZ: 0,
+    spawnX: 720,
+    spawnZ: 4.5,
+    exitDoorX: 720,
+    exitDoorZ: 7.8,
+    theme: 'cabin',
+    region: 'mountain',
+  },
+  {
+    id: 'ridge_chalet',
+    name: 'Starlight Alpine Chalet',
+    description: 'Warm timber lodge with spiced cider kettle, canyon map, and star globes.',
+    outsideX: ridgeChaletDoor.x,
+    outsideZ: ridgeChaletDoor.z,
+    outsideYaw: ridgeChaletBuilding.rotation,
+    interiorCenterX: 760,
+    interiorCenterZ: 0,
+    spawnX: 760,
+    spawnZ: 4.5,
+    exitDoorX: 760,
+    exitDoorZ: 7.8,
+    theme: 'chalet',
+    region: 'ridge',
+  },
 ];
 
 export const QUESTS: CountrysideQuestDef[] = [
@@ -1032,8 +1450,8 @@ export const QUESTS: CountrysideQuestDef[] = [
     xpReward: 70,
     scoreReward: 220,
     cost: { carrots: 8 },
-    targetX: 9.5,
-    targetZ: 2.0,
+    targetX: -15.2,
+    targetZ: -13.1,
     landmarkId: 'village_square',
     completionMessage: 'The Cloverfield Market baskets are brimming with crisp carrots!',
   },
@@ -1286,6 +1704,209 @@ export const QUESTS: CountrysideQuestDef[] = [
     targetZ: 17.5,
     completionMessage: 'Enormous harvest! Earned +2 rare Golden Carrot Seeds!',
   },
+  {
+    id: 'meadow_barn_butter',
+    title: 'Churn Meadow Barn Butter',
+    stationName: 'Buttercup Red Barn Table',
+    actionLabel: 'Churn Golden Farm Butter',
+    animKind: 'mill',
+    xpReward: 130,
+    scoreReward: 420,
+    cost: { carrots: 6, clovers: 2 },
+    targetX: meadowBarnDoor.x,
+    targetZ: meadowBarnDoor.z,
+    interiorId: 'meadow_barn',
+    stationX: 640,
+    stationZ: -4.8,
+    completionMessage: 'Fresh golden farm butter and sweet cream jugs fill the Red Barn table!',
+  },
+  {
+    id: 'meadow_cottage_wreath',
+    title: 'Weave Sunflower Wreath',
+    stationName: 'Buttercup Cottage Bench',
+    actionLabel: 'Weave Sunflower Wreath',
+    animKind: 'garden',
+    xpReward: 125,
+    scoreReward: 400,
+    cost: { berries: 4, clovers: 3 },
+    targetX: meadowCottageDoor.x,
+    targetZ: meadowCottageDoor.z,
+    interiorId: 'meadow_cottage',
+    stationX: 680,
+    stationZ: -4.8,
+    completionMessage: 'A bright sunflower-and-clover wreath now shines inside Buttercup Cottage!',
+  },
+  {
+    id: 'pinecrest_cabin_cocoa',
+    title: 'Steep Pinecrest Lake Cocoa',
+    stationName: 'Pinecrest Cabin Hearth',
+    actionLabel: 'Steep Alpine Cocoa',
+    animKind: 'feast',
+    xpReward: 145,
+    scoreReward: 460,
+    cost: { berries: 5, apples: 3 },
+    targetX: pinecrestCabinDoor.x,
+    targetZ: pinecrestCabinDoor.z,
+    interiorId: 'pinecrest_cabin',
+    stationX: 720,
+    stationZ: -4.8,
+    completionMessage: 'Steaming spiced apple-berry cocoa warms the Pinecrest Lakeside Cabin!',
+  },
+  {
+    id: 'ridge_chalet_constellation',
+    title: 'Light the Alpine Star Globe',
+    stationName: 'Starlight Chalet Map Desk',
+    actionLabel: 'Illuminate Star Globe',
+    animKind: 'stargaze',
+    xpReward: 155,
+    scoreReward: 490,
+    cost: { goldenCarrots: 1, mushrooms: 4 },
+    targetX: ridgeChaletDoor.x,
+    targetZ: ridgeChaletDoor.z,
+    interiorId: 'ridge_chalet',
+    stationX: 760,
+    stationZ: -4.8,
+    completionMessage: 'The Chalet star globe illuminates the entire western river canyon!',
+  },
+  {
+    id: 'orchard_apple_harvest',
+    title: 'Press Crisp Orchard Cider',
+    stationName: 'Sunny Apple Orchard',
+    actionLabel: 'Press Fresh Apple Cider',
+    animKind: 'mill',
+    xpReward: 130,
+    scoreReward: 410,
+    cost: { apples: 6, carrots: 4 },
+    targetX: 68,
+    targetZ: -67,
+    landmarkId: 'apple_orchard',
+    completionMessage: 'Sweet autumn cider jugs sparkle beneath the Blossom Orchard boughs!',
+  },
+  {
+    id: 'west_bank_picnic',
+    title: 'Host West-Bank River Picnic',
+    stationName: 'Far-Bank Meadow Overlook',
+    actionLabel: 'Set Riverbank Picnic',
+    animKind: 'feast',
+    xpReward: 120,
+    scoreReward: 380,
+    cost: { carrots: 6, apples: 3, berries: 3 },
+    targetX: -112,
+    targetZ: 28,
+    completionMessage: 'A cheerful picnic blanket awaits travelers on the far bank of Bramble River!',
+  },
+  {
+    id: 'pinecrest_lantern_light',
+    title: 'Light Pinecrest Pier Lantern',
+    stationName: 'Pinecrest Mountain Town',
+    actionLabel: 'Kindle Lakeside Lantern',
+    animKind: 'ring',
+    xpReward: 140,
+    scoreReward: 440,
+    cost: { clovers: 3, apples: 3 },
+    targetX: PINECREST_TOWN_POS.x + 4,
+    targetZ: PINECREST_TOWN_POS.z + 2,
+    landmarkId: 'pinecrest_town',
+    completionMessage: 'Warm amber harbor light glimmers across Pinecrest Lake!',
+  },
+  {
+    id: 'meadow_flower_picnic',
+    title: 'Deck Out the Meadow Farm',
+    stationName: 'Buttercup Red Barn Yard',
+    actionLabel: 'Hang Farm Ribbons',
+    animKind: 'restock',
+    xpReward: 115,
+    scoreReward: 360,
+    cost: { carrots: 8, berries: 3 },
+    targetX: MEADOW_BARN_POS.x - 5,
+    targetZ: MEADOW_BARN_POS.z + 6,
+    landmarkId: 'meadow_barn',
+    completionMessage: 'The cows, sheep, and chicks cheer as Buttercup Farm shines!',
+  },
+  {
+    id: 'starlight_summit_chime',
+    title: 'Bless the Western Canyon',
+    stationName: 'Starlight Chalet Vista',
+    actionLabel: 'Ring Alpine Windchime',
+    animKind: 'wish',
+    xpReward: 150,
+    scoreReward: 470,
+    cost: { goldenCarrots: 1, clovers: 4 },
+    targetX: RIDGE_CHALET_POS.x + 8,
+    targetZ: RIDGE_CHALET_POS.z - 6,
+    landmarkId: 'ridge_chalet',
+    completionMessage: 'Silver windchimes sing across Starlight Ridge and the western canyon!',
+  },
+  {
+    id: 'find_10_babies',
+    title: 'Rescue 10 Lost Baby Bunnies',
+    stationName: 'Countryside Rescue',
+    actionLabel: 'Rescue 10 Lost Baby Bunnies',
+    animKind: 'restock',
+    xpReward: 110,
+    scoreReward: 340,
+    cost: {},
+    targetX: 0,
+    targetZ: -6,
+    autoCompleteOnBabies: 10,
+    completionMessage: 'Ten baby bunnies are safely bouncing through Cloverfield Village!',
+  },
+  {
+    id: 'find_25_babies',
+    title: 'Rescue 25 Lost Baby Bunnies',
+    stationName: 'Countryside Rescue',
+    actionLabel: 'Rescue 25 Lost Baby Bunnies',
+    animKind: 'restock',
+    xpReward: 180,
+    scoreReward: 550,
+    cost: {},
+    targetX: 0,
+    targetZ: -6,
+    autoCompleteOnBabies: 25,
+    completionMessage: 'Twenty-five rescued babies! Cloverfield Square is bursting with joy!',
+  },
+  {
+    id: 'find_35_babies',
+    title: 'Rescue 35 Lost Baby Bunnies',
+    stationName: 'Countryside Rescue',
+    actionLabel: 'Rescue 35 Lost Baby Bunnies',
+    animKind: 'restock',
+    xpReward: 240,
+    scoreReward: 720,
+    cost: {},
+    targetX: 0,
+    targetZ: -6,
+    autoCompleteOnBabies: 35,
+    completionMessage: 'Thirty-five baby bunnies home safe! Only a few explorers left to find!',
+  },
+  {
+    id: 'find_45_babies',
+    title: 'Reunite All 45 Baby Bunnies',
+    stationName: 'Countryside Rescue',
+    actionLabel: 'Rescue All 45 Baby Bunnies',
+    animKind: 'feast',
+    xpReward: 400,
+    scoreReward: 1200,
+    cost: {},
+    targetX: 0,
+    targetZ: -6,
+    autoCompleteOnBabies: 45,
+    completionMessage: 'Every single one of the 45 baby bunnies is safe and sound in Bunnyburrow!',
+  },
+  {
+    id: 'find_8_costumes',
+    title: 'Pop 8 Costume Bubbles',
+    stationName: 'Countryside Wardrobe Hunt',
+    actionLabel: 'Pop 8 Glowing Costume Bubbles',
+    animKind: 'restock',
+    xpReward: 140,
+    scoreReward: 420,
+    cost: {},
+    targetX: 19.5,
+    targetZ: -16.5,
+    autoCompleteOnCostumes: 8,
+    completionMessage: 'Trendsetter bunny! Eight shimmering costume bubbles popped!',
+  },
 ];
 
 export const TRIAL_COURSES: TrialCourseDef[] = [
@@ -1382,10 +2003,10 @@ export const NPCS: NpcDef[] = [
       eyeColor: 'emerald',
     },
     waypoints: [
-      { x: -20.5, z: 1.5 },
-      { x: -17.5, z: -5.5 },
-      { x: -21.0, z: -10.5 },
-      { x: -22.5, z: -2.0 },
+      { x: -16.5, z: 2.5 },
+      { x: -14.5, z: -5.5 },
+      { x: -17.0, z: -11.5 },
+      { x: -18.5, z: -2.0 },
     ],
     gift: { clovers: 2 },
     giftLabel: '+2 Lucky Clovers',
@@ -1412,10 +2033,10 @@ export const NPCS: NpcDef[] = [
       eyeColor: 'amber',
     },
     waypoints: [
-      { x: 8.5, z: -21.0 },
-      { x: 10.5, z: -14.5 },
-      { x: 6.5, z: -12.5 },
-      { x: 11.5, z: -19.5 },
+      { x: 6.5, z: -16.5 },
+      { x: 10.5, z: -13.5 },
+      { x: 6.0, z: -11.5 },
+      { x: 9.8, z: -15.5 },
     ],
     gift: { carrots: 3 },
     giftLabel: '+3 Crisp Carrots',
@@ -1532,10 +2153,10 @@ export const NPCS: NpcDef[] = [
       eyeColor: 'sky',
     },
     waypoints: [
-      { x: -48, z: 56 },
-      { x: -53, z: 66 },
-      { x: -59, z: 68 },
-      { x: -51, z: 59 },
+      { x: -45, z: 54 },
+      { x: -51, z: 66 },
+      { x: -57, z: 68 },
+      { x: -48, z: 61 },
     ],
     gift: { goldenCarrots: 1 },
     giftLabel: '+1 Golden Carrot',
@@ -1889,6 +2510,277 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     furColor: 'cream',
     scarfColor: 'sky',
   },
+
+  // --- 20 NEW RESCUE BUNNIES (Total: 45!) ---
+  // Buttercup Meadows & Farm (5)
+  {
+    id: 'baby_buttercup',
+    name: 'Buttercup',
+    personality: 'Buttercup, naps beside the Red Barn hay bales',
+    thankYouLine: 'Yay! The cows kept me company, and now I can hop home with you!',
+    region: 'meadows',
+    difficulty: 'easy',
+    spotHint: 'Beside the Buttercup Red Barn',
+    x: 80.5,
+    z: 27.5,
+    furColor: 'honey',
+    scarfColor: 'sunflower',
+  },
+  {
+    id: 'baby_marigold',
+    name: 'Marigold',
+    personality: 'Marigold, hides behind Buttercup Flower Cottage',
+    thankYouLine: 'The giant sunflowers are so tall! Thank you for finding me!',
+    region: 'meadows',
+    difficulty: 'easy',
+    spotHint: 'Near Buttercup Flower Cottage',
+    x: 121.0,
+    z: 14.0,
+    furColor: 'peach',
+    scarfColor: 'coral',
+  },
+  {
+    id: 'baby_barley',
+    name: 'Barley',
+    personality: 'Barley, chases barn chicks around the silo',
+    thankYouLine: 'Cheep cheep! Thanks for leading me back to Cloverfield!',
+    region: 'meadows',
+    difficulty: 'medium',
+    spotHint: 'Behind the Red Barn silo',
+    x: 94.0,
+    z: 35.0,
+    furColor: 'cinnamon',
+    scarfColor: 'clover',
+  },
+  {
+    id: 'baby_cloverleaf',
+    name: 'Honeydew',
+    personality: 'Honeydew, admires the southern meadow flowers',
+    thankYouLine: 'What a sunny stroll! Let’s race back to the square!',
+    region: 'meadows',
+    difficulty: 'medium',
+    spotHint: 'Southern Buttercup Meadows overlook',
+    x: 78.0,
+    z: 84.0,
+    furColor: 'snowdrop',
+    scarfColor: 'berry',
+  },
+  {
+    id: 'baby_dandelion',
+    name: 'Dandelion',
+    personality: 'Dandelion, blows dandelion seeds into the breeze',
+    thankYouLine: 'Make a wish! You found me in the far meadow!',
+    region: 'meadows',
+    difficulty: 'hard',
+    spotHint: 'Far eastern meadow sunflower hill',
+    x: 132.0,
+    z: 46.0,
+    furColor: 'cream',
+    scarfColor: 'sunbeam',
+  },
+
+  // Starlight Ridge & Far Side of River (5)
+  {
+    id: 'baby_aurora',
+    name: 'Aurora',
+    personality: 'Aurora, watches sunsets from Starlight Chalet',
+    thankYouLine: 'You made it all the way to the Chalet! Thank you!',
+    region: 'ridge',
+    difficulty: 'medium',
+    spotHint: 'Beside Starlight Alpine Chalet',
+    x: -102.0,
+    z: 113.0,
+    furColor: 'lilac',
+    scarfColor: 'sky',
+  },
+  {
+    id: 'baby_comet',
+    name: 'Comet',
+    personality: 'Comet, explores the far-west river canyon',
+    thankYouLine: 'Whoa, you crossed the river to find me! Best bunny ever!',
+    region: 'ridge',
+    difficulty: 'medium',
+    spotHint: 'Far west side of Bramble River',
+    x: -118.0,
+    z: 34.0,
+    furColor: 'snowdrop',
+    scarfColor: 'lavender',
+  },
+  {
+    id: 'baby_quartz',
+    name: 'Quartz',
+    personality: 'Quartz, collects glittering amethyst shards',
+    thankYouLine: 'Look how shiny these rocks are! Take me back to show Barnaby!',
+    region: 'ridge',
+    difficulty: 'hard',
+    spotHint: 'High southern Starlight Ridge rocks',
+    x: -86.0,
+    z: 122.0,
+    furColor: 'pebble',
+    scarfColor: 'coral',
+  },
+  {
+    id: 'baby_luna',
+    name: 'Luna',
+    personality: 'Luna, listens to the Starlight Cascade waterfall',
+    thankYouLine: 'The waterfall mist tickled my ears! Thanks for finding me!',
+    region: 'ridge',
+    difficulty: 'medium',
+    spotHint: 'Near Starlight Cascade pool',
+    x: -41.0,
+    z: 82.0,
+    furColor: 'charcoal',
+    scarfColor: 'sunbeam',
+  },
+  {
+    id: 'baby_orion',
+    name: 'Orion',
+    personality: 'Orion, camps on the far western hillside',
+    thankYouLine: 'I wandered way past the river! So happy you spotted me!',
+    region: 'ridge',
+    difficulty: 'hard',
+    spotHint: 'Western canyon bluff across the river',
+    x: -136.0,
+    z: 66.0,
+    furColor: 'espresso',
+    scarfColor: 'sky',
+  },
+
+  // Pinecrest Mountain Town & Highland River (4)
+  {
+    id: 'baby_pinecone',
+    name: 'Pinecone',
+    personality: 'Pinecone, warms paws by the Pinecrest campfire',
+    thankYouLine: 'The lakeside campfire was cozy, and now I am ready for home!',
+    region: 'mountain',
+    difficulty: 'medium',
+    spotHint: 'Near the Pinecrest Lakeside Cabin',
+    x: -133.0,
+    z: -118.0,
+    furColor: 'cinnamon',
+    scarfColor: 'clover',
+  },
+  {
+    id: 'baby_frosty',
+    name: 'Frosty',
+    personality: 'Frosty, watches boats glide across Pinecrest Lake',
+    thankYouLine: 'Ahoy from the mountain lake! Let’s hop home!',
+    region: 'mountain',
+    difficulty: 'hard',
+    spotHint: 'North shore of Pinecrest Lake',
+    x: -116.0,
+    z: -146.0,
+    furColor: 'snowdrop',
+    scarfColor: 'sky',
+  },
+  {
+    id: 'baby_rapids',
+    name: 'Rapids',
+    personality: 'Rapids, cheers at the Highland Waterfall race start',
+    thankYouLine: 'Splashy adventure! Thanks for trekking to the waterfall!',
+    region: 'mountain',
+    difficulty: 'hard',
+    spotHint: 'Beside the Highland Waterfall bank',
+    x: -54.0,
+    z: -132.0,
+    furColor: 'pebble',
+    scarfColor: 'coral',
+  },
+  {
+    id: 'baby_cedar',
+    name: 'Cedar',
+    personality: 'Cedar, counts alpine pines in Pinecrest Town',
+    thankYouLine: 'The mountain pines smell amazing! Take me back to Cloverfield!',
+    region: 'mountain',
+    difficulty: 'medium',
+    spotHint: 'Behind the western Pinecrest cabin',
+    x: -149.0,
+    z: -102.0,
+    furColor: 'espresso',
+    scarfColor: 'sunflower',
+  },
+
+  // Whispering Woods & Far-West Grove (3)
+  {
+    id: 'baby_willow',
+    name: 'Willow',
+    personality: 'Willow, peeks inside the Giant Hollow Log',
+    thankYouLine: 'This mossy hollow log makes a great echo! Thank you!',
+    region: 'woods',
+    difficulty: 'easy',
+    spotHint: 'Right beside the Giant Hollow Log',
+    x: -52.5,
+    z: -36.5,
+    furColor: 'cream',
+    scarfColor: 'clover',
+  },
+  {
+    id: 'baby_lichen',
+    name: 'Lichen',
+    personality: 'Lichen, explores the quiet west riverbank woods',
+    thankYouLine: 'So peaceful across the river! Let’s hop back together!',
+    region: 'woods',
+    difficulty: 'hard',
+    spotHint: 'Far western Whispering Woods riverbank',
+    x: -122.0,
+    z: -28.0,
+    furColor: 'charcoal',
+    scarfColor: 'lavender',
+  },
+  {
+    id: 'baby_bracken',
+    name: 'Bracken',
+    personality: 'Bracken, loves deep forest ferns',
+    thankYouLine: 'You found my secret mossy hideout! Thank you!',
+    region: 'woods',
+    difficulty: 'hard',
+    spotHint: 'Northern edge of Whispering Woods',
+    x: -88.0,
+    z: -94.0,
+    furColor: 'peach',
+    scarfColor: 'berry',
+  },
+
+  // Blossom Orchard & Cloverfield Outskirts (3)
+  {
+    id: 'baby_pippin',
+    name: 'Pippin',
+    personality: 'Pippin, snacks on crisp orchard apples',
+    thankYouLine: 'Crunch crunch! Those orchard apples are delicious—thank you!',
+    region: 'orchard',
+    difficulty: 'easy',
+    spotHint: 'In the Sunny Apple Orchard rows',
+    x: 69.0,
+    z: -74.0,
+    furColor: 'honey',
+    scarfColor: 'coral',
+  },
+  {
+    id: 'baby_blossom',
+    name: 'Blossom',
+    personality: 'Blossom, dances under drifting cherry petals',
+    thankYouLine: 'Look at the pink petals swirling! Let’s dance back to village!',
+    region: 'orchard',
+    difficulty: 'medium',
+    spotHint: 'Far northeast Blossom Orchard hillside',
+    x: 108.0,
+    z: -62.0,
+    furColor: 'peach',
+    scarfColor: 'berry',
+  },
+  {
+    id: 'baby_peaches',
+    name: 'Peaches',
+    personality: 'Peaches, watches Toad’s boathouse boats drift past',
+    thankYouLine: 'I loved watching the boats dock! Thanks for finding me!',
+    region: 'village',
+    difficulty: 'easy',
+    spotHint: 'South Cloverfield meadow edge near your garden',
+    x: -19.0,
+    z: 28.5,
+    furColor: 'peach',
+    scarfColor: 'sunbeam',
+  },
 ];
 
 export function formatQuestCost(cost: QuestCost): string {
@@ -1988,13 +2880,31 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     }
   }
 
+  // River structures: waterfall cliff shoulders, glowing mushroom tunnel outer sides, Pinecrest cabins
+  for (const rc of RIVER_WORLD_COLLIDERS) {
+    colliders.push(rc);
+  }
+
+  // Apple Orchard tree trunks & Land Treasure Chests colliders
+  for (const at of APPLE_ORCHARD_TREES) {
+    colliders.push({ x: at.x, z: at.z, radius: 0.62 * at.scale });
+  }
+  for (const ch of LAND_CHESTS) {
+    colliders.push({ x: ch.x, z: ch.z, radius: 0.82 });
+  }
+  for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
+    colliders.push({ x: spot.x, z: spot.z, radius: spot.colliderRadius });
+  }
+
   // Note: HOP_ROCKS and ROCK_PILLAR use 3D height-aware collision in engine.ts so bunnies can hop onto their tops!
 
   const isNearBuilding = (x: number, z: number, minPad = 9.0) => {
     for (const b of BUILDINGS) {
       if (Math.hypot(x - b.x, z - b.z) < minPad) return true;
     }
-    if (Math.hypot(x - MEADOW_BARN_POS.x, z - MEADOW_BARN_POS.z) < minPad + 3.5) return true;
+    if (Math.hypot(x - MEADOW_BARN_POS.x, z - MEADOW_BARN_POS.z) < minPad + 4.5) return true;
+    if (Math.hypot(x - MEADOW_COTTAGE_POS.x, z - MEADOW_COTTAGE_POS.z) < minPad + 2.5) return true;
+    if (Math.hypot(x - RIDGE_CHALET_POS.x, z - RIDGE_CHALET_POS.z) < minPad + 2.5) return true;
     if (Math.hypot(x - -13.5, z - 24.5) < minPad + 2.8) return true;
     if (Math.hypot(x - 11.5, z - 16.5) < minPad + 2.2) return true;
     if (Math.hypot(x - TOAD_TACKLE_POS.x, z - TOAD_TACKLE_POS.z) < minPad + 2.2) return true;
@@ -2005,17 +2915,44 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   const isInPondZone = (x: number, z: number, pad = 2.0) =>
     Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z) < POND_RADIUS + pad;
 
+  const isInAnyWater = (x: number, z: number, pad = 3.8) =>
+    getStreamDepth(x, z) > 0.08 ||
+    isInPondZone(x, z, pad * 0.65) ||
+    isPointInRiverOrLake(x, z, pad);
+
+  const isNearAnyDoorOrLandmark = (x: number, z: number, doorPad = 7.0, landmarkPad = 7.5) => {
+    // Never place props, trees, or mushrooms blocking any cottage door!
+    for (const d of HOUSE_DOORS) {
+      if (Math.hypot(x - d.outsideX, z - d.outsideZ) < doorPad) return true;
+    }
+    // Keep Starlight Ridge Crystal Arch & its trail sign completely clear of overlapping trees!
+    if (Math.hypot(x - RIDGE_CRYSTAL_ARCH_POS.x, z - RIDGE_CRYSTAL_ARCH_POS.z) < 11.5) return true;
+    // Keep Oliver's Seed Stall, Toad's Tackle Shop, Carpenter's Workshop & Sunbell unobstructed
+    if (Math.hypot(x - -18.5, z - -14.5) < 7.5) return true;
+    if (Math.hypot(x - TOAD_TACKLE_POS.x, z - TOAD_TACKLE_POS.z) < 8.5) return true;
+    if (Math.hypot(x - 11.5, z - 16.5) < 7.5) return true;
+    const bellBld = BUILDINGS.find((b) => b.kind === 'regrow_bell');
+    if (bellBld && Math.hypot(x - bellBld.x, z - bellBld.z) < 7.0) return true;
+    // Keep initial player spawn Plaza completely unobstructed for a clean first impression!
+    if (Math.hypot(x - 0, z - 5.2) < 7.0) return true;
+    for (const lm of LANDMARKS) {
+      if (Math.hypot(x - lm.x, z - lm.z) < landmarkPad) return true;
+    }
+    return false;
+  };
+
   const isNearBabySpot = (x: number, z: number, pad = 2.8) =>
     BABY_BUNNIES.some((baby) => Math.hypot(x - baby.x, z - baby.z) < pad);
 
   const isNearScenicSpot = (x: number, z: number, pad = 6.2) => {
     if (Math.hypot(x - HOLLOW_LOG.x, z - HOLLOW_LOG.z) < pad + 1.5) return true;
-    if (isPointInRiverOrLake(x, z, 2.5)) return true;
+    if (isPointInRiverOrLake(x, z, 4.0)) return true;
+    if (isNearAnyDoorOrLandmark(x, z, 7.0, 7.2)) return true;
     for (let i = 0; i < RIVER_DOCKS.length; i++) {
       if (Math.hypot(x - RIVER_DOCKS[i].x, z - RIVER_DOCKS[i].z) < 11.0) return true;
     }
     for (let i = 0; i < RIVER_BRIDGES.length; i++) {
-      if (Math.hypot(x - RIVER_BRIDGES[i].x, z - RIVER_BRIDGES[i].z) < 8.0) return true;
+      if (Math.hypot(x - RIVER_BRIDGES[i].x, z - RIVER_BRIDGES[i].z) < 8.5) return true;
     }
     for (const wf of WATERFALLS) {
       if (Math.hypot(x - wf.x, z - wf.z) < pad + 1.5) return true;
@@ -2069,9 +3006,9 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     const dist = isOuterBias ? 76 + rand() * 54 : 11 + rand() * 116;
     const x = Math.cos(angle) * dist;
     const z = Math.sin(angle) * dist;
-    if (getStreamDepth(x, z) > 0.15) continue;
-    if (isInPondZone(x, z, 1.5)) continue;
-    if (isNearBuilding(x, z, 6.2)) continue;
+    if (isInAnyWater(x, z, 3.2)) continue;
+    if (isNearBuilding(x, z, 6.4)) continue;
+    if (isNearAnyDoorOrLandmark(x, z, 5.2, 3.5)) continue;
     if (Math.hypot(x - MEADOW_BARN_POS.x, z - MEADOW_BARN_POS.z) < 9.0) continue;
     if (collectibles.some((c) => Math.hypot(c.x - x, c.z - z) < 5.2)) continue;
 
@@ -2095,9 +3032,9 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     const dist = isOuterBias ? 78 + rand() * 50 : 14 + rand() * 112;
     const x = Math.cos(angle) * dist;
     const z = Math.sin(angle) * dist;
-    if (getStreamDepth(x, z) > 0.12) continue;
-    if (isInPondZone(x, z, 1.5)) continue;
-    if (isNearBuilding(x, z, 6.2)) continue;
+    if (isInAnyWater(x, z, 3.2)) continue;
+    if (isNearBuilding(x, z, 6.4)) continue;
+    if (isNearAnyDoorOrLandmark(x, z, 5.2, 3.5)) continue;
     if (Math.hypot(x - MEADOW_BARN_POS.x, z - MEADOW_BARN_POS.z) < 9.0) continue;
     if (collectibles.some((c) => Math.hypot(c.x - x, c.z - z) < 5.0)) continue;
 
@@ -2111,18 +3048,18 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     berryCount++;
   }
 
-  // Forest Mushrooms in Whispering Woods & Starlight Ridge (including deep outer grove!)
+  // Forest Mushrooms in Whispering Woods & Starlight Ridge (NEVER in rivers, lakes, or doorways!)
   let mushCount = 0;
   let mushAttempts = 0;
-  while (mushCount < 36 && mushAttempts < 1100) {
+  while (mushCount < 36 && mushAttempts < 1400) {
     mushAttempts++;
     const inRidge = mushCount >= 22;
     const x = inRidge ? -16 - rand() * 98 : -16 - rand() * 98;
     const z = inRidge ? 30 + rand() * 88 : -18 - rand() * 94;
     if (Math.hypot(x, z) > WORLD_PLAYABLE_RADIUS - 8) continue;
-    if (getStreamDepth(x, z) > 0.12) continue;
-    if (isInPondZone(x, z, 1.5)) continue;
-    if (isNearBuilding(x, z, 6.5)) continue;
+    if (isInAnyWater(x, z, 4.2)) continue;
+    if (isNearBuilding(x, z, 7.2)) continue;
+    if (isNearAnyDoorOrLandmark(x, z, 6.8, 4.5)) continue;
     if (collectibles.some((c) => Math.hypot(c.x - x, c.z - z) < 5.0)) continue;
 
     collectibles.push({
@@ -2298,6 +3235,27 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       addIndoor('indoor_observatory_clover', 'clover', -3.2, 4.4);
       addIndoor('indoor_observatory_mushroom', 'mushroom', 3.6, 4.2);
       addIndoor('indoor_observatory_berry', 'berry', 0.0, -3.2);
+    } else if (door.theme === 'barn') {
+      addIndoor('indoor_barn_carrot1', 'carrot', -3.2, -2.2);
+      addIndoor('indoor_barn_carrot2', 'carrot', 3.6, -2.0);
+      addIndoor('indoor_barn_apple', 'apple', -3.4, 4.0);
+      addIndoor('indoor_barn_clover', 'clover', 3.2, 4.4);
+      addIndoor('indoor_barn_golden', 'golden_carrot', 0.0, -3.0);
+    } else if (door.theme === 'meadow_cottage') {
+      addIndoor('indoor_mc_clover', 'clover', -3.4, -2.4);
+      addIndoor('indoor_mc_berry', 'berry', 3.2, -2.0);
+      addIndoor('indoor_mc_carrot', 'carrot', -3.0, 4.2);
+      addIndoor('indoor_mc_golden', 'golden_carrot', 3.4, 4.2);
+    } else if (door.theme === 'cabin') {
+      addIndoor('indoor_cabin_apple', 'apple', -3.2, -2.2);
+      addIndoor('indoor_cabin_berry', 'berry', 3.4, -2.2);
+      addIndoor('indoor_cabin_mushroom', 'mushroom', -3.4, 4.2);
+      addIndoor('indoor_cabin_golden', 'golden_carrot', 3.2, 4.4);
+    } else if (door.theme === 'chalet') {
+      addIndoor('indoor_chalet_golden', 'golden_carrot', -3.2, -2.6);
+      addIndoor('indoor_chalet_clover', 'clover', 3.4, -2.4);
+      addIndoor('indoor_chalet_mushroom', 'mushroom', -3.4, 4.2);
+      addIndoor('indoor_chalet_apple', 'apple', 3.2, 4.4);
     }
   });
 
@@ -2309,42 +3267,42 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     return false;
   };
 
-  // Trees across Woods, Blossom Orchard (lots of blossom trees!), Ridge & Perimeter
-  for (let i = 0; i < 210; i++) {
+  // Trees across Woods, Blossom Orchard (wider airy spacing!), Ridge & Perimeter
+  for (let i = 0; i < 205; i++) {
     let x = 0;
     let z = 0;
     let kind: TreePlacement['kind'] = 'oak';
     let scale = 0.85 + rand() * 0.45;
 
-    if (i < 60) {
-      // Whispering Woods NW
-      x = -18 - rand() * 90;
-      z = -20 - rand() * 90;
-      kind = rand() > 0.25 ? 'pine' : 'oak';
-      scale = 1.05 + rand() * 0.65;
-    } else if (i < 100) {
-      // Blossom Orchard NE
-      x = 28 + rand() * 82;
-      z = -24 - rand() * 80;
-      kind = rand() > 0.2 ? 'blossom' : 'oak';
-      scale = 0.95 + rand() * 0.45;
-    } else if (i < 130) {
-      // Starlight Ridge SW
-      x = -18 - rand() * 85;
-      z = 30 + rand() * 80;
+    if (i < 52) {
+      // Whispering Woods NW (spread wider so woods never feel cramped!)
+      x = -22 - rand() * 112;
+      z = -24 - rand() * 105;
+      kind = rand() > 0.28 ? 'pine' : 'oak';
+      scale = 1.05 + rand() * 0.58;
+    } else if (i < 88) {
+      // Blossom Orchard NE (spread wider around apple rows!)
+      x = 32 + rand() * 98;
+      z = -26 - rand() * 94;
+      kind = rand() > 0.18 ? 'blossom' : 'oak';
+      scale = 0.95 + rand() * 0.42;
+    } else if (i < 126) {
+      // Starlight Ridge & Far West Canyon
+      x = -22 - rand() * 124;
+      z = 26 + rand() * 112;
       kind = rand() > 0.45 ? 'pine' : 'oak';
-      scale = 0.95 + rand() * 0.55;
-    } else if (i < 175) {
+      scale = 0.95 + rand() * 0.52;
+    } else if (i < 172) {
       // Perimeter framing ring
       const a = rand() * Math.PI * 2;
-      const r = WORLD_PLAYABLE_RADIUS - 4 + rand() * 24;
+      const r = WORLD_PLAYABLE_RADIUS - 3 + rand() * 24;
       x = Math.cos(a) * r;
       z = Math.sin(a) * r;
       kind = rand() > 0.45 ? 'pine' : 'oak';
       scale = 1.1 + rand() * 0.6;
     } else {
       const a = rand() * Math.PI * 2;
-      const r = 16 + rand() * 96;
+      const r = 20 + rand() * 122;
       x = Math.cos(a) * r;
       z = Math.sin(a) * r;
       kind = rand() > 0.68 ? 'blossom' : 'oak';
@@ -2352,34 +3310,41 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
 
     if (getStreamDepth(x, z) > 0.1) continue;
     if (isInPondZone(x, z, 2.2)) continue;
-    if (isNearBabySpot(x, z, 3.6)) continue;
-    if (isNearScenicSpot(x, z, 5.8)) continue;
-    if (Math.hypot(x, z + 3) < 26) continue; // Keep Cloverfield Square open with clear sightlines to signs!
+    if (isNearBabySpot(x, z, 3.8)) continue;
+    if (isNearScenicSpot(x, z, 6.2)) continue;
+    if (Math.hypot(x, z + 3) < 26) continue;
     if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 8) continue;
+    if (Math.hypot(x - -36, z - -50) < 7.5) continue; // Keep Toadstool Ring glade clear
+    if (APPLE_ORCHARD_TREES.some((at) => Math.hypot(at.x - x, at.z - z) < 6.8)) continue;
+    if (LAND_CHESTS.some((ch) => Math.hypot(ch.x - x, ch.z - z) < 4.5)) continue;
     if (getPathFactor(x, z) > 0.35) continue;
-    if (isNearBuilding(x, z, 9.5)) continue;
-    if (isNearCollectible(x, z, 2.4)) continue;
+    if (isNearBuilding(x, z, 10.2)) continue;
+    if (isNearCollectible(x, z, 2.6)) continue;
     if (Math.hypot(x - BRIDGE_X, z - BRIDGE_Z) < 8) continue;
     if (Math.hypot(x - NORTH_BRIDGE_X, z - NORTH_BRIDGE_Z) < 8) continue;
-    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
+    const minTreeSpacing = (x < -18 && z < -22) || (x > 24 && z < -24) ? 6.6 : 5.2;
+    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < minTreeSpacing)) continue;
 
     trees.push({ x, z, scale, kind, tint: rand() });
     colliders.push({ x, z, radius: 0.72 * scale });
   }
 
-  for (let i = 0; i < 64; i++) {
+  for (let i = 0; i < 68; i++) {
     const a = rand() * Math.PI * 2;
-    const r = 14 + rand() * 114;
+    const r = 16 + rand() * 145;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (isInPondZone(x, z, 1.8)) continue;
-    if (isNearBabySpot(x, z, 3.2)) continue;
-    if (isNearScenicSpot(x, z, 5.2)) continue;
+    if (isNearBabySpot(x, z, 3.4)) continue;
+    if (isNearScenicSpot(x, z, 5.6)) continue;
     if (Math.hypot(x, z + 3) < 24) continue;
     if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 7) continue;
+    if (Math.hypot(x - -36, z - -50) < 7.8) continue; // Never clip the green Toadstool Magic Ring!
+    if (APPLE_ORCHARD_TREES.some((at) => Math.hypot(at.x - x, at.z - z) < 4.5)) continue;
+    if (LAND_CHESTS.some((ch) => Math.hypot(ch.x - x, ch.z - z) < 4.2)) continue;
     if (getPathFactor(x, z) > 0.3) continue;
-    if (isNearBuilding(x, z, 8.5)) continue;
-    if (isNearCollectible(x, z, 2.4)) continue;
+    if (isNearBuilding(x, z, 8.8)) continue;
+    if (isNearCollectible(x, z, 2.5)) continue;
     if (Math.hypot(x - BRIDGE_X, z - BRIDGE_Z) < 7) continue;
     if (Math.hypot(x - NORTH_BRIDGE_X, z - NORTH_BRIDGE_Z) < 7) continue;
 
@@ -2390,54 +3355,77 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     }
   }
 
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 126; i++) {
     const a = rand() * Math.PI * 2;
-    const r = 11 + rand() * 114;
+    const r = 12 + rand() * 142;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (getStreamDepth(x, z) > 0.08) continue;
     if (isInPondZone(x, z, 1.5)) continue;
     if (isNearBabySpot(x, z, 2.4)) continue;
     if (isNearScenicSpot(x, z, 5.5)) continue;
+    if (Math.hypot(x - -36, z - -50) < 6.0) continue;
     if (getPathFactor(x, z) > 0.25) continue;
-    if (isNearBuilding(x, z, 7.8)) continue;
+    if (isNearBuilding(x, z, 8.2)) continue;
     if (isNearCollectible(x, z, 2.2)) continue;
     if (Math.hypot(x - BRIDGE_X, z - BRIDGE_Z) < 6.5) continue;
     if (Math.hypot(x - NORTH_BRIDGE_X, z - NORTH_BRIDGE_Z) < 6.5) continue;
-    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 2.2)) continue;
+    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 2.4)) continue;
 
     shrubs.push({
       x,
       z,
-      scale: 0.75 + rand() * 0.65,
-      hasBerries: rand() > 0.45,
+      scale: 0.78 + rand() * 0.65,
+      hasBerries: rand() > 0.4,
       tint: rand(),
     });
   }
 
+  // Hide 16 extra collectibles tucked playfully inside bushes (berries, clovers, carrots & mushrooms!)
+  let bushBonusCount = 0;
+  for (let si = 0; si < shrubs.length && bushBonusCount < 16; si += 5) {
+    const s = shrubs[si];
+    if (Math.hypot(s.x, s.z) < 22) continue;
+    const types: CollectibleDef['type'][] = ['berry', 'clover', 'carrot', 'mushroom'];
+    const cType = s.hasBerries && bushBonusCount % 2 === 0 ? 'berry' : types[bushBonusCount % types.length];
+    collectibles.push({
+      id: `bush_hidden_${bushBonusCount}`,
+      type: cType,
+      x: s.x,
+      z: s.z,
+      yOffset: 0.16,
+      region: getRegionAt(s.x, s.z).id,
+    });
+    bushBonusCount++;
+  }
+
   const starterBouncers: Array<{ id?: string; x: number; z: number; scale: number; color: 'red' | 'amber' | 'cream' }> = [
-    { x: -11, z: -26, scale: 1.7, color: 'red' },
-    { x: 14, z: -42, scale: 1.75, color: 'amber' },
+    { x: -12, z: -26, scale: 1.7, color: 'red' },
     { x: 52, z: 20, scale: 1.8, color: 'red' },
     { x: -34, z: 42, scale: 1.8, color: 'amber' },
-    { x: 64, z: -38, scale: 1.75, color: 'red' },
+    { x: 64, z: -36, scale: 1.75, color: 'red' },
     { id: 'bouncer_pillar_woods', x: ROCK_PILLAR.x + 4.4, z: ROCK_PILLAR.z, scale: 1.85, color: 'red' },
-    // Rooftop & deep-grove helper bouncy toadstools for hidden costume bubbles
-    { id: 'bouncer_roof_burrow', x: -4.4, z: 16.4, scale: 1.55, color: 'red' },
-    { id: 'bouncer_roof_poppy', x: -27.2, z: 2.5, scale: 1.75, color: 'amber' },
-    { id: 'bouncer_roof_hazel', x: 15.5, z: -28.0, scale: 1.75, color: 'red' },
-    { id: 'bouncer_roof_millhouse', x: 74.2, z: -37.2, scale: 1.75, color: 'amber' },
-    { id: 'bouncer_roof_observatory', x: -49.5, z: 58.0, scale: 1.75, color: 'red' },
-    { id: 'bouncer_grove_costume', x: -56, z: -54, scale: 1.85, color: 'red' },
-    // Outer-region bouncy toadstools for joyful traversal!
-    { id: 'bouncer_outer_m1', x: 96, z: 48, scale: 1.85, color: 'amber' },
-    { id: 'bouncer_outer_m2', x: 64, z: 86, scale: 1.8, color: 'red' },
-    { id: 'bouncer_outer_w1', x: -72, z: -88, scale: 1.9, color: 'red' },
-    { id: 'bouncer_outer_o1', x: 92, z: -76, scale: 1.8, color: 'amber' },
-    { id: 'bouncer_outer_o2', x: 52, z: -92, scale: 1.8, color: 'red' },
-    { id: 'bouncer_outer_r1', x: -82, z: 74, scale: 1.85, color: 'amber' },
+    // Rooftop & deep-grove helper bouncy toadstools positioned cleanly to the SIDE (never blocking doors or in water!)
+    { id: 'bouncer_roof_burrow', x: -7.8, z: 21.0, scale: 1.55, color: 'red' },
+    { id: 'bouncer_roof_poppy', x: -29.5, z: 4.5, scale: 1.75, color: 'amber' },
+    { id: 'bouncer_roof_hazel', x: 18.5, z: -31.0, scale: 1.75, color: 'red' },
+    { id: 'bouncer_roof_millhouse', x: 76.5, z: -34.0, scale: 1.75, color: 'amber' },
+    { id: 'bouncer_roof_observatory', x: -57.0, z: 54.5, scale: 1.75, color: 'red' },
+    { id: 'bouncer_grove_costume', x: -62, z: -58, scale: 1.85, color: 'red' },
+    // Outer-region & far-side-of-river bouncy toadstools for joyful traversal!
+    { id: 'bouncer_outer_m1', x: 102, z: 48, scale: 1.85, color: 'amber' },
+    { id: 'bouncer_outer_m2', x: 68, z: 86, scale: 1.8, color: 'red' },
+    { id: 'bouncer_outer_w1', x: -78, z: -92, scale: 1.9, color: 'red' },
+    { id: 'bouncer_outer_o1', x: 100, z: -78, scale: 1.8, color: 'amber' },
+    { id: 'bouncer_outer_o2', x: 52, z: -96, scale: 1.8, color: 'red' },
+    { id: 'bouncer_outer_r1', x: -86, z: 78, scale: 1.85, color: 'amber' },
+    { id: 'bouncer_far_west1', x: -118, z: 18, scale: 1.85, color: 'red' },
+    { id: 'bouncer_far_west2', x: -116, z: 96, scale: 1.8, color: 'amber' },
   ];
   starterBouncers.forEach((sb, i) => {
+    // Strictly never allow any bouncy mushroom inside water or blocking a cottage doorway!
+    if (isInAnyWater(sb.x, sb.z, 3.8)) return;
+    if (HOUSE_DOORS.some((d) => Math.hypot(sb.x - d.outsideX, sb.z - d.outsideZ) < 6.8)) return;
     mushrooms.push({
       id: sb.id ?? `bouncer_trail_${i}`,
       x: sb.x,
@@ -2448,18 +3436,22 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     colliders.push({ x: sb.x, z: sb.z, radius: 0.2 * sb.scale });
   });
 
-  for (let i = 0; i < 22; i++) {
-    const x = -22 - rand() * 62;
-    const z = -26 - rand() * 62;
-    if (getPathFactor(x, z) > 0.45) continue;
-    if (isNearBabySpot(x, z, 3.0)) continue;
-    if (isNearScenicSpot(x, z, 5.5)) continue;
-    if (isNearBuilding(x, z, 8.2)) continue;
-    if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 6.8) continue;
-    if (isNearCollectible(x, z, 3.0)) continue;
-    if (mushrooms.some((m) => Math.hypot(m.x - x, m.z - z) < 3.6)) continue;
+  // Spread Whispering Woods giant bouncy mushrooms widely (strictly clear of water, doors & paths!)
+  for (let i = 0; i < 16; i++) {
+    const x = -26 - rand() * 86;
+    const z = -28 - rand() * 82;
+    if (isInAnyWater(x, z, 4.4)) continue;
+    if (getPathFactor(x, z) > 0.42) continue;
+    if (isNearBabySpot(x, z, 3.6)) continue;
+    if (isNearScenicSpot(x, z, 6.4)) continue;
+    if (isNearBuilding(x, z, 9.5)) continue;
+    if (isNearAnyDoorOrLandmark(x, z, 7.2, 6.5)) continue;
+    if (Math.hypot(x - ROCK_PILLAR.x, z - ROCK_PILLAR.z) < 7.2) continue;
+    if (Math.hypot(x - -36, z - -50) < 6.8) continue;
+    if (isNearCollectible(x, z, 3.2)) continue;
+    if (mushrooms.some((m) => Math.hypot(m.x - x, m.z - z) < 6.8)) continue;
     const roll = rand();
-    const scale = 1.45 + rand() * 0.7;
+    const scale = 1.48 + rand() * 0.62;
     mushrooms.push({
       id: `bouncer_woods_${i}`,
       x,
@@ -2468,6 +3460,40 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       color: roll < 0.5 ? 'red' : roll < 0.8 ? 'amber' : 'cream',
     });
     colliders.push({ x, z, radius: 0.2 * scale });
+  }
+
+  // Perch glowing collectibles right above 14 bouncy mushrooms to reward jumping on them!
+  const mushRewardTypes: CollectibleDef['type'][] = ['golden_carrot', 'clover', 'berry', 'mushroom', 'carrot'];
+  mushrooms.slice(0, 14).forEach((m, idx) => {
+    collectibles.push({
+      id: `mush_top_${idx}`,
+      type: idx % 4 === 0 ? 'golden_carrot' : mushRewardTypes[idx % mushRewardTypes.length],
+      x: m.x,
+      z: m.z,
+      yOffset: m.scale * 1.15 + 2.0,
+      region: getRegionAt(m.x, m.z).id,
+    });
+  });
+
+  // Guarantee zero outdoor collectibles (carrots, mushrooms, clovers, berries) accidentally spawn inside water!
+  for (const c of collectibles) {
+    if (c.interiorId) continue;
+    if (!isInAnyWater(c.x, c.z, 1.6)) continue;
+    let moved = false;
+    for (let rad = 3.5; rad <= 22 && !moved; rad += 2.5) {
+      for (let aIdx = 0; aIdx < 16; aIdx++) {
+        const ang = (aIdx / 16) * Math.PI * 2;
+        const tx = c.x + Math.cos(ang) * rad;
+        const tz = c.z + Math.sin(ang) * rad;
+        if (!isInAnyWater(tx, tz, 2.2) && !isNearBuilding(tx, tz, 5.5)) {
+          c.x = tx;
+          c.z = tz;
+          c.region = getRegionAt(tx, tz).id;
+          moved = true;
+          break;
+        }
+      }
+    }
   }
 
   return { collectibles, trees, rocks, shrubs, mushrooms, colliders };

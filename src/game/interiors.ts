@@ -21,7 +21,14 @@ export interface InteriorActivityDef {
     | 'grind_flour'
     | 'taste_jam'
     | 'stargaze'
-    | 'spin_orrery';
+    | 'spin_orrery'
+    | 'churn_butter'
+    | 'feed_chicks'
+    | 'play_piano'
+    | 'weave_crown'
+    | 'warm_hearth'
+    | 'alpine_cocoa'
+    | 'spiced_cider';
   cooldownSec: number;
 }
 
@@ -45,6 +52,19 @@ export const INTERIOR_ACTIVITIES: InteriorActivityDef[] = [
   // Barnaby's Observatory
   { id: 'obs_telescope', interiorId: 'starlight_observatory', label: 'Stargaze Through Telescope', localX: 4.1, localZ: -4.4, kind: 'stargaze', cooldownSec: 10 },
   { id: 'obs_orrery', interiorId: 'starlight_observatory', label: 'Spin the Golden Orrery', localX: -4.5, localZ: -4.8, kind: 'spin_orrery', cooldownSec: 8 },
+  // Buttercup Red Barn
+  { id: 'barn_churn', interiorId: 'meadow_barn', label: 'Churn Farm Butter (+XP & Carrots)', localX: -4.4, localZ: -4.6, kind: 'churn_butter', cooldownSec: 20 },
+  { id: 'barn_chicks', interiorId: 'meadow_barn', label: 'Feed Baby Barn Chicks (+Speed)', localX: 4.4, localZ: -4.4, kind: 'feed_chicks', cooldownSec: 16 },
+  // Buttercup Flower Cottage
+  { id: 'cottage_piano', interiorId: 'meadow_cottage', label: 'Play Upright Piano Tune', localX: -4.6, localZ: -4.6, kind: 'play_piano', cooldownSec: 12 },
+  { id: 'cottage_wreath', interiorId: 'meadow_cottage', label: 'Weave Flower Crown (+1 Clover)', localX: 4.2, localZ: -4.2, kind: 'weave_crown', cooldownSec: 28 },
+  // Pinecrest Lakeside Cabin
+  { id: 'cabin_hearth', interiorId: 'pinecrest_cabin', label: 'Warm Paws by Hearth (+Speed)', localX: -4.4, localZ: -4.6, kind: 'warm_hearth', cooldownSec: 15 },
+  { id: 'cabin_cocoa', interiorId: 'pinecrest_cabin', label: 'Sip Alpine Cocoa (+XP)', localX: 4.4, localZ: 2.2, kind: 'alpine_cocoa', cooldownSec: 18 },
+  { id: 'cabin_map', interiorId: 'pinecrest_cabin', label: 'Check Lake Boat Chart', localX: 4.4, localZ: -4.8, kind: 'map', cooldownSec: 0 },
+  // Starlight Alpine Chalet
+  { id: 'chalet_cider', interiorId: 'ridge_chalet', label: 'Sip Spiced Mountain Cider (+Speed)', localX: -4.4, localZ: 2.2, kind: 'spiced_cider', cooldownSec: 16 },
+  { id: 'chalet_globe', interiorId: 'ridge_chalet', label: 'Spin Alpine Star Globe', localX: 4.2, localZ: -4.6, kind: 'spin_orrery', cooldownSec: 10 },
 ];
 
 export interface InteriorWorld {
@@ -52,6 +72,7 @@ export interface InteriorWorld {
   getColliders: (interiorId: string) => StaticCollider[];
   getRoomHalfSize: () => number;
   triggerSpinBoost: (interiorId: string) => void;
+  triggerActivityVisual: (activityId: string) => void;
   update: (time: number, completedQuests: string[]) => void;
   dispose: () => void;
 }
@@ -60,10 +81,13 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
   const group = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
   const collidersByHouse = new Map<string, StaticCollider[]>();
   const stationRings: Array<{ questId: string; ring: THREE.Mesh; baseY: number }> = [];
   const activityRings: Array<{ ring: THREE.Mesh; phase: number }> = [];
   const questVisuals: Array<{ questId: string; visual: THREE.Group; animated?: boolean }> = [];
+  const activityResultVisuals = new Map<string, { group: THREE.Group; baseY: number; timer: number; persistent: boolean; floatAnim?: boolean }>();
+  const flickeringFlames: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
   const spinningProps: Array<{
     interiorId: string;
     mesh: THREE.Object3D;
@@ -83,13 +107,135 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     mats.push(m);
     return m;
   };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    textures.push(t);
+    return t;
+  };
+
+  // Procedural storybook framed painting textures (meadow hill, star map, botanical clover)
+  const makePaintingTex = (variant: 'meadow' | 'botanical' | 'starlight'): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 192;
+    const ctx = c.getContext('2d')!;
+    if (variant === 'starlight') {
+      const g = ctx.createLinearGradient(0, 0, 0, 192);
+      g.addColorStop(0, '#141e46');
+      g.addColorStop(1, '#313d82');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 192);
+      ctx.strokeStyle = 'rgba(255, 226, 130, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(46, 130); ctx.lineTo(95, 76); ctx.lineTo(156, 94); ctx.lineTo(208, 48);
+      ctx.stroke();
+      [[46, 130], [95, 76], [156, 94], [208, 48], [66, 52], [180, 144], [126, 40]].forEach(([sx, sy], i) => {
+        ctx.fillStyle = i < 4 ? '#ffe478' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, i < 4 ? 6 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (variant === 'botanical') {
+      ctx.fillStyle = '#fbf3df';
+      ctx.fillRect(0, 0, 256, 192);
+      ctx.strokeStyle = '#c89b52';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, 236, 172);
+      ctx.strokeStyle = '#3b8c4c';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(128, 165); ctx.quadraticCurveTo(118, 110, 128, 65);
+      ctx.stroke();
+      [[-24, 92], [24, 98], [0, 62]].forEach(([ox, oy], i) => {
+        ctx.fillStyle = i === 2 ? '#ff7aa8' : '#52b862';
+        ctx.beginPath();
+        ctx.arc(128 + ox, oy, i === 2 ? 22 : 18, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#ffd94a';
+      ctx.beginPath();
+      ctx.arc(128, 62, 9, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const sky = ctx.createLinearGradient(0, 0, 0, 120);
+      sky.addColorStop(0, '#78c9f5');
+      sky.addColorStop(1, '#dcf4ff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 256, 192);
+      ctx.fillStyle = '#ffe278';
+      ctx.beginPath();
+      ctx.arc(198, 44, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6ec45e';
+      ctx.beginPath();
+      ctx.ellipse(90, 168, 150, 74, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#52a84b';
+      ctx.beginPath();
+      ctx.ellipse(200, 178, 130, 62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Cute tiny cottage on the hill
+      ctx.fillStyle = '#fff5e0';
+      ctx.fillRect(108, 96, 36, 28);
+      ctx.fillStyle = '#d45a4a';
+      ctx.beginPath();
+      ctx.moveTo(100, 98); ctx.lineTo(126, 74); ctx.lineTo(152, 98); ctx.closePath();
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return trackTex(tex);
+  };
+
+  const makeWovenRugTex = (outerHex: number, innerHex: number): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    const outCol = `#${outerHex.toString(16).padStart(6, '0')}`;
+    const inCol = `#${innerHex.toString(16).padStart(6, '0')}`;
+    ctx.fillStyle = outCol;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let r = 122; r >= 18; r -= 14) {
+      ctx.beginPath();
+      ctx.arc(128, 128, r, 0, Math.PI * 2);
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = r % 28 === 0 ? inCol : r % 21 === 0 ? '#fff6e0' : 'rgba(0,0,0,0.14)';
+      ctx.stroke();
+    }
+    ctx.fillStyle = inCol;
+    ctx.beginPath();
+    ctx.arc(128, 128, 56, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fff8e8';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath();
+    ctx.arc(128, 128, 102, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(128, 128, 64, 0, Math.PI * 2);
+    ctx.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return trackTex(tex);
+  };
+
+  const paintingMeadowTex = makePaintingTex('meadow');
+  const paintingBotanicalTex = makePaintingTex('botanical');
+  const paintingStarlightTex = makePaintingTex('starlight');
 
   // Extra-spacious 17 x 17 interiors with inward FrontSide walls so camera never flickers or gets blocked
   const roomHalf = 8.5;
   const wallHeight = 5.6;
 
   const floorWoodMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xa8764a, roughness: 0.78, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xc29263,
+      map: materials.woodPlank.map,
+      roughness: 0.78,
+      metalness: 0.02,
+    }),
   );
   const rugColors: Record<HouseDoorDef['theme'], { outer: number; inner: number; wall: number; wainscot: number }> = {
     burrow: { outer: 0x4b8f55, inner: 0xd9a84e, wall: 0xf4efe1, wainscot: 0x7d5333 },
@@ -98,6 +244,10 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     explorer: { outer: 0x3b769e, inner: 0xc9964f, wall: 0xe6d6bc, wainscot: 0x5c3c24 },
     millhouse: { outer: 0xd47d3b, inner: 0xf2d18a, wall: 0xf7ead4, wainscot: 0x78502e },
     observatory: { outer: 0x4a59b0, inner: 0xf5cc58, wall: 0x2a335c, wainscot: 0x3c2c4d },
+    barn: { outer: 0xc24338, inner: 0xf0c961, wall: 0xf6ead6, wainscot: 0x8a472a },
+    meadow_cottage: { outer: 0xe8a825, inner: 0x80c96e, wall: 0xfff8e6, wainscot: 0x7a9659 },
+    cabin: { outer: 0x2f6e78, inner: 0xd98648, wall: 0xdcc5a3, wainscot: 0x5c3d24 },
+    chalet: { outer: 0x585c9e, inner: 0xe6b85c, wall: 0xe8e2d8, wainscot: 0x4c405c },
   };
 
   const emberMat = trackMat(
@@ -227,22 +377,17 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     const rugOuterMat = trackMat(
       new THREE.MeshStandardMaterial({ color: theme.outer, roughness: 0.94 }),
     );
-    const rugInnerMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: theme.inner, roughness: 0.92 }),
+    const wovenRugTex = makeWovenRugTex(theme.outer, theme.inner);
+    const wovenRugMat = trackMat(
+      new THREE.MeshStandardMaterial({ map: wovenRugTex, roughness: 0.94 }),
     );
     const rugOuter = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(3.9, 3.9, 0.04, 36)),
-      rugOuterMat,
+      trackGeo(new THREE.CylinderGeometry(4.1, 4.15, 0.045, 36)),
+      wovenRugMat,
     );
-    rugOuter.position.y = 0.02;
+    rugOuter.position.y = 0.022;
     rugOuter.receiveShadow = true;
-    const rugInner = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(2.4, 2.4, 0.045, 32)),
-      rugInnerMat,
-    );
-    rugInner.position.y = 0.025;
-    rugInner.receiveShadow = true;
-    room.add(rugOuter, rugInner);
+    room.add(rugOuter);
 
     // Themed inward-facing FrontSide walls + timber wainscoting
     const wallMat = trackMat(
@@ -268,14 +413,21 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       panel.receiveShadow = true;
       room.add(panel);
 
-      const trim = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, 1.25)), wainscotMat);
+      const trim = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, 1.28)), wainscotMat);
       trim.position.set(
         x + Math.sin(rotY) * 0.015,
-        0.625,
+        0.64,
         z + Math.cos(rotY) * 0.015,
       );
       trim.rotation.y = rotY;
-      room.add(trim);
+      // Carved timber chair-rail molding & floor baseboard along every wall
+      const chairRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.11, 0.09)), materials.woodTimber);
+      chairRail.position.set(x + Math.sin(rotY) * 0.04, 1.3, z + Math.cos(rotY) * 0.04);
+      chairRail.rotation.y = rotY;
+      const baseboard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.14, 0.08)), materials.woodTimber);
+      baseboard.position.set(x + Math.sin(rotY) * 0.04, 0.07, z + Math.cos(rotY) * 0.04);
+      baseboard.rotation.y = rotY;
+      room.add(trim, chairRail, baseboard);
     };
 
     addWall(roomHalf * 2, wallHeight, 0, -roomHalf, 0);
@@ -283,7 +435,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     addWall(roomHalf * 2, wallHeight, roomHalf, 0, -Math.PI / 2);
     addWall(roomHalf * 2, wallHeight, 0, roomHalf, Math.PI);
 
-    // Corner Timber Posts + High Overhead Ceiling Rafters + Chandelier
+    // Corner Timber Posts + High Overhead Ceiling Rafters + Hanging Herb/Garland Bundles + Chandelier
     const beamGeo = trackGeo(new THREE.BoxGeometry(0.3, wallHeight, 0.3));
     [
       [-roomHalf, -roomHalf],
@@ -296,13 +448,26 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       room.add(beam);
     });
 
-    [-4.2, 0, 4.2].forEach((rz) => {
+    [-4.2, 0, 4.2].forEach((rz, rIdx) => {
       const rafter = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(roomHalf * 2, 0.24, 0.28)),
         materials.woodTimber,
       );
       rafter.position.set(0, wallHeight - 0.14, rz);
       room.add(rafter);
+      // Festive hanging dried herb bundles & warm fairy orbs along outer rafters
+      if (rIdx !== 1) {
+        [-5.2, -2.6, 2.6, 5.2].forEach((hx, hi) => {
+          const cord = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 6)), materials.woodPlank);
+          cord.position.set(hx, wallHeight - 0.5, rz);
+          const charm = new THREE.Mesh(
+            trackGeo(new THREE.ConeGeometry(0.14, 0.34, 7)),
+            hi % 2 === 0 ? leafMat : flowerGoldMat,
+          );
+          charm.position.set(hx, wallHeight - 0.85, rz);
+          room.add(cord, charm);
+        });
+      }
     });
 
     // Hanging Chandelier high above center
@@ -322,15 +487,21 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     }
     room.add(chandelier);
 
-    // Framed Glow Windows + Curtains on Left & Right Walls
+    // Framed Glow Windows + Draped Curtains + Window Sill Planters on Left & Right Walls
     const addWindowWithCurtains = (x: number, y: number, z: number, rotY: number) => {
       const wg = new THREE.Group();
       wg.position.set(x, y, z);
       wg.rotation.y = rotY;
       const frame = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(2.1, 1.65, 0.14)),
+        trackGeo(new THREE.BoxGeometry(2.15, 1.68, 0.14)),
         materials.woodTimber,
       );
+      const sill = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.38, 0.12, 0.34)), materials.woodPlank);
+      sill.position.set(0, -0.88, 0.12);
+      const sillPot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.1, 0.2, 10)), potMat);
+      sillPot.position.set(0, -0.72, 0.16);
+      const sillBloom = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.13, 8, 8)), flowerPinkMat);
+      sillBloom.position.set(0, -0.55, 0.16);
       const pane = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(1.78, 1.32)),
         door.theme === 'observatory' ? starlightMat : exitGlowMat,
@@ -340,36 +511,52 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       crossV.position.z = 0.09;
       const crossH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.85, 0.08, 0.06)), materials.woodTimber);
       crossH.position.z = 0.09;
+      const rod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 2.48, 8)), goldGlossMat);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.set(0, 0.94, 0.13);
       const curtainMat = rugOuterMat;
-      [-0.95, 0.95].forEach((cx) => {
-        const curt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 1.8, 0.1)), curtainMat);
+      [-0.96, 0.96].forEach((cx) => {
+        const curt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.34, 1.85, 0.1)), curtainMat);
         curt.position.set(cx, 0, 0.11);
         wg.add(curt);
       });
-      wg.add(frame, pane, crossV, crossH);
+      wg.add(frame, sill, sillPot, sillBloom, pane, crossV, crossH, rod);
       room.add(wg);
     };
 
     addWindowWithCurtains(-roomHalf + 0.08, 3.0, -1.0, Math.PI / 2);
     addWindowWithCurtains(roomHalf - 0.08, 3.0, -1.0, -Math.PI / 2);
 
-    // Wall Sconces & Framed Storybook Paintings
-    const addWallArt = (x: number, y: number, z: number, rotY: number, artColor: number) => {
+    // Framed Storybook Paintings with Real Painted Artwork + Warm Brass Wall Sconces
+    const addWallArt = (x: number, y: number, z: number, rotY: number, tex: THREE.CanvasTexture) => {
       const ag = new THREE.Group();
       ag.position.set(x, y, z);
       ag.rotation.y = rotY;
-      const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 1.05, 0.08)), materials.woodTimber);
+      const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 1.24, 0.1)), materials.woodTimber);
+      const innerRim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 1.04, 0.11)), goldGlossMat);
       const canvas = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(1.16, 0.82)),
-        trackMat(new THREE.MeshStandardMaterial({ color: artColor, roughness: 0.75 })),
+        trackGeo(new THREE.PlaneGeometry(1.3, 0.92)),
+        trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 })),
       );
-      canvas.position.z = 0.05;
-      ag.add(frame, canvas);
+      canvas.position.z = 0.06;
+      ag.add(frame, innerRim, canvas);
       room.add(ag);
     };
 
-    addWallArt(-4.5, 3.2, -roomHalf + 0.06, 0, 0xf2c98a);
-    addWallArt(4.5, 3.2, -roomHalf + 0.06, 0, 0x8bd19b);
+    addWallArt(
+      -4.5,
+      3.25,
+      -roomHalf + 0.07,
+      0,
+      door.theme === 'observatory' || door.theme === 'chalet' ? paintingStarlightTex : paintingMeadowTex,
+    );
+    addWallArt(
+      4.5,
+      3.25,
+      -roomHalf + 0.07,
+      0,
+      door.theme === 'observatory' ? paintingStarlightTex : paintingBotanicalTex,
+    );
 
     // Exit Door Mat + Glowing Exit Arch at front threshold (+Z = roomHalf)
     const exitMat = new THREE.Mesh(
@@ -456,11 +643,25 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       mantel.position.set(0, 2.15, -roomHalf + 0.75);
       const firebox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 1.1, 0.4)), ironMat);
       firebox.position.set(0, 0.58, -roomHalf + 1.12);
-      const fire = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.48, 12, 10)), emberMat);
-      fire.position.set(0, 0.55, -roomHalf + 1.22);
+      const fire = new THREE.Group();
+      fire.position.set(0, 0.42, -roomHalf + 1.24);
+      const fOuter = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.36, 0.85, 10)), emberMat);
+      fOuter.position.y = 0.35;
+      const fInner = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.2, 0.56, 8)), exitGlowMat);
+      fInner.position.set(0.05, 0.25, 0.06);
+      fire.add(fOuter, fInner);
+      flickeringFlames.push({ mesh: fire, baseY: 0.42, phase: 0 });
       const clock = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 16)), goldGlossMat);
       clock.rotation.x = Math.PI / 2;
       clock.position.set(0, 2.48, -roomHalf + 0.85);
+      // Mantel candlesticks flanking the brass clock
+      [-1.05, 1.05].forEach((cx) => {
+        const stick = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.08, 0.32, 8)), creamMat);
+        stick.position.set(cx, 2.4, -roomHalf + 0.86);
+        const flame = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.06, 8, 6)), emberMat);
+        flame.position.set(cx, 2.6, -roomHalf + 0.86);
+        room.add(stick, flame);
+      });
       room.add(hearth, mantel, firebox, fire, clock);
       addCollider(0, -roomHalf + 0.75, 1.4);
 
@@ -785,6 +986,154 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       starGroup.visible = false;
       room.add(starGroup);
       questVisuals.push({ questId: 'ridge_lanterns', visual: starGroup, animated: true });
+    } else if (door.theme === 'barn') {
+      const hayMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6be53, roughness: 0.92 }));
+      const chickMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffdf4a, roughness: 0.65 }));
+      // Farmhouse central worktable + butter churn + hayloft stalls + fluffy chick pen
+      const table = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.6, 1.0, 1.35)), materials.woodPlank);
+      table.position.set(0, 0.5, -6.4);
+      room.add(table);
+      addCollider(0, -6.4, 1.6);
+
+      // Wooden Butter Churn & Milk Pail
+      const churn = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.44, 1.25, 14)), materials.woodTimber);
+      churn.position.set(-5.6, 0.62, -5.6);
+      const churnRod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.85, 8)), materials.woodPlank);
+      churnRod.position.set(-5.6, 1.55, -5.6);
+      const pail = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.24, 0.48, 12)), ironMat);
+      pail.position.set(-4.6, 0.24, -5.8);
+      room.add(churn, churnRod, pail);
+      addCollider(-5.6, -5.6, 0.95);
+
+      // Cozy Hay Bales & Baby Chicks Pen on Back-Right
+      const hay1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.85, 0.95)), hayMat);
+      hay1.position.set(5.8, 0.42, -5.8);
+      const hay2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.2, 0.72, 0.85)), hayMat);
+      hay2.position.set(6.0, 1.18, -6.0);
+      room.add(hay1, hay2);
+      addCollider(5.8, -5.8, 1.3);
+      [[4.6, -5.0], [5.1, -4.6], [4.3, -4.3]].forEach(([cx, cz]) => {
+        const chick = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 10, 8)), chickMat);
+        chick.position.set(cx, 0.18, cz);
+        room.add(chick);
+      });
+
+      addTeaTable(-5.2, 2.4);
+      addCornerPlant(6.4, 4.4, flowerGoldMat);
+
+      // Quest showcase: 'meadow_barn_butter'
+      const butterGroup = new THREE.Group();
+      const jug = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.3, 0.56, 14)), creamMat);
+      jug.position.set(-0.6, 1.28, -6.3);
+      const butterWheel = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 0.26, 16)), goldGlossMat);
+      butterWheel.position.set(0.4, 1.14, -6.3);
+      butterGroup.add(jug, butterWheel);
+      butterGroup.visible = false;
+      room.add(butterGroup);
+      questVisuals.push({ questId: 'meadow_barn_butter', visual: butterGroup });
+    } else if (door.theme === 'meadow_cottage') {
+      // Floral Weaving Table + Vintage Upright Piano + Honey Shelf
+      const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.6, 1.0, 1.3)), materials.woodPlank);
+      bench.position.set(0, 0.5, -6.4);
+      room.add(bench);
+      addCollider(0, -6.4, 1.6);
+
+      // Upright Piano on Back-Left
+      const piano = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 1.9, 0.9)), materials.woodTimber);
+      piano.position.set(-5.6, 0.95, -5.8);
+      const keys = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.85, 0.12, 0.35)), creamMat);
+      keys.position.set(-5.6, 1.02, -5.25);
+      room.add(piano, keys);
+      addCollider(-5.6, -5.8, 1.35);
+
+      // Flower Basket & Cozy Seating
+      addCornerPlant(5.6, -5.6, flowerGoldMat);
+      addCornerPlant(6.4, -4.0, flowerPinkMat);
+      addTeaTable(4.8, 2.4);
+      addFilledBookcase(-6.5, 1.2, Math.PI / 2);
+
+      // Quest showcase: 'meadow_cottage_wreath'
+      const wreathGroup = new THREE.Group();
+      const wreath = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.55, 0.14, 10, 20)), leafMat);
+      wreath.position.set(0, 1.55, -6.35);
+      const wFlower1 = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 10, 8)), flowerGoldMat);
+      wFlower1.position.set(0, 2.05, -6.2);
+      const wFlower2 = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), flowerPinkMat);
+      wFlower2.position.set(0.45, 1.45, -6.2);
+      wreathGroup.add(wreath, wFlower1, wFlower2);
+      wreathGroup.visible = false;
+      room.add(wreathGroup);
+      questVisuals.push({ questId: 'meadow_cottage_wreath', visual: wreathGroup });
+    } else if (door.theme === 'cabin') {
+      // Pinecrest Stone Hearth + Lake Boat Chart Table + Cocoa Kettle
+      const hearth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 2.7, 1.25)), materials.stone);
+      hearth.position.set(-5.4, 1.35, -6.4);
+      const fire = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.5, 12, 10)), emberMat);
+      fire.position.set(-5.4, 0.56, -5.75);
+      room.add(hearth, fire);
+      addCollider(-5.4, -6.4, 1.5);
+
+      const desk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 1.0, 1.3)), materials.woodTimber);
+      desk.position.set(0, 0.5, -6.4);
+      room.add(desk);
+      addCollider(0, -6.4, 1.55);
+
+      const chartTable = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.0, 0.92, 1.4)), materials.woodPlank);
+      chartTable.position.set(5.4, 0.46, -5.6);
+      const mapSheet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.04, 1.0)), creamMat);
+      mapSheet.position.set(5.4, 0.95, -5.6);
+      room.add(chartTable, mapSheet);
+      addCollider(5.4, -5.6, 1.25);
+
+      addTeaTable(4.6, 2.2);
+      addFilledBookcase(-6.6, 1.0, Math.PI / 2);
+
+      // Quest showcase: 'pinecrest_cabin_cocoa'
+      const cocoaGroup = new THREE.Group();
+      const kettle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.4, 14, 12)), copperMat);
+      kettle.position.set(0, 1.32, -6.3);
+      const mug1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.12, 0.24, 10)), creamMat);
+      mug1.position.set(-0.65, 1.12, -6.2);
+      const mug2 = mug1.clone();
+      mug2.position.set(0.65, 1.12, -6.2);
+      cocoaGroup.add(kettle, mug1, mug2);
+      cocoaGroup.visible = false;
+      room.add(cocoaGroup);
+      questVisuals.push({ questId: 'pinecrest_cabin_cocoa', visual: cocoaGroup });
+    } else if (door.theme === 'chalet') {
+      // Alpine Lodge Desk + Glowing Spinning Star Globe + Cider Barrels
+      const desk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 1.0, 1.3)), materials.woodTimber);
+      desk.position.set(0, 0.5, -6.4);
+      room.add(desk);
+      addCollider(0, -6.4, 1.55);
+
+      const globePed = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.55, 1.2, 14)), materials.stone);
+      globePed.position.set(5.2, 0.6, -5.4);
+      const globeGroup = new THREE.Group();
+      globeGroup.position.set(5.2, 1.75, -5.4);
+      const globeSphere = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.45, 16, 12)), starlightMat);
+      const globeRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.62, 0.04, 8, 22)), goldGlossMat);
+      globeRing.rotation.x = 0.5;
+      globeGroup.add(globeSphere, globeRing);
+      room.add(globePed, globeGroup);
+      addCollider(5.2, -5.4, 0.95);
+      spinningProps.push({ interiorId: door.id, mesh: globeGroup, speedY: 0.75, angleY: 0, angleZ: 0 });
+
+      addTeaTable(-4.8, 2.2);
+      addFilledBookcase(-6.4, -4.6, 0.2);
+      addCornerPlant(6.2, 4.4, flowerBlueMat);
+
+      // Quest showcase: 'ridge_chalet_constellation'
+      const constGroup = new THREE.Group();
+      const orb = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.44, 1)), starlightMat);
+      orb.position.set(0, 1.65, -6.3);
+      const halo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.72, 0.04, 8, 24)), goldGlossMat);
+      halo.position.set(0, 1.65, -6.3);
+      halo.rotation.x = 0.5;
+      constGroup.add(orb, halo);
+      constGroup.visible = false;
+      room.add(constGroup);
+      questVisuals.push({ questId: 'ridge_chalet_constellation', visual: constGroup, animated: true });
     }
 
     // Highlight active indoor station ring until quest completes
@@ -802,6 +1151,174 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       );
       room.add(ring);
       stationRings.push({ questId: indoorQuest.id, ring, baseY: 0.06 });
+    }
+
+    // Visible 3D Activity Result Props: performing any indoor activity visibly transforms the room!
+    const registerActivityVisual = (
+      activityId: string,
+      gx: number,
+      gy: number,
+      gz: number,
+      build: (g: THREE.Group) => void,
+      persistent = true,
+      floatAnim = false,
+    ) => {
+      const vg = new THREE.Group();
+      vg.position.set(gx, gy, gz);
+      build(vg);
+      vg.visible = false;
+      room.add(vg);
+      activityResultVisuals.set(activityId, { group: vg, baseY: gy, timer: 0, persistent, floatAnim });
+    };
+
+    if (door.theme === 'burrow') {
+      registerActivityVisual('burrow_tea', 4.2, 0.88, 2.5, (g) => {
+        const saucer = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.18, 0.04, 14)), creamMat);
+        const mug = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.09, 0.18, 12)), flowerGoldMat);
+        mug.position.y = 0.11;
+        const steam = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), glassMat);
+        steam.position.set(0, 0.36, 0);
+        g.add(saucer, mug, steam);
+      }, true, false);
+      registerActivityVisual('burrow_bed', 5.9, 1.55, -5.0, (g) => {
+        [-0.35, 0, 0.35].forEach((ox, i) => {
+          const star = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), goldGlossMat);
+          star.position.set(ox, i * 0.22, (i - 1) * 0.2);
+          g.add(star);
+        });
+      }, false, true);
+    } else if (door.theme === 'bakery') {
+      registerActivityVisual('bakery_oven', 1.3, 1.12, -2.6, (g) => {
+        const tray = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.44, 0.05, 16)), copperMat);
+        g.add(tray);
+        [[-0.16, -0.1], [0.16, -0.1], [0, 0.16]].forEach(([sx, sz]) => {
+          const scone = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.15, 12, 10)), tartCrustMat);
+          scone.scale.set(1.0, 0.72, 1.0);
+          scone.position.set(sx, 0.11, sz);
+          const glaze = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 8)), creamMat);
+          glaze.position.set(sx, 0.19, sz);
+          g.add(scone, glaze);
+        });
+      }, true, false);
+      registerActivityVisual('bakery_case', -5.2, 0.88, 2.4, (g) => {
+        const plate = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.24, 0.04, 14)), goldGlossMat);
+        const cake = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.16, 0.14, 0.16, 12)), tartCrustMat);
+        cake.position.y = 0.1;
+        const frost = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.15, 10, 8)), flowerPinkMat);
+        frost.position.y = 0.22;
+        g.add(plate, cake, frost);
+      }, true, false);
+    } else if (door.theme === 'garden') {
+      registerActivityVisual('garden_water', -0.2, 1.08, -roomHalf + 0.85, (g) => {
+        [-0.55, 0, 0.55].forEach((px, i) => {
+          const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.13, 0.24, 10)), potMat);
+          pot.position.set(px, 0.12, 0);
+          const sprout = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 10, 8)), magicEmeraldMat);
+          sprout.position.set(px, 0.38, 0);
+          const bloom = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.12, 8, 8)), i === 1 ? flowerGoldMat : flowerPinkMat);
+          bloom.position.set(px, 0.56, 0);
+          g.add(pot, sprout, bloom);
+        });
+      }, true, false);
+      registerActivityVisual('garden_rack', -5.8, 3.15, -6.2, (g) => {
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          const petal = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 8, 8)), i % 2 === 0 ? flowerPinkMat : flowerGoldMat);
+          petal.position.set(Math.cos(a) * 0.55, (i % 2) * 0.25, Math.sin(a) * 0.55);
+          g.add(petal);
+        }
+      }, false, true);
+    } else if (door.theme === 'barn') {
+      registerActivityVisual('barn_churn', -1.0, 1.04, -6.3, (g) => {
+        const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.06, 0.55)), materials.woodTimber);
+        const pat1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.24, 0.18, 14)), flowerGoldMat);
+        pat1.position.set(-0.2, 0.12, 0);
+        const pat2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.16, 0.22)), flowerGoldMat);
+        pat2.position.set(0.22, 0.11, 0);
+        g.add(board, pat1, pat2);
+      }, true, false);
+      registerActivityVisual('barn_chicks', 4.7, 0.25, -4.6, (g) => {
+        for (let i = 0; i < 6; i++) {
+          const corn = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.065, 8, 6)), flowerGoldMat);
+          corn.position.set((i - 2.5) * 0.22, 0, (i % 2) * 0.25);
+          g.add(corn);
+        }
+      }, true, true);
+    } else if (door.theme === 'meadow_cottage') {
+      registerActivityVisual('cottage_piano', -5.6, 2.4, -5.5, (g) => {
+        [-0.45, 0, 0.45].forEach((nx, i) => {
+          const note = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), i === 1 ? flowerGoldMat : flowerPinkMat);
+          note.position.set(nx, i * 0.22, 0);
+          g.add(note);
+        });
+      }, false, true);
+      registerActivityVisual('cottage_wreath', 0.9, 1.06, -6.3, (g) => {
+        const crown = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.32, 0.08, 8, 16)), leafMat);
+        crown.rotation.x = Math.PI / 2;
+        g.add(crown);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const fl = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 8, 6)), i % 2 === 0 ? flowerGoldMat : flowerPinkMat);
+          fl.position.set(Math.cos(a) * 0.32, 0.07, Math.sin(a) * 0.32);
+          g.add(fl);
+        }
+      }, true, false);
+    } else if (door.theme === 'millhouse') {
+      registerActivityVisual('mill_stone', -0.9, 1.06, -6.3, (g) => {
+        const sack = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.34, 12, 10)), creamMat);
+        sack.scale.set(0.95, 1.25, 0.95);
+        sack.position.y = 0.32;
+        const tie = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.16, 0.035, 8, 12)), goldGlossMat);
+        tie.rotation.x = Math.PI / 2;
+        tie.position.y = 0.56;
+        g.add(sack, tie);
+      }, true, false);
+      registerActivityVisual('mill_tea', -5.0, 0.88, 2.2, (g) => {
+        const jar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.15, 0.28, 12)), berryJamMat);
+        jar.position.y = 0.14;
+        const lid = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 12)), goldGlossMat);
+        lid.position.y = 0.3;
+        g.add(jar, lid);
+      }, true, false);
+    } else if (door.theme === 'observatory') {
+      registerActivityVisual('obs_telescope', 0, 2.55, -6.3, (g) => {
+        const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.82, 0.035, 8, 24)), starlightMat);
+        ring.rotation.x = 0.45;
+        g.add(ring);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const st = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.11, 0)), goldGlossMat);
+          st.position.set(Math.cos(a) * 0.82, Math.sin(a) * 0.35, Math.sin(a) * 0.82);
+          g.add(st);
+        }
+      }, true, true);
+    } else if (door.theme === 'cabin') {
+      registerActivityVisual('cabin_cocoa', 4.6, 0.88, 2.2, (g) => {
+        [-0.2, 0.2].forEach((mx) => {
+          const mug = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.1, 0.2, 10)), creamMat);
+          mug.position.set(mx, 0.1, 0);
+          const marsh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.06, 8, 6)), flowerPinkMat);
+          marsh.position.set(mx, 0.22, 0);
+          g.add(mug, marsh);
+        });
+      }, true, false);
+    } else if (door.theme === 'chalet') {
+      registerActivityVisual('chalet_cider', -4.8, 0.88, 2.2, (g) => {
+        const pitcher = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.19, 0.36, 12)), copperMat);
+        pitcher.position.set(-0.18, 0.18, 0);
+        const mug = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.1, 0.09, 0.18, 10)), goldGlossMat);
+        mug.position.set(0.22, 0.1, 0);
+        g.add(pitcher, mug);
+      }, true, false);
+    } else if (door.theme === 'explorer') {
+      registerActivityVisual('explorer_chest', -5.8, 1.25, -5.8, (g) => {
+        const gem = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.24, 0)), magicEmeraldMat);
+        const coin1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 12)), goldGlossMat);
+        coin1.position.set(-0.28, -0.12, 0.15);
+        const coin2 = coin1.clone();
+        coin2.position.set(0.28, -0.1, -0.1);
+        g.add(gem, coin1, coin2);
+      }, true, true);
     }
 
     // Subtle soft sparkle rings under each repeatable indoor interactive activity
@@ -836,11 +1353,41 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     triggerSpinBoost: (interiorId: string) => {
       spinBoostByHouse.set(interiorId, 3.0);
     },
+    triggerActivityVisual: (activityId: string) => {
+      const entry = activityResultVisuals.get(activityId);
+      if (entry) {
+        entry.group.visible = true;
+        entry.group.scale.setScalar(0.15);
+        entry.timer = 6.5;
+      }
+    },
     update: (time: number, completedQuests: string[]) => {
       const dt = lastUpdateTime > 0 ? Math.min(0.05, Math.max(0.001, time - lastUpdateTime)) : 0.016;
       lastUpdateTime = time;
       for (const [hId, rem] of spinBoostByHouse.entries()) {
         if (rem > 0) spinBoostByHouse.set(hId, Math.max(0, rem - dt));
+      }
+      for (const fl of flickeringFlames) {
+        const s = 0.92 + Math.sin(time * 9.5 + fl.phase) * 0.14;
+        fl.mesh.scale.set(1 + Math.cos(time * 7.2) * 0.08, s, 1 + Math.sin(time * 8.1) * 0.08);
+        fl.mesh.rotation.y = time * 1.6;
+      }
+      for (const entry of activityResultVisuals.values()) {
+        if (!entry.group.visible) continue;
+        if (entry.group.scale.x < 1) {
+          const ns = Math.min(1, entry.group.scale.x + dt * 3.8);
+          entry.group.scale.setScalar(ns);
+        }
+        if (entry.floatAnim) {
+          entry.group.rotation.y = time * 1.4;
+          entry.group.position.y = entry.baseY + Math.sin(time * 2.8) * 0.12;
+        }
+        if (!entry.persistent && entry.timer > 0) {
+          entry.timer -= dt;
+          if (entry.timer <= 0) {
+            entry.group.visible = false;
+          }
+        }
       }
       for (const sp of spinningProps) {
         const boost = 1 + (spinBoostByHouse.get(sp.interiorId) ?? 0) * 2.6;
@@ -878,6 +1425,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     dispose: () => {
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
     },
   };
 }

@@ -56,14 +56,14 @@ export function CostumeUnlockToast({
   const previewAppearance = applyCostumeToAppearance(appearance, event);
 
   return (
-    <div className="pointer-events-none flex w-full justify-center">
-      <div className="pointer-events-auto animate-banner-in relative flex w-full max-w-[min(27rem,calc(100vw-1.5rem))] items-center gap-3 overflow-hidden rounded-3xl border-2 border-[#f7a6c0] bg-[#fffdf9] p-3 shadow-2xl sm:gap-3.5 sm:p-3.5">
+    <div className="pointer-events-none flex w-full justify-end">
+      <div className="pointer-events-auto animate-banner-in relative flex w-full max-w-[272px] items-center gap-2.5 overflow-hidden rounded-2xl border-2 border-[#f7a6c0] bg-[#fffdf9] p-2.5 shadow-xl">
         {/* Festive static confetti accents */}
         {CONFETTI_PIECES.map((c, idx) => (
           <span
             key={idx}
             aria-hidden="true"
-            className="pointer-events-none absolute rounded-sm opacity-80"
+            className="pointer-events-none absolute rounded-sm opacity-70"
             style={{
               left: c.left,
               top: c.top,
@@ -76,36 +76,36 @@ export function CostumeUnlockToast({
         ))}
 
         {/* Live Bunny Preview wearing the newly unlocked item */}
-        <div className="relative z-10 flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-2 border-[#f7cfe0] bg-gradient-to-b from-[#fff5fa] to-[#f2fbf5] shadow-inner">
-          <BunnyPortraitSvg appearance={previewAppearance} className="h-18 w-18" />
+        <div className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#f7cfe0] bg-gradient-to-b from-[#fff5fa] to-[#f2fbf5] shadow-inner">
+          <BunnyPortraitSvg appearance={previewAppearance} className="h-13 w-13" />
         </div>
 
-        <div className="relative z-10 min-w-0 flex-1 pr-5">
-          <div className="flex items-center gap-1 text-[10px] font-extrabold tracking-wide text-[#d9366e] uppercase">
+        <div className="relative z-10 min-w-0 flex-1 pr-4">
+          <div className="flex items-center gap-1 text-[9.5px] font-extrabold tracking-wide text-[#d9366e] uppercase">
             <Sparkles className="h-3 w-3 shrink-0" />
-            <span>Prize Bubble Unlocked!</span>
+            <span>Prize Unlocked!</span>
           </div>
-          <p className="font-display mt-0.5 text-sm font-bold leading-snug text-[#1d3526] break-words sm:text-base">
-            New {event.categoryLabel}: {event.itemName}!
+          <p className="font-display mt-0.5 text-xs font-bold leading-snug text-[#1d3526] break-words">
+            {event.itemName}
           </p>
-          <p className="mt-0.5 text-[11px] font-semibold text-[#476855]">
-            {event.totalUnlocked} / {event.totalBubbles} hidden costumes · +50 XP
+          <p className="text-[10px] font-semibold text-[#476855]">
+            {event.totalUnlocked}/{event.totalBubbles} costumes · +50 XP
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => onWearNow(previewAppearance)}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#ec4880] px-3 py-1 text-[11px] font-extrabold text-white shadow-sm transition-colors hover:bg-[#d9366e]"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#ec4880] px-2.5 py-1 text-[10.5px] font-extrabold text-white shadow-sm transition-colors hover:bg-[#d9366e]"
             >
               <Check className="h-3 w-3" />
-              <span>Wear Now</span>
+              <span>Wear</span>
             </button>
             <button
               type="button"
               onClick={onDismiss}
-              className="rounded-xl border border-[#e3efe7] bg-white px-2.5 py-1 text-[11px] font-bold text-[#476855] transition-colors hover:bg-[#f4fbf7]"
+              className="rounded-lg border border-[#e3efe7] bg-white px-2 py-1 text-[10.5px] font-bold text-[#476855] transition-colors hover:bg-[#f4fbf7]"
             >
-              Keep Current
+              Keep
             </button>
           </div>
         </div>
@@ -114,9 +114,9 @@ export function CostumeUnlockToast({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss costume preview"
-          className="absolute top-2.5 right-2.5 z-10 rounded-full p-1 text-[#6a8775] transition-colors hover:bg-[#fff0f5] hover:text-[#1d3526]"
+          className="absolute top-2 right-2 z-10 rounded-full p-0.5 text-[#6a8775] transition-colors hover:bg-[#fff0f5] hover:text-[#1d3526]"
         >
-          <X className="h-4 w-4" />
+          <X className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>

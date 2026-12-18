@@ -3,6 +3,7 @@ import {
   ArrowUp,
   DoorOpen,
   Droplets,
+  Fish,
   Flag,
   Flame,
   Gift,
@@ -25,6 +26,7 @@ interface TouchControlsProps {
   onJump: () => void;
   onBoostChange: (active: boolean) => void;
   onInteract: () => void;
+  onStartFishing: () => void;
 }
 
 function BunnyHeadIcon() {
@@ -48,6 +50,7 @@ export function TouchControls({
   onJump,
   onBoostChange,
   onInteract,
+  onStartFishing,
 }: TouchControlsProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
@@ -119,6 +122,8 @@ export function TouchControls({
     resetStick();
   };
 
+  if (hud.activeFishing) return null;
+
   const isBoating = Boolean(hud.activeBoat);
   const nearby = hud.nearbyInteractable;
   const isBabyAction =
@@ -130,7 +135,9 @@ export function TouchControls({
       nearby.kind === 'tackle_shop' ||
       nearby.kind === 'sunken_chest' ||
       nearby.kind === 'river_race' ||
-      nearby.kind === 'pie_ferry');
+      nearby.kind === 'pie_ferry' ||
+      nearby.kind === 'fish_spot' ||
+      nearby.kind === 'free_rod_stand');
   const isGardenAction =
     nearby && (nearby.kind === 'garden_patch' || nearby.kind === 'seed_shop');
   const isWaterAction = nearby?.kind === 'garden_patch' && nearby.actionShort === 'Water';
@@ -178,25 +185,50 @@ export function TouchControls({
         className="pointer-events-auto flex items-end gap-3"
         style={{ touchAction: 'none' }}
       >
-        <div className="flex flex-col items-center gap-1">
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              setSprintLocked((s) => !s);
-            }}
-            aria-label="Toggle run speed"
-            className={`flex h-13 w-13 items-center justify-center rounded-full border-2 shadow-lg transition-transform active:scale-95 ${
-              sprintLocked
-                ? 'border-white bg-[#2da0e8] text-white'
-                : 'border-[#7ecdf2] bg-white/95 text-[#1b7fb8]'
-            }`}
-          >
-            <Zap className="h-5 w-5" />
-          </button>
-          <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-extrabold text-[#1d3526] shadow-sm">
-            {sprintLocked ? 'Fast' : 'Run'}
-          </span>
+        <div className="flex flex-col items-center gap-2">
+          {hud.canFishHere &&
+            !isBoating &&
+            nearby?.kind !== 'fish_spot' &&
+            nearby?.kind !== 'free_rod_stand' && (
+              <div className="flex flex-col items-center gap-1">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onStartFishing();
+                  }}
+                  aria-label="Start fishing"
+                  className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white bg-[#0284c7] text-white shadow-xl transition-transform active:scale-95"
+                >
+                  <Fish className="h-6 w-6 stroke-[2.4]" />
+                </button>
+                <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-extrabold text-[#0369a1] shadow-sm">
+                  Fish
+                </span>
+              </div>
+            )}
+
+          <div className="flex flex-col items-center gap-1">
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setSprintLocked((s) => !s);
+              }}
+              aria-label="Toggle run speed"
+              className={`flex h-13 w-13 items-center justify-center rounded-full border-2 shadow-lg transition-transform active:scale-95 ${
+                sprintLocked
+                  ? 'border-white bg-[#2da0e8] text-white'
+                  : 'border-[#7ecdf2] bg-white/95 text-[#1b7fb8]'
+              }`}
+            >
+              <Zap className="h-5 w-5" />
+            </button>
+            <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-extrabold text-[#1d3526] shadow-sm">
+              {sprintLocked ? 'Fast' : 'Run'}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-col items-center gap-2.5">
@@ -226,6 +258,8 @@ export function TouchControls({
               >
                 {nearby.kind === 'enter_house' || nearby.kind === 'exit_house' ? (
                   <DoorOpen className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'fish_spot' || nearby.kind === 'free_rod_stand' ? (
+                  <Fish className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'boat_enter' || nearby.kind === 'boat_exit' ? (
                   <Waves className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'tackle_shop' ? (

@@ -12,27 +12,27 @@ import {
 import { getTerrainHeight } from './worldData';
 
 export const GARDEN_CENTER = { x: -13.5, z: 24.5 };
-export const SEED_STALL_POS = { x: 19.0, z: 5.0 };
+export const SEED_STALL_POS = { x: -18.5, z: -14.5 };
 
 // 3 columns x 4 rows of raised garden patches arranged cleanly inside the fenced plot
 // Front 6 patches (0..5) start unlocked; row 3 (6..8) and row 4 (9..11) unlock for 150 carrots each.
 const PATCH_LOCAL_OFFSETS: Array<{ lx: number; lz: number }> = [
   // Row 0 (front, unlocked)
-  { lx: -2.4, lz: -2.25 },
-  { lx: 0.0, lz: -2.25 },
-  { lx: 2.4, lz: -2.25 },
+  { lx: -2.55, lz: -2.7 },
+  { lx: 0.0, lz: -2.7 },
+  { lx: 2.55, lz: -2.7 },
   // Row 1 (mid-front, unlocked)
-  { lx: -2.4, lz: -0.75 },
-  { lx: 0.0, lz: -0.75 },
-  { lx: 2.4, lz: -0.75 },
+  { lx: -2.55, lz: -0.9 },
+  { lx: 0.0, lz: -0.9 },
+  { lx: 2.55, lz: -0.9 },
   // Row 2 (expansion 1: patches 6..8)
-  { lx: -2.4, lz: 0.75 },
-  { lx: 0.0, lz: 0.75 },
-  { lx: 2.4, lz: 0.75 },
+  { lx: -2.55, lz: 0.9 },
+  { lx: 0.0, lz: 0.9 },
+  { lx: 2.55, lz: 0.9 },
   // Row 3 (expansion 2: patches 9..11)
-  { lx: -2.4, lz: 2.25 },
-  { lx: 0.0, lz: 2.25 },
-  { lx: 2.4, lz: 2.25 },
+  { lx: -2.55, lz: 2.7 },
+  { lx: 0.0, lz: 2.7 },
+  { lx: 2.55, lz: 2.7 },
 ];
 
 export function getPatchWorldPos(patchId: number): { x: number; z: number } {
@@ -250,7 +250,7 @@ export function createBurrowGardenSystem(
   );
 
   // Soft warm garden turf pad beneath the fence
-  const padGeo = trackGeo(new THREE.BoxGeometry(9.2, 0.08, 7.6));
+  const padGeo = trackGeo(new THREE.BoxGeometry(9.8, 0.08, 8.8));
   const padMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x6ec263, roughness: 0.95 }),
   );
@@ -262,8 +262,8 @@ export function createBurrowGardenSystem(
   // Charming wooden picket fence around the perimeter (open archway on East +X toward Home Burrow)
   const postGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.095, 1.05, 8));
   const postCapGeo = trackGeo(new THREE.SphereGeometry(0.11, 8, 8));
-  const railGeoX = trackGeo(new THREE.BoxGeometry(1.58, 0.09, 0.08));
-  const railGeoZ = trackGeo(new THREE.BoxGeometry(0.08, 0.09, 1.48));
+  const railGeoX = trackGeo(new THREE.BoxGeometry(1.66, 0.09, 0.08));
+  const railGeoZ = trackGeo(new THREE.BoxGeometry(0.08, 0.09, 1.72));
 
   const addFencePost = (fx: number, fz: number) => {
     const post = new THREE.Mesh(postGeo, fenceWoodMat);
@@ -274,8 +274,8 @@ export function createBurrowGardenSystem(
     gardenRoot.add(post, cap);
   };
 
-  const fenceX = 4.45;
-  const fenceZ = 3.65;
+  const fenceX = 4.75;
+  const fenceZ = 4.2;
   // North (-Z) and South (+Z) fence lines
   for (const fz of [-fenceZ, fenceZ]) {
     for (let i = 0; i <= 6; i++) {
@@ -306,11 +306,11 @@ export function createBurrowGardenSystem(
       gardenRoot.add(rail);
     });
   }
-  // East (+X) fence line with a welcoming 2.9m open gateway in the middle facing Home Burrow!
-  for (const fz of [-2.18, 2.18]) {
+  // East (+X) fence line with a welcoming 3.4m open gateway in the middle facing Home Burrow!
+  for (const fz of [-2.45, 2.45]) {
     addFencePost(fenceX, fz);
   }
-  for (const midZ of [-2.91, 2.91]) {
+  for (const midZ of [-3.32, 3.32]) {
     [0.36, 0.72].forEach((ry) => {
       const rail = new THREE.Mesh(railGeoZ, fenceWoodMat);
       rail.position.set(fenceX, ry, midZ);
@@ -319,23 +319,23 @@ export function createBurrowGardenSystem(
     });
   }
 
-  // Cute Garden Archway Sign right over the East gate
-  const archPostGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 2.5, 10));
-  [-1.65, 1.65].forEach((az) => {
+  // Tall Garden Archway Sign raised well above camera sightlines over the East gate
+  const archPostGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 3.15, 10));
+  [-1.85, 1.85].forEach((az) => {
     const ap = new THREE.Mesh(archPostGeo, materials.woodTimber);
-    ap.position.set(fenceX, 1.22, az);
+    ap.position.set(fenceX, 1.56, az);
     ap.castShadow = true;
     gardenRoot.add(ap);
   });
   const archTop = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.2, 0.24, 3.65)),
+    trackGeo(new THREE.BoxGeometry(0.2, 0.24, 4.05)),
     materials.woodTimber,
   );
-  archTop.position.set(fenceX, 2.48, 0);
+  archTop.position.set(fenceX, 3.16, 0);
   archTop.castShadow = true;
   gardenRoot.add(archTop);
 
-  // Painted "Burrow Garden" sign hanging from arch
+  // Painted "Burrow Garden" sign hanging cleanly under the tall arch
   const signCanvas = document.createElement('canvas');
   signCanvas.width = 256;
   signCanvas.height = 80;
@@ -355,10 +355,10 @@ export function createBurrowGardenSystem(
   const signTex = trackTex(new THREE.CanvasTexture(signCanvas));
   signTex.colorSpace = THREE.SRGBColorSpace;
   const signMesh = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.12, 0.44, 1.65)),
+    trackGeo(new THREE.BoxGeometry(0.12, 0.42, 1.65)),
     trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.65 })),
   );
-  signMesh.position.set(fenceX + 0.04, 2.15, 0);
+  signMesh.position.set(fenceX + 0.04, 2.86, 0);
   gardenRoot.add(signMesh);
 
   // Decorative watering can & wooden seed crate resting by the gate
@@ -768,8 +768,9 @@ export function createBurrowGardenSystem(
       }),
     );
     const labelSprite = new THREE.Sprite(labelMat);
-    labelSprite.position.set(0, 1.55, 0);
-    labelSprite.scale.set(1.45, 0.5, 1);
+    labelSprite.position.set(0, 1.18, 0);
+    labelSprite.scale.set(0.86, 0.29, 1);
+    labelSprite.renderOrder = 25;
     labelSprite.visible = false;
 
     root.add(
@@ -934,13 +935,31 @@ export function createBurrowGardenSystem(
 
     for (let i = 0; i < patchNodes.length; i++) {
       const node = patchNodes[i];
-      node.highlightRing.visible = highlightedPatchId === i;
-      if (highlightedPatchId === i) {
+      const isFocused = highlightedPatchId === i;
+      node.highlightRing.visible = isFocused;
+      if (isFocused) {
         const pulse = 1 + Math.sin(time * 5.2) * 0.06;
         node.highlightRing.scale.setScalar(pulse);
       }
 
+      // Keep garden timers clean & unobtrusive: show the timer ONLY on the single highlighted bed,
+      // plus a subtle "Ready!" badge on harvestable beds when standing a short distance away.
+      const unlocked = i < garden.unlockedPatches;
+      const patch = garden.patches[i];
+      const pos = getPatchWorldPos(i);
+      const distToPatch = Math.hypot(playerPos.x - pos.x, playerPos.z - pos.z);
       if (!showLabels) {
+        node.labelSprite.visible = false;
+      } else if (!unlocked) {
+        const isNextUnlockBadge = i === garden.unlockedPatches + 1;
+        node.labelSprite.visible =
+          (isFocused && isNextUnlockBadge) ||
+          (isNextUnlockBadge && distToGarden < 16 && distToPatch > 1.8);
+      } else if (patch && patch.seed) {
+        const ready = node.sparkleGroup.visible;
+        node.labelSprite.visible =
+          isFocused || (ready && distToGarden < 18 && distToPatch > 2.2);
+      } else {
         node.labelSprite.visible = false;
       }
 

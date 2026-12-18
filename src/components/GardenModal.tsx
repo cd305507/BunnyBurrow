@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check,
   Clock,
@@ -19,6 +19,7 @@ import {
   GardenSeedId,
   getGardenLevelInfo,
 } from '../game/types';
+import { CarrotIcon, CollectibleIcon } from './CollectibleIcons';
 
 interface GardenModalProps {
   mode: 'plant' | 'shop';
@@ -33,13 +34,32 @@ interface GardenModalProps {
 
 const SEED_ORDER: GardenSeedId[] = ['clover', 'carrot', 'berry', 'sunflower', 'golden_carrot'];
 
-const SEED_EMOJI: Record<GardenSeedId, string> = {
-  clover: '🍀',
-  carrot: '🥕',
-  berry: '🫐',
-  sunflower: '🌻',
-  golden_carrot: '✨🥕',
-};
+function SeedBadgeIcon({ seedId, className = 'h-6 w-6' }: { seedId: GardenSeedId; className?: string }) {
+  if (seedId === 'sunflower') {
+    return (
+      <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+        {Array.from({ length: 10 }).map((_, idx) => (
+          <ellipse
+            key={idx}
+            cx="12"
+            cy="4.5"
+            rx="2.1"
+            ry="4"
+            fill="#ffd02b"
+            stroke="#c47f00"
+            strokeWidth="0.7"
+            transform={`rotate(${idx * 36} 12 12)`}
+          />
+        ))}
+        <circle cx="12" cy="12" r="4.6" fill="#5e3619" stroke="#3b200d" strokeWidth="1" />
+        <circle cx="10.7" cy="10.8" r="0.8" fill="#8b5a2b" />
+        <circle cx="13.4" cy="11.2" r="0.8" fill="#8b5a2b" />
+        <circle cx="12" cy="13.2" r="0.8" fill="#8b5a2b" />
+      </svg>
+    );
+  }
+  return <CollectibleIcon kind={seedId} className={className} />;
+}
 
 export const GardenModal: React.FC<GardenModalProps> = ({
   mode,
@@ -52,6 +72,9 @@ export const GardenModal: React.FC<GardenModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<'plant' | 'shop'>(mode);
+  useEffect(() => {
+    setTab(mode);
+  }, [mode, patchId]);
   const gInfo = getGardenLevelInfo(garden.totalHarvests);
   const activePatchId = patchId ?? 0;
   const activePatch = garden.patches[activePatchId];
@@ -76,8 +99,12 @@ export const GardenModal: React.FC<GardenModalProps> = ({
                   ? `Plant Garden Patch #${activePatchId + 1}`
                   : "Oliver's Seed Shop"}
               </h2>
-              <p className="truncate text-xs font-semibold text-[#477554]">
-                Garden Lv.{gInfo.level} · {gInfo.title} · 🥕 {carrots} Carrots
+              <p className="flex items-center gap-1 truncate text-xs font-semibold text-[#477554]">
+                <span>
+                  Garden Lv.{gInfo.level} · {gInfo.title} ·
+                </span>
+                <CarrotIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{carrots} Carrots</span>
               </p>
             </div>
           </div>
@@ -153,8 +180,8 @@ export const GardenModal: React.FC<GardenModalProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#f1f9ee] text-xl">
-                            {SEED_EMOJI[seedId]}
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#f1f9ee]">
+                            <SeedBadgeIcon seedId={seedId} className="h-6 w-6" />
                           </span>
                           <div>
                             <div className="text-sm font-black text-[#183322]">{def.name}</div>
@@ -254,6 +281,16 @@ export const GardenModal: React.FC<GardenModalProps> = ({
                 </div>
               </div>
 
+              {/* Friendly low-carrot tip if player just arrived at Oliver's Seed Shop */}
+              {carrots < 3 && (
+                <div className="flex items-center gap-2 rounded-2xl border border-[#f5d08a] bg-[#fffbeb] px-3.5 py-2.5 text-xs font-bold text-[#92400e]">
+                  <CarrotIcon className="h-4 w-4 shrink-0" />
+                  <span>
+                    Hop around Cloverfield Village to pick up 3 crisp carrots — Lucky Clover seeds start at just 3 carrots!
+                  </span>
+                </div>
+              )}
+
               {/* Seed Shop Cards */}
               <div className="space-y-2.5">
                 {SEED_ORDER.map((seedId) => {
@@ -274,8 +311,8 @@ export const GardenModal: React.FC<GardenModalProps> = ({
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f2faef] text-2xl">
-                          {SEED_EMOJI[seedId]}
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#f2faef]">
+                          <SeedBadgeIcon seedId={seedId} className="h-7 w-7" />
                         </span>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">

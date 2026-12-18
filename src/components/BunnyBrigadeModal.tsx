@@ -2270,25 +2270,24 @@ export function BunnyBrigadeModal({
           <canvas
             ref={canvasRef}
             onPointerDown={(e) => {
+              if (e.pointerType !== 'touch') return;
               pointerActiveRef.current = true;
               updateTargetFromClientX(e.clientX);
             }}
             onPointerMove={(e) => {
-              if (phase === 'playing') {
-                // Ultra-agile: tracks both mouse hover on desktop & touch drag on mobile!
-                if (e.pointerType === 'mouse' || pointerActiveRef.current) {
-                  pointerActiveRef.current = true;
-                  updateTargetFromClientX(e.clientX);
-                }
+              if (e.pointerType !== 'touch') return;
+              if (phase === 'playing' && pointerActiveRef.current) {
+                updateTargetFromClientX(e.clientX);
               }
             }}
-            onPointerUp={() => {
+            onPointerUp={(e) => {
+              if (e.pointerType !== 'touch') return;
               pointerActiveRef.current = false;
             }}
-            onPointerLeave={() => {
+            onPointerCancel={() => {
               pointerActiveRef.current = false;
             }}
-            className="block h-full max-h-[66vh] w-full cursor-ew-resize touch-none object-contain"
+            className="block h-full max-h-[66vh] w-full touch-none object-contain"
             style={{ aspectRatio: `${LOGICAL_W} / ${LOGICAL_H}` }}
           />
 

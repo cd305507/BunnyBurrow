@@ -77,40 +77,40 @@ const HIDE_AND_SEEK_REGIONS: Array<{
     region: 'meadows',
     regionName: 'Buttercup Meadows',
     spots: [
-      { x: 56, z: -26, clue: 'Giggling near the sunny hay bales & red barn!' },
-      { x: 34, z: -48, clue: 'Peeking out from the golden wildflowers by the windmill path!' },
-      { x: 74, z: -18, clue: 'Hiding behind the giant sunflowers in Buttercup Meadows!' },
-      { x: 46, z: -62, clue: 'Hiding on the breezy hillside north of the brook!' },
+      { x: 64, z: 26, clue: 'Giggling near the sunny hay bales & Red Barn!' },
+      { x: 76, z: 46, clue: 'Peeking out from the golden wildflowers by the windmill path!' },
+      { x: 54, z: 38, clue: 'Hiding near the giant swaying sunflowers in Buttercup Meadows!' },
+      { x: 88, z: 24, clue: 'Hiding by Buttercup Cottage on the sunny meadow lane!' },
     ],
   },
   {
     region: 'woods',
     regionName: 'Whispering Woods',
     spots: [
-      { x: -58, z: -42, clue: 'Giggling beside the glowing mossy runestones!' },
-      { x: -34, z: -64, clue: 'Tucked under the toadstool canopy in Whispering Woods!' },
-      { x: -78, z: -24, clue: 'Peeking around the mossy boulders deep in the grove!' },
-      { x: -46, z: -26, clue: 'Whispering near the pine trail west of Cloverfield!' },
+      { x: -66, z: -46, clue: 'Giggling beside the glowing mossy runestones!' },
+      { x: -46, z: -68, clue: 'Tucked under the toadstool canopy in Whispering Woods!' },
+      { x: -84, z: -32, clue: 'Peeking around the mossy boulders deep in the grove!' },
+      { x: -58, z: -26, clue: 'Whispering near the Hollow Log in Whispering Woods!' },
     ],
   },
   {
     region: 'orchard',
     regionName: 'Blossom Orchard',
     spots: [
-      { x: 54, z: 44, clue: 'Hiding next to the apple harvest baskets!' },
-      { x: 76, z: 32, clue: 'Giggling beneath the pink cherry blossom trees!' },
-      { x: 32, z: 62, clue: 'Peeking near the sunlit orchard terrace!' },
-      { x: 64, z: 66, clue: 'Tucked among petal drifts on the far orchard hill!' },
+      { x: 54, z: -44, clue: 'Hiding next to the apple harvest trees!' },
+      { x: 78, z: -36, clue: 'Giggling beneath the pink cherry blossom trees!' },
+      { x: 46, z: -66, clue: 'Peeking near the sunlit orchard terrace!' },
+      { x: 70, z: -64, clue: 'Tucked among petal drifts on the far orchard hill!' },
     ],
   },
   {
     region: 'ridge',
     regionName: 'Starlight Ridge',
     spots: [
-      { x: -54, z: 54, clue: 'Giggling near Barnaby’s Observatory steps!' },
-      { x: -36, z: 42, clue: 'Peeking out from the lavender heather hillside!' },
-      { x: -64, z: 68, clue: 'Hiding beside the glowing Starlight Crystal Arch!' },
-      { x: -24, z: 64, clue: 'Tucked near the glowing quartz pedestals on the ridge!' },
+      { x: -56, z: 54, clue: 'Giggling near Barnaby’s Observatory steps!' },
+      { x: -38, z: 46, clue: 'Peeking out from the lavender heather hillside!' },
+      { x: -72, z: 72, clue: 'Hiding beside the glowing Starlight Crystal Arch!' },
+      { x: -32, z: 68, clue: 'Tucked near the alpine chalet trail on Starlight Ridge!' },
     ],
   },
 ];
@@ -123,10 +123,10 @@ const EVENT_ZONES: Array<{
   wagonX: number;
   wagonZ: number;
 }> = [
-  { region: 'meadows', regionName: 'Buttercup Meadows', x: 56, z: -34, wagonX: 54, wagonZ: -20 },
-  { region: 'woods', regionName: 'Whispering Woods', x: -52, z: -44, wagonX: -48, wagonZ: -32 },
-  { region: 'orchard', regionName: 'Blossom Orchard', x: 52, z: 46, wagonX: 44, wagonZ: 42 },
-  { region: 'ridge', regionName: 'Starlight Ridge', x: -46, z: 52, wagonX: -46, wagonZ: 56 },
+  { region: 'meadows', regionName: 'Buttercup Meadows', x: 64, z: 36, wagonX: 58, wagonZ: 24 },
+  { region: 'woods', regionName: 'Whispering Woods', x: -56, z: -48, wagonX: -48, wagonZ: -32 },
+  { region: 'orchard', regionName: 'Blossom Orchard', x: 60, z: -50, wagonX: 48, wagonZ: -38 },
+  { region: 'ridge', regionName: 'Starlight Ridge', x: -50, z: 56, wagonX: -46, wagonZ: 60 },
 ];
 
 interface ActiveHiderNode {
@@ -139,6 +139,7 @@ interface ActiveHiderNode {
   found: boolean;
   group: THREE.Group;
   bubble: THREE.Sprite;
+  beacon: THREE.Mesh;
 }
 
 interface ActiveEventPickup {
@@ -297,6 +298,16 @@ export function createWorldEventsSystem(
       depthWrite: false,
     }),
   );
+  const hiderBeaconGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.45, 7.5, 10, 1, true));
+  const hiderBeaconMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xff8cb8,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
 
   // Firefly pickup geos
   const fireflyCoreGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
@@ -442,7 +453,10 @@ export function createWorldEventsSystem(
     wagonGroup.visible = false;
   };
 
-  const buildHiderMesh = (furHex: string, scarfHex: string): { root: THREE.Group; bubble: THREE.Sprite } => {
+  const buildHiderMesh = (
+    furHex: string,
+    scarfHex: string,
+  ): { root: THREE.Group; bubble: THREE.Sprite; beacon: THREE.Mesh } => {
     const root = new THREE.Group();
     const furMat = new THREE.MeshStandardMaterial({ color: furHex, roughness: 0.85 });
     const scarfMat = new THREE.MeshStandardMaterial({ color: scarfHex, roughness: 0.78 });
@@ -472,11 +486,16 @@ export function createWorldEventsSystem(
       root.add(eye);
     });
     const bubble = new THREE.Sprite(peekMat);
-    bubble.position.set(0, 1.48, 0);
-    bubble.scale.set(0.74, 0.74, 1);
+    bubble.position.set(0, 1.56, 0);
+    bubble.scale.set(0.84, 0.84, 1);
+    bubble.renderOrder = 25;
 
-    root.add(torso, head, scarf, bubble);
-    return { root, bubble };
+    const beacon = new THREE.Mesh(hiderBeaconGeo, hiderBeaconMat);
+    beacon.position.set(0, 3.85, 0);
+    beacon.renderOrder = 20;
+
+    root.add(torso, head, scarf, bubble, beacon);
+    return { root, bubble, beacon };
   };
 
   const startHideAndSeek = (rescuedBabyIds: string[]): ActiveHideAndSeekState | null => {
@@ -498,7 +517,7 @@ export function createWorldEventsSystem(
       hiderNames.push(def.name);
       const fur = FUR_PALETTES[def.furColor]?.primary ?? '#f4ead8';
       const scarf = SCARF_PALETTES[def.scarfColor]?.hex ?? '#3d9956';
-      const { root, bubble } = buildHiderMesh(fur, scarf);
+      const { root, bubble, beacon } = buildHiderMesh(fur, scarf);
       const y = getWalkableHeight(spot.x, spot.z);
       root.position.set(spot.x, y, spot.z);
       hidersGroup.add(root);
@@ -513,12 +532,24 @@ export function createWorldEventsSystem(
         found: false,
         group: root,
         bubble,
+        beacon,
       });
     });
+
+    const avgX =
+      activeHiders.length > 0
+        ? activeHiders.reduce((sum, h) => sum + h.x, 0) / activeHiders.length
+        : 0;
+    const avgZ =
+      activeHiders.length > 0
+        ? activeHiders.reduce((sum, h) => sum + h.z, 0) / activeHiders.length
+        : 0;
 
     hideState = {
       region: regionBucket.region,
       regionName: regionBucket.regionName,
+      centerX: avgX,
+      centerZ: avgZ,
       foundIds: [],
       totalCount: activeHiders.length,
       timeLeft: 180,
@@ -693,9 +724,10 @@ export function createWorldEventsSystem(
           while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
           while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
           h.group.rotation.y += yawDiff * (1 - Math.exp(-8 * dt));
-          h.bubble.visible = dist < 18;
-          if (dist < 18) {
-            h.bubble.position.y = 1.48 + Math.sin(time * 3.6) * 0.08;
+          h.bubble.visible = dist < 24;
+          h.beacon.visible = dist < 44;
+          if (dist < 24) {
+            h.bubble.position.y = 1.56 + Math.sin(time * 3.6) * 0.08;
           }
 
           if (dist < 3.1 && Math.abs(playerPos.y - h.y) < 2.5) {

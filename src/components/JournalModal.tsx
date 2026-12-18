@@ -5,6 +5,7 @@ import {
   Check,
   Crown,
   Droplets,
+  Fish,
   Heart,
   Lock,
   Sparkles,
@@ -15,10 +16,18 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import {
+  FISH_SPECIES,
+  FISHING_GOALS,
+  FishSpeciesDef,
+  RARITY_META,
+} from '../game/fishingData';
 import { formatGardenTimer, getPatchGrowthStatus } from '../game/garden';
+import { FishingWaterBody } from '../game/riverData';
 import {
   BabyBunnyDef,
   FUR_PALETTES,
+  FishingSaveState,
   GARDEN_MAX_PATCHES,
   GARDEN_SEEDS,
   GardenSaveState,
@@ -32,6 +41,7 @@ import {
   getGardenLevelInfo,
 } from '../game/types';
 import { BABY_BUNNIES } from '../game/worldData';
+import { FishIllustrationSvg } from './FishIllustrations';
 
 interface JournalModalProps {
   levelInfo: LevelInfo;
@@ -40,7 +50,9 @@ interface JournalModalProps {
   completedQuests: string[];
   brigadeStartingSquad: number;
   garden: GardenSaveState;
+  fishing: FishingSaveState;
   sunflowerBrigadeBonus: boolean;
+  initialPage?: 'bunnies' | 'fish' | 'garden' | 'levels';
   onOpenBrigade: () => void;
   onOpenSeedShop: () => void;
   onClose: () => void;
@@ -172,13 +184,17 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   completedQuests,
   brigadeStartingSquad,
   garden,
+  fishing,
   sunflowerBrigadeBonus,
+  initialPage = 'bunnies',
   onOpenBrigade,
   onOpenSeedShop,
   onClose,
 }) => {
-  const [page, setPage] = useState<'bunnies' | 'garden' | 'levels'>('bunnies');
+  const [page, setPage] = useState<'bunnies' | 'fish' | 'garden' | 'levels'>(initialPage);
   const [regionFilter, setRegionFilter] = useState<'all' | RegionId>('all');
+  const [fishFilter, setFishFilter] = useState<'all' | FishingWaterBody | 'surprise'>('all');
+  const [selectedFish, setSelectedFish] = useState<FishSpeciesDef | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -193,6 +209,16 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   const totalCount = BABY_BUNNIES.length;
   const find3Done = completedQuests.includes('find_3_babies');
   const cakeDone = completedQuests.includes('hazel_celebration_cake');
+
+  const discoveredFishCount = useMemo(
+    () => Object.keys(fishing.records).length,
+    [fishing.records],
+  );
+  const filteredFish = useMemo(() => {
+    if (fishFilter === 'all') return FISH_SPECIES;
+    if (fishFilter === 'surprise') return FISH_SPECIES.filter((f) => f.isSurprise);
+    return FISH_SPECIES.filter((f) => f.habitats.includes(fishFilter));
+  }, [fishFilter]);
 
   const gInfo = getGardenLevelInfo(garden.totalHarvests);
   const qFirstCarrot = completedQuests.includes('garden_first_carrot');
@@ -215,14 +241,18 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <div className="flex min-w-0 items-center gap-2.5">
             <div
               className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
-                page === 'garden'
-                  ? 'bg-[#dcfce7] text-[#15803d]'
-                  : page === 'levels'
-                    ? 'bg-[#fef3c7] text-[#b45309]'
-                    : 'bg-[#fce7f3] text-[#db2777]'
+                page === 'fish'
+                  ? 'bg-[#e0f2fe] text-[#0284c7]'
+                  : page === 'garden'
+                    ? 'bg-[#dcfce7] text-[#15803d]'
+                    : page === 'levels'
+                      ? 'bg-[#fef3c7] text-[#b45309]'
+                      : 'bg-[#fce7f3] text-[#db2777]'
               }`}
             >
-              {page === 'garden' ? (
+              {page === 'fish' ? (
+                <Fish className="h-5 w-5" />
+              ) : page === 'garden' ? (
                 <Sprout className="h-5 w-5" />
               ) : page === 'levels' ? (
                 <Award className="h-5 w-5" />
@@ -232,18 +262,22 @@ export const JournalModal: React.FC<JournalModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-lg font-black text-[#183322]">
-                {page === 'garden'
-                  ? 'Countryside Journal · Your Burrow Garden'
-                  : page === 'levels'
-                    ? 'Countryside Journal · Levels & Milestones'
-                    : 'Countryside Journal · Lost Bunnies'}
+                {page === 'fish'
+                  ? 'Countryside Journal · Fish & Surprises'
+                  : page === 'garden'
+                    ? 'Countryside Journal · Your Burrow Garden'
+                    : page === 'levels'
+                      ? 'Countryside Journal · Levels & Milestones'
+                      : 'Countryside Journal · Lost Bunnies'}
               </h2>
               <p className="truncate text-xs font-semibold text-[#477554]">
-                {page === 'garden'
-                  ? `Garden Lv.${gInfo.level} (${gInfo.title}) · ${garden.totalHarvests} total harvests`
-                  : page === 'levels'
-                    ? `Level ${levelInfo.level} / ${MAX_PLAYER_LEVEL} · ${levelInfo.title}`
-                    : `${rescuedCount} / ${totalCount} baby bunnies rescued & living in Cloverfield Village`}
+                {page === 'fish'
+                  ? `${discoveredFishCount} / ${FISH_SPECIES.length} species discovered · ${fishing.totalCaught} total catches · ${fishing.hotspotCatches} hotspot catches`
+                  : page === 'garden'
+                    ? `Garden Lv.${gInfo.level} (${gInfo.title}) · ${garden.totalHarvests} total harvests`
+                    : page === 'levels'
+                      ? `Level ${levelInfo.level} / ${MAX_PLAYER_LEVEL} · ${levelInfo.title}`
+                      : `${rescuedCount} / ${totalCount} baby bunnies rescued & living in Cloverfield Village`}
               </p>
             </div>
           </div>
@@ -262,7 +296,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <button
             type="button"
             onClick={() => setPage('bunnies')}
-            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-3 sm:text-sm ${
+            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
               page === 'bunnies'
                 ? 'border-[#db2777] bg-[#db2777] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -272,8 +306,19 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setPage('fish')}
+            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+              page === 'fish'
+                ? 'border-[#0284c7] bg-[#0284c7] text-white shadow-sm'
+                : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
+            }`}
+          >
+            🐟 Fish ({discoveredFishCount}/{FISH_SPECIES.length})
+          </button>
+          <button
+            type="button"
             onClick={() => setPage('garden')}
-            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-3 sm:text-sm ${
+            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
               page === 'garden'
                 ? 'border-[#26a65b] bg-[#26a65b] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -284,7 +329,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <button
             type="button"
             onClick={() => setPage('levels')}
-            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-3 sm:text-sm ${
+            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
               page === 'levels'
                 ? 'border-[#d97706] bg-[#d97706] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -296,7 +341,216 @@ export const JournalModal: React.FC<JournalModalProps> = ({
 
         {/* Scrollable Content */}
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-          {page === 'levels' ? (
+          {page === 'fish' ? (
+            <>
+              {/* Fishing Summary Cards */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-2xl border border-[#bae6fd] bg-[#f0f9ff] p-3">
+                  <div className="text-[11px] font-bold text-[#0c5e82]">Species Found</div>
+                  <div className="mt-0.5 text-2xl font-black text-[#0a4461]">
+                    {discoveredFishCount} / {FISH_SPECIES.length}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-[#cde9d5] bg-[#f4fbf6] p-3">
+                  <div className="text-[11px] font-bold text-[#2b6b43]">Total Catches</div>
+                  <div className="mt-0.5 text-2xl font-black text-[#183322]">
+                    {fishing.totalCaught}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-[#f5d588] bg-[#fffbf0] p-3">
+                  <div className="text-[11px] font-bold text-[#9a5c00]">Hotspot Catches</div>
+                  <div className="mt-0.5 text-2xl font-black text-[#804800]">
+                    {fishing.hotspotCatches}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-[#d6e9f2] bg-white p-3">
+                  <div className="text-[11px] font-bold text-[#3f6b7d]">Released Safely</div>
+                  <div className="mt-0.5 text-2xl font-black text-[#155a75]">
+                    {fishing.totalReleased}
+                  </div>
+                </div>
+              </div>
+
+              {/* Fishing Goals Strip */}
+              <div className="rounded-2xl border border-[#d3ecf5] bg-[#f5fbfe] p-3.5">
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="text-xs font-black uppercase tracking-wide text-[#0c5e82]">
+                    Angler Goals ({fishing.completedGoals.length}/{FISHING_GOALS.length})
+                  </div>
+                  <span className="text-[11px] font-bold text-[#3f6b7d]">
+                    Press G near any shore to fish!
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {FISHING_GOALS.map((goal) => {
+                    const done = fishing.completedGoals.includes(goal.id);
+                    const prog = goal.getProgress(fishing);
+                    return (
+                      <span
+                        key={goal.id}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-extrabold ${
+                          done
+                            ? 'border-[#86dba4] bg-[#dcfce7] text-[#156534]'
+                            : 'border-[#cde6f0] bg-white text-[#2c5c6e]'
+                        }`}
+                      >
+                        <Sparkles className="h-3 w-3 shrink-0" />
+                        <span>{goal.title}</span>
+                        <span className="font-mono text-[10px] opacity-80">
+                          {done ? '✓' : `${prog}/${goal.targetCount}`}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Habitat Filter Pills */}
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: `All (${FISH_SPECIES.length})` },
+                    { id: 'river', label: 'Bramble River' },
+                    { id: 'pond', label: 'Starlight Pond' },
+                    { id: 'sunbeam_lake', label: 'Sunbeam Lake' },
+                    { id: 'pinecrest_lake', label: 'Pinecrest Lake' },
+                    { id: 'surprise', label: 'Surprises' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFishFilter(opt.id)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold transition cursor-pointer ${
+                      fishFilter === opt.id
+                        ? 'border-[#0284c7] bg-[#0284c7] text-white'
+                        : 'border-[#d3e7ef] bg-white text-[#23546b] hover:bg-[#edf8fd]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Selected Species Detail Card */}
+              {selectedFish && (() => {
+                const rec = fishing.records[selectedFish.id];
+                const caughtBefore = Boolean(rec && rec.count > 0);
+                const rm = RARITY_META[selectedFish.rarity];
+                return (
+                  <div
+                    className="rounded-2xl border-2 p-4 flex flex-col sm:flex-row items-center gap-4"
+                    style={{ backgroundColor: rm.bgHex, borderColor: rm.borderHex }}
+                  >
+                    <div className="h-24 w-32 shrink-0 rounded-2xl border bg-white/90 p-2" style={{ borderColor: rm.borderHex }}>
+                      <FishIllustrationSvg species={selectedFish} discovered={caughtBefore} />
+                    </div>
+                    <div className="min-w-0 flex-1 text-center sm:text-left">
+                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                        <h3 className="text-base font-black text-[#14332a]">
+                          {caughtBefore ? selectedFish.name : 'Undiscovered Species'}
+                        </h3>
+                        <span
+                          className="rounded-full border bg-white px-2 py-0.5 text-[10px] font-black uppercase"
+                          style={{ color: rm.textHex, borderColor: rm.borderHex }}
+                        >
+                          {rm.label}
+                        </span>
+                        <span className="text-[11px] font-bold text-[#3f6454]">
+                          {selectedFish.habitatLabel}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs font-semibold text-[#2d5041]">
+                        {caughtBefore ? selectedFish.description : `Habitat Hint: ${selectedFish.clue}`}
+                      </p>
+                      <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-2 text-[11px] font-extrabold">
+                        {caughtBefore && rec ? (
+                          <>
+                            <span className="rounded-lg bg-white/90 px-2.5 py-1 text-[#1c5c39]">
+                              Caught: ×{rec.count}
+                            </span>
+                            <span className="rounded-lg bg-white/90 px-2.5 py-1 text-[#0c5e82]">
+                              Personal Record: {rec.bestSizeCm.toFixed(1)} cm
+                            </span>
+                            <span className="rounded-lg bg-white/90 px-2.5 py-1 text-[#9a5c00]">
+                              Typical Range: {selectedFish.minCm}–{selectedFish.maxCm} cm
+                            </span>
+                          </>
+                        ) : (
+                          <span className="rounded-lg bg-white/90 px-2.5 py-1 text-[#4c6b5d]">
+                            Not caught yet — try casting in {selectedFish.habitatLabel}!
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFish(null)}
+                      className="rounded-xl bg-white/80 p-1.5 text-[#365a4b] hover:bg-white cursor-pointer"
+                      aria-label="Close fish detail"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })()}
+
+              {/* Illustrated 22-Species Grid */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                {filteredFish.map((sp) => {
+                  const rec = fishing.records[sp.id];
+                  const discovered = Boolean(rec && rec.count > 0);
+                  const rm = RARITY_META[sp.rarity];
+                  const isSel = selectedFish?.id === sp.id;
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => setSelectedFish(sp)}
+                      className={`flex flex-col items-center rounded-2xl border-2 p-2.5 text-center transition hover:scale-[1.01] cursor-pointer ${
+                        isSel
+                          ? 'ring-2 ring-[#0284c7]'
+                          : ''
+                      }`}
+                      style={{
+                        borderColor: discovered ? rm.borderHex : '#dce6e1',
+                        backgroundColor: discovered ? '#ffffff' : '#f4f8f6',
+                      }}
+                    >
+                      <div
+                        className="mb-1.5 flex h-16 w-full items-center justify-center rounded-xl p-1"
+                        style={{ backgroundColor: discovered ? rm.bgHex : '#e9f0ec' }}
+                      >
+                        <FishIllustrationSvg species={sp} discovered={discovered} className="h-full w-24" />
+                      </div>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase"
+                        style={{
+                          backgroundColor: rm.bgHex,
+                          color: rm.textHex,
+                        }}
+                      >
+                        {rm.label}
+                      </span>
+                      <div className="mt-1 w-full truncate text-xs font-black text-[#183322]">
+                        {discovered ? sp.name : '???'}
+                      </div>
+                      {discovered && rec ? (
+                        <div className="mt-1 flex w-full items-center justify-between text-[10px] font-bold text-[#3f6752] px-1">
+                          <span>×{rec.count}</span>
+                          <span>{rec.bestSizeCm.toFixed(1)} cm</span>
+                        </div>
+                      ) : (
+                        <p className="mt-1 line-clamp-2 text-[10px] font-semibold leading-snug text-[#5b7668]">
+                          {sp.clue}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : page === 'levels' ? (
             <>
               {/* Current Level Banner */}
               <div className="rounded-2xl border border-[#f2d68a] bg-gradient-to-br from-[#fffdf4] via-[#fff9e6] to-[#fef3c7]/60 p-4">

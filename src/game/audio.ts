@@ -355,6 +355,70 @@ class BunnyAudio {
     this.playTone(783.99, 987.77, 0.2, 'sine', 0.11, 0.08);
   }
 
+  public playFishCast(): void {
+    this.unlock();
+    this.playFilteredNoise(0.14, 'bandpass', 720, 2200, 0.1, 0);
+    this.playTone(280, 620, 0.12, 'sine', 0.08, 0.02);
+  }
+
+  public playFishSplash(big = false): void {
+    this.unlock();
+    this.playFilteredNoise(big ? 0.24 : 0.15, 'bandpass', big ? 1950 : 1550, 480, big ? 0.14 : 0.09, 0);
+    this.playTone(big ? 380 : 320, big ? 130 : 180, big ? 0.16 : 0.1, 'sine', big ? 0.12 : 0.08, 0.01);
+  }
+
+  public playFishNibble(): void {
+    this.unlock();
+    this.playTone(460, 310, 0.075, 'sine', 0.085, 0);
+    this.playTone(560, 420, 0.06, 'triangle', 0.05, 0.045);
+  }
+
+  public playFishBite(): void {
+    this.unlock();
+    this.playFishSplash(true);
+    this.playTone(659.25, 880, 0.12, 'triangle', 0.15, 0.02);
+    this.playTone(880, 1174.66, 0.18, 'sine', 0.14, 0.1);
+  }
+
+  public playFishPerfectHook(): void {
+    this.unlock();
+    [659.25, 880, 1318.5].forEach((n, idx) => {
+      this.playTone(n, n * 1.01, 0.18, 'triangle', 0.14, idx * 0.045);
+    });
+  }
+
+  public playFishReelTick(tension: number): void {
+    if (!this.ctx || !this.masterGain || !this.settings.soundEnabled) return;
+    const base = 340 + Math.min(1, Math.max(0, tension)) * 420;
+    this.playTone(base, base * 0.85, 0.032, 'triangle', 0.055, 0);
+  }
+
+  public playFishCatch(rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'surprise', isDuck = false): void {
+    this.unlock();
+    if (isDuck) {
+      // Adorable rubber ducky double-squeak!
+      this.playTone(840, 1260, 0.09, 'triangle', 0.16, 0);
+      this.playTone(1260, 920, 0.08, 'sine', 0.13, 0.09);
+      this.playTone(880, 1340, 0.1, 'triangle', 0.15, 0.22);
+      return;
+    }
+    const notes =
+      rarity === 'legendary' || rarity === 'epic'
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+        : rarity === 'rare' || rarity === 'surprise'
+          ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
+          : [440, 554.37, 659.25, 880];
+    notes.forEach((n, idx) => {
+      this.playTone(n, n * 1.008, 0.26, idx % 2 === 0 ? 'triangle' : 'sine', 0.14, idx * 0.065);
+    });
+  }
+
+  public playFishEscape(): void {
+    this.unlock();
+    this.playTone(420, 210, 0.18, 'sine', 0.11, 0);
+    this.playFilteredNoise(0.14, 'bandpass', 1200, 420, 0.08, 0.04);
+  }
+
   private startAmbienceLoop(): void {
     if (this.ambienceTimer !== null) return;
     const scheduleNextChirp = () => {

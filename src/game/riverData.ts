@@ -46,6 +46,8 @@ export interface RiverQueryResult {
   inWater: boolean;
   isDeep: boolean;
   inSideChannel: boolean;
+  inSunbeamLake: boolean;
+  inSunbeamCreek: boolean;
   onRiverIsland: boolean;
 }
 
@@ -186,6 +188,18 @@ export const RIVER_ISLAND_RADIUS = 5.4;
 export const POND_CHANNEL_START = { x: 10, z: 68 };
 export const POND_CHANNEL_END = { x: 10, z: 48 };
 export const POND_CHANNEL_HALF_WIDTH = 4.6;
+
+// Starlight Pond reference constants (aligned with worldData.ts for unified fishing queries)
+export const STARLIGHT_POND_CENTER = { x: 10, z: 42 };
+export const STARLIGHT_POND_RADIUS = 10.6;
+export const STARLIGHT_POND_ISLAND_RADIUS = 3.75;
+
+// New Scenic Lake: Sunbeam Mirror Lake in southeast Buttercup Meadows, linked via Sunbeam Creek!
+export const SUNBEAM_LAKE_CENTER = { x: 128, z: 102 };
+export const SUNBEAM_LAKE_RADIUS = 23.5;
+export const SUNBEAM_CREEK_START = { x: 68, z: 58 };
+export const SUNBEAM_CREEK_END = { x: 112, z: 90 };
+export const SUNBEAM_CREEK_HALF_WIDTH = 4.6;
 
 // Control points for the closed Bramble River Catmull-Rom spline (downstream order!)
 // 0.00 Highland Waterfall -> Pinecrest Lake -> Whispering Woods -> Fallen-Log Bridge ->
@@ -383,6 +397,19 @@ function distToPondChannel(x: number, z: number): { dist: number; t: number } {
   return { dist: Math.hypot(x - cx, z - cz), t };
 }
 
+function distToSunbeamCreek(x: number, z: number): { dist: number; t: number } {
+  const dx = SUNBEAM_CREEK_END.x - SUNBEAM_CREEK_START.x;
+  const dz = SUNBEAM_CREEK_END.z - SUNBEAM_CREEK_START.z;
+  const lenSq = dx * dx + dz * dz;
+  const t = Math.max(
+    0,
+    Math.min(1, ((x - SUNBEAM_CREEK_START.x) * dx + (z - SUNBEAM_CREEK_START.z) * dz) / lenSq),
+  );
+  const cx = SUNBEAM_CREEK_START.x + dx * t;
+  const cz = SUNBEAM_CREEK_START.z + dz * t;
+  return { dist: Math.hypot(x - cx, z - cz), t };
+}
+
 // Fast exact nearest-point query against the Bramble River spline, Pinecrest Lake, and Pond Side Channel
 export function getRiverQuery(x: number, z: number): RiverQueryResult {
   // Coarse stride 2 scan then refine +/- 3 samples (zero allocations, prevents branch skipping!)
@@ -426,6 +453,12 @@ export function getRiverQuery(x: number, z: number): RiverQueryResult {
   const chan = distToPondChannel(x, z);
   const inSideChannel = chan.dist < POND_CHANNEL_HALF_WIDTH;
 
+  // Check Sunbeam Mirror Lake & connecting Sunbeam Creek
+  const dSunbeam = Math.hypot(x - SUNBEAM_LAKE_CENTER.x, z - SUNBEAM_LAKE_CENTER.z);
+  const inSunbeamLake = dSunbeam < SUNBEAM_LAKE_RADIUS;
+  const sunbeamCreek = distToSunbeamCreek(x, z);
+  const inSunbeamCreek = sunbeamCreek.dist < SUNBEAM_CREEK_HALF_WIDTH;
+
   // Check River Island dry grassy landmass in the wide Meadow Basin
   const dIsland = Math.hypot(x - RIVER_ISLAND_POS.x, z - RIVER_ISLAND_POS.z);
   const onRiverIsland = dIsland < RIVER_ISLAND_RADIUS;
@@ -445,6 +478,14 @@ export function getRiverQuery(x: number, z: number): RiverQueryResult {
     const chanT = Math.max(0, 1 - chan.dist / (POND_CHANNEL_HALF_WIDTH + 2.2));
     bedDepth = Math.max(bedDepth, chanT * chanT * (3 - 2 * chanT) * 1.45);
   }
+  if (dSunbeam < SUNBEAM_LAKE_RADIUS + 3.4) {
+    const sbT = Math.max(0, 1 - dSunbeam / (SUNBEAM_LAKE_RADIUS + 3.4));
+    bedDepth = Math.max(bedDepth, sbT * sbT * (3 - 2 * sbT) * 2.1);
+  }
+  if (sunbeamCreek.dist < SUNBEAM_CREEK_HALF_WIDTH + 2.2) {
+    const crT = Math.max(0, 1 - sunbeamCreek.dist / (SUNBEAM_CREEK_HALF_WIDTH + 2.2));
+    bedDepth = Math.max(bedDepth, crT * crT * (3 - 2 * crT) * 1.45);
+  }
 
   // Carve River Island up out of the water
   if (dIsland < RIVER_ISLAND_RADIUS + 2.6) {
@@ -453,31 +494,38 @@ export function getRiverQuery(x: number, z: number): RiverQueryResult {
     bedDepth = Math.max(0, bedDepth * (1 - smooth));
   }
 
-  const inWater = !onRiverIsland && (dist < s.halfWidth || inLake || inSideChannel);
+  const anyLake = inLake || inSunbeamLake;
+  const inWater = !onRiverIsland && (dist < s.halfWidth || anyLake || inSideChannel || inSunbeamCreek);
   const isDeep = !onRiverIsland && bedDepth > 0.72;
 
   return {
     dist,
     signedDist,
-    halfWidth: inLake ? Math.max(s.halfWidth, PINECREST_LAKE_RADIUS - dLake + 4) : s.halfWidth,
+    halfWidth: inSunbeamLake
+      ? Math.max(s.halfWidth, SUNBEAM_LAKE_RADIUS - dSunbeam + 4)
+      : inLake
+        ? Math.max(s.halfWidth, PINECREST_LAKE_RADIUS - dLake + 4)
+        : s.halfWidth,
     u: s.u,
     sampleIndex: bestIdx,
     centerX: s.x,
     centerZ: s.z,
-    tx: inLake && lakeFactor > 0.35 ? s.tx * 0.35 : s.tx,
-    tz: inLake && lakeFactor > 0.35 ? s.tz * 0.35 : s.tz,
+    tx: anyLake && (lakeFactor > 0.35 || inSunbeamLake) ? s.tx * 0.25 : s.tx,
+    tz: anyLake && (lakeFactor > 0.35 || inSunbeamLake) ? s.tz * 0.25 : s.tz,
     nx: s.nx,
     nz: s.nz,
     waterY: RIVER_WATER_Y,
     bedDepth,
-    currentSpeed: inLake ? 1.2 : inSideChannel ? 1.0 : s.currentSpeed,
-    inRapids: !inLake && s.inRapids,
+    currentSpeed: anyLake ? 0.9 : inSideChannel || inSunbeamCreek ? 0.95 : s.currentSpeed,
+    inRapids: !anyLake && !inSunbeamCreek && s.inRapids,
     inTunnel: s.inTunnel,
-    inLake,
+    inLake: anyLake,
     isSandbar: s.isSandbar,
     inWater,
     isDeep,
     inSideChannel,
+    inSunbeamLake,
+    inSunbeamCreek,
     onRiverIsland,
   };
 }
@@ -493,9 +541,46 @@ export function isPointInRiverOrLake(x: number, z: number, margin = 0): boolean 
   if (Math.hypot(x - PINECREST_LAKE_CENTER.x, z - PINECREST_LAKE_CENTER.z) < PINECREST_LAKE_RADIUS + margin) {
     return true;
   }
+  if (Math.hypot(x - SUNBEAM_LAKE_CENTER.x, z - SUNBEAM_LAKE_CENTER.z) < SUNBEAM_LAKE_RADIUS + margin) {
+    return true;
+  }
   const chan = distToPondChannel(x, z);
   if (chan.dist < POND_CHANNEL_HALF_WIDTH + margin) return true;
+  const creek = distToSunbeamCreek(x, z);
+  if (creek.dist < SUNBEAM_CREEK_HALF_WIDTH + margin) return true;
   return false;
+}
+
+export type FishingWaterBody = 'sunbeam_lake' | 'pinecrest_lake' | 'pond' | 'river';
+
+/**
+ * Checks whether (x, z) lies in any fishable body of water across Bunnyburrow:
+ * Sunbeam Mirror Lake, Pinecrest Mountain Lake, Starlight Pond, Sunbeam Creek,
+ * Pond Channel, or anywhere along the Bramble River loop.
+ */
+export function getWaterBodyAt(x: number, z: number): FishingWaterBody | null {
+  const dSunbeam = Math.hypot(x - SUNBEAM_LAKE_CENTER.x, z - SUNBEAM_LAKE_CENTER.z);
+  if (dSunbeam < SUNBEAM_LAKE_RADIUS - 0.35) return 'sunbeam_lake';
+
+  const dPine = Math.hypot(x - PINECREST_LAKE_CENTER.x, z - PINECREST_LAKE_CENTER.z);
+  if (dPine < PINECREST_LAKE_RADIUS - 0.35) return 'pinecrest_lake';
+
+  const dPond = Math.hypot(x - STARLIGHT_POND_CENTER.x, z - STARLIGHT_POND_CENTER.z);
+  if (dPond < STARLIGHT_POND_RADIUS - 0.35 && dPond > STARLIGHT_POND_ISLAND_RADIUS + 0.3) {
+    return 'pond';
+  }
+
+  const q = getRiverQuery(x, z);
+  if (q.inWater) {
+    if (q.inSunbeamCreek) return 'sunbeam_lake';
+    if (q.inSideChannel) return 'pond';
+    return 'river';
+  }
+  return null;
+}
+
+export function isFishingWaterAt(x: number, z: number): boolean {
+  return getWaterBodyAt(x, z) !== null;
 }
 
 // Helper to align a bridge perpendicular to the nearest river spline tangent
@@ -575,9 +660,13 @@ function makeDockAtSample(
   const bankDist = q.halfWidth + 0.6;
   const dockX = q.centerX + q.nx * side * bankDist;
   const dockZ = q.centerZ + q.nz * side * bankDist;
-  const waterDist = Math.max(0.5, q.halfWidth - 2.4);
-  const waterX = q.centerX + q.nx * side * waterDist;
-  const waterZ = q.centerZ + q.nz * side * waterDist;
+  // For wooden piers, park the boat cleanly BESIDE the pier in open water (never underneath the pier deck!)
+  const waterDist = opts?.isBeach
+    ? Math.max(0.5, q.halfWidth - 2.3)
+    : Math.max(0.4, q.halfWidth - 3.1);
+  const tangentOffset = opts?.isBeach ? 0 : 4.25;
+  const waterX = q.centerX + q.nx * side * waterDist + q.tx * tangentOffset;
+  const waterZ = q.centerZ + q.nz * side * waterDist + q.tz * tangentOffset;
   // Dock points from bank toward water center
   const toWaterX = -q.nx * side;
   const toWaterZ = -q.nz * side;
@@ -616,8 +705,9 @@ export const RIVER_DOCKS: RiverDockDef[] = [
     region: 'mountain',
     x: PINECREST_LAKE_CENTER.x - PINECREST_LAKE_RADIUS + 0.5,
     z: PINECREST_LAKE_CENTER.z - 2,
-    waterX: PINECREST_LAKE_CENTER.x - PINECREST_LAKE_RADIUS + 4.8,
-    waterZ: PINECREST_LAKE_CENTER.z - 2,
+    // Moored cleanly beside the boardwalk pier (south side) in deep lake water
+    waterX: PINECREST_LAKE_CENTER.x - PINECREST_LAKE_RADIUS + 3.6,
+    waterZ: PINECREST_LAKE_CENTER.z + 3.0,
     dockYaw: Math.PI / 2,
     boatYaw: Math.PI * 0.25,
     defaultBoatType: 'canoe',
@@ -633,7 +723,70 @@ export const RIVER_DOCKS: RiverDockDef[] = [
   makeDockAtSample('canyon_dock', 'West Pine Landing', 'woods', -124, 2, -1, 'leaf', {
     isBeach: true,
   }),
+  {
+    id: 'sunbeam_lake_dock',
+    name: 'Sunbeam Mirror Pier',
+    region: 'meadows',
+    x: SUNBEAM_LAKE_CENTER.x - SUNBEAM_LAKE_RADIUS + 0.5,
+    z: SUNBEAM_LAKE_CENTER.z + 2,
+    waterX: SUNBEAM_LAKE_CENTER.x - SUNBEAM_LAKE_RADIUS + 3.6,
+    waterZ: SUNBEAM_LAKE_CENTER.z + 7.2,
+    dockYaw: Math.PI / 2,
+    boatYaw: Math.PI * 0.15,
+    defaultBoatType: 'lilypad',
+  },
 ];
+
+/**
+ * Structural sand-mound surface height for river beach landings so bunnies
+ * walk cleanly ON TOP of every sandbar instead of clipping underneath!
+ */
+export function getBeachMoundHeight(x: number, z: number): number | null {
+  let maxY: number | null = null;
+  for (let i = 0; i < RIVER_DOCKS.length; i++) {
+    const dk = RIVER_DOCKS[i];
+    if (!dk.isBeach) continue;
+    // Beach patch center matches riverWorld.ts local offset (0, 0, -0.4) rotated by dk.dockYaw
+    const cx = dk.x - Math.sin(dk.dockYaw) * 0.4;
+    const cz = dk.z - Math.cos(dk.dockYaw) * 0.4;
+    const d = Math.hypot(x - cx, z - cz);
+    if (d < 5.3) {
+      const topR = 4.15;
+      const edge = d <= topR ? 1 : Math.max(0, 1 - (d - topR) / (5.3 - topR));
+      const smooth = edge * edge * (3 - 2 * edge);
+      const y = RIVER_WATER_Y + 0.04 + smooth * 0.36;
+      if (maxY === null || y > maxY) maxY = y;
+    }
+  }
+  return maxY;
+}
+
+/**
+ * Solid colliders for river structures that must block walking through sides:
+ * - Whispering Woods River Tunnel side walls (keeps water open inside, blocks land side-entry!)
+ * - Highland Waterfall cliff ledges
+ */
+export const RIVER_WORLD_COLLIDERS: Array<{ x: number; z: number; radius: number }> = (() => {
+  const list: Array<{ x: number; z: number; radius: number }> = [];
+  // River Tunnel outer side walls
+  const tunnelSamples = RIVER_SPLINE_SAMPLES.filter((s) => s.inTunnel);
+  for (let i = 0; i < tunnelSamples.length; i += 2) {
+    const s = tunnelSamples[i];
+    const wallDist = s.halfWidth + 2.35;
+    list.push({ x: s.x + s.nx * wallDist, z: s.z + s.nz * wallDist, radius: 2.35 });
+    list.push({ x: s.x - s.nx * wallDist, z: s.z - s.nz * wallDist, radius: 2.35 });
+  }
+  // Highland Waterfall cliff rock shoulders (matches rebuilt cliff in riverWorld.ts)
+  const wfBaseX = WATERFALL_START_POS.x + 13.5;
+  const wfBaseZ = WATERFALL_START_POS.z - 13.5;
+  list.push({ x: wfBaseX, z: wfBaseZ, radius: 6.2 });
+  list.push({ x: wfBaseX - 6.8, z: wfBaseZ - 3.6, radius: 4.4 });
+  list.push({ x: wfBaseX + 6.4, z: wfBaseZ + 4.4, radius: 4.4 });
+  // Pinecrest Town cabins (solid bounds around non-door walls)
+  list.push({ x: PINECREST_TOWN_POS.x + 2, z: PINECREST_TOWN_POS.z + 9, radius: 3.1 });
+  list.push({ x: PINECREST_TOWN_POS.x - 10, z: PINECREST_TOWN_POS.z + 6, radius: 3.0 });
+  return list;
+})();
 
 export const MEADOW_PICNIC_DOCK = RIVER_DOCKS.find((d) => d.id === 'meadow_picnic_dock')!;
 export const VILLAGE_HOME_DOCK = RIVER_DOCKS.find((d) => d.id === 'village_home_dock')!;
@@ -825,11 +978,11 @@ export const BOAT_CATALOG: Record<BoatTypeId, BoatSpec> = {
     id: 'leaf',
     name: 'Leaf Boat',
     tagline: 'Tiny, nimble, turns on a clover! Ready from the start.',
-    maxSpeed: 12.2,
-    boostSpeed: 17.5,
-    turnRate: 3.15,
-    acceleration: 14.0,
-    rapidsStability: 0.7,
+    maxSpeed: 12.6,
+    boostSpeed: 18.0,
+    turnRate: 3.75,
+    acceleration: 15.5,
+    rapidsStability: 0.78,
     bounciness: 0.35,
     passengerSeats: 0,
     hasBoost: true,
@@ -840,10 +993,10 @@ export const BOAT_CATALOG: Record<BoatTypeId, BoatSpec> = {
     id: 'walnut',
     name: 'Walnut Shell Tub',
     tagline: 'Bouncy, giggly spin-tub built to conquer white-water rapids!',
-    maxSpeed: 13.8,
-    boostSpeed: 19.8,
-    turnRate: 3.45,
-    acceleration: 15.5,
+    maxSpeed: 14.2,
+    boostSpeed: 20.2,
+    turnRate: 3.9,
+    acceleration: 16.8,
     rapidsStability: 0.96,
     bounciness: 0.78,
     passengerSeats: 1,
@@ -856,11 +1009,11 @@ export const BOAT_CATALOG: Record<BoatTypeId, BoatSpec> = {
     id: 'lilypad',
     name: 'Lily Pad Raft',
     tagline: 'Wide, steady floating raft with cozy seats for 3 baby bunnies!',
-    maxSpeed: 13.2,
-    boostSpeed: 18.8,
-    turnRate: 2.35,
-    acceleration: 12.5,
-    rapidsStability: 0.9,
+    maxSpeed: 13.6,
+    boostSpeed: 19.2,
+    turnRate: 3.15,
+    acceleration: 14.2,
+    rapidsStability: 0.92,
     bounciness: 0.25,
     passengerSeats: 3,
     hasBoost: true,
@@ -871,12 +1024,12 @@ export const BOAT_CATALOG: Record<BoatTypeId, BoatSpec> = {
   canoe: {
     id: 'canoe',
     name: 'Wooden Canoe',
-    tagline: 'Sleek river cruiser — fast on straightaways with rhythmic paddles.',
-    maxSpeed: 16.4,
-    boostSpeed: 22.8,
-    turnRate: 2.2,
-    acceleration: 16.0,
-    rapidsStability: 0.82,
+    tagline: 'Sleek, agile river cruiser with smooth carving paddles.',
+    maxSpeed: 16.8,
+    boostSpeed: 23.2,
+    turnRate: 3.55,
+    acceleration: 17.5,
+    rapidsStability: 0.88,
     bounciness: 0.3,
     passengerSeats: 1,
     hasBoost: true,
@@ -888,11 +1041,11 @@ export const BOAT_CATALOG: Record<BoatTypeId, BoatSpec> = {
     id: 'carrot_speedboat',
     name: 'Carrot Speedboat',
     tagline: 'Turbo orange carrot hull with a buzzing rear motor! Unlocks at Lv 6 or 500 Carrots.',
-    maxSpeed: 20.5,
-    boostSpeed: 29.0,
-    turnRate: 2.7,
-    acceleration: 22.5,
-    rapidsStability: 0.92,
+    maxSpeed: 20.8,
+    boostSpeed: 29.2,
+    turnRate: 3.45,
+    acceleration: 23.5,
+    rapidsStability: 0.94,
     bounciness: 0.45,
     passengerSeats: 1,
     hasBoost: true,
@@ -942,6 +1095,27 @@ export const BOAT_PAINTS: Record<BoatPaintId, BoatPaintDef> = {
     trimHex: '#e3ffe8',
     costCarrots: 65,
   },
+  lavender: {
+    id: 'lavender',
+    name: 'Starlight Lavender',
+    hullHex: '#8b6bc4',
+    trimHex: '#eee6ff',
+    costCarrots: 75,
+  },
+  coral: {
+    id: 'coral',
+    name: 'Peach Blossom',
+    hullHex: '#fb7185',
+    trimHex: '#fff1f2',
+    costCarrots: 75,
+  },
+  midnight: {
+    id: 'midnight',
+    name: 'Midnight Mariner',
+    hullHex: '#273854',
+    trimHex: '#fde047',
+    costCarrots: 110,
+  },
   gold: {
     id: 'gold',
     name: 'Golden Regatta',
@@ -968,6 +1142,20 @@ export const BOAT_FLAGS: Record<BoatFlagId, BoatFlagDef> = {
     primaryHex: '#2ea853',
     accentHex: '#d4ffd9',
     costCarrots: 45,
+  },
+  acorn: {
+    id: 'acorn',
+    name: 'Woodland Acorn',
+    primaryHex: '#92400e',
+    accentHex: '#fef3c7',
+    costCarrots: 55,
+  },
+  rainbow: {
+    id: 'rainbow',
+    name: 'Sunbeam Prism',
+    primaryHex: '#ec4899',
+    accentHex: '#fde047',
+    costCarrots: 70,
   },
   bunny_pirate: {
     id: 'bunny_pirate',
@@ -1022,6 +1210,18 @@ export const BOAT_DECORS: Record<BoatDecorId, BoatDecorDef> = {
     description: 'Cute striped parasol shading your bunny on sunny cruises.',
     costCarrots: 90,
     questUnlockId: 'river_waterfall_air',
+  },
+  pinwheel: {
+    id: 'pinwheel',
+    name: 'Breezy Bow Pinwheel',
+    description: 'Colorful spinning pinwheel that whirls faster as you cruise!',
+    costCarrots: 70,
+  },
+  bubbles: {
+    id: 'bubbles',
+    name: 'Bubble Trail Ring',
+    description: 'Iridescent stern ring trailing shimmering soap bubbles across the water!',
+    costCarrots: 95,
   },
 };
 
