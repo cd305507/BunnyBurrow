@@ -23,6 +23,7 @@ import {
   FurColorId,
   HudSnapshot,
   LeaderboardEntry,
+  getTitleForLevel,
 } from '../game/types';
 
 interface ScoreboardSavesModalProps {
@@ -349,6 +350,16 @@ export function ScoreboardSavesModal({
                 leaderboard.map((entry, index) => {
                   const isSelf = entry.uid === user.uid;
                   const rank = index + 1;
+                  const displayScore = isSelf ? Math.max(entry.score, hud.score) : entry.score;
+                  const displayLevel = isSelf
+                    ? Math.max(entry.level, hud.levelInfo.level)
+                    : entry.level;
+                  const displayLevelTitle =
+                    isSelf && hud.levelInfo.level >= entry.level
+                      ? hud.levelInfo.title
+                      : isSelf
+                        ? getTitleForLevel(displayLevel, hud.rescuedBabies.length)
+                        : entry.levelTitle;
                   return (
                     <div
                       key={entry.uid}
@@ -413,7 +424,7 @@ export function ScoreboardSavesModal({
                             )}
                           </div>
                           <p className="truncate text-[11px] font-medium text-[#4e6f5b]">
-                            Lv.{entry.level} {entry.levelTitle} · {entry.totalClovers} Clovers ·{' '}
+                            Lv.{displayLevel} {displayLevelTitle} · {entry.totalClovers} Clovers ·{' '}
                             {entry.questsCompleted} Goals ·{' '}
                             <span className="text-[#6c8b77]">{entry.activeSlotName}</span>
                           </p>
@@ -422,7 +433,7 @@ export function ScoreboardSavesModal({
 
                       <div className="shrink-0 text-right">
                         <p className="font-mono text-sm font-extrabold text-[#d97706] tabular-nums sm:text-base">
-                          {entry.score.toLocaleString()}
+                          {displayScore.toLocaleString()}
                         </p>
                         <p className="text-[10px] font-bold text-[#6c8b77]">pts</p>
                       </div>

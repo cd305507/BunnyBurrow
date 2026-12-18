@@ -16,6 +16,7 @@ import {
   RiverRaceGhostSample,
   SaveData,
   getLevelInfo,
+  getMinXpForLevel,
 } from './types';
 
 const STORAGE_KEY = 'bunnyburrow_save_v2';
@@ -623,10 +624,15 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     unlockedSet.add(`glasses:${mergedAppearance.glasses}`);
   }
 
-  const normalizedXp =
+  const rawXp =
     typeof raw.xp === 'number' && Number.isFinite(raw.xp) && raw.xp >= 0
       ? Math.round(raw.xp)
       : defaults.xp;
+  const rawLevel =
+    typeof raw.level === 'number' && Number.isFinite(raw.level) && raw.level >= 1
+      ? Math.min(100, Math.round(raw.level))
+      : 1;
+  const normalizedXp = Math.max(rawXp, getMinXpForLevel(rawLevel));
   const normalizedRescuedBabies = Array.isArray(raw.rescuedBabies)
     ? Array.from(new Set(raw.rescuedBabies.filter((id): id is string => typeof id === 'string')))
     : [];

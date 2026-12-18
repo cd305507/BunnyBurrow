@@ -69,6 +69,7 @@ import {
   VillageProjectId,
   WorldEventKind,
   getLevelInfo,
+  getMinXpForLevel,
 } from './game/types';
 import { WORLD_LAYOUT, getRegionAt } from './game/worldData';
 import { MerchantTradeOffer } from './game/worldEvents';
@@ -720,22 +721,65 @@ export default function App() {
     resetAutosaveTimer,
   ]);
 
-  const handleLoadLeaderboard = useCallback(async (forceRefresh = false) => {
-    if (!userRef.current) return;
-    const cached = getCachedLeaderboard();
-    if (!forceRefresh && cached) {
-      setLeaderboard(cached.entries);
-    }
-    setLeaderboardLoading(!cached || forceRefresh);
-    try {
-      const entries = await fetchLeaderboardCached(forceRefresh);
-      setLeaderboard(entries);
-    } catch {
-      // Keep cached entries if network fails
-    } finally {
-      setLeaderboardLoading(false);
-    }
-  }, []);
+  const reconcileWithOwnLeaderboardEntry = useCallback(
+    (entries: LeaderboardEntry[]) => {
+      const u = userRef.current;
+      if (!u) return;
+      const selfEntry = entries.find((e) => e.uid === u.uid);
+      if (!selfEntry) return;
+
+      const localNow = engineRef.current?.getSaveData();
+      if (!localNow) return;
+
+      const matchesActiveAdventure =
+        !selfEntry.activeSlotName ||
+        selfEntry.activeSlotName === localNow.slotName ||
+        cloudSlotsRef.current.length <= 1;
+      if (!matchesActiveAdventure) return;
+
+      const localLvl = getLevelInfo(localNow.xp, localNow.rescuedBabies.length).level;
+      if (selfEntry.level <= localLvl && selfEntry.score <= localNow.score) return;
+
+      const nextXp = Math.max(localNow.xp, getMinXpForLevel(selfEntry.level));
+      const nextScore = Math.max(localNow.score, selfEntry.score);
+      const nextLevel = getLevelInfo(nextXp, localNow.rescuedBabies.length).level;
+
+      const merged: SaveData = {
+        ...localNow,
+        xp: nextXp,
+        level: nextLevel,
+        score: nextScore,
+        lastSavedAt: Date.now(),
+      };
+      const regionName = getRegionAt(merged.playerPos.x, merged.playerPos.z).name;
+      applyCloudSaveLocally(merged);
+      updateLocalSlotsPreview(merged, regionName);
+      hasUnsavedChangesRef.current = true;
+    },
+    [applyCloudSaveLocally, updateLocalSlotsPreview],
+  );
+
+  const handleLoadLeaderboard = useCallback(
+    async (forceRefresh = false) => {
+      if (!userRef.current) return;
+      const cached = getCachedLeaderboard();
+      if (!forceRefresh && cached) {
+        setLeaderboard(cached.entries);
+        reconcileWithOwnLeaderboardEntry(cached.entries);
+      }
+      setLeaderboardLoading(!cached || forceRefresh);
+      try {
+        const entries = await fetchLeaderboardCached(forceRefresh);
+        setLeaderboard(entries);
+        reconcileWithOwnLeaderboardEntry(entries);
+      } catch {
+        // Keep cached entries if network fails
+      } finally {
+        setLeaderboardLoading(false);
+      }
+    },
+    [reconcileWithOwnLeaderboardEntry],
+  );
 
   const handleManualCloudSync = useCallback(async () => {
     const u = userRef.current;

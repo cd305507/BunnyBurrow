@@ -22,6 +22,7 @@ import {
   LeaderboardEntry,
   SaveData,
   getLevelInfo,
+  getMinXpForLevel,
 } from './types';
 import { createDefaultSave, normalizeSaveData } from './storage';
 
@@ -90,7 +91,7 @@ export interface LoadedUserCloudState {
 let leaderboardCache: { entries: LeaderboardEntry[]; fetchedAt: number } | null = null;
 const leaderboardUserMetaCache = new Map<
   string,
-  { exists: boolean; hasCreatedAt: boolean; bestScore: number }
+  { exists: boolean; hasCreatedAt: boolean; bestScore: number; bestLevel: number }
 >();
 
 export function clearCloudSyncSessionCache(): void {
@@ -226,7 +227,8 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
   const secondary = localWinsBase ? cloud : local;
 
   const mergedRescuedBabies = unionStringLists(primary.rescuedBabies, secondary.rescuedBabies, 60);
-  const mergedXp = Math.max(local.xp || 0, cloud.xp || 0);
+  const highestSavedLevel = Math.max(local.level || 1, cloud.level || 1);
+  const mergedXp = Math.max(local.xp || 0, cloud.xp || 0, getMinXpForLevel(highestSavedLevel));
   const mergedScore = Math.max(local.score || 0, cloud.score || 0);
   const mergedLevel = getLevelInfo(mergedXp, mergedRescuedBabies.length).level;
 
@@ -388,6 +390,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
 
   const mergedImprovedOverLocal =
     cloudWasAhead ||
+    mergedRank.level > localRank.level ||
     mergedRank.xp > localRank.xp ||
     mergedRank.score > localRank.score ||
     mergedRank.unlockWeight > localRank.unlockWeight ||
@@ -396,6 +399,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
 
   const mergedImprovedOverCloud =
     localWasAhead ||
+    mergedRank.level > cloudRank.level ||
     mergedRank.xp > cloudRank.xp ||
     mergedRank.score > cloudRank.score ||
     mergedRank.unlockWeight > cloudRank.unlockWeight ||
@@ -814,7 +818,23 @@ export async function loadUserCloudState(
       );
       activeSave = parsedActive.saveData;
       const existingSlot = slotMap.get(parsedActive.slotId);
-      if (!existingSlot || parsedActive.updatedAtMs >= existingSlot.updatedAtMs) {
+      if (existingSlot) {
+        // NEVER let a stale lower-level saveData overwrite a higher-level copy in slots[]!
+        const reconciledSlot = reconcileSameSlotSaves(parsedActive.saveData, existingSlot.saveData);
+        const recLevel = getLevelInfo(
+          reconciledSlot.merged.xp,
+          reconciledSlot.merged.rescuedBabies.length,
+        ).level;
+        activeSave = reconciledSlot.merged;
+        slotMap.set(parsedActive.slotId, {
+          ...parsedActive,
+          score: reconciledSlot.merged.score,
+          level: recLevel,
+          xp: reconciledSlot.merged.xp,
+          updatedAtMs: Math.max(parsedActive.updatedAtMs, existingSlot.updatedAtMs),
+          saveData: reconciledSlot.merged,
+        });
+      } else {
         slotMap.set(parsedActive.slotId, parsedActive);
       }
     }
@@ -1114,6 +1134,7 @@ export async function fetchLeaderboardCached(forceRefresh = false): Promise<Lead
         exists: true,
         hasCreatedAt: Boolean(data.createdAt ?? prevMeta?.hasCreatedAt ?? true),
         bestScore: Math.max(prevMeta?.bestScore ?? 0, entry.score),
+        bestLevel: Math.max(prevMeta?.bestLevel ?? 1, entry.level),
       });
     });
 
@@ -1150,14 +1171,16 @@ export async function syncLeaderboardMilestone(
           exists: true,
           hasCreatedAt: isFirestoreTimestamp(ex?.createdAt),
           bestScore: typeof ex?.score === 'number' ? ex.score : 0,
+          bestLevel: typeof ex?.level === 'number' ? ex.level : 1,
         };
       } else {
-        meta = { exists: false, hasCreatedAt: false, bestScore: 0 };
+        meta = { exists: false, hasCreatedAt: false, bestScore: 0, bestLevel: 1 };
       }
       leaderboardUserMetaCache.set(user.uid, meta);
     }
 
     const bestScore = Math.max(meta.bestScore, Math.round(save.score || 0));
+    const bestLevel = Math.max(1, Math.min(100, Math.round(Math.max(meta.bestLevel, levelInfo.level))));
     const displayName = clampString(user.displayName, 'Bunny Explorer', 60);
     const accountHandle = maskEmailHandle(user.email);
     const photoURL = clampString(user.photoURL, '', 1000);
@@ -1170,7 +1193,7 @@ export async function syncLeaderboardMilestone(
       photoURL,
       isPublic: true,
       score: bestScore,
-      level: Math.max(1, Math.min(100, Math.round(levelInfo.level))),
+      level: bestLevel,
       levelTitle: clampString(levelInfo.title, 'Meadow Hopper', 40),
       totalClovers: Math.max(0, Math.round(save.clovers || 0)),
       questsCompleted: save.completedQuests.length,
@@ -1191,6 +1214,7 @@ export async function syncLeaderboardMilestone(
       exists: true,
       hasCreatedAt: true,
       bestScore,
+      bestLevel,
     });
 
     // Update cached leaderboard entry in memory immediately so UI stays fresh with 0 reads
@@ -1201,7 +1225,7 @@ export async function syncLeaderboardMilestone(
         accountHandle,
         photoURL,
         score: bestScore,
-        level: Math.max(1, Math.min(100, Math.round(levelInfo.level))),
+        level: bestLevel,
         levelTitle: clampString(levelInfo.title, 'Meadow Hopper', 40),
         totalClovers: Math.max(0, Math.round(save.clovers || 0)),
         questsCompleted: save.completedQuests.length,

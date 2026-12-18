@@ -1152,6 +1152,20 @@ export function getTitleForLevel(level: number, rescuedBabiesCount = 0): string 
   return baseTitle;
 }
 
+export function getMinXpForLevel(targetLevel: number): number {
+  const clamped = Math.max(1, Math.min(MAX_PLAYER_LEVEL, Math.round(targetLevel)));
+  let total = 0;
+  for (let lvl = 1; lvl < clamped; lvl += 1) {
+    if (lvl <= 50) {
+      total += 60 + (lvl - 1) * 35;
+    } else {
+      const over = lvl - 50;
+      total += 1775 + over * 225 + Math.round(over * over * 9.5);
+    }
+  }
+  return total;
+}
+
 export function getLevelInfo(totalXp: number, rescuedBabiesCount = 0): LevelInfo {
   let level = 1;
   let remaining = Math.max(0, totalXp);
