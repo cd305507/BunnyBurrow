@@ -21,20 +21,6 @@ import {
 import { buildWorldEnvironment } from './environment';
 import { createFarmMiniGameSystem } from './farmMiniGames';
 import {
-  COURSE_MUSHROOMS,
-  MUSHROOM_COURSE_ID,
-  MUSHROOM_COURSE_START_POS,
-  createMushroomCourseSystem,
-} from './mushroomCourse';
-import {
-  CAR_UPGRADE_TIERS,
-  MAX_CAR_UPGRADE_LEVEL,
-  MECHANIC_SHOP_POS,
-  THEMED_CAR_MAP,
-  createThemedCarsAndGarageSystem,
-  getCarStatsForLevel,
-} from './themedCars';
-import {
   GARDEN_CENTER,
   SEED_STALL_POS,
   countReadyGardenPatches,
@@ -61,9 +47,17 @@ import {
   clearSaveData,
   createOrderBoardChoices,
   createOrderForIndex,
+  normalizeCarUpgrades,
   normalizeSaveData,
   saveGameData,
 } from './storage';
+import {
+  CAR_UPGRADE_TIERS,
+  MAX_CAR_UPGRADE_LEVEL,
+  MECHANIC_DRIVEWAY_POS,
+  THEMED_CAR_MAP,
+  createThemedCarsAndGarageSystem,
+} from './themedCars';
 import { detectDeviceInfo } from './device';
 import { createBoatsSystem } from './boats';
 import { createRiverWorldSystem } from './riverWorld';
@@ -145,22 +139,20 @@ import {
   getLevelInfo,
 } from './types';
 import {
-  BuildingActivityKind,
   MAX_PROJECT_LEVEL,
   PROJECTS_STAND_POS,
   VILLAGE_PROJECTS,
   createVillageProjectsSystem,
   getBuiltProjectColliders,
   getBuiltProjectDeckHeight,
-  getProjectActivityForLevel,
   getProjectUpgradeCost,
 } from './villageProjects';
 import {
   APPLE_ORCHARD_TREES,
-  ARCADE_BOOTH_LOCATIONS,
   BABY_BUNNIES,
   BRIDGE_X,
   BRIDGE_Z,
+  BRIGADE_POST_POS,
   BUILDINGS,
   CELEBRATION_CAKE_POS,
   FARM_ANIMALS,
@@ -170,6 +162,9 @@ import {
   FARM_TRACTOR_POS,
   HOLLOW_LOG,
   HOP_ROCKS,
+  HOP_RUN_BOOTH_POS,
+  HARE_VESTER_BOOTH_POS,
+  ROOT_LOOT_ARCH_POS,
   HOUSE_DOORS,
   HouseDoorDef,
   LAND_CHESTS,
@@ -269,6 +264,8 @@ export interface BunnyburrowEngine {
   buildVillageProject: (projectId: VillageProjectId) => boolean;
   upgradeVillageProject: (projectId: VillageProjectId) => boolean;
   portalFlyToProject: (projectId: VillageProjectId) => void;
+  upgradeCar: (carId: ThemedCarId) => { ok: boolean; reason?: string; newLevel?: number };
+  summonCarToGarage: (carId: ThemedCarId) => void;
   plantGardenSeed: (patchId: number, seedId: GardenSeedId) => boolean;
   waterGardenPatch: (patchId: number) => boolean;
   harvestGardenPatch: (patchId: number) => boolean;
@@ -305,9 +302,6 @@ export interface BunnyburrowEngine {
   triggerSqueak: () => void;
   getSeasonalDecorPreference: () => SeasonalDecorPreference;
   setSeasonalDecorPreference: (pref: SeasonalDecorPreference) => SeasonalThemeId;
-  upgradeCar: (carId: ThemedCarId) => { ok: boolean; reason?: string; newLevel?: number };
-  summonCarToGarage: (carId: ThemedCarId) => void;
-  startMushroomCourse: () => void;
   launchMiniGame: (gameId: string) => void;
   dispose: () => void;
 }
@@ -320,7 +314,6 @@ const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _boatSeatPos = new THREE.Vector3();
 const _rodTipPos = new THREE.Vector3();
-const _mushTarget = new THREE.Vector3();
 
 function normalizeAngle(angle: number): number {
   let diff = angle;
@@ -359,6 +352,22 @@ export function mountBunnyburrowEngine(
   const isDesktopOrTablet = !deviceMeta.isSmallScreen;
   const isTouchPlayer = deviceMeta.isTouchDevice;
   let saveState: SaveData = normalizeSaveData(structuredClone(initialSave));
+  let exploredCellSet = new Set<string>(saveState.exploredCells);
+  let lastExploredCellX = Number.NaN;
+  let lastExploredCellZ = Number.NaN;
+  const recordExploredCell = (x: number, z: number) => {
+    const cx = Math.round(x / 10);
+    const cz = Math.round(z / 10);
+    if (cx === lastExploredCellX && cz === lastExploredCellZ) return;
+    lastExploredCellX = cx;
+    lastExploredCellZ = cz;
+    const cellKey = `${cx},${cz}`;
+    if (!exploredCellSet.has(cellKey)) {
+      exploredCellSet.add(cellKey);
+      saveState.exploredCells.push(cellKey);
+    }
+  };
+  const sharedKeepOutZones: BabyKeepOutZone[] = [];
   bunnyAudio.updateSettings(saveState.settings);
 
   // ---------------------------------------------------------------------------
@@ -413,10 +422,10 @@ export function mountBunnyburrowEngine(
   const shadowRes = isTouchPlayer ? 1024 : 1536;
   sunLight.shadow.mapSize.width = shadowRes;
   sunLight.shadow.mapSize.height = shadowRes;
-  sunLight.shadow.radius = 2.2;
+  sunLight.shadow.radius = 1.65;
   sunLight.shadow.camera.near = 5;
-  sunLight.shadow.camera.far = 135;
-  const shadowSpan = 30;
+  sunLight.shadow.camera.far = 128;
+  const shadowSpan = 26;
   sunLight.shadow.camera.left = -shadowSpan;
   sunLight.shadow.camera.right = shadowSpan;
   sunLight.shadow.camera.top = shadowSpan;
@@ -478,12 +487,6 @@ export function mountBunnyburrowEngine(
   const coursesAndCorn = createCoursesAndCornSystem();
   scene.add(coursesAndCorn.group);
 
-  const mushroomCourse = createMushroomCourseSystem();
-  scene.add(mushroomCourse.group);
-
-  const themedCars = createThemedCarsAndGarageSystem(saveState.carUpgrades);
-  scene.add(themedCars.group);
-
   const costumeBubbles = createCostumeBubbleSystem(new Set(saveState.unlockedCostumes));
   scene.add(costumeBubbles.group);
 
@@ -517,6 +520,10 @@ export function mountBunnyburrowEngine(
   fishingVisuals.setRodStyle(saveState.fishing.equippedRod);
   fishingVisuals.syncFreeRodStands(saveState.fishing.hasRod);
   scene.add(fishingVisuals.group);
+
+  saveState.carUpgrades = normalizeCarUpgrades(saveState.carUpgrades);
+  const themedCars = createThemedCarsAndGarageSystem(saveState.carUpgrades);
+  scene.add(themedCars.group);
 
   // ---------------------------------------------------------------------------
   // Fishing Gameplay Runtime (Fortnite-inspired cast, nibbles, bite & tension)
@@ -1255,7 +1262,6 @@ export function mountBunnyburrowEngine(
   let activeMount:
     | { kind: 'tractor' }
     | { kind: 'horse'; horseId: string; name: string }
-    | { kind: 'car'; carId: ThemedCarId; name: string }
     | null = null;
 
   // Periodic Treasure Chest Restocking (every 12 minutes, stored in localStorage to avoid Firestore overhead)
@@ -1310,10 +1316,10 @@ export function mountBunnyburrowEngine(
 
   const getSurfaceAt = (x: number, y: number, z: number): 'grass' | 'wood' | 'water' | 'leaves' => {
     if (currentInterior) return 'wood';
-    // Bridges (widened to comfortably fit themed cars & tractors)
+    // Bridges
     if (
-      (Math.abs(z - BRIDGE_Z) < 3.55 && Math.abs(x - BRIDGE_X) < 6.4) ||
-      (Math.abs(z - NORTH_BRIDGE_Z) < 3.55 && Math.abs(x - NORTH_BRIDGE_X) < 6.4)
+      (Math.abs(z - BRIDGE_Z) < 2.25 && Math.abs(x - BRIDGE_X) < 5.7) ||
+      (Math.abs(z - NORTH_BRIDGE_Z) < 2.25 && Math.abs(x - NORTH_BRIDGE_X) < 5.7)
     ) {
       return 'wood';
     }
@@ -2582,31 +2588,6 @@ export function mountBunnyburrowEngine(
     dt = 0.016,
     snapSpring = false,
   ) => {
-    if (portalFlight) {
-      const p = Math.min(1, portalFlight.t / portalFlight.duration);
-      const dx = portalFlight.endX - portalFlight.startX;
-      const dz = portalFlight.endZ - portalFlight.startZ;
-      const dist = Math.max(1, Math.hypot(dx, dz));
-      const dirX = dx / dist;
-      const dirZ = dz / dist;
-      const sideX = -dirZ;
-      const sideZ = dirX;
-      const sweep = Math.sin(p * Math.PI) * 4.8;
-      // Sweeping aerial chase camera slightly above & behind the flying bunny, smoothly framing the upgraded building!
-      outPos.set(
-        playerPos.x - dirX * 9.5 + sideX * sweep,
-        playerPos.y + 4.4 + Math.sin(p * Math.PI) * 2.5,
-        playerPos.z - dirZ * 9.5 + sideZ * sweep,
-      );
-      const lookBlend = THREE.MathUtils.smoothstep(p, 0.25, 0.95);
-      outTarget.set(
-        THREE.MathUtils.lerp(playerPos.x + dirX * 4.0, portalFlight.projX, lookBlend),
-        THREE.MathUtils.lerp(playerPos.y + 0.8, portalFlight.projY + 2.4, lookBlend),
-        THREE.MathUtils.lerp(playerPos.z + dirZ * 4.0, portalFlight.projZ, lookBlend),
-      );
-      return;
-    }
-
     const boatHud = boatsSystem.getHudState();
     const boatPullback = boatHud ? 2.1 + Math.min(2.6, boatHud.speedKmh * 0.055) : 0;
 
@@ -2806,6 +2787,10 @@ export function mountBunnyburrowEngine(
       // Pass playerPos.y so being in the river underneath a bridge NEVER yanks the camera up onto the bridge deck!
       const actorSampleY = playerPos.y;
       let minCamY = getWalkableHeight(outPos.x, outPos.z, actorSampleY) + 0.65;
+      // Never allow the camera to dip below the DoubleSide water surface when boating or swimming
+      if (boatHud || actorSampleY <= RIVER_WATER_Y + 1.2) {
+        minCamY = Math.max(minCamY, RIVER_WATER_Y + (boatHud ? 0.95 : 0.62));
+      }
       for (let step = 1; step <= 4; step++) {
         const f = step / 4;
         const sx = THREE.MathUtils.lerp(outTarget.x, outPos.x, f);
@@ -2825,6 +2810,15 @@ export function mountBunnyburrowEngine(
         if (outPos.y > cappedY) {
           outPos.y = THREE.MathUtils.lerp(outPos.y, cappedY, bridgeCamBlend);
         }
+      }
+      if (boatHud && outPos.y < RIVER_WATER_Y + 0.92) {
+        outPos.y = RIVER_WATER_Y + 0.92;
+      }
+      if (!Number.isFinite(outTarget.x) || !Number.isFinite(outTarget.y) || !Number.isFinite(outTarget.z)) {
+        outTarget.set(0, 1.4, 0);
+      }
+      if (!Number.isFinite(outPos.x) || !Number.isFinite(outPos.y) || !Number.isFinite(outPos.z)) {
+        outPos.set(outTarget.x, Math.max(RIVER_WATER_Y + 3.2, outTarget.y + 2.5), outTarget.z + 7.5);
       }
     }
   };
@@ -4377,226 +4371,8 @@ export function mountBunnyburrowEngine(
     pushHudSnapshot(false);
   };
 
-  let activeBuildingActivity: {
-    projectId: VillageProjectId;
-    kind: BuildingActivityKind;
-    activityName: string;
-    t: number;
-    duration: number;
-    baseX: number;
-    baseY: number;
-    baseZ: number;
-    exitX: number;
-    exitZ: number;
-    sparkleAccum: number;
-  } | null = null;
-  const projectActivityCounter = new Map<VillageProjectId, number>();
-
-  // 3D Magic Portal Rings & Aerial Fly-In State (spawned after upgrading a building!)
-  let portalFlight: {
-    projectId: VillageProjectId;
-    t: number;
-    duration: number;
-    startX: number;
-    startY: number;
-    startZ: number;
-    endX: number;
-    endY: number;
-    endZ: number;
-    projX: number;
-    projY: number;
-    projZ: number;
-    arcHeight: number;
-    sparkleAccum: number;
-  } | null = null;
-  let portalRingFadeTimer = 0;
-
-  const portalRingGeo = new THREE.TorusGeometry(1.55, 0.14, 12, 32);
-  const portalInnerGeo = new THREE.CircleGeometry(1.42, 28);
-  const portalAuraGeo = new THREE.TorusGeometry(1.88, 0.06, 8, 32);
-  const portalRingMat = new THREE.MeshStandardMaterial({
-    color: 0xffd54a,
-    emissive: 0x38e8ff,
-    emissiveIntensity: 0.75,
-    roughness: 0.2,
-    metalness: 0.6,
-    transparent: true,
-    opacity: 0.96,
-  });
-  const portalInnerMat = new THREE.MeshBasicMaterial({
-    color: 0x62f4ff,
-    transparent: true,
-    opacity: 0.45,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const portalAuraMat = new THREE.MeshBasicMaterial({
-    color: 0xff7ae2,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-  });
-  const buildPortalMesh = (): THREE.Group => {
-    const pg = new THREE.Group();
-    const outer = new THREE.Mesh(portalRingGeo, portalRingMat);
-    const inner = new THREE.Mesh(portalInnerGeo, portalInnerMat);
-    const aura = new THREE.Mesh(portalAuraGeo, portalAuraMat);
-    pg.add(outer, inner, aura);
-    pg.visible = false;
-    return pg;
-  };
-  const portalOriginRing = buildPortalMesh();
-  const portalDestRing = buildPortalMesh();
-  scene.add(portalOriginRing, portalDestRing);
-
-  const getSafeProjectLandingPos = (proj: (typeof VILLAGE_PROJECTS)[number]): { x: number; z: number; faceYaw: number } => {
-    if (proj.id === 'burrow_makeover') {
-      return { x: 0, z: 22.0, faceYaw: 0 };
-    }
-    if (proj.id === 'wishing_fountain') {
-      return { x: 0, z: -2.6, faceYaw: Math.PI };
-    }
-    if (proj.id === 'lantern_promenade') {
-      return { x: 0, z: 18.8, faceYaw: Math.PI };
-    }
-    if (proj.id === 'riverside_gazebo') {
-      return { x: proj.x - 5.2, z: proj.z + 2.6, faceYaw: Math.atan2(5.2, -2.6) };
-    }
-    // Default: scenic spot 5.4m in front (+Z) facing directly toward the building
-    const lx = proj.x;
-    const lz = proj.z + 5.4;
-    return { x: lx, z: lz, faceYaw: Math.atan2(proj.x - lx, proj.z - lz) };
-  };
-
-  const startBuildingActivity = (
-    proj: (typeof VILLAGE_PROJECTS)[number],
-    lvl: number,
-  ): { activityName: string; activityKind: BuildingActivityKind } => {
-    const count = projectActivityCounter.get(proj.id) ?? 0;
-    projectActivityCounter.set(proj.id, count + 1);
-
-    // Show the latest level's signature activity first; on repeat taps playfully cycle unlocked levels too!
-    let chosenLvl = lvl;
-    if (count > 0) {
-      if (proj.id === 'bunny_playground' && lvl === 1) {
-        chosenLvl = count % 2 === 1 ? 2 : 1; // Alternate slide & swing even at Lv.1!
-      } else if (lvl > 1) {
-        const recentWindow = Math.min(lvl, 5);
-        chosenLvl = Math.max(1, lvl - (count % recentWindow));
-      }
-    }
-    const act = getProjectActivityForLevel(proj, chosenLvl);
-
-    if (!currentInterior) {
-      if (boatsSystem.getActiveBoat()) {
-        boatsSystem.exitBoat();
-        bunny.setWearingLifeVest(false);
-      }
-      if (activeMount) {
-        dismountActiveMount(true);
-      }
-      const land = getSafeProjectLandingPos(proj);
-      const dur =
-        act.activityKind === 'slide'
-          ? 2.8
-          : act.activityKind === 'ufo_float' || act.activityKind === 'carousel'
-            ? 3.7
-            : 3.3;
-      activeBuildingActivity = {
-        projectId: proj.id,
-        kind: act.activityKind,
-        activityName: act.activityName,
-        t: 0,
-        duration: dur,
-        baseX: proj.x,
-        baseY: getTerrainHeight(proj.x, proj.z),
-        baseZ: proj.z,
-        exitX: land.x,
-        exitZ: land.z,
-        sparkleAccum: 0,
-      };
-    }
-    return act;
-  };
-
-  const startPortalFlyToProject = (projectId: VillageProjectId) => {
-    const def = VILLAGE_PROJECTS.find((p) => p.id === projectId);
-    if (!def) return;
-    bunnyAudio.unlock();
-    if (currentInterior) {
-      performExitHouse();
-    }
-    if (boatsSystem.getActiveBoat()) {
-      boatsSystem.exitBoat();
-      bunny.setWearingLifeVest(false);
-    }
-    if (activeMount) {
-      dismountActiveMount(true);
-    }
-    if (fishingRuntime.active) {
-      exitFishingMode();
-    }
-    activeBuildingActivity = null;
-    activeTrialRuntime = null;
-    worldEnv.setActiveTrial(null, 0);
-    farmMiniGames.cancel();
-    coursesAndCorn.cancelCourse();
-
-    const land = getSafeProjectLandingPos(def);
-    const startX = playerPos.x;
-    const startY = playerPos.y;
-    const startZ = playerPos.z;
-    const endY = getWalkableHeight(land.x, land.z);
-    const projY = getTerrainHeight(def.x, def.z);
-    const horizDist = Math.hypot(land.x - startX, land.z - startZ);
-    const duration = THREE.MathUtils.clamp(1.9 + horizDist * 0.015, 2.2, 3.6);
-    const arcHeight = THREE.MathUtils.clamp(9.5 + horizDist * 0.14, 11, 28);
-
-    const travelYaw = horizDist > 0.2 ? Math.atan2(land.x - startX, land.z - startZ) : land.faceYaw;
-    portalOriginRing.position.set(
-      startX + Math.sin(travelYaw) * 1.4,
-      startY + 1.65,
-      startZ + Math.cos(travelYaw) * 1.4,
-    );
-    portalOriginRing.rotation.set(0, travelYaw, 0);
-    portalOriginRing.scale.setScalar(1);
-    portalOriginRing.visible = true;
-
-    portalDestRing.position.set(land.x, endY + 1.65, land.z);
-    portalDestRing.rotation.set(0, land.faceYaw, 0);
-    portalDestRing.scale.setScalar(1);
-    portalDestRing.visible = true;
-
-    portalRingMat.opacity = 0.96;
-    portalInnerMat.opacity = 0.45;
-    portalAuraMat.opacity = 0.72;
-    portalRingFadeTimer = 0;
-
-    portalFlight = {
-      projectId,
-      t: 0,
-      duration,
-      startX,
-      startY,
-      startZ,
-      endX: land.x,
-      endY,
-      endZ: land.z,
-      projX: def.x,
-      projY,
-      projZ: def.z,
-      arcHeight,
-      sparkleAccum: 0,
-    };
-
-    bunnyAudio.playCrystalChime();
-    collectibles.spawnEffectBurst(startX, startY + 1.2, startZ, 'golden_carrot', 18);
-    emitToast({
-      kind: 'golden',
-      title: `Portal Opened to ${def.name}!`,
-      subtitle: 'Flying across Cloverfield Valley to check out your new build!',
-    });
-  };
+  let playgroundRide: { mode: 'slide' | 'swing'; t: number; duration: number; baseX: number; baseY: number; baseZ: number } | null = null;
+  let playgroundRideCounter = 0;
 
   const interactBuiltProject = (proj: (typeof VILLAGE_PROJECTS)[number]) => {
     const cdKey = `proj_${proj.id}`;
@@ -4609,41 +4385,53 @@ export function mountBunnyburrowEngine(
       getTerrainHeight(proj.x, proj.z) + 1.6,
       proj.z,
       'golden_carrot',
-      Math.min(36, 14 + lvl * 2),
+      14 + lvl * 2,
     );
-    const chosenAct = startBuildingActivity(proj, lvl);
+    // Actually animate the player's 3D bunny using the Baby Bunny Playground slide & swing set!
+    if (proj.id === 'bunny_playground' && !currentInterior && !boatsSystem.getActiveBoat()) {
+      const mode: 'slide' | 'swing' = playgroundRideCounter % 2 === 0 ? 'slide' : 'swing';
+      playgroundRideCounter += 1;
+      playgroundRide = {
+        mode,
+        t: 0,
+        duration: mode === 'slide' ? 2.6 : 3.2,
+        baseX: proj.x,
+        baseY: getTerrainHeight(proj.x, proj.z),
+        baseZ: proj.z,
+      };
+    }
     const tierUpg = proj.levelUpgrades.find((u) => u.level === lvl);
     const rideMsg =
       tierUpg?.interactBonusMsg ??
-      (proj.id === 'bunny_playground' && chosenAct.activityKind === 'swing'
+      (proj.id === 'bunny_playground' && playgroundRide?.mode === 'swing'
         ? 'Wheee! Your bunny swung high on the playground swing!'
         : proj.interactMessage);
     if (rem <= 0) {
       activityCooldowns.set(cdKey, 24);
       const bonusXp = 16 + lvl * 8;
       const bonusScore = 40 + lvl * 22;
-      speedBuffTimer = Math.max(speedBuffTimer, 18 + Math.min(45, lvl * 3));
+      speedBuffTimer = Math.max(speedBuffTimer, 18 + lvl * 5);
       if (proj.id === 'orchard_cider_press') {
         saveState.apples += 1 + Math.floor(lvl / 2);
       }
       if (lvl >= 4) {
-        saveState.carrots += 3 + Math.floor(lvl / 2);
+        saveState.carrots += lvl >= 5 ? 5 : 3;
       }
       if (lvl >= 5) {
-        saveState.clovers += 1 + Math.floor((lvl - 5) / 5);
+        saveState.clovers += 1;
       }
       awardScore(bonusScore);
       awardXp(bonusXp, true);
       emitToast({
         kind: lvl >= 5 ? 'golden' : 'quest',
-        title: `${proj.name} Lv.${lvl} · ${chosenAct.activityName}`,
-        subtitle: `${rideMsg} (+${bonusXp} XP · Sprint Boost!)`,
+        title: `${proj.name} (Lv.${lvl}${tierUpg ? ` · ${tierUpg.title}` : ''})`,
+        subtitle: `${rideMsg} (+${bonusXp} XP${lvl >= 5 ? ' · +5 Carrots · +1 Clover' : lvl >= 4 ? ' · +3 Carrots' : ''} · Sprint Boost!)`,
       });
       persistProgress(false);
     } else {
       emitToast({
         kind: 'info',
-        title: `${proj.name} Lv.${lvl} · ${chosenAct.activityName}`,
+        title: `${proj.name} (Lv.${lvl})`,
         subtitle: `${rideMsg} (Bonus ready in ${Math.ceil(rem)}s)`,
       });
     }
@@ -4652,8 +4440,8 @@ export function mountBunnyburrowEngine(
 
   const isMountOnBridge = (x: number, z: number): boolean => {
     if (
-      (Math.abs(z - BRIDGE_Z) < 3.85 && Math.abs(x - BRIDGE_X) < 7.8) ||
-      (Math.abs(z - NORTH_BRIDGE_Z) < 3.85 && Math.abs(x - NORTH_BRIDGE_X) < 7.8)
+      (Math.abs(z - BRIDGE_Z) < 2.8 && Math.abs(x - BRIDGE_X) < 7.2) ||
+      (Math.abs(z - NORTH_BRIDGE_Z) < 2.8 && Math.abs(x - NORTH_BRIDGE_X) < 7.2)
     ) {
       return true;
     }
@@ -4665,7 +4453,7 @@ export function mountBunnyburrowEngine(
       const s = Math.sin(rb.yaw);
       const lx = dx * c - dz * s;
       const lz = dx * s + dz * c;
-      if (Math.abs(lx) <= rb.span + 2.9 && Math.abs(lz) <= rb.halfWidth + 0.85) {
+      if (Math.abs(lx) <= rb.span + 2.8 && Math.abs(lz) <= rb.halfWidth + 0.65) {
         return true;
       }
     }
@@ -4792,73 +4580,6 @@ export function mountBunnyburrowEngine(
     pushHudSnapshot(false);
   };
 
-  const mountCar = (carId: ThemedCarId) => {
-    if (currentInterior || boatsSystem.getActiveBoat()) return;
-    const car = themedCars.cars.get(carId);
-    const def = THEMED_CAR_MAP[carId];
-    if (!car || !def) return;
-    if (fishingRuntime.active) exitFishingMode();
-    if (mushroomCourse.isActive()) mushroomCourse.cancelCourse();
-    activeMount = { kind: 'car', carId, name: def.name };
-    car.speed = 0;
-    car.steer = 0;
-    car.honkTimer = 0.75;
-    car.hopOffset = 0;
-    car.hopVel = 3.2;
-    const bridgeOverrideY = isMountOnBridge(car.x, car.z) ? undefined : car.y;
-    car.y = getGroundY(car.x, car.z, bridgeOverrideY);
-    themedCars.setCarTransform(carId, car.x, car.y, car.z, car.yaw, 0, 0, true, false, 0.75, 0, 0.016);
-    bunnyAudio.playBell();
-    bunnyAudio.playHop(true);
-    const lv = saveState.carUpgrades[carId] ?? 1;
-    emitToast({
-      kind: 'quest',
-      title: `Driving ${def.name} (Lv. ${lv})!`,
-      subtitle: 'WASD / Stick to cruise · Shift for Turbo · Space to Honk & Hop · E to Exit',
-    });
-    pushHudSnapshot(false);
-  };
-
-  const startMushroomCourseInternal = () => {
-    if (currentInterior) return;
-    if (boatsSystem.getActiveBoat()) {
-      boatsSystem.exitBoat();
-      bunny.setWearingLifeVest(false);
-    }
-    if (activeMount) {
-      dismountActiveMount(true);
-    }
-    if (fishingRuntime.active) exitFishingMode();
-    if (activeTrialRuntime) {
-      activeTrialRuntime = null;
-      worldEnv.setActiveTrial(null, 0);
-    }
-    farmMiniGames.cancel();
-    coursesAndCorn.cancelCourse();
-    const first = COURSE_MUSHROOMS[0];
-    const startYaw = Math.atan2(first.x - MUSHROOM_COURSE_START_POS.x, first.z - MUSHROOM_COURSE_START_POS.z);
-    playerPos.set(
-      MUSHROOM_COURSE_START_POS.x,
-      getGroundY(MUSHROOM_COURSE_START_POS.x, MUSHROOM_COURSE_START_POS.z),
-      MUSHROOM_COURSE_START_POS.z,
-    );
-    playerYaw = startYaw;
-    targetCameraYaw = startYaw + Math.PI;
-    cameraYaw = startYaw + Math.PI;
-    verticalVel = 0;
-    isGrounded = true;
-    isSwimming = false;
-    mushroomCourse.startCourse();
-    bunnyAudio.playBell();
-    bunnyAudio.playMushroomBounce();
-    emitToast({
-      kind: 'trial',
-      title: 'Toadstool Hop Started!',
-      subtitle: 'Bounce from giant mushroom to mushroom through all 9 glowing caps!',
-    });
-    pushHudSnapshot(false);
-  };
-
   const dismountActiveMount = (silent = false) => {
     if (!activeMount) return;
     const prev = activeMount;
@@ -4880,21 +4601,6 @@ export function mountBunnyburrowEngine(
       const sideX = tractorState.x + Math.cos(tractorState.yaw) * 2.55;
       const sideZ = tractorState.z - Math.sin(tractorState.yaw) * 2.55;
       playerPos.set(sideX, getGroundY(sideX, sideZ), sideZ);
-    } else if (prev.kind === 'car') {
-      const car = themedCars.cars.get(prev.carId);
-      if (car) {
-        car.speed = 0;
-        car.steer = 0;
-        car.isBoosting = false;
-        car.hopOffset = 0;
-        car.hopVel = 0;
-        const bridgeOverrideY = isMountOnBridge(car.x, car.z) ? undefined : car.y;
-        car.y = getGroundY(car.x, car.z, bridgeOverrideY);
-        themedCars.setCarTransform(prev.carId, car.x, car.y, car.z, car.yaw, 0, 0, false, false, 0, 0, 0.016);
-        const sideX = car.x + Math.cos(car.yaw) * 2.25;
-        const sideZ = car.z - Math.sin(car.yaw) * 2.25;
-        playerPos.set(sideX, getGroundY(sideX, sideZ), sideZ);
-      }
     } else {
       const horse = horseStates.get(prev.horseId);
       if (horse) {
@@ -5031,26 +4737,19 @@ export function mountBunnyburrowEngine(
       return null;
     }
 
-    // Active Tractor, Themed Car, or Horse mount overrides walking interactions with clean Hop Off / Dismount
+    // Active Tractor or Horse mount overrides walking interactions with clean Hop Off / Dismount
     if (activeMount) {
       const isTractor = activeMount.kind === 'tractor';
-      const isCar = activeMount.kind === 'car';
       const mountLabel = activeMount.kind === 'tractor' ? 'Red Farm Tractor' : activeMount.name;
       return {
         info: {
           id: 'mount_exit',
           kind: 'mount_exit',
-          label: isCar
-            ? `Park & Exit ${mountLabel}`
-            : isTractor
-              ? `Hop off ${mountLabel}`
-              : `Dismount ${mountLabel}`,
-          actionShort: isCar ? 'Exit Car' : isTractor ? 'Hop Off' : 'Dismount',
-          description: isCar
-            ? 'WASD/Stick to drive · Shift Turbo · Space Honk & Hop · E to exit'
-            : isTractor
-              ? 'WASD/Stick to drive · Space to Honk · E to hop off'
-              : 'WASD/Stick to gallop · Space to Jump · E to dismount',
+          label: isTractor ? `Hop off ${mountLabel}` : `Dismount ${mountLabel}`,
+          actionShort: isTractor ? 'Hop Off' : 'Dismount',
+          description: isTractor
+            ? 'WASD/Stick to drive · Space to Honk · E to hop off'
+            : 'WASD/Stick to gallop · Space to Jump · E to dismount',
           canAct: true,
         },
         execute: () => dismountActiveMount(),
@@ -5173,6 +4872,28 @@ export function mountBunnyburrowEngine(
           }
           if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
           callbacks.onShortcut('tackle_shop');
+        },
+      });
+    }
+
+    const dGarage = Math.hypot(
+      playerPos.x - themedCars.garagePos.x,
+      playerPos.z - themedCars.garagePos.z,
+    );
+    if (dGarage <= 6.2) {
+      addCandidate(dGarage, 1.05, {
+        info: {
+          id: 'mechanic_shop',
+          kind: 'mechanic_shop',
+          label: 'Wrench & Whiskers Garage',
+          actionShort: 'Car Upgrades',
+          description: 'Upgrade all 6 themed Bunnyburrow cars or summon a ride to the driveway',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('mechanic_shop');
         },
       });
     }
@@ -5319,36 +5040,32 @@ export function mountBunnyburrowEngine(
 
     const dWell = Math.hypot(playerPos.x - 0, playerPos.z - -7);
     if (saveState.builtProjects.includes('wishing_fountain') && dWell <= 3.7) {
-      const wellLvl = Math.max(1, saveState.projectLevels?.wishing_fountain ?? 1);
-      const wellDef = VILLAGE_PROJECTS.find((p) => p.id === 'wishing_fountain');
-      const wellAct = wellDef ? getProjectActivityForLevel(wellDef, wellLvl) : null;
       addCandidate(dWell, 0.8, {
         info: {
           id: 'wishing_well',
           kind: 'wishing_well',
           label:
             wishingWellCooldown <= 0
-              ? `${wellAct?.activityName ?? 'Toss a Wish'} · Starlight Well Lv.${wellLvl}`
-              : `${wellAct?.activityName ?? 'Starlight Well'} (bonus in ${Math.ceil(wishingWellCooldown)}s)`,
-          actionShort: wellAct?.activityName ?? 'Make a Wish',
+              ? 'Toss a Wish into Starlight Well (+45 XP & Sprint!)'
+              : `Starlight Wishing Well (ready in ${Math.ceil(wishingWellCooldown)}s)`,
+          actionShort: 'Make a Wish',
           description: 'Upgraded Starlight Wishing Fountain',
-          canAct: true,
+          canAct: wishingWellCooldown <= 0,
         },
         execute: () => {
           bunny.triggerActionAnim('wish');
+          const wellLvl = Math.max(1, saveState.projectLevels?.wishing_fountain ?? 1);
+          const wellDef = VILLAGE_PROJECTS.find((p) => p.id === 'wishing_fountain');
           const wellTier = wellDef?.levelUpgrades.find((u) => u.level === wellLvl);
-          if (wellDef) {
-            startBuildingActivity(wellDef, wellLvl);
-          }
           if (wishingWellCooldown <= 0) {
             wishingWellCooldown = 35;
-            const boostSec = 26 + Math.min(45, wellLvl * 3);
+            const boostSec = 26 + wellLvl * 5;
             const wishXp = 35 + wellLvl * 10;
             const wishScore = 75 + wellLvl * 20;
             speedBuffTimer = Math.max(speedBuffTimer, boostSec);
-            if (wellLvl >= 4) saveState.carrots += 3 + Math.floor(wellLvl / 2);
+            if (wellLvl >= 4) saveState.carrots += wellLvl >= 5 ? 5 : 3;
             bunnyAudio.playCrystalChime();
-            collectibles.spawnEffectBurst(0, getTerrainHeight(0, -7) + 1.6, -7, 'golden_carrot', Math.min(36, 18 + wellLvl * 2));
+            collectibles.spawnEffectBurst(0, getTerrainHeight(0, -7) + 1.6, -7, 'golden_carrot', 18 + wellLvl * 2);
             awardScore(wishScore);
             awardXp(wishXp, true);
             emitToast({
@@ -5362,7 +5079,7 @@ export function mountBunnyburrowEngine(
             emitToast({
               kind: 'info',
               title: `Starlight Wishing Well (Lv.${wellLvl})`,
-              subtitle: `${wellTier?.interactBonusMsg ?? 'The waters sparkle softly!'} (Bonus ready in ${Math.ceil(wishingWellCooldown)}s)`,
+              subtitle: `The waters sparkle softly! Next wish ready in ${Math.ceil(wishingWellCooldown)}s.`,
             });
           }
           pushHudSnapshot(false);
@@ -5370,113 +5087,119 @@ export function mountBunnyburrowEngine(
       });
     }
 
-    // All other built Village Projects (including Grand Burrow Makeover front lawn!) are directly interactive!
+    // All other built Village Projects are directly interactive when you visit them!
     for (const proj of VILLAGE_PROJECTS) {
-      if (proj.id === 'wishing_fountain') continue;
+      if (proj.id === 'wishing_fountain' || proj.id === 'burrow_makeover') continue;
       if (!saveState.builtProjects.includes(proj.id)) continue;
-      // Place Burrow Makeover activity spot slightly forward on the red-carpet lawn so it never crowds the Home Burrow door!
-      const spotX = proj.x;
-      const spotZ = proj.id === 'burrow_makeover' ? 23.8 : proj.z;
-      const d = Math.hypot(playerPos.x - spotX, playerPos.z - spotZ);
-      const triggerR = proj.id === 'burrow_makeover' ? 3.2 : 4.5;
-      if (d <= triggerR) {
+      const d = Math.hypot(playerPos.x - proj.x, playerPos.z - proj.z);
+      if (d <= 4.3) {
         const rem = activityCooldowns.get(`proj_${proj.id}`) ?? 0;
         const lvl = Math.max(1, saveState.projectLevels?.[proj.id] ?? 1);
-        const act = getProjectActivityForLevel(proj, lvl);
-        addCandidate(d, proj.id === 'burrow_makeover' ? 0.35 : 0.6, {
+        addCandidate(d, 0.6, {
           info: {
             id: `proj_${proj.id}`,
             kind: 'village_project',
             label:
               rem > 0
-                ? `${act.activityName} · ${proj.name} Lv.${lvl}`
-                : `${act.activityName} (${proj.name} Lv.${lvl})`,
-            actionShort: act.activityName,
+                ? `${proj.name} Lv ${lvl} (${Math.ceil(rem)}s)`
+                : `${proj.interactLabel} (Lv ${lvl})`,
+            actionShort: proj.interactLabel,
             description: proj.perkLabel,
-            canAct: true,
+            canAct: rem <= 0,
           },
           execute: () => interactBuiltProject(proj),
         });
       }
     }
 
-    // Dual-Location Arcade Booths (every mini-game has 1 Downtown Arcade Row booth + 1 Map-Side activity booth!)
-    for (const booth of ARCADE_BOOTH_LOCATIONS) {
-      const db = Math.hypot(playerPos.x - booth.x, playerPos.z - booth.z);
-      if (db > 4.9) continue;
-      if (booth.game === 'brigade') {
-        const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
-        const squadSize =
-          2 +
-          saveState.rescuedBabies.length +
-          (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
-          sunBonus;
-        addCandidate(db, 0.9, {
-          info: {
-            id: booth.id,
-            kind: 'brigade_post',
-            label: `${booth.label} (Squad: ${squadSize} bunnies)`,
-            actionShort: 'Play Bunny Brigade',
-            description: sunBonus
-              ? 'Lead your herd (+1 Sunflower Garden Bonus!)'
-              : `Lead your herd (+${saveState.rescuedBabies.length} rescued + upgrades!)`,
-            canAct: true,
-          },
-          execute: () => {
-            bunnyAudio.playInteract();
-            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-            callbacks.onShortcut('brigade');
-          },
-        });
-      } else if (booth.game === 'hop_run') {
-        addCandidate(db, 0.85, {
-          info: {
-            id: booth.id,
-            kind: 'hop_run_booth',
-            label: booth.label,
-            actionShort: 'Enter Hop-Run',
-            description: 'Full-screen 3D obstacle-course championship & judges!',
-            canAct: true,
-          },
-          execute: () => {
-            bunnyAudio.playInteract();
-            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-            callbacks.onShortcut('hop_run');
-          },
-        });
-      } else if (booth.game === 'hare_vester') {
-        addCandidate(db, 0.85, {
-          info: {
-            id: booth.id,
-            kind: 'hare_vester_booth',
-            label: booth.label,
-            actionShort: 'Play Hare-vester',
-            description: 'Full-screen corn-harvesting tractor derby & County Fair scale!',
-            canAct: true,
-          },
-          execute: () => {
-            bunnyAudio.playInteract();
-            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-            callbacks.onShortcut('hare_vester');
-          },
-        });
-      } else if (booth.game === 'root_loot') {
-        addCandidate(db, 0.85, {
-          info: {
-            id: booth.id,
-            kind: 'root_loot_arch',
-            label: booth.label,
-            actionShort: 'Play Root & Loot',
-            description: 'Full-screen 2D side-scrolling platformer through Clover Garden!',
-            canAct: true,
-          },
-          execute: () => {
-            bunnyAudio.playInteract();
-            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-            callbacks.onShortcut('root_loot');
-          },
-        });
-      }
+    const dBrigade = Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z);
+    if (dBrigade <= 4.5) {
+      const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
+      const squadSize =
+        2 +
+        saveState.rescuedBabies.length +
+        (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
+        sunBonus;
+      addCandidate(dBrigade, 0.9, {
+        info: {
+          id: 'brigade_post',
+          kind: 'brigade_post',
+          label: `Bunny Brigade Arena (Squad: ${squadSize} bunnies)`,
+          actionShort: 'Play Bunny Brigade',
+          description: sunBonus
+            ? 'Lead your herd (+1 Sunflower Garden Bonus!)'
+            : `Lead your herd (+${saveState.rescuedBabies.length} rescued + upgrades!)`,
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('brigade');
+        },
+      });
+    }
+
+    const dHopRun = Math.hypot(playerPos.x - HOP_RUN_BOOTH_POS.x, playerPos.z - HOP_RUN_BOOTH_POS.z);
+    if (dHopRun <= 4.7) {
+      addCandidate(dHopRun, 0.85, {
+        info: {
+          id: 'hop_run_booth',
+          kind: 'hop_run_booth',
+          label: 'Hop-Run Registration Booth',
+          actionShort: 'Enter Hop-Run',
+          description: 'Full-screen 3D obstacle-course championship & judges!',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('hop_run');
+        },
+      });
+    }
+
+    const dHareVester = Math.hypot(
+      playerPos.x - HARE_VESTER_BOOTH_POS.x,
+      playerPos.z - HARE_VESTER_BOOTH_POS.z,
+    );
+    if (dHareVester <= 5.0) {
+      addCandidate(dHareVester, 0.85, {
+        info: {
+          id: 'hare_vester_booth',
+          kind: 'hare_vester_booth',
+          label: 'Hare-vester Tractor Derby Booth',
+          actionShort: 'Play Hare-vester',
+          description: 'Full-screen corn-harvesting tractor derby & County Fair scale!',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('hare_vester');
+        },
+      });
+    }
+
+    const dRootLoot = Math.hypot(
+      playerPos.x - ROOT_LOOT_ARCH_POS.x,
+      playerPos.z - ROOT_LOOT_ARCH_POS.z,
+    );
+    if (dRootLoot <= 5.0) {
+      addCandidate(dRootLoot, 0.85, {
+        info: {
+          id: 'root_loot_arch',
+          kind: 'root_loot_arch',
+          label: 'Root & Loot Burrow Arch',
+          actionShort: 'Play Root & Loot',
+          description: 'Full-screen 2D side-scrolling platformer through Clover Garden!',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('root_loot');
+        },
+      });
     }
 
     const dOrders = Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z);
@@ -5720,63 +5443,6 @@ export function mountBunnyburrowEngine(
         });
         break;
       }
-    }
-
-    // Downtown Wrench & Whiskers Mechanic Shop (Upgrade & summon themed cars!)
-    const dMechanic = Math.hypot(playerPos.x - MECHANIC_SHOP_POS.x, playerPos.z - MECHANIC_SHOP_POS.z);
-    if (dMechanic <= 6.2) {
-      addCandidate(dMechanic, 1.35, {
-        info: {
-          id: 'mechanic_shop',
-          kind: 'mechanic_shop',
-          label: 'Open Wrench & Whiskers Garage (Upgrade & Summon Cars)',
-          actionShort: 'Mechanic Shop',
-          description: 'Install turbo pipes, spoilers, bunny-ear antennae & summon any ride!',
-          canAct: true,
-        },
-        execute: () => callbacks.onShortcut('mechanic_shop'),
-      });
-    }
-
-    // Whispering Woods Toadstool Hop Mushroom Bounce Course Arch
-    const dMushArch = Math.hypot(
-      playerPos.x - MUSHROOM_COURSE_START_POS.x,
-      playerPos.z - MUSHROOM_COURSE_START_POS.z,
-    );
-    if (dMushArch <= 5.2) {
-      const bestMush = saveState.bestTrialTimes[MUSHROOM_COURSE_ID];
-      addCandidate(dMushArch, 1.35, {
-        info: {
-          id: MUSHROOM_COURSE_ID,
-          kind: 'mushroom_course',
-          label: mushroomCourse.isActive()
-            ? 'Restart Toadstool Hop Course (9 Bouncy Mushrooms)'
-            : bestMush !== undefined
-              ? `Start Toadstool Hop Course (Best ${bestMush.toFixed(1)}s)`
-              : 'Start Toadstool Hop Course (9 Bouncy Mushrooms · +145 XP)',
-          actionShort: mushroomCourse.isActive() ? 'Restart Hop' : 'Start Toadstool Hop',
-          description: 'Bounce from giant mushroom cap to mushroom cap across the mossy glade!',
-          canAct: true,
-        },
-        execute: () => startMushroomCourseInternal(),
-      });
-    }
-
-    // Scattered Driveable Themed Cars across all 6 Bunnyburrow regions
-    const nearCar = themedCars.getNearestCar(playerPos.x, playerPos.z, 4.35);
-    if (nearCar) {
-      const lv = saveState.carUpgrades[nearCar.def.id] ?? 1;
-      addCandidate(nearCar.dist, 1.15, {
-        info: {
-          id: `car_${nearCar.def.id}`,
-          kind: 'car_drive',
-          label: `Drive ${nearCar.def.name} (Lv. ${lv})`,
-          actionShort: `Drive ${nearCar.def.name.split(' ')[0]}`,
-          description: `${nearCar.def.tagline} Upgrade at Downtown Garage!`,
-          canAct: true,
-        },
-        execute: () => mountCar(nearCar.def.id),
-      });
     }
 
     // Buttercup Farm Bunny Hut (cozy home for rescued bunnies #21+)
@@ -6469,25 +6135,74 @@ export function mountBunnyburrowEngine(
       2,
     );
 
-    // 4. All Dual-Location Arcade Booths (Downtown Arcade Row + Map-Side Related Activity Booths)
-    for (const booth of ARCADE_BOOTH_LOCATIONS) {
-      consider(
-        booth.x,
-        getWalkableHeight(booth.x, booth.z) + 1.85,
-        booth.z,
-        2.8,
-        8.0,
-        booth.label,
-        () => {
-          bunnyAudio.playInteract();
-          if (document.pointerLockElement === renderer.domElement) {
-            document.exitPointerLock();
-          }
-          callbacks.onShortcut(booth.game);
-        },
-        2,
-      );
-    }
+    // 4. Bunny Brigade Arena, Cloverfield Delivery Market, Carpenter's Workshop, & Regrowth Bell
+    consider(
+      BRIGADE_POST_POS.x,
+      getWalkableHeight(BRIGADE_POST_POS.x, BRIGADE_POST_POS.z) + 1.6,
+      BRIGADE_POST_POS.z,
+      2.65,
+      7.4,
+      'Bunny Brigade Arena',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('brigade');
+      },
+      2,
+    );
+
+    consider(
+      HOP_RUN_BOOTH_POS.x,
+      getWalkableHeight(HOP_RUN_BOOTH_POS.x, HOP_RUN_BOOTH_POS.z) + 1.85,
+      HOP_RUN_BOOTH_POS.z,
+      2.65,
+      7.6,
+      'Hop-Run Registration Booth',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('hop_run');
+      },
+      2,
+    );
+
+    consider(
+      HARE_VESTER_BOOTH_POS.x,
+      getWalkableHeight(HARE_VESTER_BOOTH_POS.x, HARE_VESTER_BOOTH_POS.z) + 1.9,
+      HARE_VESTER_BOOTH_POS.z,
+      2.85,
+      8.0,
+      'Hare-vester Tractor Derby Booth',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('hare_vester');
+      },
+      2,
+    );
+
+    consider(
+      ROOT_LOOT_ARCH_POS.x,
+      getWalkableHeight(ROOT_LOOT_ARCH_POS.x, ROOT_LOOT_ARCH_POS.z) + 1.9,
+      ROOT_LOOT_ARCH_POS.z,
+      2.85,
+      8.0,
+      'Root & Loot Burrow Arch',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('root_loot');
+      },
+      2,
+    );
 
     consider(
       ORDER_BOARD_POS.x,
@@ -6892,6 +6607,7 @@ export function mountBunnyburrowEngine(
     unlockedCostumes: string[];
     builtProjects: SaveData['builtProjects'];
     projectLevels: SaveData['projectLevels'];
+    carUpgrades: SaveData['carUpgrades'];
     openedLandChests: string[];
     brigadeUpgrades: SaveData['brigadeUpgrades'];
     garden: SaveData['garden'];
@@ -6901,7 +6617,6 @@ export function mountBunnyburrowEngine(
     trailPoints: SaveData['trailPoints'];
     activeOrder: SaveData['activeOrder'];
     bestTrialTimes: SaveData['bestTrialTimes'];
-    carUpgrades: SaveData['carUpgrades'];
   } | null = null;
 
   const pushHudSnapshot = (isSprinting: boolean) => {
@@ -6939,16 +6654,38 @@ export function mountBunnyburrowEngine(
         unlockedCostumes: [...saveState.unlockedCostumes],
         builtProjects: [...saveState.builtProjects],
         projectLevels: { ...(saveState.projectLevels ?? {}) },
+        carUpgrades: normalizeCarUpgrades(saveState.carUpgrades),
         openedLandChests: [...(saveState.openedLandChests ?? [])],
         brigadeUpgrades: { ...saveState.brigadeUpgrades },
-        garden: structuredClone(saveState.garden),
-        boating: structuredClone(saveState.boating),
-        fishing: structuredClone(saveState.fishing),
+        garden: {
+          ...saveState.garden,
+          patches: saveState.garden.patches.map((p) => ({ ...p })),
+          seeds: { ...saveState.garden.seeds },
+        },
+        boating: {
+          ...saveState.boating,
+          unlockedBoats: [...saveState.boating.unlockedBoats],
+          unlockedPaints: [...saveState.boating.unlockedPaints],
+          unlockedFlags: [...saveState.boating.unlockedFlags],
+          unlockedDecors: [...saveState.boating.unlockedDecors],
+          completedRingTrails: [...saveState.boating.completedRingTrails],
+          openedChests: [...saveState.boating.openedChests],
+          bestRiverRaceGhost: [...saveState.boating.bestRiverRaceGhost],
+          completedRiverQuests: [...saveState.boating.completedRiverQuests],
+        },
+        fishing: {
+          ...saveState.fishing,
+          unlockedRods: [...saveState.fishing.unlockedRods],
+          baitCounts: { ...saveState.fishing.baitCounts },
+          records: Object.fromEntries(
+            Object.entries(saveState.fishing.records).map(([k, v]) => [k, { ...v }]),
+          ),
+          completedGoals: [...saveState.fishing.completedGoals],
+        },
         exploredCells: [...saveState.exploredCells],
         trailPoints: [...saveState.trailPoints],
         activeOrder: saveState.activeOrder ? { ...saveState.activeOrder } : null,
         bestTrialTimes: { ...saveState.bestTrialTimes },
-        carUpgrades: { ...saveState.carUpgrades },
       };
     }
 
@@ -6966,62 +6703,34 @@ export function mountBunnyburrowEngine(
     }
 
     const activeTrial: ActiveTrialState | null = (() => {
-      if (activeTrialRuntime) {
-        let nextRingDist: number | undefined;
-        let nextRingArrowDeg: number | undefined;
-        for (let i = 0; i < activeTrialRuntime.course.rings.length; i++) {
-          if ((activeTrialRuntime.collectedMask & (1 << i)) === 0) {
-            const r = activeTrialRuntime.course.rings[i];
-            const dx = r.x - playerPos.x;
-            const dz = r.z - playerPos.z;
-            nextRingDist = Math.hypot(dx, dz);
-            const toRingYaw = Math.atan2(dx, dz);
-            const forwardYaw = cameraYaw - Math.PI;
-            let rel = toRingYaw - forwardYaw;
-            while (rel > Math.PI) rel -= Math.PI * 2;
-            while (rel < -Math.PI) rel += Math.PI * 2;
-            nextRingArrowDeg = (-rel * 180) / Math.PI;
-            break;
-          }
-        }
-        return {
-          courseId: activeTrialRuntime.course.id,
-          name: activeTrialRuntime.course.name,
-          timeLeft: activeTrialRuntime.timeLeft,
-          elapsed: activeTrialRuntime.elapsed,
-          ringsCollected: activeTrialRuntime.ringsCollected,
-          totalRings: activeTrialRuntime.course.rings.length,
-          nextRingDist,
-          nextRingArrowDeg,
-        };
-      }
-      const mushHud = mushroomCourse.getHudProgress();
-      if (mushHud) {
-        let nextRingDist: number | undefined;
-        let nextRingArrowDeg: number | undefined;
-        if (mushroomCourse.getNextTargetPos(_mushTarget)) {
-          const dx = _mushTarget.x - playerPos.x;
-          const dz = _mushTarget.z - playerPos.z;
+      if (!activeTrialRuntime) return null;
+      let nextRingDist: number | undefined;
+      let nextRingArrowDeg: number | undefined;
+      for (let i = 0; i < activeTrialRuntime.course.rings.length; i++) {
+        if ((activeTrialRuntime.collectedMask & (1 << i)) === 0) {
+          const r = activeTrialRuntime.course.rings[i];
+          const dx = r.x - playerPos.x;
+          const dz = r.z - playerPos.z;
           nextRingDist = Math.hypot(dx, dz);
-          const toTargetYaw = Math.atan2(dx, dz);
+          const toRingYaw = Math.atan2(dx, dz);
           const forwardYaw = cameraYaw - Math.PI;
-          let rel = toTargetYaw - forwardYaw;
+          let rel = toRingYaw - forwardYaw;
           while (rel > Math.PI) rel -= Math.PI * 2;
           while (rel < -Math.PI) rel += Math.PI * 2;
           nextRingArrowDeg = (-rel * 180) / Math.PI;
+          break;
         }
-        return {
-          courseId: MUSHROOM_COURSE_ID,
-          name: mushHud.name,
-          timeLeft: mushHud.timeLeft,
-          elapsed: mushHud.elapsed,
-          ringsCollected: mushHud.collected,
-          totalRings: mushHud.total,
-          nextRingDist,
-          nextRingArrowDeg,
-        };
       }
-      return null;
+      return {
+        courseId: activeTrialRuntime.course.id,
+        name: activeTrialRuntime.course.name,
+        timeLeft: activeTrialRuntime.timeLeft,
+        elapsed: activeTrialRuntime.elapsed,
+        ringsCollected: activeTrialRuntime.ringsCollected,
+        totalRings: activeTrialRuntime.course.rings.length,
+        nextRingDist,
+        nextRingArrowDeg,
+      };
     })();
 
     const nearbyShore = fishingRuntime.active ? null : findNearbyFishingShore();
@@ -7069,6 +6778,7 @@ export function mountBunnyburrowEngine(
         (sunflowerBonus ? 1 : 0),
       builtProjects: slices.builtProjects,
       projectLevels: slices.projectLevels,
+      carUpgrades: slices.carUpgrades,
       openedLandChests: slices.openedLandChests,
       brigadeUpgrades: slices.brigadeUpgrades,
       garden: slices.garden,
@@ -7090,27 +6800,13 @@ export function mountBunnyburrowEngine(
                 speedKmh: Math.round(Math.abs(tractorState.speed) * 2.4),
                 actionLabel: 'Space: Honk · E: Hop Off',
               } satisfies ActiveMountHudState)
-            : activeMount.kind === 'car'
-              ? (() => {
-                  const carLive = themedCars.cars.get(activeMount.carId);
-                  const lv = saveState.carUpgrades[activeMount.carId] ?? 1;
-                  return {
-                    kind: 'car',
-                    mountId: activeMount.carId,
-                    name: `${activeMount.name} (Lv.${lv})`,
-                    speedKmh: Math.round(Math.abs(carLive?.speed ?? 0) * 1.9),
-                    actionLabel: 'Shift: Turbo · Space: Honk · E: Exit',
-                    upgradeLevel: lv,
-                    boostCharge: carLive?.boostCharge ?? 1,
-                  } satisfies ActiveMountHudState;
-                })()
-              : ({
-                  kind: 'horse',
-                  mountId: activeMount.horseId,
-                  name: activeMount.name,
-                  speedKmh: Math.round(Math.abs(horseStates.get(activeMount.horseId)?.speed ?? 0) * 2.4),
-                  actionLabel: 'Space: Jump · E: Dismount',
-                } satisfies ActiveMountHudState),
+            : ({
+                kind: 'horse',
+                mountId: activeMount.horseId,
+                name: activeMount.name,
+                speedKmh: Math.round(Math.abs(horseStates.get(activeMount.horseId)?.speed ?? 0) * 2.4),
+                actionLabel: 'Space: Jump · E: Dismount',
+              } satisfies ActiveMountHudState),
       activeRiverRace: activeRiverRaceRuntime
         ? {
             elapsed: activeRiverRaceRuntime.elapsed,
@@ -7138,7 +6834,6 @@ export function mountBunnyburrowEngine(
       trailPoints: slices.trailPoints,
       activeOrder: slices.activeOrder,
       bestTrialTimes: slices.bestTrialTimes,
-      carUpgrades: slices.carUpgrades,
       activeTrial,
       activeFarmMiniGame: farmMiniGames.getHud() ?? coursesAndCorn.getHud(),
       farmHutCount: babyBunnies.getFarmHutCount(),
@@ -7270,13 +6965,11 @@ export function mountBunnyburrowEngine(
           chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
         }
       } else if (activeMount && !currentInterior) {
-        // Smooth follow camera behind Tractor, Themed Car, or Horse while riding
+        // Smooth follow camera behind Tractor or Horse while riding
         const mountYaw =
           activeMount.kind === 'tractor'
             ? tractorState.yaw
-            : activeMount.kind === 'car'
-              ? (themedCars.cars.get(activeMount.carId)?.yaw ?? playerYaw)
-              : (horseStates.get(activeMount.horseId)?.yaw ?? playerYaw);
+            : (horseStates.get(activeMount.horseId)?.yaw ?? playerYaw);
         if (manualLookCooldown <= 0 && !isDragging && analogMag > 0.08) {
           chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 5.8, dt);
           const behindYaw = mountYaw + Math.PI;
@@ -7312,314 +7005,56 @@ export function mountBunnyburrowEngine(
       let horizSpeed = 0;
       let boatSeatRoll = 0;
 
-      // Fade out destination portal ring smoothly after landing
-      if (portalRingFadeTimer > 0) {
-        portalRingFadeTimer = Math.max(0, portalRingFadeTimer - dt);
-        const f = portalRingFadeTimer / 1.3;
-        portalRingMat.opacity = 0.96 * f;
-        portalInnerMat.opacity = 0.45 * f;
-        portalAuraMat.opacity = 0.72 * f;
-        portalDestRing.rotation.z += dt * 3.5;
-        portalDestRing.scale.setScalar(0.6 + 0.4 * f);
-        if (portalRingFadeTimer <= 0) {
-          portalOriginRing.visible = false;
-          portalDestRing.visible = false;
-        }
-      }
-
-      if (portalFlight) {
-        portalFlight.t += dt;
-        const rawP = Math.min(1, portalFlight.t / portalFlight.duration);
-        // Smooth ease-in-out quintic flight curve
-        const p = rawP < 0.5 ? 4 * rawP * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
-        const arc = Math.sin(rawP * Math.PI) * portalFlight.arcHeight;
-        const nx = THREE.MathUtils.lerp(portalFlight.startX, portalFlight.endX, p);
-        const nz = THREE.MathUtils.lerp(portalFlight.startZ, portalFlight.endZ, p);
-        const ny = THREE.MathUtils.lerp(portalFlight.startY, portalFlight.endY, p) + arc;
-        const dx = nx - playerPos.x;
-        const dz = nz - playerPos.z;
-        playerPos.set(nx, ny, nz);
-        if (Math.hypot(dx, dz) > 0.01) {
-          playerYaw = Math.atan2(dx, dz);
-        }
+      if (playgroundRide) {
+        playgroundRide.t += dt;
+        const p = Math.min(1, playgroundRide.t / playgroundRide.duration);
         isSwimming = false;
         isGrounded = false;
         verticalVel = 0;
-        horizSpeed = 9.2;
-
-        // Spin both glowing magic portal rings while flying!
-        portalOriginRing.rotation.z += dt * 3.2;
-        portalDestRing.rotation.z -= dt * 3.6;
-
-        portalFlight.sparkleAccum += dt;
-        if (portalFlight.sparkleAccum >= 0.14) {
-          portalFlight.sparkleAccum = 0;
-          collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.5, playerPos.z, 'golden_carrot', 4);
-        }
-
-        if (rawP >= 1) {
-          const def = VILLAGE_PROJECTS.find((vp) => vp.id === portalFlight!.projectId);
-          const land = def ? getSafeProjectLandingPos(def) : { x: portalFlight.endX, z: portalFlight.endZ, faceYaw: 0 };
-          playerPos.set(land.x, getWalkableHeight(land.x, land.z), land.z);
-          playerYaw = land.faceYaw;
-          targetCameraYaw = land.faceYaw + Math.PI;
-          cameraYaw = land.faceYaw + Math.PI;
-          isGrounded = true;
-          verticalVel = 0;
-          if (def) {
-            const lvl = Math.max(1, saveState.projectLevels?.[def.id] ?? 1);
-            const act = getProjectActivityForLevel(def, lvl);
-            villageProjects.playBuildCelebration(def.id);
-            collectibles.spawnEffectBurst(
-              def.x,
-              getTerrainHeight(def.x, def.z) + 2.2,
-              def.z,
-              'golden_carrot',
-              28,
-            );
-            bunnyAudio.playRescueChime();
-            emitToast({
-              kind: 'golden',
-              title: `Welcome to ${def.name} Lv.${lvl}!`,
-              subtitle: `Walk up & interact to try "${act.activityName}"!`,
-            });
+        if (playgroundRide.mode === 'slide') {
+          // Hop up onto the slide tower (0..0.28), zoom joyfully down the yellow slide ramp (0.28..0.85), hop off (0.85..1.0)!
+          if (p < 0.28) {
+            const u = p / 0.28;
+            playerPos.x = playgroundRide.baseX - 1.5;
+            playerPos.z = THREE.MathUtils.lerp(playgroundRide.baseZ - 1.5, playgroundRide.baseZ - 0.55, u);
+            playerPos.y = playgroundRide.baseY + 0.4 + Math.sin(u * Math.PI * 0.5) * 1.48;
+            playerYaw = 0;
+          } else if (p < 0.85) {
+            const u = (p - 0.28) / 0.57;
+            const ease = u * u;
+            playerPos.x = playgroundRide.baseX - 1.5;
+            playerPos.z = THREE.MathUtils.lerp(playgroundRide.baseZ - 0.55, playgroundRide.baseZ + 1.95, ease);
+            playerPos.y = playgroundRide.baseY + THREE.MathUtils.lerp(1.88, 0.22, ease);
+            playerYaw = 0;
+            horizSpeed = 6.5;
+          } else {
+            const u = (p - 0.85) / 0.15;
+            playerPos.x = playgroundRide.baseX - 1.5;
+            playerPos.z = THREE.MathUtils.lerp(playgroundRide.baseZ + 1.95, playgroundRide.baseZ + 2.75, u);
+            playerPos.y = playgroundRide.baseY + Math.sin(u * Math.PI) * 0.55;
+            playerYaw = 0;
           }
-          portalOriginRing.visible = false;
-          portalRingFadeTimer = 1.3;
-          portalFlight = null;
+        } else {
+          // Sit right on the wooden swing seat and swing back & forth in a smooth arc!
+          const swingAng = Math.sin(playgroundRide.t * 4.4) * 0.72 * Math.sin(p * Math.PI);
+          const pivotY = playgroundRide.baseY + 2.42;
+          const pivotX = playgroundRide.baseX + 1.65;
+          const pivotZ = playgroundRide.baseZ - 1.55;
+          const chainLen = 1.62;
+          playerPos.x = pivotX;
+          playerPos.y = pivotY - Math.cos(swingAng) * chainLen + 0.08;
+          playerPos.z = pivotZ + Math.sin(swingAng) * chainLen;
+          playerYaw = 0;
+          horizSpeed = Math.abs(Math.cos(playgroundRide.t * 4.4)) * 3.5;
         }
-      } else if (activeBuildingActivity) {
-        // Allow player to hop out of any building mini-activity cleanly by moving or jumping
-        if (activeBuildingActivity.t > 0.45 && (analogMag > 0.35 || jumpBufferTimer > 0)) {
-          jumpBufferTimer = 0;
+        if (p >= 1) {
           playerPos.set(
-            activeBuildingActivity.exitX,
-            getWalkableHeight(activeBuildingActivity.exitX, activeBuildingActivity.exitZ),
-            activeBuildingActivity.exitZ,
+            playgroundRide.mode === 'slide' ? playgroundRide.baseX - 1.5 : playgroundRide.baseX + 1.65,
+            getWalkableHeight(playgroundRide.baseX, playgroundRide.baseZ + 2.8),
+            playgroundRide.baseZ + 2.8,
           );
           isGrounded = true;
-          verticalVel = 0;
-          activeBuildingActivity = null;
-        } else {
-          const act = activeBuildingActivity;
-          act.t += dt;
-          const p = Math.min(1, act.t / act.duration);
-          isSwimming = false;
-          isGrounded = false;
-          verticalVel = 0;
-
-          act.sparkleAccum += dt;
-          if (act.sparkleAccum >= 0.42) {
-            act.sparkleAccum = 0;
-            collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.85, playerPos.z, 'golden_carrot', 3);
-          }
-
-          const bx = act.baseX;
-          const by = act.baseY;
-          const bz = act.baseZ;
-          const deckLift =
-            act.projectId === 'meadow_bandstand'
-              ? 0.56
-              : act.projectId === 'riverside_gazebo'
-                ? 0.52
-                : act.projectId === 'starlight_pavilion'
-                  ? 0.48
-                  : act.projectId === 'orchard_cider_press'
-                    ? 0.36
-                    : act.projectId === 'bakery_patio'
-                      ? 0.24
-                      : 0.04;
-
-          switch (act.kind) {
-            case 'slide': {
-              // Hop up onto the slide tower (0..0.28), zoom down the yellow ramp (0.28..0.85), hop off (0.85..1)!
-              if (p < 0.28) {
-                const u = p / 0.28;
-                playerPos.set(bx - 1.5, by + 0.4 + Math.sin(u * Math.PI * 0.5) * 1.48, THREE.MathUtils.lerp(bz - 1.5, bz - 0.55, u));
-                playerYaw = 0;
-              } else if (p < 0.85) {
-                const u = (p - 0.28) / 0.57;
-                const ease = u * u;
-                playerPos.set(bx - 1.5, by + THREE.MathUtils.lerp(1.88, 0.22, ease), THREE.MathUtils.lerp(bz - 0.55, bz + 1.95, ease));
-                playerYaw = 0;
-                horizSpeed = 6.5;
-              } else {
-                const u = (p - 0.85) / 0.15;
-                playerPos.set(bx - 1.5, by + Math.sin(u * Math.PI) * 0.55, THREE.MathUtils.lerp(bz + 1.95, bz + 2.75, u));
-                playerYaw = 0;
-              }
-              break;
-            }
-            case 'swing': {
-              const swingAng = Math.sin(act.t * 4.4) * 0.72 * Math.sin(p * Math.PI);
-              const pivotY = by + 2.42;
-              const pivotX = bx + 1.65;
-              const pivotZ = bz - 1.55;
-              const chainLen = 1.62;
-              playerPos.set(pivotX, pivotY - Math.cos(swingAng) * chainLen + 0.08, pivotZ + Math.sin(swingAng) * chainLen);
-              playerYaw = 0;
-              horizSpeed = Math.abs(Math.cos(act.t * 4.4)) * 3.5;
-              break;
-            }
-            case 'bounce':
-            case 'ducky_bounce': {
-              // 4 joyful escalating trampoline bounces with midair spins!
-              const hops = 4;
-              const phase = (p * hops) % 1;
-              const hopIdx = Math.floor(p * hops);
-              const peakH = (act.kind === 'ducky_bounce' ? 2.4 : 2.1) + (hopIdx % 2) * 0.65;
-              const spotZ = act.projectId === 'bunny_playground' ? bz + 1.65 : bz + 2.1;
-              playerPos.set(
-                bx + Math.sin(act.t * 2.2) * 0.65,
-                by + deckLift + Math.sin(phase * Math.PI) * peakH,
-                spotZ,
-              );
-              playerYaw = act.t * 5.2;
-              horizSpeed = 3.2;
-              break;
-            }
-            case 'carousel': {
-              // Joyful circular carousel orbit around the building!
-              const rad = act.projectId === 'wishing_fountain' ? 2.8 : 3.7;
-              const ang = p * Math.PI * 2.5;
-              playerPos.set(
-                bx + Math.cos(ang) * rad,
-                by + 1.25 + Math.sin(act.t * 5.2) * 0.38,
-                bz + Math.sin(ang) * rad,
-              );
-              playerYaw = Math.atan2(-Math.sin(ang), Math.cos(ang));
-              horizSpeed = 5.4;
-              break;
-            }
-            case 'disco': {
-              // Upbeat rhythmic disco dance hops + alternating twirls!
-              const danceZ = act.projectId === 'burrow_makeover' ? 23.8 : bz + 2.25;
-              const groove = Math.sin(act.t * 6.5);
-              const hop = Math.abs(Math.sin(act.t * 6.5)) * 0.68;
-              playerPos.set(bx + groove * 1.15, by + deckLift + hop, danceZ);
-              playerYaw = Math.sin(act.t * 3.2) * Math.PI + act.t * 2.4;
-              horizSpeed = 4.6;
-              break;
-            }
-            case 'cafe_sip': {
-              // Cozy café patio sip with cheerful contented hops & ear bobbing
-              const cx = bx;
-              const cz = act.projectId === 'bakery_patio' ? bz + 1.35 : bz + 2.1;
-              const sipHop = Math.max(0, Math.sin(act.t * 5.0)) * 0.34;
-              playerPos.set(cx + Math.sin(act.t * 1.8) * 0.45, by + deckLift + sipHop, cz);
-              playerYaw = Math.sin(act.t * 2.1) * 0.55;
-              horizSpeed = 1.4;
-              break;
-            }
-            case 'pie_juggle': {
-              // Energetic juggling hops with festive side-steps & golden sparkle tosses!
-              const jz = act.projectId === 'bakery_patio' ? bz + 1.55 : bz + 2.2;
-              const step = Math.sin(act.t * 5.6);
-              playerPos.set(bx + step * 1.05, by + deckLift + Math.abs(Math.cos(act.t * 5.6)) * 0.52, jz);
-              playerYaw = step * 0.65;
-              horizSpeed = 3.8;
-              break;
-            }
-            case 'butterfly_twirl': {
-              // Graceful figure-8 ballet glide through the fluttering conservatory!
-              const a = p * Math.PI * 2;
-              const rx = Math.sin(a) * 2.35;
-              const rz = Math.sin(a * 2) * 1.45;
-              playerPos.set(bx + rx, by + 0.55 + Math.sin(act.t * 4.2) * 0.42, bz + rz);
-              playerYaw = act.t * 6.0;
-              horizSpeed = 4.8;
-              break;
-            }
-            case 'wish_toss': {
-              // Hop to the well rim, leap in a sparkling wish-twirl, and hover briefly!
-              const a = p * Math.PI * 2;
-              const rad = 2.25;
-              const lift = Math.sin(p * Math.PI) * 1.85;
-              playerPos.set(bx + Math.cos(a) * rad, by + 0.25 + lift, bz + Math.sin(a) * rad);
-              playerYaw = Math.atan2(-Math.cos(a), -Math.sin(a)) + p * Math.PI * 2;
-              horizSpeed = 3.6;
-              break;
-            }
-            case 'lantern_parade': {
-              // Jaunty prancing parade back & forth under the lanterns!
-              const walkX = Math.sin(p * Math.PI * 2) * 2.25;
-              const skip = Math.abs(Math.sin(act.t * 7.2)) * 0.52;
-              playerPos.set(bx + walkX, by + deckLift + skip, bz + 1.55);
-              playerYaw = Math.cos(p * Math.PI * 2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
-              horizSpeed = 5.0;
-              break;
-            }
-            case 'royal_strut': {
-              // VIP Red-Carpet strut forward & triumphant royal bow-twirl!
-              const strutStartZ = act.projectId === 'burrow_makeover' ? 25.8 : bz + 1.5;
-              const strutEndZ = act.projectId === 'burrow_makeover' ? 22.0 : bz + 4.4;
-              if (p < 0.68) {
-                const u = p / 0.68;
-                const strutZ = THREE.MathUtils.lerp(strutStartZ, strutEndZ, u);
-                const prance = Math.abs(Math.sin(u * Math.PI * 5)) * 0.35;
-                playerPos.set(bx + Math.sin(u * Math.PI * 5) * 0.22, by + deckLift + prance, strutZ);
-                playerYaw = strutEndZ < strutStartZ ? Math.PI : 0;
-                horizSpeed = 3.6;
-              } else {
-                const u = (p - 0.68) / 0.32;
-                playerPos.set(bx, by + deckLift + Math.sin(u * Math.PI) * 0.72, strutEndZ);
-                playerYaw = (strutEndZ < strutStartZ ? Math.PI : 0) + u * Math.PI * 2;
-                horizSpeed = 2.4;
-              }
-              break;
-            }
-            case 'band_jam': {
-              // Rock out on the stage deck with rhythmic bounce beats!
-              const beat = Math.abs(Math.sin(act.t * 8.0)) * 0.55;
-              playerPos.set(bx + Math.sin(act.t * 3.4) * 1.15, by + deckLift + beat, bz + 1.5);
-              playerYaw = Math.sin(act.t * 4.0) * 0.85;
-              horizSpeed = 4.2;
-              break;
-            }
-            case 'captain_steer': {
-              // Stand proudly on deck steering left & right, scanning the horizon!
-              const look = Math.sin(act.t * 2.6) * 0.95;
-              const hop = Math.abs(Math.sin(act.t * 5.2)) * 0.24;
-              playerPos.set(bx + Math.sin(act.t * 1.6) * 0.5, by + deckLift + hop, bz + 1.55);
-              playerYaw = look;
-              horizSpeed = 1.6;
-              break;
-            }
-            case 'cider_stomp': {
-              // Energetic rhythmic apple-stomping dance around the cider press!
-              const stompAng = p * Math.PI * 2;
-              const stompHop = Math.abs(Math.sin(act.t * 9.0)) * 0.58;
-              playerPos.set(bx + Math.cos(stompAng) * 2.1, by + deckLift + stompHop, bz + Math.sin(stompAng) * 2.1);
-              playerYaw = Math.atan2(-Math.sin(stompAng), Math.cos(stompAng));
-              horizSpeed = 5.2;
-              break;
-            }
-            case 'ufo_float': {
-              // Anti-gravity beam levitation! Float gently 3.6m skyward, spin weightlessly, then glide back down!
-              const floatCurve = Math.sin(p * Math.PI);
-              const hoverY = by + deckLift + 0.3 + floatCurve * 3.65 + Math.sin(act.t * 5.5) * 0.18 * floatCurve;
-              const orbitR = 1.15 * floatCurve;
-              playerPos.set(
-                bx + Math.cos(act.t * 2.4) * orbitR,
-                hoverY,
-                (act.projectId === 'burrow_makeover' ? 23.8 : bz + 1.6) + Math.sin(act.t * 2.4) * orbitR,
-              );
-              playerYaw = act.t * 3.6;
-              horizSpeed = 2.8;
-              break;
-            }
-          }
-
-          if (p >= 1) {
-            playerPos.set(
-              act.exitX,
-              getWalkableHeight(act.exitX, act.exitZ),
-              act.exitZ,
-            );
-            isGrounded = true;
-            verticalVel = 0;
-            activeBuildingActivity = null;
-          }
+          playgroundRide = null;
         }
       } else if (activeBoat) {
         isSwimming = false;
@@ -7807,129 +7242,6 @@ export function mountBunnyburrowEngine(
           isGrounded = true;
           verticalVel = 0;
           boatSeatRoll = -tractorState.steer * 0.14;
-        } else if (activeMount.kind === 'car') {
-          const car = themedCars.cars.get(activeMount.carId);
-          const def = THEMED_CAR_MAP[activeMount.carId];
-          if (car && def) {
-            if (car.honkTimer > 0) {
-              car.honkTimer = Math.max(0, car.honkTimer - dt);
-            }
-            const carLv = saveState.carUpgrades[car.id] ?? 1;
-            const stats = getCarStatsForLevel(car.id, carLv);
-            const wantsBoost = (isSprinting || virtualBoost) && inputMag > 0.12 && car.boostCharge > 0.06;
-            car.isBoosting = wantsBoost;
-            if (wantsBoost) {
-              car.boostCharge = Math.max(0, car.boostCharge - dt * 0.36);
-            } else {
-              car.boostCharge = Math.min(1, car.boostCharge + dt * 0.24);
-            }
-            const targetTopSpd = wantsBoost ? stats.boostSpeed : stats.maxSpeed;
-
-            if (inputMag > 0.08) {
-              const desiredYaw = Math.atan2(_moveDir.x, _moveDir.z);
-              const err = normalizeAngle(desiredYaw - car.yaw);
-              if (Math.abs(err) > 2.38 && moveForward < -0.45 && Math.abs(moveRight) < 0.35) {
-                car.steer = THREE.MathUtils.damp(
-                  car.steer,
-                  THREE.MathUtils.clamp(-normalizeAngle(err - Math.PI) * 0.72, -0.58, 0.58),
-                  12,
-                  dt,
-                );
-                car.speed = THREE.MathUtils.damp(car.speed, -9.4 * inputMag, 7.5, dt);
-                car.yaw = normalizeAngle(car.yaw - car.steer * 1.9 * dt);
-              } else {
-                car.steer = THREE.MathUtils.damp(
-                  car.steer,
-                  THREE.MathUtils.clamp(err * 0.92, -0.65, 0.65),
-                  13,
-                  dt,
-                );
-                const turnStep = (stats.turnRate + Math.min(1.2, Math.abs(car.speed) * 0.055)) * dt;
-                car.yaw = normalizeAngle(car.yaw + THREE.MathUtils.clamp(err, -turnStep, turnStep));
-                const alignFactor = Math.abs(err) < 1.45 ? 1 : 0.55;
-                car.speed = THREE.MathUtils.damp(
-                  car.speed,
-                  targetTopSpd * inputMag * alignFactor,
-                  wantsBoost ? 7.8 : 6.2,
-                  dt,
-                );
-              }
-            } else {
-              car.steer = THREE.MathUtils.damp(car.steer, 0, 10, dt);
-              car.speed = THREE.MathUtils.damp(car.speed, 0, 8.2, dt);
-            }
-
-            const nx = car.x + Math.sin(car.yaw) * car.speed * dt;
-            const nz = car.z + Math.cos(car.yaw) * car.speed * dt;
-            const resolved = resolveMountPosition(car.x, car.z, nx, nz, 1.32);
-            if (resolved.blocked) {
-              car.speed *= 0.68 + 0.25 * resolved.slideRatio;
-            }
-            car.x = resolved.x;
-            car.z = resolved.z;
-
-            // Spacebar honks cute horn + cheerful springy bounce!
-            if (jumpBufferTimer > 0) {
-              jumpBufferTimer = 0;
-              car.honkTimer = 1.25;
-              if (car.hopOffset <= 0.05) {
-                car.hopVel = 6.2;
-              }
-              bunnyAudio.playSqueak();
-              bunnyAudio.playHop(true);
-            }
-
-            // Car mini-hop spring physics
-            if (car.hopOffset > 0 || car.hopVel > 0) {
-              car.hopVel -= 22 * dt;
-              car.hopOffset += car.hopVel * dt;
-              if (car.hopOffset <= 0) {
-                car.hopOffset = 0;
-                car.hopVel = 0;
-              }
-            }
-
-            const bridgeOverrideY = isMountOnBridge(car.x, car.z) ? undefined : car.y;
-            const targetY = getGroundY(car.x, car.z, bridgeOverrideY);
-            car.y = THREE.MathUtils.damp(car.y, targetY, 18, dt);
-
-            themedCars.setCarTransform(
-              car.id,
-              car.x,
-              car.y,
-              car.z,
-              car.yaw,
-              car.speed,
-              car.steer,
-              true,
-              car.isBoosting,
-              car.honkTimer,
-              car.hopOffset,
-              dt,
-            );
-
-            // Turbo dust / boost sparkle trail
-            if (car.isBoosting && Math.abs(car.speed) > 10 && Math.random() < dt * 14) {
-              reactiveWorld.spawnDustPuff(
-                car.x - Math.sin(car.yaw) * 1.45,
-                car.y + 0.25,
-                car.z - Math.cos(car.yaw) * 1.45,
-                0.75,
-              );
-            }
-
-            // Seat the bunny smoothly in the car driver's seat
-            playerPos.set(
-              car.x + Math.sin(car.yaw) * def.seatZOffset,
-              car.y + def.seatYOffset + car.hopOffset,
-              car.z + Math.cos(car.yaw) * def.seatZOffset,
-            );
-            playerYaw = car.yaw;
-            horizSpeed = Math.abs(car.speed);
-            isGrounded = car.hopOffset <= 0.05;
-            verticalVel = car.hopVel;
-            boatSeatRoll = -car.steer * 0.16;
-          }
         } else {
           const horse = horseStates.get(activeMount.horseId);
           if (horse) {
@@ -8161,10 +7473,7 @@ export function mountBunnyburrowEngine(
       const bunnyRadius = 0.45;
       if (activeBoat || activeMount) {
         // Track exploration cells & trail points even while boating, driving tractor, or riding horse
-        const cellKey = `${Math.round(playerPos.x / 10)},${Math.round(playerPos.z / 10)}`;
-        if (!saveState.exploredCells.includes(cellKey)) {
-          saveState.exploredCells.push(cellKey);
-        }
+        recordExploredCell(playerPos.x, playerPos.z);
         const lastTrail = saveState.trailPoints[saveState.trailPoints.length - 1];
         if (
           !lastTrail ||
@@ -8329,10 +7638,7 @@ export function mountBunnyburrowEngine(
           playerPos.z *= scale;
         }
 
-        const cellKey = `${Math.round(playerPos.x / 10)},${Math.round(playerPos.z / 10)}`;
-        if (!saveState.exploredCells.includes(cellKey)) {
-          saveState.exploredCells.push(cellKey);
-        }
+        recordExploredCell(playerPos.x, playerPos.z);
         const lastTrail = saveState.trailPoints[saveState.trailPoints.length - 1];
         if (
           !lastTrail ||
@@ -8790,7 +8096,11 @@ export function mountBunnyburrowEngine(
       villageProjects.burrowInteriorGroup.visible =
         currentInterior?.id === 'player_burrow' &&
         saveState.builtProjects.includes('burrow_makeover');
-      villageProjects.update(elapsed, dt);
+      villageProjects.update(elapsed, dt, playerPos);
+      themedCars.group.visible = !currentInterior;
+      if (!currentInterior) {
+        themedCars.updateAmbient(elapsed, dt);
+      }
       burrowGarden.group.visible = !currentInterior;
       if (!currentInterior) {
         const nearP = burrowGarden.getNearestPatch(playerPos.x, playerPos.z, 1.85);
@@ -8802,25 +8112,39 @@ export function mountBunnyburrowEngine(
       costumeBubbles.group.visible = !currentInterior;
       reactiveWorld.group.visible = !currentInterior;
 
-      // Build polite keep-out zones around Order Board, Arcade Booths, Garden, Villagers, & Doors so village babies step clear
-      const keepOutZones: BabyKeepOutZone[] = [
-        { x: ORDER_BOARD_POS.x, z: ORDER_BOARD_POS.z, radius: 4.15 },
-        ...ARCADE_BOOTH_LOCATIONS.map((b) => ({ x: b.x, z: b.z, radius: 3.6 })),
-        { x: REGROW_BELL_POS.x, z: REGROW_BELL_POS.z, radius: 2.4 },
-        { x: PROJECTS_STAND_POS.x, z: PROJECTS_STAND_POS.z, radius: 3.6 },
-        { x: GARDEN_CENTER.x, z: GARDEN_CENTER.z, radius: 8.4 },
-        { x: SEED_STALL_POS.x, z: SEED_STALL_POS.z, radius: 2.4 },
-      ];
-      for (const npc of NPCS) {
-        const nPos = npcs.getNpcPosition(npc.id);
+      // Reuse pre-allocated keep-out zone objects every frame (zero GC churn!)
+      const setZone = (idx: number, x: number, z: number, radius: number) => {
+        const existing = sharedKeepOutZones[idx];
+        if (existing) {
+          existing.x = x;
+          existing.z = z;
+          existing.radius = radius;
+        } else {
+          sharedKeepOutZones[idx] = { x, z, radius };
+        }
+      };
+      let zIdx = 0;
+      setZone(zIdx++, ORDER_BOARD_POS.x, ORDER_BOARD_POS.z, 4.15);
+      setZone(zIdx++, BRIGADE_POST_POS.x, BRIGADE_POST_POS.z, 3.6);
+      setZone(zIdx++, HOP_RUN_BOOTH_POS.x, HOP_RUN_BOOTH_POS.z, 3.3);
+      setZone(zIdx++, ROOT_LOOT_ARCH_POS.x, ROOT_LOOT_ARCH_POS.z, 3.6);
+      setZone(zIdx++, HARE_VESTER_BOOTH_POS.x, HARE_VESTER_BOOTH_POS.z, 3.6);
+      setZone(zIdx++, REGROW_BELL_POS.x, REGROW_BELL_POS.z, 2.4);
+      setZone(zIdx++, PROJECTS_STAND_POS.x, PROJECTS_STAND_POS.z, 3.6);
+      setZone(zIdx++, GARDEN_CENTER.x, GARDEN_CENTER.z, 5.5);
+      setZone(zIdx++, SEED_STALL_POS.x, SEED_STALL_POS.z, 2.4);
+      for (let i = 0; i < NPCS.length; i++) {
+        const nPos = npcs.getNpcPosition(NPCS[i].id);
         if (nPos) {
-          keepOutZones.push({ x: nPos.x, z: nPos.z, radius: 2.55 });
+          setZone(zIdx++, nPos.x, nPos.z, 2.55);
         }
       }
-      for (const door of HOUSE_DOORS) {
-        keepOutZones.push({ x: door.outsideX, z: door.outsideZ, radius: 2.35 });
+      for (let i = 0; i < HOUSE_DOORS.length; i++) {
+        const door = HOUSE_DOORS[i];
+        setZone(zIdx++, door.outsideX, door.outsideZ, 2.35);
       }
-      babyBunnies.update(elapsed, dt, playerPos, playerYaw, !!currentInterior, keepOutZones);
+      sharedKeepOutZones.length = zIdx;
+      babyBunnies.update(elapsed, dt, playerPos, playerYaw, !!currentInterior, sharedKeepOutZones);
       if (!currentInterior) {
         npcs.update(elapsed, dt, playerPos);
         costumeBubbles.checkTouchPop(
@@ -9403,6 +8727,22 @@ export function mountBunnyburrowEngine(
             }
             pushHudSnapshot(false);
           },
+          (lambPos, followingCount, remainingUntagged) => {
+            bunnyAudio.playCozyChime();
+            collectibles.spawnEffectBurst(lambPos.x, lambPos.y, lambPos.z, 'clover', 10);
+            emitToast({
+              kind: 'info',
+              title:
+                remainingUntagged === 0
+                  ? 'All lambs are following you!'
+                  : `Baa! Lamb joined your flock (${followingCount})!`,
+              subtitle:
+                remainingUntagged === 0
+                  ? 'Lead them to the glowing green Barn Pen!'
+                  : 'Grab more golden-halo lambs or lead them to the green Barn Pen!',
+            });
+            pushHudSnapshot(isSprinting);
+          },
         );
       }
       worldEnv.update(elapsed, dt, horizSpeed, (bx, by, bz) => {
@@ -9502,75 +8842,21 @@ export function mountBunnyburrowEngine(
           },
         );
       }
-      if (!currentInterior) {
-        const mushRes = mushroomCourse.update(
-          elapsed,
-          dt,
-          playerPos,
-          verticalVel,
-          Boolean(activeBoat || activeMount),
-        );
-        if (mushRes.bouncedCapIndex !== null && !activeBoat && !activeMount) {
-          verticalVel = mushRes.bounceVy;
-          isGrounded = false;
-          bunnyAudio.playMushroomBounce();
-          collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.3, playerPos.z, 'clover', 10);
-        }
-        if (mushRes.hitTargetIndex !== null) {
-          bunnyAudio.playCloverCollect();
-          collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 0.5, playerPos.z, 'golden_carrot', 14);
-          pushHudSnapshot(isSprinting);
-        }
-        if (mushRes.completedCourse) {
-          const finishSec = Number(mushRes.elapsedSec.toFixed(1));
-          const prevBest = saveState.bestTrialTimes[MUSHROOM_COURSE_ID];
-          const isNewBest = prevBest === undefined || finishSec < prevBest;
-          if (isNewBest) {
-            saveState.bestTrialTimes[MUSHROOM_COURSE_ID] = finishSec;
-          }
-          saveState.trialsCompleted += 1;
-          saveState.carrots += 18;
-          saveState.mushrooms += 4;
-          awardScore(550);
-          awardXp(145, true);
-          bunny.triggerActionAnim('wish');
-          bunnyAudio.playQuestComplete();
-          emitToast({
-            kind: 'trial',
-            title: `Toadstool Hop Cleared in ${finishSec}s!`,
-            subtitle: `${isNewBest ? 'New Record! · ' : ''}+145 XP · +18 Carrots · +4 Mushrooms`,
-          });
-          recordCompletedActivity('trial', MUSHROOM_COURSE_ID);
-          persistProgress(true);
-        } else if (mushRes.timedOut) {
-          emitToast({
-            kind: 'info',
-            title: 'Toadstool Hop Time Up!',
-            subtitle: 'Hop back to the Whispering Woods Toadstool Arch to try again!',
-          });
-          pushHudSnapshot(isSprinting);
-        }
-        themedCars.updateAmbient(elapsed, dt);
-      }
       interiors.update(elapsed, saveState.completedQuests);
       seasonalDecor.update(elapsed);
 
-      const carBoostActive = Boolean(
-        activeMount?.kind === 'car' && themedCars.cars.get(activeMount.carId)?.isBoosting,
-      );
       const targetFov = activeBoat
         ? boatBoostActive
           ? 69
           : 58 + Math.min(6, horizSpeed * 0.25)
-        : carBoostActive
-          ? 68
-          : isTurboZoomie
-            ? 67
-            : isSprinting
-              ? 60
-              : 54;
-      if (Math.abs(camera.fov - targetFov) > 0.05) {
-        camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 7, dt);
+        : isTurboZoomie
+          ? 67
+          : isSprinting
+            ? 60
+            : 54;
+      const safeTargetFov = Number.isFinite(targetFov) ? THREE.MathUtils.clamp(targetFov, 45, 78) : 54;
+      if (Math.abs(camera.fov - safeTargetFov) > 0.05) {
+        camera.fov = THREE.MathUtils.damp(camera.fov, safeTargetFov, 7, dt);
         camera.updateProjectionMatrix();
       }
 
@@ -9622,7 +8908,23 @@ export function mountBunnyburrowEngine(
     }
 
     computeDesiredCamPos(_camTarget, _desiredCamPos, dt);
-    camera.position.lerp(_desiredCamPos, 1 - Math.exp(-10.5 * dt));
+    if (
+      Number.isFinite(_desiredCamPos.x) &&
+      Number.isFinite(_desiredCamPos.y) &&
+      Number.isFinite(_desiredCamPos.z)
+    ) {
+      camera.position.lerp(_desiredCamPos, 1 - Math.exp(-10.5 * dt));
+    }
+    if (
+      !Number.isFinite(camera.position.x) ||
+      !Number.isFinite(camera.position.y) ||
+      !Number.isFinite(camera.position.z)
+    ) {
+      camera.position.copy(_desiredCamPos);
+    }
+    if (!currentInterior && boatsSystem.getActiveBoat() && camera.position.y < RIVER_WATER_Y + 0.9) {
+      camera.position.y = RIVER_WATER_Y + 0.9;
+    }
     camera.lookAt(_camTarget);
     worldEnv.updateShaderUniforms(camera.position, _camTarget, elapsed);
 
@@ -9661,6 +8963,9 @@ export function mountBunnyburrowEngine(
 
   const applyLoadedSave = (nextRaw: SaveData) => {
     saveState = normalizeSaveData(structuredClone(nextRaw));
+    exploredCellSet = new Set<string>(saveState.exploredCells);
+    lastExploredCellX = Number.NaN;
+    lastExploredCellZ = Number.NaN;
     activeTrialRuntime = null;
     activeChatNpcId = null;
     callbacks.onNpcChat?.(null);
@@ -9723,12 +9028,12 @@ export function mountBunnyburrowEngine(
     farmMiniGames.cancel();
     costumeBubbles.syncUnlocked(new Set(saveState.unlockedCostumes));
     villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+    saveState.carUpgrades = normalizeCarUpgrades(saveState.carUpgrades);
+    themedCars.syncUpgradeLevels(saveState.carUpgrades);
     refreshBuiltProjectColliders();
     worldEnv.setOpenedLandChests(saveState.openedLandChests);
     seedOpenedChestTimestamps();
     burrowGarden.syncState(saveState.garden, Date.now());
-    mushroomCourse.cancelCourse();
-    themedCars.syncUpgradeLevels(saveState.carUpgrades);
     worldEvents.cancelHideAndSeek();
     reactiveWorld.resetCrates();
     bunny.applyAppearance(saveState.appearance);
@@ -10017,13 +9322,10 @@ export function mountBunnyburrowEngine(
           getTerrainHeight(def.x, def.z) + 2.0,
           def.z,
           'golden_carrot',
-          Math.min(48, 22 + nextLvl * 2),
+          26 + nextLvl * 4,
         );
       }
-      const mult =
-        nextLvl <= 5
-          ? [0, 0, 0.8, 1.1, 1.45, 1.85][nextLvl]
-          : 1.85 + (nextLvl - 5) * 0.28;
+      const mult = nextLvl === 2 ? 0.8 : nextLvl === 3 ? 1.1 : nextLvl === 4 ? 1.45 : 1.9;
       const upgXp = Math.round(def.xpReward * mult);
       const upgScore = Math.round(def.scoreReward * mult);
       const tierInfo = def.levelUpgrades.find((u) => u.level === nextLvl);
@@ -10042,7 +9344,103 @@ export function mountBunnyburrowEngine(
       return true;
     },
     portalFlyToProject: (projectId: VillageProjectId) => {
-      startPortalFlyToProject(projectId);
+      const def = VILLAGE_PROJECTS.find((p) => p.id === projectId);
+      if (!def) return;
+      if (activeMount) {
+        dismountActiveMount(true);
+      }
+      if (boatsSystem.getActiveBoat()) {
+        boatsSystem.exitBoat();
+        bunny.setWearingLifeVest(false);
+      }
+      if (currentInterior) {
+        performExitHouse();
+      }
+      if (activeTrialRuntime) {
+        activeTrialRuntime = null;
+        worldEnv.setActiveTrial(null, 0);
+      }
+      const tx = def.x;
+      const tz = def.z + 5.2;
+      const facingYaw = Math.atan2(def.x - tx, def.z - tz);
+      playerPos.set(tx, getGroundY(tx, tz), tz);
+      playerYaw = facingYaw;
+      targetCameraYaw = facingYaw + Math.PI;
+      cameraYaw = facingYaw + Math.PI;
+      verticalVel = 0;
+      isGrounded = true;
+      isSwimming = false;
+      computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
+      camera.position.copy(_desiredCamPos);
+      camera.lookAt(_camTarget);
+      collectibles.spawnEffectBurst(
+        tx,
+        playerPos.y + 1.1,
+        tz,
+        'golden_carrot',
+        18,
+      );
+      bunnyAudio.playLevelUp();
+      emitToast({
+        kind: 'quest',
+        title: `Arrived at ${def.name}!`,
+        subtitle: def.interactLabel,
+      });
+      pushHudSnapshot(false);
+    },
+    upgradeCar: (carId: ThemedCarId) => {
+      const def = THEMED_CAR_MAP[carId];
+      if (!def) return { ok: false, reason: 'Car not found in the garage.' };
+      saveState.carUpgrades = normalizeCarUpgrades(saveState.carUpgrades);
+      const curLvl = saveState.carUpgrades[carId] ?? 1;
+      if (curLvl >= MAX_CAR_UPGRADE_LEVEL) {
+        return { ok: false, reason: `${def.name} is already maxed out!` };
+      }
+      const nextTier = CAR_UPGRADE_TIERS[curLvl];
+      if (!nextTier) return { ok: false, reason: 'No higher upgrade available.' };
+      if (!canAffordCost(nextTier.cost)) {
+        return { ok: false, reason: 'Need more harvest ingredients for this upgrade.' };
+      }
+      spendCost(nextTier.cost);
+      const newLevel = curLvl + 1;
+      saveState.carUpgrades = { ...saveState.carUpgrades, [carId]: newLevel };
+      themedCars.syncUpgradeLevels(saveState.carUpgrades);
+      bunnyAudio.playLevelUp();
+      const carState = themedCars.cars.get(carId);
+      if (!currentInterior && carState) {
+        collectibles.spawnEffectBurst(carState.x, carState.y + 1.1, carState.z, 'golden_carrot', 16);
+      }
+      awardScore(120 * newLevel);
+      awardXp(60 * newLevel, true);
+      emitToast({
+        kind: 'golden',
+        title: `${def.name} Lv.${newLevel}: ${nextTier.title}!`,
+        subtitle: nextTier.visualAddon,
+      });
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return { ok: true, newLevel };
+    },
+    summonCarToGarage: (carId: ThemedCarId) => {
+      const def = THEMED_CAR_MAP[carId];
+      if (!def) return;
+      const st = themedCars.summonCarToGarage(carId);
+      if (!currentInterior) {
+        collectibles.spawnEffectBurst(
+          MECHANIC_DRIVEWAY_POS.x,
+          st.y + 1.0,
+          MECHANIC_DRIVEWAY_POS.z,
+          'clover',
+          12,
+        );
+      }
+      bunnyAudio.playBell();
+      emitToast({
+        kind: 'info',
+        title: `${def.name} Ready!`,
+        subtitle: 'Pulled right into the Wrench & Whiskers driveway.',
+      });
+      pushHudSnapshot(false);
     },
     plantGardenSeed,
     waterGardenPatch,
@@ -10312,57 +9710,6 @@ export function mountBunnyburrowEngine(
     getSeasonalDecorPreference: () => seasonalDecor.getPreference(),
     setSeasonalDecorPreference: (pref: SeasonalDecorPreference) =>
       seasonalDecor.setPreference(pref),
-    upgradeCar: (carId: ThemedCarId) => {
-      const def = THEMED_CAR_MAP[carId];
-      if (!def) return { ok: false, reason: 'Unknown car.' };
-      const curLv = Math.max(1, Math.min(MAX_CAR_UPGRADE_LEVEL, saveState.carUpgrades[carId] ?? 1));
-      if (curLv >= MAX_CAR_UPGRADE_LEVEL) {
-        return { ok: false, reason: `${def.name} is already maxed at Lv. ${MAX_CAR_UPGRADE_LEVEL}!` };
-      }
-      const nextTier = CAR_UPGRADE_TIERS[curLv];
-      if (!canAffordCost(nextTier.cost)) {
-        return { ok: false, reason: 'Collect a bit more harvest before installing this upgrade!' };
-      }
-      spendCost(nextTier.cost);
-      const newLevel = curLv + 1;
-      saveState.carUpgrades = { ...saveState.carUpgrades, [carId]: newLevel };
-      themedCars.syncUpgradeLevels(saveState.carUpgrades);
-      awardScore(120 + newLevel * 45);
-      awardXp(35 + newLevel * 12, true);
-      bunnyAudio.playQuestComplete();
-      const carLive = themedCars.cars.get(carId);
-      if (carLive) {
-        collectibles.spawnEffectBurst(carLive.x, carLive.y + 1.2, carLive.z, 'golden_carrot', 18);
-      }
-      emitToast({
-        kind: 'quest',
-        title: `${def.name} Upgraded to Lv. ${newLevel}!`,
-        subtitle: `${nextTier.title} · ${nextTier.visualAddon}`,
-      });
-      hudStateVersion += 1;
-      persistProgress(true);
-      return { ok: true, newLevel };
-    },
-    summonCarToGarage: (carId: ThemedCarId) => {
-      const def = THEMED_CAR_MAP[carId];
-      if (!def) return;
-      if (activeMount?.kind === 'car' && activeMount.carId === carId) {
-        dismountActiveMount(true);
-      }
-      const carLive = themedCars.summonCarToGarage(carId);
-      bunnyAudio.playBell();
-      collectibles.spawnEffectBurst(carLive.x, carLive.y + 1.0, carLive.z, 'golden_carrot', 14);
-      emitToast({
-        kind: 'info',
-        title: `${def.name} Ready in Driveway!`,
-        subtitle: 'Walk outside Wrench & Whiskers Garage and press E to hop in!',
-      });
-      pushHudSnapshot(false);
-    },
-    startMushroomCourse: () => {
-      if (currentInterior) performExitHouse();
-      startMushroomCourseInternal();
-    },
     launchMiniGame: (gameId: string) => {
       if (activeMount) {
         dismountActiveMount(true);
@@ -10488,8 +9835,6 @@ export function mountBunnyburrowEngine(
             subtitle: 'Once 3 rescued babies live in town, they love playing Hide & Seek!',
           });
         }
-      } else if (gameId === 'mushroom_course') {
-        startMushroomCourseInternal();
       } else if (gameId.startsWith('trial:')) {
         const courseId = gameId.slice('trial:'.length);
         const course = TRIAL_COURSES.find((c) => c.id === courseId);
@@ -10538,25 +9883,18 @@ export function mountBunnyburrowEngine(
       babyBunnies.dispose();
       farmMiniGames.dispose();
       coursesAndCorn.dispose();
-      mushroomCourse.dispose();
-      themedCars.dispose();
       costumeBubbles.dispose();
       reactiveWorld.dispose();
       villageProjects.dispose();
       burrowGarden.dispose();
       boatsSystem.dispose();
       fishingVisuals.dispose();
+      themedCars.dispose();
       riverWorld.dispose();
       worldEvents.dispose();
       collectibles.dispose();
       interiors.dispose();
       seasonalDecor.dispose();
-      portalRingGeo.dispose();
-      portalInnerGeo.dispose();
-      portalAuraGeo.dispose();
-      portalRingMat.dispose();
-      portalInnerMat.dispose();
-      portalAuraMat.dispose();
       worldEnv.dispose();
       materials.dispose();
       envRT.dispose();

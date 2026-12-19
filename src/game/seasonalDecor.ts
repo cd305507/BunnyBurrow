@@ -195,8 +195,8 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
   let activeTheme: SeasonalThemeId = resolveEffectiveSeasonTheme(preference);
 
   let christmasGroup: THREE.Group | null = null;
-  const bulbMatsChannelA: THREE.MeshStandardMaterial[] = [];
-  const bulbMatsChannelB: THREE.MeshStandardMaterial[] = [];
+  const bulbMatsChannelA: THREE.MeshLambertMaterial[] = [];
+  const bulbMatsChannelB: THREE.MeshLambertMaterial[] = [];
   let haloMatA: THREE.PointsMaterial | null = null;
   let haloMatB: THREE.PointsMaterial | null = null;
   const starToppers: THREE.Object3D[] = [];
@@ -767,7 +767,6 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
     // Instanced dark-green bulb sockets right above every bulb
     if (bulbs.length > 0) {
       const socketMesh = new THREE.InstancedMesh(socketGeo, socketMat, bulbs.length);
-      socketMesh.frustumCulled = false;
       for (let i = 0; i < bulbs.length; i++) {
         const b = bulbs[i];
         dummy.position.set(b.x, b.y + b.scale * 0.92, b.z);
@@ -777,27 +776,24 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
         socketMesh.setMatrixAt(i, dummy.matrix);
       }
       socketMesh.instanceMatrix.needsUpdate = true;
+      socketMesh.computeBoundingSphere();
       group.add(socketMesh);
     }
 
-    // 5 True Colored Emissive Materials × 2 Twinkle Channels (no white-wash emissive bug!)
+    // 5 True Colored Emissive Materials × 2 Twinkle Channels (lightweight Lambert preserves emissive glow cleanly!)
     FESTIVE_BULB_PALETTE.forEach((pal, colorIdx) => {
       const matA = trackMat(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: pal.color,
           emissive: pal.emissive,
           emissiveIntensity: 1.65,
-          roughness: 0.14,
-          metalness: 0.08,
         }),
       );
       const matB = trackMat(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: pal.color,
           emissive: pal.emissive,
           emissiveIntensity: 1.15,
-          roughness: 0.14,
-          metalness: 0.08,
         }),
       );
       bulbMatsChannelA.push(matA);
@@ -806,7 +802,6 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       const listA = bulbs.filter((b) => b.colorIdx === colorIdx && b.channel === 0);
       if (listA.length > 0) {
         const meshA = new THREE.InstancedMesh(c9BulbGeo, matA, listA.length);
-        meshA.frustumCulled = false;
         listA.forEach((b, i) => {
           dummy.position.set(b.x, b.y, b.z);
           dummy.rotation.set(0, 0, 0);
@@ -815,13 +810,13 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
           meshA.setMatrixAt(i, dummy.matrix);
         });
         meshA.instanceMatrix.needsUpdate = true;
+        meshA.computeBoundingSphere();
         group.add(meshA);
       }
 
       const listB = bulbs.filter((b) => b.colorIdx === colorIdx && b.channel === 1);
       if (listB.length > 0) {
         const meshB = new THREE.InstancedMesh(c9BulbGeo, matB, listB.length);
-        meshB.frustumCulled = false;
         listB.forEach((b, i) => {
           dummy.position.set(b.x, b.y, b.z);
           dummy.rotation.set(0, 0, 0);
@@ -830,6 +825,7 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
           meshB.setMatrixAt(i, dummy.matrix);
         });
         meshB.instanceMatrix.needsUpdate = true;
+        meshB.computeBoundingSphere();
         group.add(meshB);
       }
     });
@@ -868,8 +864,8 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
           depthWrite: false,
         }),
       );
+      geo.computeBoundingSphere();
       const pts = new THREE.Points(geo, mat);
-      pts.frustumCulled = false;
       group.add(pts);
       return mat;
     };
@@ -886,7 +882,6 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
 
     if (ornaments.length > 0) {
       const ornMesh = new THREE.InstancedMesh(ornamentGeo, ornamentMat, ornaments.length);
-      ornMesh.frustumCulled = false;
       ornaments.forEach((o, i) => {
         dummy.position.set(o.x, o.y, o.z);
         dummy.rotation.set(0, 0, 0);
@@ -897,6 +892,7 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       });
       ornMesh.instanceMatrix.needsUpdate = true;
       if (ornMesh.instanceColor) ornMesh.instanceColor.needsUpdate = true;
+      ornMesh.computeBoundingSphere();
       group.add(ornMesh);
     }
 

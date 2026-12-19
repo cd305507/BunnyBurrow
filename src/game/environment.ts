@@ -188,7 +188,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   };
 
   // Smooth camera-to-bunny sightline dither fade into tree materials
-  const applySightlineFade = (mat: THREE.MeshStandardMaterial) => {
+  const applySightlineFade = (mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial) => {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uCamPos = uCamPos;
       shader.uniforms.uPlayerPos = uPlayerPos;
@@ -1041,7 +1041,6 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     [-1.48, 1.48].forEach((px) => {
       const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.26, 0.19, 0.34, 12)), potMat);
       pot.position.set(px, 0.2, 4.18);
-      pot.castShadow = true;
       const bush = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.3, 10, 8)), flowerLeafMat);
       bush.position.set(px, 0.44, 4.18);
       const b1 = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 8, 6)), daisyMat);
@@ -1950,7 +1949,6 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     ].forEach((p) => {
       const pot = new THREE.Mesh(potGeo, potMat);
       pot.position.set(p.x, p.y, p.z);
-      pot.castShadow = true;
       const tuft = new THREE.Mesh(leafBallGeo, sproutMat);
       tuft.position.set(p.x, p.y + 0.18, p.z);
       g.add(pot, tuft);
@@ -4428,7 +4426,6 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       const puff = new THREE.Mesh(hidingLeafGeo, hidingBushMat);
       puff.position.set(Math.cos(a) * 0.68 * hb.scale, 0.42 * hb.scale, Math.sin(a) * 0.68 * hb.scale);
       puff.scale.setScalar(0.85 * hb.scale);
-      puff.castShadow = true;
       bg.add(puff);
       if (hb.hasBerries && i % 2 === 0) {
         const berry = new THREE.Mesh(hidingBerryGeo, hidingBerryMat);
@@ -6413,7 +6410,6 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       );
       flag.position.set(gx + Math.sign(gx) * 0.68, 3.72, 0);
       flag.rotation.z = -Math.sign(gx) * 0.28;
-      flag.castShadow = true;
       gate.add(pole, flag);
     });
 

@@ -40,6 +40,7 @@ export interface FarmMiniGameSystem {
     playerPos: THREE.Vector3,
     onEggOrSheepPoint: (kind: FarmMiniGameKind, count: number, total: number) => void,
     onFinish: (result: FarmMiniGameResult) => void,
+    onLambTagged?: (lambPos: { x: number; y: number; z: number }, followingCount: number, totalRemaining: number) => void,
   ) => void;
   dispose: () => void;
 }
@@ -61,11 +62,11 @@ const EGG_SPAWN_POOL: Array<[number, number]> = [
 ];
 
 const SHEEP_SPAWN_POOL: Array<[number, number]> = [
-  [114, 34],
+  [106, 38],
   [108, 16],
   [122, 24],
-  [96, 52],
-  [124, 42],
+  [98, 52],
+  [120, 44],
 ];
 
 const ROUNDUP_PEN_POS = { x: MEADOW_BARN_POS.x + 2.5, z: MEADOW_BARN_POS.z + 9.5 };
@@ -82,11 +83,13 @@ interface EggActor {
 
 interface RunawayLambActor {
   group: THREE.Group;
+  haloMesh: THREE.Mesh;
   x: number;
   z: number;
   yaw: number;
   vx: number;
   vz: number;
+  following: boolean;
   herded: boolean;
   phase: number;
 }
@@ -186,18 +189,34 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
     ),
   );
   penFill.rotation.x = -Math.PI / 2;
-  penRingGroup.add(penTorus, penFill);
+  const penBeacon = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(1.15, 2.6, 12.5, 16, 1, true)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x4ade80,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+  );
+  penBeacon.position.y = 6.2;
+  penRingGroup.add(penTorus, penFill, penBeacon);
   penRingGroup.visible = false;
   group.add(penRingGroup);
 
   const woolMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.92 }));
   const faceMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b3b32, roughness: 0.8 }));
   const haloMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9 }),
+    new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.95 }),
+  );
+  const haloFollowingMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.95 }),
   );
   const lambBodyGeo = trackGeo(new THREE.SphereGeometry(0.42, 12, 10));
   const lambHeadGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
-  const lambHaloGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.05, 8, 16));
+  const lambHaloGeo = trackGeo(new THREE.TorusGeometry(0.32, 0.055, 8, 16));
 
   const lambs: RunawayLambActor[] = [];
   for (let i = 0; i < 5; i++) {
@@ -218,11 +237,13 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
     group.add(lg);
     lambs.push({
       group: lg,
+      haloMesh: halo,
       x: 0,
       z: 0,
       yaw: 0,
       vx: 0,
       vz: 0,
+      following: false,
       herded: true,
       phase: i * 1.4,
     });
@@ -234,7 +255,9 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
       e.group.visible = false;
     });
     lambs.forEach((l) => {
+      l.following = false;
       l.herded = true;
+      l.haloMesh.material = haloMat;
       l.group.visible = false;
     });
     penRingGroup.visible = false;
@@ -281,7 +304,9 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
       lambs[i].vx = 0;
       lambs[i].vz = 0;
       lambs[i].yaw = Math.random() * Math.PI * 2;
+      lambs[i].following = false;
       lambs[i].herded = false;
+      lambs[i].haloMesh.material = haloMat;
       lambs[i].group.position.set(lx, ly, lz);
       lambs[i].group.visible = true;
     }
@@ -304,10 +329,14 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
         timeRemainingSec: Math.max(0, timeRemaining),
       };
     }
+    const followingCount = lambs.filter((l) => l.following && !l.herded).length;
     return {
       kind: activeKind,
       title: 'Sunny Sheep Roundup',
-      subtitle: 'Herd the golden-halo lambs into the green Barn Pen!',
+      subtitle:
+        followingCount > 0
+          ? `${followingCount} ${followingCount === 1 ? 'lamb' : 'lambs'} following! Lead to the green Barn Pen!`
+          : 'Run up to golden-halo lambs so they follow you to the Barn Pen!',
       progress: progressCount,
       total: totalCount,
       timeRemainingSec: Math.max(0, timeRemaining),
@@ -333,16 +362,24 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
     }
     let bestL: RunawayLambActor | null = null;
     let bestD = Infinity;
+    let followingCount = 0;
     for (const l of lambs) {
       if (l.herded) continue;
+      if (l.following) {
+        followingCount += 1;
+        continue;
+      }
       const d = Math.hypot(l.x - playerPos.x, l.z - playerPos.z);
       if (d < bestD) {
         bestD = d;
         bestL = l;
       }
     }
+    if (!bestL && followingCount > 0) {
+      return { x: ROUNDUP_PEN_POS.x, z: ROUNDUP_PEN_POS.z, label: 'Green Barn Pen' };
+    }
     if (!bestL) return null;
-    return { x: bestL.x, z: bestL.z, label: 'Runaway Lamb' };
+    return { x: bestL.x, z: bestL.z, label: 'Golden-Halo Lamb' };
   };
 
   const update: FarmMiniGameSystem['update'] = (
@@ -351,6 +388,7 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
     playerPos,
     onEggOrSheepPoint,
     onFinish,
+    onLambTagged,
   ) => {
     if (!activeKind) return;
 
@@ -385,61 +423,72 @@ export function createFarmMiniGameSystem(): FarmMiniGameSystem {
     } else if (activeKind === 'sheep_roundup') {
       const pulse = 1 + Math.sin(time * 4.2) * 0.05;
       penTorus.scale.setScalar(pulse);
+      penBeacon.rotation.y = time * 0.8;
 
+      let followIdx = 0;
       for (const l of lambs) {
         if (l.herded) continue;
-        const dxP = l.x - playerPos.x;
-        const dzP = l.z - playerPos.z;
+        const dxP = playerPos.x - l.x;
+        const dzP = playerPos.z - l.z;
         const distP = Math.hypot(dxP, dzP);
 
-        // Playful herding push away from the player + gentle pull toward barn pen when close
-        if (distP < 6.4 && distP > 0.05) {
-          const pushStrength = (1 - distP / 6.4) * 10.5;
-          l.vx += (dxP / distP) * pushStrength * dt;
-          l.vz += (dzP / distP) * pushStrength * dt;
-        }
-        // Gentle wandering drift so lambs stay inside Buttercup Farm bounds (x: 76..136, z: 12..60)
-        if (l.x < 78) l.vx += 4.5 * dt;
-        if (l.x > 136) l.vx -= 4.5 * dt;
-        if (l.z < 12) l.vz += 4.5 * dt;
-        if (l.z > 58) l.vz -= 4.5 * dt;
-
-        // Damping & speed cap
-        const damp = Math.exp(-2.8 * dt);
-        l.vx *= damp;
-        l.vz *= damp;
-        const spd = Math.hypot(l.vx, l.vz);
-        if (spd > 6.4) {
-          l.vx = (l.vx / spd) * 6.4;
-          l.vz = (l.vz / spd) * 6.4;
+        // Immediately tag any golden-halo lamb when the player runs near it!
+        if (!l.following && distP < 3.7) {
+          l.following = true;
+          l.haloMesh.material = haloFollowingMat;
+          const lyNow = getTerrainHeight(l.x, l.z);
+          const remainingUntagged = lambs.filter((x) => !x.herded && !x.following).length;
+          const followingCount = lambs.filter((x) => !x.herded && x.following).length;
+          onLambTagged?.({ x: l.x, y: lyNow + 0.9, z: l.z }, followingCount, remainingUntagged);
         }
 
-        const nextX = l.x + l.vx * dt;
-        const nextZ = l.z + l.vz * dt;
-        if (!isPointInRiverOrLake(nextX, nextZ, 2.5)) {
-          l.x = nextX;
-          l.z = nextZ;
+        if (l.following) {
+          // Cute bouncy follow train straight behind the bunny toward the Barn Pen!
+          const desiredDist = 1.9 + followIdx * 1.45;
+          followIdx += 1;
+          if (distP > desiredDist) {
+            const pullSpeed = Math.min(10.5, 4.2 + (distP - desiredDist) * 2.4);
+            l.vx = (dxP / (distP || 1)) * pullSpeed;
+            l.vz = (dzP / (distP || 1)) * pullSpeed;
+          } else {
+            const damp = Math.exp(-7 * dt);
+            l.vx *= damp;
+            l.vz *= damp;
+          }
+          const nextX = l.x + l.vx * dt;
+          const nextZ = l.z + l.vz * dt;
+          if (!isPointInRiverOrLake(nextX, nextZ, 2.0)) {
+            l.x = nextX;
+            l.z = nextZ;
+          }
         } else {
-          // Bounce gently back toward barn pen if near water
-          const toPenX = ROUNDUP_PEN_POS.x - l.x;
-          const toPenZ = ROUNDUP_PEN_POS.z - l.z;
-          const toPenD = Math.hypot(toPenX, toPenZ) || 1;
-          l.vx = (toPenX / toPenD) * 3.2;
-          l.vz = (toPenZ / toPenD) * 3.2;
+          // Subtle playful waiting hop & pulsing golden halo so player instantly spots untagged lambs
+          l.vx *= Math.exp(-4 * dt);
+          l.vz *= Math.exp(-4 * dt);
         }
 
+        const spd = Math.hypot(l.vx, l.vz);
         if (spd > 0.35) {
           l.yaw = Math.atan2(l.vx, l.vz);
+        } else {
+          // Face the player eagerly when waiting or stopped
+          l.yaw = Math.atan2(dxP, dzP);
         }
         const ly = getTerrainHeight(l.x, l.z);
-        const hop = spd > 0.4 ? Math.abs(Math.sin(time * 9.5 + l.phase)) * 0.28 : 0;
+        const hop = l.following
+          ? Math.abs(Math.sin(time * 10.5 + l.phase)) * (spd > 0.4 ? 0.32 : 0.14)
+          : Math.abs(Math.sin(time * 3.6 + l.phase)) * 0.14;
+        l.haloMesh.position.y = 1.32 + Math.sin(time * 4.5 + l.phase) * 0.12;
+        l.haloMesh.scale.setScalar(l.following ? 1.15 : 1 + Math.sin(time * 5 + l.phase) * 0.12);
         l.group.position.set(l.x, ly + hop, l.z);
         l.group.rotation.y = l.yaw;
 
-        // Check if lamb reached the glowing green Barn Pen!
+        // Check if lamb (or the player leading a following lamb) reached the glowing green Barn Pen!
         const distPen = Math.hypot(l.x - ROUNDUP_PEN_POS.x, l.z - ROUNDUP_PEN_POS.z);
-        if (distPen < ROUNDUP_PEN_RADIUS + 0.4) {
+        const playerDistPen = Math.hypot(playerPos.x - ROUNDUP_PEN_POS.x, playerPos.z - ROUNDUP_PEN_POS.z);
+        if (distPen < ROUNDUP_PEN_RADIUS + 1.0 || (l.following && playerDistPen < ROUNDUP_PEN_RADIUS)) {
           l.herded = true;
+          l.following = false;
           l.group.visible = false;
           progressCount += 1;
           onEggOrSheepPoint('sheep_roundup', progressCount, totalCount);

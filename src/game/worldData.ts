@@ -464,16 +464,29 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: -94.0, z: -13.5, innerR: 15.5, outerR: 22.5 }, // Whispering Woods Toadstool Hop Glade
 ];
 
+// Precomputed terrace pad heights & squared radii so getTerrainHeight never recomputes base terrain height inside hot loops
+const TERRACE_CACHE = BUILDING_TERRACES.map((pad) => ({
+  x: pad.x,
+  z: pad.z,
+  innerR: pad.innerR,
+  outerR: pad.outerR,
+  outerRSq: pad.outerR * pad.outerR,
+  padH: pad.x === PINECREST_TOWN_POS.x ? RIVER_WATER_Y + 1.05 : getBaseTerrainHeight(pad.x, pad.z),
+}));
+
 // Continuous world terrain height function
 export function getTerrainHeight(x: number, z: number): number {
   let h = getBaseTerrainHeight(x, z);
 
   // Smoothly level hillside pads beneath cottages, observatory, windmill, barn & Pinecrest town
-  for (let i = 0; i < BUILDING_TERRACES.length; i++) {
-    const pad = BUILDING_TERRACES[i];
-    const d = Math.hypot(x - pad.x, z - pad.z);
-    if (d < pad.outerR) {
-      const padH = pad.x === PINECREST_TOWN_POS.x ? RIVER_WATER_Y + 1.05 : getBaseTerrainHeight(pad.x, pad.z);
+  for (let i = 0; i < TERRACE_CACHE.length; i++) {
+    const pad = TERRACE_CACHE[i];
+    const dx = x - pad.x;
+    const dz = z - pad.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < pad.outerRSq) {
+      const d = Math.sqrt(dSq);
+      const padH = pad.padH;
       if (d <= pad.innerR) {
         h = padH;
       } else {

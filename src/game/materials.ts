@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 
 export interface ProceduralMaterialSet {
-  woodBark: THREE.MeshStandardMaterial;
-  woodTimber: THREE.MeshStandardMaterial;
-  woodPlank: THREE.MeshStandardMaterial;
-  cottageWall: THREE.MeshStandardMaterial;
-  stone: THREE.MeshStandardMaterial;
-  thatchWarm: THREE.MeshStandardMaterial;
+  woodBark: THREE.MeshLambertMaterial;
+  woodTimber: THREE.MeshLambertMaterial;
+  woodPlank: THREE.MeshLambertMaterial;
+  cottageWall: THREE.MeshLambertMaterial;
+  stone: THREE.MeshLambertMaterial;
+  thatchWarm: THREE.MeshLambertMaterial;
   furTex: THREE.CanvasTexture;
   grassTurfMap: THREE.CanvasTexture;
   terrainBumpMap: THREE.CanvasTexture;
@@ -455,47 +455,35 @@ export function createProceduralMaterials(
   const particleSprite = createSoftSpriteTexture();
   textures.push(shadowTex, particleSprite);
 
-  const woodBark = new THREE.MeshStandardMaterial({
+  const woodBark = new THREE.MeshLambertMaterial({
     color: 0x724c32,
-    roughness: 0.9,
-    metalness: 0.0,
     map: woodTex,
   });
 
-  const woodTimber = new THREE.MeshStandardMaterial({
+  const woodTimber = new THREE.MeshLambertMaterial({
     color: 0x6f4729,
-    roughness: 0.82,
-    metalness: 0.02,
     map: woodTex,
   });
 
-  const woodPlank = new THREE.MeshStandardMaterial({
+  const woodPlank = new THREE.MeshLambertMaterial({
     color: 0xad7a4d,
-    roughness: 0.76,
-    metalness: 0.02,
     map: woodTex,
   });
 
-  const cottageWall = new THREE.MeshStandardMaterial({
+  const cottageWall = new THREE.MeshLambertMaterial({
     color: 0xf8f1e2,
-    roughness: 0.86,
-    metalness: 0.0,
     map: plasterTex,
   });
 
-  const stone = new THREE.MeshStandardMaterial({
+  const stone = new THREE.MeshLambertMaterial({
     color: 0x949c98,
-    roughness: 0.84,
-    metalness: 0.04,
     map: stoneTex,
     bumpMap: stoneTex,
     bumpScale: 0.035,
   });
 
-  const thatchWarm = new THREE.MeshStandardMaterial({
+  const thatchWarm = new THREE.MeshLambertMaterial({
     color: 0xe3b868,
-    roughness: 0.92,
-    metalness: 0.0,
     map: thatchTex,
     bumpMap: thatchTex,
     bumpScale: 0.045,

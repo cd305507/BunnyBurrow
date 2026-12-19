@@ -2003,40 +2003,34 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     onFrogSplash,
   ) => {
     // Animate 3D river/lake water waves + scroll flowing wave & rapids textures downstream
-    // Wrap uTime to 200*PI so mobile mediump shaders never lose precision after long sessions!
-    waterUniformTime.value = time % 628.3185307;
+    waterUniformTime.value = time;
     riverFlowTex.offset.y = -(time * 0.24) % 1;
     lakeWaveTex.offset.x = (time * 0.032) % 1;
     lakeWaveTex.offset.y = (time * 0.024) % 1;
     rapidsFoamTex.offset.y = -(time * 1.15) % 1;
 
-    // Spin Cloverfield Riverside Waterwheel when near player
+    // Spin Cloverfield Riverside Waterwheel
     if (riverWaterwheel) {
-      const wdx = playerPos.x - 24;
-      const wdz = playerPos.z - 6;
-      if (wdx * wdx + wdz * wdz < 115 * 115) {
-        riverWaterwheel.rotation.x = -time * 1.05;
-      }
+      riverWaterwheel.rotation.x = -time * 1.05;
     }
 
-    // Gently bob Toad the Shopkeeper when nearby
+    // Gently bob Toad the Shopkeeper
     if (toadShopkeeper) {
-      const tdx = playerPos.x - TOAD_TACKLE_POS.x;
-      const tdz = playerPos.z - TOAD_TACKLE_POS.z;
-      if (tdx * tdx + tdz * tdz < 85 * 85) {
-        toadShopkeeper.position.y = 1.52 + Math.sin(time * 2.6) * 0.04;
-        toadShopkeeper.rotation.y = Math.sin(time * 1.1) * 0.16;
-      }
+      toadShopkeeper.position.y = 1.52 + Math.sin(time * 2.6) * 0.04;
+      toadShopkeeper.rotation.y = Math.sin(time * 1.1) * 0.16;
     }
 
     if (pieBeaconRing && pieBeaconRing.visible) {
       pieBeaconRing.rotation.y = time * 1.4;
     }
 
-    // Animate Pinecrest Lakeside Campfire flames, embers, chimney smoke & porch lanterns only when within 115m!
-    const pdx = playerPos.x - PINECREST_TOWN_POS.x;
-    const pdz = playerPos.z - PINECREST_TOWN_POS.z;
-    if (pdx * pdx + pdz * pdz < 115 * 115) {
+    // Animate Pinecrest Lakeside Campfire flames & rising embers only when near player!
+    const nearPinecrest =
+      campfireFlames.length > 0 &&
+      (playerPos.x - campfireFlames[0].position.x) ** 2 +
+        (playerPos.z - campfireFlames[0].position.z) ** 2 <
+        92 * 92;
+    if (nearPinecrest) {
       for (let fi = 0; fi < campfireFlames.length; fi++) {
         const fl = campfireFlames[fi];
         const fPulse = 0.86 + Math.sin(time * (11.5 + fi * 3.1) + fi * 1.9) * 0.22;
@@ -2056,18 +2050,26 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
         const sc = Math.sin(t * Math.PI) * 1.1;
         em.mesh.scale.setScalar(Math.max(0.01, sc));
       }
-      for (let si = 0; si < cabinSmokePuffs.length; si++) {
-        const sp = cabinSmokePuffs[si];
-        const t = (time * 0.22 + sp.phase) % 1;
-        sp.mesh.position.set(
-          sp.baseX + Math.sin(time * 1.2 + si) * 0.45 * t,
-          sp.baseY + t * 4.2,
-          sp.baseZ + Math.cos(time * 0.9 + si) * 0.35 * t,
-        );
-        sp.mesh.scale.setScalar(0.55 + t * 1.45);
-      }
-      for (let li = 0; li < cabinPorchLanterns.length; li++) {
-        cabinPorchLanterns[li].position.x = 0.3 + Math.sin(time * 2.2 + li) * 0.05;
+    }
+    // Rising Pinecrest cabin chimney smoke & swaying porch lanterns (only when nearby!)
+    if (cabinSmokePuffs.length > 0) {
+      const s0 = cabinSmokePuffs[0];
+      const nearCabins =
+        (playerPos.x - s0.baseX) ** 2 + (playerPos.z - s0.baseZ) ** 2 < 105 * 105;
+      if (nearCabins) {
+        for (let si = 0; si < cabinSmokePuffs.length; si++) {
+          const sp = cabinSmokePuffs[si];
+          const t = (time * 0.22 + sp.phase) % 1;
+          sp.mesh.position.set(
+            sp.baseX + Math.sin(time * 1.2 + si) * 0.45 * t,
+            sp.baseY + t * 4.2,
+            sp.baseZ + Math.cos(time * 0.9 + si) * 0.35 * t,
+          );
+          sp.mesh.scale.setScalar(0.55 + t * 1.45);
+        }
+        for (let li = 0; li < cabinPorchLanterns.length; li++) {
+          cabinPorchLanterns[li].position.x = 0.3 + Math.sin(time * 2.2 + li) * 0.05;
+        }
       }
     }
 

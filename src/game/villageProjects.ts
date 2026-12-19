@@ -2,15 +2,12 @@ import * as THREE from 'three';
 import { ProceduralMaterialSet } from './materials';
 import { QuestCost, VillageProjectId } from './types';
 import { getTerrainHeight } from './worldData';
-
 import {
   BuildingActivityKind,
   buildLevels6To20Meshes,
   getBaseActivityForLevel,
   getExtraUpgradesForProject,
 } from './projectLevelsCatalog';
-
-export type { BuildingActivityKind };
 
 export interface ProjectLevelUpgrade {
   level: number;
@@ -40,20 +37,6 @@ export interface VillageProjectDef {
 
 export const PROJECTS_STAND_POS = { x: 15.5, z: 9.5 };
 export const MAX_PROJECT_LEVEL = 20;
-
-export function getProjectActivityForLevel(
-  project: VillageProjectDef,
-  level: number,
-): { activityName: string; activityKind: BuildingActivityKind } {
-  const clamped = Math.max(1, Math.min(MAX_PROJECT_LEVEL, Math.floor(level || 1)));
-  if (clamped >= 2) {
-    const up = project.levelUpgrades.find((u) => u.level === clamped);
-    if (up?.activityName && up?.activityKind) {
-      return { activityName: up.activityName, activityKind: up.activityKind };
-    }
-  }
-  return getBaseActivityForLevel(project.id, clamped);
-}
 
 export interface ProjectPlatformSpec {
   id: VillageProjectId;
@@ -190,41 +173,61 @@ export function getBuiltProjectColliders(
 }
 
 export function getProjectUpgradeCost(project: VillageProjectDef, nextLevel: number): QuestCost {
-  const lvl = Math.max(2, Math.min(MAX_PROJECT_LEVEL, Math.floor(nextLevel)));
   const mult =
-    lvl === 2
+    nextLevel === 2
       ? 1.15
-      : lvl === 3
-        ? 1.48
-        : lvl === 4
-          ? 1.82
-          : lvl === 5
-            ? 2.18
-            : 2.18 + (lvl - 5) * 0.34;
+      : nextLevel === 3
+        ? 1.55
+        : nextLevel === 4
+          ? 2.0
+          : nextLevel === 5
+            ? 2.55
+            : 2.55 + (nextLevel - 5) * 0.48;
   const out: QuestCost = {};
   if (project.cost.carrots) out.carrots = Math.max(8, Math.round(project.cost.carrots * mult));
   if (project.cost.goldenCarrots) {
-    const gcMult = lvl <= 2 ? 1 : lvl <= 5 ? 1 + (lvl - 2) * 0.35 : 2.05 + (lvl - 5) * 0.25;
-    out.goldenCarrots = Math.max(1, Math.round(project.cost.goldenCarrots * gcMult));
+    out.goldenCarrots = Math.max(
+      1,
+      Math.round(
+        project.cost.goldenCarrots *
+          (nextLevel <= 2
+            ? 1
+            : nextLevel === 3
+              ? 1.4
+              : nextLevel === 4
+                ? 1.8
+                : nextLevel === 5
+                  ? 2.2
+                  : 2.2 + (nextLevel - 5) * 0.35),
+      ),
+    );
   }
   if (project.cost.berries) out.berries = Math.max(3, Math.round(project.cost.berries * mult));
   if (project.cost.mushrooms) out.mushrooms = Math.max(2, Math.round(project.cost.mushrooms * mult));
   if (project.cost.apples) out.apples = Math.max(3, Math.round(project.cost.apples * mult));
   if (project.cost.clovers) out.clovers = Math.max(2, Math.round(project.cost.clovers * mult));
-  if (lvl === 3) {
+  if (nextLevel === 3) {
     out.goldenCarrots = (out.goldenCarrots ?? 0) + 1;
-  } else if (lvl >= 4 && lvl <= 6) {
+  } else if (nextLevel === 4) {
     out.goldenCarrots = (out.goldenCarrots ?? 0) + 2;
-  } else if (lvl >= 7 && lvl <= 10) {
-    out.goldenCarrots = (out.goldenCarrots ?? 0) + 3;
-  } else if (lvl >= 11 && lvl <= 14) {
-    out.goldenCarrots = (out.goldenCarrots ?? 0) + 4;
-  } else if (lvl >= 15 && lvl <= 18) {
-    out.goldenCarrots = (out.goldenCarrots ?? 0) + 5;
-  } else if (lvl >= 19) {
-    out.goldenCarrots = (out.goldenCarrots ?? 0) + 6;
+  } else if (nextLevel >= 5) {
+    out.goldenCarrots = (out.goldenCarrots ?? 0) + Math.min(10, 3 + Math.floor((nextLevel - 5) / 3));
   }
   return out;
+}
+
+export function getProjectActivityForLevel(
+  project: VillageProjectDef,
+  level: number,
+): { activityName: string; activityKind: BuildingActivityKind } {
+  const clamped = Math.max(1, Math.min(MAX_PROJECT_LEVEL, Math.round(level)));
+  if (clamped >= 2) {
+    const match = project.levelUpgrades.find((u) => u.level === clamped);
+    if (match?.activityName && match.activityKind) {
+      return { activityName: match.activityName, activityKind: match.activityKind };
+    }
+  }
+  return getBaseActivityForLevel(project.id, Math.min(5, clamped));
 }
 
 export const VILLAGE_PROJECTS: VillageProjectDef[] = [
@@ -275,8 +278,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A striped berry-and-cream awning with cozy café tables, carrot pies & fairy lights.',
     perkLabel: '+25% Order Board XP & Score (+12% per upgrade)',
     locationName: "South-East of Hazel's Bakery",
-    x: 14.0,
-    z: -35.5,
+    x: 13.5,
+    z: -36.5,
     cost: { carrots: 26, berries: 10, mushrooms: 4 },
     xpReward: 150,
     scoreReward: 420,
@@ -480,8 +483,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A scalloped cream-and-buttercup wooden music gazebo with brass chimes & festival pennants.',
     perkLabel: 'Ring the Bandstand for a cheerful Meadow Sprint Boost!',
     locationName: 'Buttercup Meadows Lawn',
-    x: 60.0,
-    z: 26.0,
+    x: 62,
+    z: 52,
     cost: { carrots: 28, apples: 6, clovers: 4 },
     xpReward: 175,
     scoreReward: 480,
@@ -521,8 +524,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'An inviting cedar lookout pavilion with hanging windchimes on the far western riverbank.',
     perkLabel: 'Cheers up your travels on the far side of Bramble River (+XP & Boost)',
     locationName: 'Far West Riverbank',
-    x: -104.0,
-    z: 18.0,
+    x: -108,
+    z: 18,
     cost: { carrots: 26, berries: 8, mushrooms: 6 },
     xpReward: 190,
     scoreReward: 520,
@@ -640,17 +643,19 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
   },
 ];
 
-// Enrich Lv.2–5 with activity metadata and append handcrafted Lv.6–20 tiers for all 10 buildings!
-for (const proj of VILLAGE_PROJECTS) {
-  for (const up of proj.levelUpgrades) {
-    const baseAct = getBaseActivityForLevel(proj.id, up.level);
-    if (!up.activityName) up.activityName = baseAct.activityName;
-    if (!up.activityKind) up.activityKind = baseAct.activityKind;
-  }
-  const extra = getExtraUpgradesForProject(proj.id);
-  for (const e of extra) {
-    proj.levelUpgrades.push(e);
-  }
+// Hydrate activity metadata for Lv.2–5 and append Lv.6–20 catalog entries for every project
+for (const project of VILLAGE_PROJECTS) {
+  project.levelUpgrades = [
+    ...project.levelUpgrades.map((u) => {
+      const act = getBaseActivityForLevel(project.id, u.level);
+      return {
+        ...u,
+        activityName: u.activityName ?? act.activityName,
+        activityKind: u.activityKind ?? act.activityKind,
+      };
+    }),
+    ...getExtraUpgradesForProject(project.id),
+  ];
 }
 
 export interface VillageProjectsSystem {
@@ -659,7 +664,7 @@ export interface VillageProjectsSystem {
   syncBuilt: (builtIds: VillageProjectId[], projectLevels?: Record<string, number>) => void;
   setCanBuild: (canBuild: boolean) => void;
   playBuildCelebration: (projectId: VillageProjectId) => void;
-  update: (time: number, dt: number) => void;
+  update: (time: number, dt: number, playerPos?: THREE.Vector3) => void;
   dispose: () => void;
 }
 
@@ -1194,17 +1199,11 @@ export function createVillageProjectsSystem(
     outdoorGroup.add(workshop);
   }
 
-  const getProjectPos = (id: VillageProjectId): { x: number; z: number } => {
-    const found = VILLAGE_PROJECTS.find((vp) => vp.id === id);
-    return found ? { x: found.x, z: found.z } : { x: 0, z: 0 };
-  };
-
-  // --- 1. BABY BUNNY PLAYGROUND ---
+  // --- 1. BABY BUNNY PLAYGROUND (-18.0, -36.0) ---
   {
-    const pos = getProjectPos('bunny_playground');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(pos.x, pos.z);
-    g.position.set(pos.x, gy, pos.z);
+    const gy = getTerrainHeight(-18.0, -36.0);
+    g.position.set(-18.0, gy, -36.0);
 
     // Soft clover-mint ground pad
     const pad = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.4, 4.6, 0.1, 20)), pastelMintMat);
@@ -1335,12 +1334,11 @@ export function createVillageProjectsSystem(
     projectGroups.set('bunny_playground', g);
   }
 
-  // --- 2. HAZEL'S BAKERY CAFÉ PATIO ---
+  // --- 2. HAZEL'S BAKERY CAFÉ PATIO (13.5, -36.5) ---
   {
-    const pos = getProjectPos('bakery_patio');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(pos.x, pos.z);
-    g.position.set(pos.x, gy, pos.z);
+    const gy = getTerrainHeight(13.5, -36.5);
+    g.position.set(13.5, gy, -36.5);
     g.rotation.y = -0.35;
 
     // Warm wooden patio deck
@@ -1395,15 +1393,15 @@ export function createVillageProjectsSystem(
 
     g.visible = false;
     outdoorGroup.add(g);
+    projectGroups.set('butterfly_garden', new THREE.Group()); // placeholder overwritten below
     projectGroups.set('bakery_patio', g);
   }
 
-  // --- 3. BUTTERFLY CONSERVATORY GARDEN ---
+  // --- 3. BUTTERFLY CONSERVATORY GARDEN (-44.0, 24.0) ---
   {
-    const pos = getProjectPos('butterfly_garden');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(pos.x, pos.z);
-    g.position.set(pos.x, gy, pos.z);
+    const gy = getTerrainHeight(-44.0, 24.0);
+    g.position.set(-44.0, gy, 24.0);
 
     // Circular floral garden border
     const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(3.6, 0.28, 8, 24)), materials.stone);
@@ -1781,12 +1779,11 @@ export function createVillageProjectsSystem(
     burrowInteriorGroup.visible = false;
   }
 
-  // --- 7. BUTTERCUP MEADOW BANDSTAND ---
+  // --- 7. BUTTERCUP MEADOW BANDSTAND (68, 36) ---
   {
-    const pos = getProjectPos('meadow_bandstand');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(pos.x, pos.z);
-    g.position.set(pos.x, gy, pos.z);
+    const gy = getTerrainHeight(68, 36);
+    g.position.set(68, gy, 36);
 
     const stage = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(3.5, 3.85, 0.52, 8)),
@@ -1827,12 +1824,11 @@ export function createVillageProjectsSystem(
     projectGroups.set('meadow_bandstand', g);
   }
 
-  // --- 8. WESTBANK RIVERSIDE GAZEBO ---
+  // --- 8. WESTBANK RIVERSIDE GAZEBO (-108, 18) ---
   {
-    const pos = getProjectPos('riverside_gazebo');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(pos.x, pos.z);
-    g.position.set(pos.x, gy, pos.z);
+    const gy = getTerrainHeight(-108, 18);
+    g.position.set(-108, gy, 18);
 
     const deck = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(3.2, 3.55, 0.45, 6)),
@@ -1878,12 +1874,11 @@ export function createVillageProjectsSystem(
     projectGroups.set('riverside_gazebo', g);
   }
 
-  // --- 9. ORCHARD APPLE CIDER PRESS ---
+  // --- 9. ORCHARD APPLE CIDER PRESS (72, -48) ---
   {
-    const pos = getProjectPos('orchard_cider_press');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(pos.x, pos.z);
-    g.position.set(pos.x, gy, pos.z);
+    const gy = getTerrainHeight(72, -48);
+    g.position.set(72, gy, -48);
 
     const floor = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(5.2, 0.24, 4.2)),
@@ -2739,7 +2734,7 @@ export function createVillageProjectsSystem(
     registerTier('starlight_pavilion', 5, lv5);
   }
 
-  // --- ESCALATING RIDICULOUS & CUTE UPGRADE TIERS (Lv 6..20) FOR ALL 10 BUILDINGS ---
+  // Generate creative 3D visual expansions for Levels 6–20 across all 10 projects
   buildLevels6To20Meshes({
     registerTier,
     trackGeo,
@@ -2764,7 +2759,6 @@ export function createVillageProjectsSystem(
     animatedSpinners,
     animatedBobbers,
     animatedOrbiters,
-    lanternBaseOffset: { x: 0, y: getTerrainHeight(0, 14), z: 14 },
   });
 
   const syncBuilt = (
@@ -2806,37 +2800,8 @@ export function createVillageProjectsSystem(
     }
   };
 
-  const update = (time: number, dt: number) => {
-    // Animate Carpenter's Workshop crane jib, swinging lumber bundle, & golden hammer apex
-    if (craneCelebrateTimer > 0) {
-      craneCelebrateTimer = Math.max(0, craneCelebrateTimer - dt);
-    }
-    const craneSpeed = craneCelebrateTimer > 0 ? 1.85 : 0.28;
-    craneAngle += dt * craneSpeed;
-    if (workshopCraneBoom) {
-      workshopCraneBoom.rotation.y =
-        craneCelebrateTimer > 0 ? craneAngle : Math.sin(craneAngle) * 0.72;
-    }
-    if (workshopCraneLoad) {
-      const swingAmp = craneCelebrateTimer > 0 ? 0.22 : 0.07;
-      workshopCraneLoad.rotation.z = Math.sin(time * 2.4) * swingAmp;
-      workshopCraneLoad.rotation.x = Math.cos(time * 1.9) * swingAmp * 0.6;
-    }
-    if (workshopApexHammer) {
-      workshopApexHammer.rotation.y = time * (craneCelebrateTimer > 0 ? 4.5 : 1.15);
-    }
-    if (workshopReadyBadge && canBuildAny) {
-      workshopReadyBadge.rotation.y = time * 1.75;
-      workshopReadyBadge.position.y = 4.75 + Math.sin(time * 3.2) * 0.16;
-    }
-    if (workshopRingMat) {
-      workshopRingMat.opacity = canBuildAny
-        ? 0.56 + Math.sin(time * 3.8) * 0.22
-        : 0.3;
-      workshopRingMat.color.setHex(canBuildAny ? 0x58d4ff : 0x3fa7e8);
-    }
-
-    // Smooth elastic pop-in construction animation for newly built projects!
+  const update = (time: number, dt: number, playerPos?: THREE.Vector3) => {
+    // Smooth elastic pop-in construction animation for newly built projects (always run!)
     if (popInAnims.size > 0) {
       popInAnims.forEach((progress, id) => {
         const next = Math.min(1, progress + dt * 1.05);
@@ -2864,80 +2829,109 @@ export function createVillageProjectsSystem(
       });
     }
 
-    if (seesawBeam && projectGroups.get('bunny_playground')?.visible) {
-      seesawBeam.rotation.z = Math.sin(time * 1.8) * 0.24;
-    }
-    if (playgroundSwingSeat && projectGroups.get('bunny_playground')?.visible) {
-      playgroundSwingSeat.rotation.x = Math.sin(time * 2.1) * 0.26;
-    }
-
-    if (projectGroups.get('butterfly_garden')?.visible) {
-      for (const b of conservatoryButterflies) {
-        const a = b.angle + time * b.speed;
-        const x = Math.cos(a) * b.radius;
-        const z = Math.sin(a * 2) * b.radius * 0.68;
-        const dx = -Math.sin(a) * b.radius;
-        const dz = Math.cos(a * 2) * 2 * b.radius * 0.68;
-        b.group.position.set(
-          x,
-          b.baseY + Math.sin(time * 2.6 + b.angle) * 0.28,
-          z,
-        );
-        b.group.rotation.y = Math.atan2(dx, dz);
-        b.group.rotation.x = 0.18 + Math.sin(time * 3.1 + b.angle) * 0.1;
-        const flap = 0.15 + Math.sin(time * 13 + b.angle * 3) * 0.78;
-        b.leftWing.rotation.z = -flap;
-        b.rightWing.rotation.z = flap;
-      }
-    }
-
-    if (projectGroups.get('wishing_fountain')?.visible) {
-      for (const s of wellSparkles) {
-        const a = time * 1.4 + s.phase;
-        s.mesh.position.set(
-          Math.cos(a) * s.radius,
-          1.45 + Math.sin(time * 2.8 + s.phase) * 0.45,
-          Math.sin(a) * s.radius,
-        );
-        s.mesh.rotation.y = time * 2.5;
-      }
-    }
-
-    if (projectGroups.get('lantern_promenade')?.visible) {
-      for (const l of swayingLanterns) {
-        l.group.rotation.z = Math.sin(time * 1.7 + l.phase) * 0.08;
-      }
-    }
-
     if (starMobile && burrowInteriorGroup.visible) {
       starMobile.rotation.y = time * 0.6;
     }
 
-    const isHierarchyVisible = (obj: THREE.Object3D): boolean => {
-      let cur: THREE.Object3D | null = obj;
-      while (cur) {
-        if (!cur.visible) return false;
-        cur = cur.parent;
-      }
-      return true;
-    };
+    // Skip far-away outdoor village animations when player is deep in another region (invisible behind fog!)
+    const nearVillage =
+      !playerPos ||
+      !outdoorGroup.visible ||
+      playerPos.x * playerPos.x + playerPos.z * playerPos.z < 115 * 115;
 
-    // Animate bespoke Lv 2-20 upgrade flourishes only when visible
+    if (outdoorGroup.visible && nearVillage) {
+      // Animate Carpenter's Workshop crane jib, swinging lumber bundle, & golden hammer apex
+      if (craneCelebrateTimer > 0) {
+        craneCelebrateTimer = Math.max(0, craneCelebrateTimer - dt);
+      }
+      const craneSpeed = craneCelebrateTimer > 0 ? 1.85 : 0.28;
+      craneAngle += dt * craneSpeed;
+      if (workshopCraneBoom) {
+        workshopCraneBoom.rotation.y =
+          craneCelebrateTimer > 0 ? craneAngle : Math.sin(craneAngle) * 0.72;
+      }
+      if (workshopCraneLoad) {
+        const swingAmp = craneCelebrateTimer > 0 ? 0.22 : 0.07;
+        workshopCraneLoad.rotation.z = Math.sin(time * 2.4) * swingAmp;
+        workshopCraneLoad.rotation.x = Math.cos(time * 1.9) * swingAmp * 0.6;
+      }
+      if (workshopApexHammer) {
+        workshopApexHammer.rotation.y = time * (craneCelebrateTimer > 0 ? 4.5 : 1.15);
+      }
+      if (workshopReadyBadge && canBuildAny) {
+        workshopReadyBadge.rotation.y = time * 1.75;
+        workshopReadyBadge.position.y = 4.75 + Math.sin(time * 3.2) * 0.16;
+      }
+      if (workshopRingMat) {
+        workshopRingMat.opacity = canBuildAny
+          ? 0.56 + Math.sin(time * 3.8) * 0.22
+          : 0.3;
+        workshopRingMat.color.setHex(canBuildAny ? 0x58d4ff : 0x3fa7e8);
+      }
+
+      if (seesawBeam && projectGroups.get('bunny_playground')?.visible) {
+        seesawBeam.rotation.z = Math.sin(time * 1.8) * 0.24;
+      }
+      if (playgroundSwingSeat && projectGroups.get('bunny_playground')?.visible) {
+        playgroundSwingSeat.rotation.x = Math.sin(time * 2.1) * 0.26;
+      }
+
+      if (projectGroups.get('butterfly_garden')?.visible) {
+        for (const b of conservatoryButterflies) {
+          const a = b.angle + time * b.speed;
+          const x = Math.cos(a) * b.radius;
+          const z = Math.sin(a * 2) * b.radius * 0.68;
+          const dx = -Math.sin(a) * b.radius;
+          const dz = Math.cos(a * 2) * 2 * b.radius * 0.68;
+          b.group.position.set(
+            x,
+            b.baseY + Math.sin(time * 2.6 + b.angle) * 0.28,
+            z,
+          );
+          b.group.rotation.y = Math.atan2(dx, dz);
+          b.group.rotation.x = 0.18 + Math.sin(time * 3.1 + b.angle) * 0.1;
+          const flap = 0.15 + Math.sin(time * 13 + b.angle * 3) * 0.78;
+          b.leftWing.rotation.z = -flap;
+          b.rightWing.rotation.z = flap;
+        }
+      }
+
+      if (projectGroups.get('wishing_fountain')?.visible) {
+        for (const s of wellSparkles) {
+          const a = time * 1.4 + s.phase;
+          s.mesh.position.set(
+            Math.cos(a) * s.radius,
+            1.45 + Math.sin(time * 2.8 + s.phase) * 0.45,
+            Math.sin(a) * s.radius,
+          );
+          s.mesh.rotation.y = time * 2.5;
+        }
+      }
+
+      if (projectGroups.get('lantern_promenade')?.visible) {
+        for (const l of swayingLanterns) {
+          l.group.rotation.z = Math.sin(time * 1.7 + l.phase) * 0.08;
+        }
+      }
+    }
+
+    // Animate bespoke Lv 2-5 upgrade flourishes only when visible & reasonably close
+    if (!outdoorGroup.visible) return;
     for (let i = 0; i < animatedSpinners.length; i++) {
       const s = animatedSpinners[i];
-      if (!isHierarchyVisible(s.obj)) continue;
+      if (!s.obj.parent?.visible || !s.obj.parent.parent?.visible) continue;
       if (s.axis === 'z') s.obj.rotation.z = time * s.speed;
       else if (s.axis === 'x') s.obj.rotation.x = time * s.speed;
       else s.obj.rotation.y = time * s.speed;
     }
     for (let i = 0; i < animatedBobbers.length; i++) {
       const b = animatedBobbers[i];
-      if (!isHierarchyVisible(b.obj)) continue;
+      if (!b.obj.parent?.visible || !b.obj.parent.parent?.visible) continue;
       b.obj.position.y = b.baseY + Math.sin(time * b.speed + b.phase) * b.amp;
     }
     for (let i = 0; i < animatedOrbiters.length; i++) {
       const o = animatedOrbiters[i];
-      if (!isHierarchyVisible(o.obj)) continue;
+      if (!o.obj.parent?.visible || !o.obj.parent.parent?.visible) continue;
       const a = time * o.speed + o.phase;
       const nx = o.cx + Math.cos(a) * o.radius;
       const nz = o.cz + Math.sin(a) * o.radius;

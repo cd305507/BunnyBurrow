@@ -223,14 +223,14 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       // Smooth hull beam profile (widest around t = 0.48)
       let widthFactor: number;
       if (t >= 0.48) {
-        const u = (t - 0.48) / 0.52;
-        widthFactor = Math.max(0.03, Math.pow(Math.cos(u * Math.PI * 0.5), 0.72 + bowTaper * 0.55));
+        const u = Math.min(1, (t - 0.48) / 0.52);
+        widthFactor = Math.max(0.03, Math.pow(Math.max(0, Math.cos(u * Math.PI * 0.5)), 0.72 + bowTaper * 0.55));
       } else {
-        const u = (0.48 - t) / 0.48;
+        const u = Math.min(1, (0.48 - t) / 0.48);
         const sternMin = 1 - sternTaper * 0.94;
         widthFactor = Math.max(
           sternMin * 0.85,
-          sternMin + (1 - sternMin) * Math.pow(Math.cos(u * Math.PI * 0.5), 0.78),
+          sternMin + (1 - sternMin) * Math.pow(Math.max(0, Math.cos(u * Math.PI * 0.5)), 0.78),
         );
       }
 
@@ -1288,6 +1288,19 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
   };
 
   const enterBoat: BoatsSystem['enterBoat'] = (boat, boatingState, rescuedBabiesCount) => {
+    if (!Number.isFinite(boat.x) || !Number.isFinite(boat.z)) {
+      const home = RIVER_DOCKS[0];
+      boat.x = home.waterX;
+      boat.z = home.waterZ;
+    }
+    if (!Number.isFinite(boat.y)) boat.y = RIVER_WATER_Y + 0.16;
+    if (!Number.isFinite(boat.yaw)) boat.yaw = 0;
+    if (!Number.isFinite(boat.vx)) boat.vx = 0;
+    if (!Number.isFinite(boat.vz)) boat.vz = 0;
+    if (!Number.isFinite(boat.vy)) boat.vy = 0;
+    boat.roll = Number.isFinite(boat.roll) ? boat.roll : 0;
+    boat.pitch = Number.isFinite(boat.pitch) ? boat.pitch : 0;
+    boat.yawVel = Number.isFinite(boat.yawVel) ? boat.yawVel : 0;
     activeBoat = boat;
     applyBoatStyle(
       boat,
@@ -1834,6 +1847,28 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         b.spinWobble = 0;
       }
 
+      if (
+        !Number.isFinite(b.x) ||
+        !Number.isFinite(b.y) ||
+        !Number.isFinite(b.z) ||
+        !Number.isFinite(b.yaw) ||
+        !Number.isFinite(b.vx) ||
+        !Number.isFinite(b.vz) ||
+        !Number.isFinite(b.vy)
+      ) {
+        const home = RIVER_DOCKS[0];
+        b.x = Number.isFinite(b.x) ? b.x : home.waterX;
+        b.z = Number.isFinite(b.z) ? b.z : home.waterZ;
+        b.y = RIVER_WATER_Y + 0.16;
+        b.yaw = Number.isFinite(b.yaw) ? b.yaw : home.boatYaw;
+        b.vx = 0;
+        b.vz = 0;
+        b.vy = 0;
+        b.yawVel = 0;
+        b.roll = 0;
+        b.pitch = 0;
+        b.isAirborne = false;
+      }
       b.root.position.set(b.x, b.y, b.z);
       b.root.rotation.y = b.yaw;
       b.visualGroup.rotation.set(b.pitch, b.spinWobble, b.roll);
