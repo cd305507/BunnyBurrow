@@ -67,6 +67,11 @@ interface RuntimeBaby {
   scaleX: number;
   scaleY: number;
   groundY: number;
+  cachedHomeX?: number;
+  cachedHomeZ?: number;
+  cachedStaticRef?: ReadonlyArray<BabyKeepOutZone> | null;
+  nearbyColliders?: typeof WORLD_LAYOUT.colliders;
+  nearbyStaticZones?: BabyKeepOutZone[];
 }
 
 interface FloatingParticle {
@@ -115,7 +120,8 @@ export interface BabyBunnySystem {
     playerPos: THREE.Vector3,
     playerYaw: number,
     isInInterior: boolean,
-    keepOutZones?: BabyKeepOutZone[],
+    staticKeepOutZones?: ReadonlyArray<BabyKeepOutZone>,
+    dynamicKeepOutZones?: ReadonlyArray<BabyKeepOutZone>,
   ) => void;
   dispose: () => void;
 }
@@ -868,7 +874,8 @@ export function createBabyBunnySystem(
     playerPos: THREE.Vector3,
     playerYaw: number,
     isInInterior: boolean,
-    keepOutZones?: BabyKeepOutZone[],
+    staticKeepOutZones?: ReadonlyArray<BabyKeepOutZone>,
+    dynamicKeepOutZones?: ReadonlyArray<BabyKeepOutZone>,
   ) => {
     // Update floating heart & trail particles
     for (const p of hearts) {
@@ -908,11 +915,31 @@ export function createBabyBunnySystem(
 
     let followingRank = 0;
 
-    // Check if the player is standing near an NPC, Order Board, or doorway so babies give polite space
+    // Check if the player is standing near an NPC, Order Board, car, or doorway so babies give polite space
     let playerInBusyZone = false;
-    if (keepOutZones) {
-      for (const z of keepOutZones) {
-        if (Math.hypot(playerPos.x - z.x, playerPos.z - z.z) < z.radius + 1.1) {
+    if (dynamicKeepOutZones) {
+      for (let i = 0; i < dynamicKeepOutZones.length; i++) {
+        const z = dynamicKeepOutZones[i];
+        const r = z.radius + 1.1;
+        const dx = playerPos.x - z.x;
+        if (Math.abs(dx) >= r) continue;
+        const dz = playerPos.z - z.z;
+        if (Math.abs(dz) >= r) continue;
+        if (dx * dx + dz * dz < r * r) {
+          playerInBusyZone = true;
+          break;
+        }
+      }
+    }
+    if (!playerInBusyZone && staticKeepOutZones) {
+      for (let i = 0; i < staticKeepOutZones.length; i++) {
+        const z = staticKeepOutZones[i];
+        const r = z.radius + 1.1;
+        const dx = playerPos.x - z.x;
+        if (Math.abs(dx) >= r) continue;
+        const dz = playerPos.z - z.z;
+        if (Math.abs(dz) >= r) continue;
+        if (dx * dx + dz * dz < r * r) {
           playerInBusyZone = true;
           break;
         }
@@ -1142,24 +1169,54 @@ export function createBabyBunnySystem(
         b.celebrateTimer = Math.max(0, b.celebrateTimer - dt);
       }
 
-      const clampOutOfKeepOutZones = (tx: number, tz: number): [number, number] => {
+      // Lazily cache only colliders & static keep-out zones near this baby's home (cuts ~363 -> ~4 checks!)
+      if (b.cachedHomeX !== b.homeX || b.cachedHomeZ !== b.homeZ) {
+        b.cachedHomeX = b.homeX;
+        b.cachedHomeZ = b.homeZ;
+        b.nearbyColliders = WORLD_LAYOUT.colliders.filter(
+          (col) => Math.abs(col.x - b.homeX) <= 15 + col.radius && Math.abs(col.z - b.homeZ) <= 15 + col.radius,
+        );
+        b.cachedStaticRef = null;
+      }
+      if (staticKeepOutZones && b.cachedStaticRef !== staticKeepOutZones) {
+        b.cachedStaticRef = staticKeepOutZones;
+        b.nearbyStaticZones = staticKeepOutZones.filter(
+          (z) => Math.abs(z.x - b.homeX) <= 16 + z.radius && Math.abs(z.z - b.homeZ) <= 16 + z.radius,
+        );
+      }
+      const localStaticZones = b.nearbyStaticZones;
+      const localColliders = b.nearbyColliders ?? WORLD_LAYOUT.colliders;
+
+      const clampOutOfZoneList = (
+        tx: number,
+        tz: number,
+        zones: ReadonlyArray<BabyKeepOutZone> | undefined,
+        pad: number,
+      ): [number, number] => {
         let cx = tx;
         let cz = tz;
-        if (keepOutZones) {
-          for (const z of keepOutZones) {
-            const kdx = cx - z.x;
-            const kdz = cz - z.z;
-            const kd = Math.hypot(kdx, kdz);
-            const safeRad = z.radius + 0.25;
-            if (kd < safeRad) {
-              const nx = kd > 0.001 ? kdx / kd : Math.cos(b.phaseOffset);
-              const nz = kd > 0.001 ? kdz / kd : Math.sin(b.phaseOffset);
-              cx = z.x + nx * safeRad;
-              cz = z.z + nz * safeRad;
-            }
+        if (!zones) return [cx, cz];
+        for (let i = 0; i < zones.length; i++) {
+          const z = zones[i];
+          const safeRad = z.radius + pad;
+          const kdx = cx - z.x;
+          if (Math.abs(kdx) >= safeRad) continue;
+          const kdz = cz - z.z;
+          if (Math.abs(kdz) >= safeRad) continue;
+          const distSq = kdx * kdx + kdz * kdz;
+          if (distSq < safeRad * safeRad) {
+            const kd = Math.sqrt(distSq);
+            const nx = kd > 0.001 ? kdx / kd : Math.cos(b.phaseOffset);
+            const nz = kd > 0.001 ? kdz / kd : Math.sin(b.phaseOffset);
+            cx = z.x + nx * safeRad;
+            cz = z.z + nz * safeRad;
           }
         }
         return [cx, cz];
+      };
+      const clampOutOfKeepOutZones = (tx: number, tz: number): [number, number] => {
+        const [sx, sz] = clampOutOfZoneList(tx, tz, localStaticZones, 0.25);
+        return clampOutOfZoneList(sx, sz, dynamicKeepOutZones, 0.25);
       };
 
       let moveSpeed = 0;
@@ -1271,32 +1328,31 @@ export function createBabyBunnySystem(
         }
       }
 
-      // Keep baby bunnies cleanly clear of villagers, doors, chests, vehicles, stalls, docks & all action spots
-      if (keepOutZones) {
-        for (let pass = 0; pass < 2; pass++) {
-          for (const z of keepOutZones) {
-            const kdx = b.x - z.x;
-            const kdz = b.z - z.z;
-            const kd = Math.hypot(kdx, kdz);
-            if (kd < z.radius) {
-              const nx = kd > 0.001 ? kdx / kd : Math.cos(b.phaseOffset);
-              const nz = kd > 0.001 ? kdz / kd : Math.sin(b.phaseOffset);
-              const push = z.radius - kd;
-              b.x += nx * push;
-              b.z += nz * push;
-              if (push > 0.05) {
-                moveSpeed = Math.max(moveSpeed, 1.2);
-              }
-            }
-          }
-        }
+      const preClampX = b.x;
+      const preClampZ = b.z;
+      // Keep baby bunnies cleanly clear of nearby villagers, doors, chests, vehicles, stalls, docks & action spots
+      if (localStaticZones) {
+        const [sx, sz] = clampOutOfZoneList(b.x, b.z, localStaticZones, 0);
+        b.x = sx;
+        b.z = sz;
+      }
+      if (dynamicKeepOutZones) {
+        const [dxz, dzz] = clampOutOfZoneList(b.x, b.z, dynamicKeepOutZones, 0);
+        b.x = dxz;
+        b.z = dzz;
+      }
+      if (Math.abs(b.x - preClampX) + Math.abs(b.z - preClampZ) > 0.18) {
+        moveSpeed = Math.max(moveSpeed, 1.0);
       }
 
-      // Keep village babies outside solid building/structure colliders, village projects, and water
-      for (const col of WORLD_LAYOUT.colliders) {
-        const cdx = b.x - col.x;
-        const cdz = b.z - col.z;
+      // Keep village babies outside nearby solid building/structure colliders, village projects, and water
+      for (let ci = 0; ci < localColliders.length; ci++) {
+        const col = localColliders[ci];
         const minR = col.radius + 0.38;
+        const cdx = b.x - col.x;
+        if (Math.abs(cdx) >= minR) continue;
+        const cdz = b.z - col.z;
+        if (Math.abs(cdz) >= minR) continue;
         const dSq = cdx * cdx + cdz * cdz;
         if (dSq < minR * minR) {
           const d = Math.sqrt(dSq) || 0.001;
@@ -1304,10 +1360,13 @@ export function createBabyBunnySystem(
           b.z = col.z + (cdz / d) * minR;
         }
       }
-      for (const vp of VILLAGE_PROJECTS) {
-        const vdx = b.x - vp.x;
-        const vdz = b.z - vp.z;
+      for (let pi = 0; pi < VILLAGE_PROJECTS.length; pi++) {
+        const vp = VILLAGE_PROJECTS[pi];
         const minR = 3.8 + 0.38;
+        const vdx = b.x - vp.x;
+        if (Math.abs(vdx) >= minR) continue;
+        const vdz = b.z - vp.z;
+        if (Math.abs(vdz) >= minR) continue;
         const dSq = vdx * vdx + vdz * vdz;
         if (dSq < minR * minR) {
           const d = Math.sqrt(dSq) || 0.001;
@@ -1315,7 +1374,10 @@ export function createBabyBunnySystem(
           b.z = vp.z + (vdz / d) * minR;
         }
       }
-      if (isPointInRiverOrLake(b.x, b.z, 0.8) || getStreamDepth(b.x, b.z) > 0.08) {
+      if (
+        (b.x !== preClampX || b.z !== preClampZ || moveSpeed > 0.05) &&
+        (isPointInRiverOrLake(b.x, b.z, 0.8) || getStreamDepth(b.x, b.z) > 0.08)
+      ) {
         b.x = b.homeX;
         b.z = b.homeZ;
       }

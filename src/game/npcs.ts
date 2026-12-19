@@ -18,6 +18,9 @@ interface RuntimeNpc {
   pauseTimer: number;
   greetedNear: boolean;
   talkTimer: number;
+  nearbyColliders: typeof WORLD_LAYOUT.colliders;
+  nearbyStaticZones: NpcKeepOutZone[];
+  cachedStaticRef: ReadonlyArray<NpcKeepOutZone> | null;
 }
 
 export interface NpcKeepOutZone {
@@ -32,7 +35,8 @@ export interface NpcSystem {
     time: number,
     dt: number,
     playerPos: THREE.Vector3,
-    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+    staticKeepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+    dynamicKeepOutZones?: ReadonlyArray<NpcKeepOutZone>,
   ) => void;
   resolvePlayerSeparation: (playerPos: THREE.Vector3) => void;
   findNearbyNpc: (
@@ -115,42 +119,49 @@ export function createNpcSystem(
   const group = new THREE.Group();
   const entries: RuntimeNpc[] = [];
 
-  const pushOutOfObstacles = (x: number, z: number, npcRadius = 0.78): [number, number] => {
+  const pushOutOfObstacles = (
+    x: number,
+    z: number,
+    npcRadius = 0.78,
+    colliders: ReadonlyArray<(typeof WORLD_LAYOUT.colliders)[number]> = WORLD_LAYOUT.colliders,
+  ): [number, number] => {
     let nx = x;
     let nz = z;
-    for (let pass = 0; pass < 2; pass++) {
-      for (let ci = 0; ci < WORLD_LAYOUT.colliders.length; ci++) {
-        const col = WORLD_LAYOUT.colliders[ci];
-        const cdx = nx - col.x;
-        const cdz = nz - col.z;
-        const minDist = col.radius + npcRadius;
-        const distSq = cdx * cdx + cdz * cdz;
-        if (distSq < minDist * minDist) {
-          const dist = Math.sqrt(distSq);
-          if (dist < 0.001) {
-            nx += minDist;
-          } else {
-            const push = (minDist - dist) / dist;
-            nx += cdx * push;
-            nz += cdz * push;
-          }
+    for (let ci = 0; ci < colliders.length; ci++) {
+      const col = colliders[ci];
+      const minDist = col.radius + npcRadius;
+      const cdx = nx - col.x;
+      if (Math.abs(cdx) >= minDist) continue;
+      const cdz = nz - col.z;
+      if (Math.abs(cdz) >= minDist) continue;
+      const distSq = cdx * cdx + cdz * cdz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        if (dist < 0.001) {
+          nx += minDist;
+        } else {
+          const push = (minDist - dist) / dist;
+          nx += cdx * push;
+          nz += cdz * push;
         }
       }
-      for (let pi = 0; pi < VILLAGE_PROJECTS.length; pi++) {
-        const vp = VILLAGE_PROJECTS[pi];
-        const vdx = nx - vp.x;
-        const vdz = nz - vp.z;
-        const minDist = 3.8 + npcRadius;
-        const distSq = vdx * vdx + vdz * vdz;
-        if (distSq < minDist * minDist) {
-          const dist = Math.sqrt(distSq);
-          if (dist < 0.001) {
-            nx += minDist;
-          } else {
-            const push = (minDist - dist) / dist;
-            nx += vdx * push;
-            nz += vdz * push;
-          }
+    }
+    for (let pi = 0; pi < VILLAGE_PROJECTS.length; pi++) {
+      const vp = VILLAGE_PROJECTS[pi];
+      const minDist = 3.8 + npcRadius;
+      const vdx = nx - vp.x;
+      if (Math.abs(vdx) >= minDist) continue;
+      const vdz = nz - vp.z;
+      if (Math.abs(vdz) >= minDist) continue;
+      const distSq = vdx * vdx + vdz * vdz;
+      if (distSq < minDist * minDist) {
+        const dist = Math.sqrt(distSq);
+        if (dist < 0.001) {
+          nx += minDist;
+        } else {
+          const push = (minDist - dist) / dist;
+          nx += vdx * push;
+          nz += vdz * push;
         }
       }
     }
@@ -183,6 +194,9 @@ export function createNpcSystem(
     rig.root.add(labelSprite);
 
     group.add(rig.root);
+    const nearbyColliders = WORLD_LAYOUT.colliders.filter((col) =>
+      def.waypoints.some((wp) => Math.hypot(wp.x - col.x, wp.z - col.z) <= 18 + col.radius),
+    );
     entries.push({
       def,
       rig,
@@ -196,49 +210,56 @@ export function createNpcSystem(
       pauseTimer: 0.8,
       greetedNear: false,
       talkTimer: 0,
+      nearbyColliders,
+      nearbyStaticZones: [],
+      cachedStaticRef: null,
     });
   }
 
-  const pushOutOfKeepOutZones = (
+  const pushOutOfZoneList = (
     x: number,
     z: number,
-    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+    zones?: ReadonlyArray<NpcKeepOutZone>,
   ): [number, number] => {
-    if (!keepOutZones || keepOutZones.length === 0) return [x, z];
+    if (!zones || zones.length === 0) return [x, z];
     let nx = x;
     let nz = z;
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 0; i < keepOutZones.length; i++) {
-        const zone = keepOutZones[i];
-        const dx = nx - zone.x;
-        const dz = nz - zone.z;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < zone.radius * zone.radius) {
-          const dist = Math.sqrt(distSq);
-          if (dist < 0.001) {
-            nx += zone.radius;
-          } else {
-            const push = (zone.radius - dist) / dist;
-            nx += dx * push;
-            nz += dz * push;
-          }
+    for (let i = 0; i < zones.length; i++) {
+      const zone = zones[i];
+      const r = zone.radius;
+      const dx = nx - zone.x;
+      if (Math.abs(dx) >= r) continue;
+      const dz = nz - zone.z;
+      if (Math.abs(dz) >= r) continue;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < r * r) {
+        const dist = Math.sqrt(distSq);
+        if (dist < 0.001) {
+          nx += r;
+        } else {
+          const push = (r - dist) / dist;
+          nx += dx * push;
+          nz += dz * push;
         }
       }
     }
     return [nx, nz];
   };
 
-  const isInsideKeepOutZone = (
+  const isInsideZoneList = (
     x: number,
     z: number,
-    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+    zones?: ReadonlyArray<NpcKeepOutZone>,
   ): boolean => {
-    if (!keepOutZones) return false;
-    for (let i = 0; i < keepOutZones.length; i++) {
-      const zone = keepOutZones[i];
+    if (!zones) return false;
+    for (let i = 0; i < zones.length; i++) {
+      const zone = zones[i];
+      const r = zone.radius;
       const dx = x - zone.x;
+      if (Math.abs(dx) >= r) continue;
       const dz = z - zone.z;
-      if (dx * dx + dz * dz < zone.radius * zone.radius) return true;
+      if (Math.abs(dz) >= r) continue;
+      if (dx * dx + dz * dz < r * r) return true;
     }
     return false;
   };
@@ -247,9 +268,16 @@ export function createNpcSystem(
     time: number,
     dt: number,
     playerPos: THREE.Vector3,
-    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+    staticKeepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+    dynamicKeepOutZones?: ReadonlyArray<NpcKeepOutZone>,
   ) => {
     for (const npc of entries) {
+      if (staticKeepOutZones && npc.cachedStaticRef !== staticKeepOutZones) {
+        npc.cachedStaticRef = staticKeepOutZones;
+        npc.nearbyStaticZones = staticKeepOutZones.filter((zone) =>
+          npc.def.waypoints.some((wp) => Math.hypot(wp.x - zone.x, wp.z - zone.z) <= 20 + zone.radius),
+        );
+      }
       const dxPlayer = playerPos.x - npc.x;
       const dzPlayer = playerPos.z - npc.z;
       const distToPlayer = Math.hypot(dxPlayer, dzPlayer);
@@ -259,6 +287,8 @@ export function createNpcSystem(
       }
 
       let speed = 0;
+      const prevX = npc.x;
+      const prevZ = npc.z;
 
       if (distToPlayer <= 4.35) {
         // Pause patrol, face player warmly, and wave when first approached
@@ -278,7 +308,10 @@ export function createNpcSystem(
             npc.pauseTimer = Math.max(0, npc.pauseTimer - dt);
           } else {
             const target = waypoints[npc.waypointIdx];
-            if (isInsideKeepOutZone(target.x, target.z, keepOutZones)) {
+            if (
+              isInsideZoneList(target.x, target.z, npc.nearbyStaticZones) ||
+              isInsideZoneList(target.x, target.z, dynamicKeepOutZones)
+            ) {
               npc.waypointIdx = (npc.waypointIdx + 1) % waypoints.length;
               npc.pauseTimer = 0.25;
             } else {
@@ -296,9 +329,9 @@ export function createNpcSystem(
                 if (
                   isPointInRiverOrLake(candX, candZ, 1.0) ||
                   getStreamDepth(candX, candZ) > 0.08 ||
-                  isInsideKeepOutZone(candX, candZ, keepOutZones)
+                  isInsideZoneList(candX, candZ, npc.nearbyStaticZones) ||
+                  isInsideZoneList(candX, candZ, dynamicKeepOutZones)
                 ) {
-                  // Skip ahead to next waypoint instead of wading into water or crowding an interactable
                   npc.waypointIdx = (npc.waypointIdx + 1) % waypoints.length;
                   npc.pauseTimer = 0.4;
                 } else {
@@ -314,12 +347,15 @@ export function createNpcSystem(
         }
       }
 
-      // Prevent NPCs from clipping inside cottages, stalls, projects, or overlapping any interactable zone
-      const [clearX, clearZ] = pushOutOfKeepOutZones(npc.x, npc.z, keepOutZones);
-      const [resolvedX, resolvedZ] = pushOutOfObstacles(clearX, clearZ, 0.82);
-      if (!isPointInRiverOrLake(resolvedX, resolvedZ, 0.85) && getStreamDepth(resolvedX, resolvedZ) <= 0.08) {
-        npc.x = resolvedX;
-        npc.z = resolvedZ;
+      // Fast local-only push-out from nearby keep-out zones & colliders
+      const [sX, sZ] = pushOutOfZoneList(npc.x, npc.z, npc.nearbyStaticZones);
+      const [dX, dZ] = pushOutOfZoneList(sX, sZ, dynamicKeepOutZones);
+      const [resolvedX, resolvedZ] = pushOutOfObstacles(dX, dZ, 0.82, npc.nearbyColliders);
+      if (resolvedX !== prevX || resolvedZ !== prevZ) {
+        if (!isPointInRiverOrLake(resolvedX, resolvedZ, 0.85) && getStreamDepth(resolvedX, resolvedZ) <= 0.08) {
+          npc.x = resolvedX;
+          npc.z = resolvedZ;
+        }
       }
 
       const y = getWalkableHeight(npc.x, npc.z);

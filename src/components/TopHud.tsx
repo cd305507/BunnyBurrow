@@ -208,15 +208,15 @@ export const TopHud = React.memo(function TopHud({
     !hud.activePieFerry;
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex max-w-[100vw] flex-col gap-2 overflow-x-clip px-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3.5 lg:grid lg:grid-cols-[276px_minmax(0,1fr)_auto] lg:items-start lg:gap-4">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex max-w-[100vw] flex-col gap-1.5 overflow-x-clip px-2 pb-1 pt-[max(0.4rem,env(safe-area-inset-top))] full-hud:gap-2 full-hud:px-4 full-hud:pt-3.5 lg:grid lg:grid-cols-[276px_minmax(0,1fr)_auto] lg:items-start lg:gap-4">
       {/* Persistent Top Nav Row (< lg) / Split into Left & Right Grid Tracks (lg+) */}
-      <div className="flex w-full min-w-0 items-start justify-between gap-2 lg:contents">
-        {/* Top-Left Column: Strict single-column alignment so tracker never intrudes on right nav */}
-        <div className="pointer-events-auto flex w-[142px] max-w-[44vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[158px] sm:w-[252px] sm:max-w-[252px] sm:gap-2 lg:order-1 lg:w-[276px] lg:max-w-[276px]">
-          {/* Card 1: Player Level, Score, XP Bar + Little Bunny Counter */}
-          <div className="w-full overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/95 shadow-md">
-            <div className="flex items-center gap-1.5 px-2 py-1.5 sm:gap-2.5 sm:px-2.5 sm:py-2">
-              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#ffe98f] bg-[#ffb72b] font-display text-[11px] font-extrabold text-[#1d3526] shadow-sm tabular-nums sm:h-8 sm:w-8 sm:text-sm">
+      <div className="flex w-full min-w-0 items-start justify-between gap-1.5 full-hud:gap-2 lg:contents">
+        {/* Top-Left Column: Strict single-column alignment; compact height on mobile matches right menu dock */}
+        <div className="pointer-events-auto flex w-[166px] max-w-[46vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[180px] sm:w-[244px] sm:max-w-[42vw] full-hud:w-[252px] full-hud:max-w-[252px] full-hud:gap-2 lg:order-1 lg:w-[276px] lg:max-w-[276px]">
+          {/* Card 1: Player Level, Score, XP Bar + Little Bunny Counter (inline on mobile to match right dock height!) */}
+          <div className="flex w-full flex-row items-stretch overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/95 shadow-md full-hud:flex-col">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-1 full-hud:gap-2.5 full-hud:px-2.5 full-hud:py-2">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#ffe98f] bg-[#ffb72b] font-display text-[11px] font-extrabold text-[#1d3526] shadow-sm tabular-nums full-hud:h-8 full-hud:w-8 full-hud:text-sm">
                 {hud.levelInfo.level}
               </div>
               <div className="min-w-0 flex-1">
@@ -228,23 +228,23 @@ export const TopHud = React.memo(function TopHud({
                     {hud.score.toLocaleString()}
                   </span>
                   {hud.currentInteriorId ? (
-                    <Home className="h-3 w-3 shrink-0 text-[#f28c28] sm:h-3.5 sm:w-3.5" />
+                    <Home className="h-3 w-3 shrink-0 text-[#f28c28] full-hud:h-3.5 full-hud:w-3.5" />
                   ) : activeBoat ? (
-                    <Anchor className="h-3 w-3 shrink-0 text-[#0284c7] sm:h-3.5 sm:w-3.5" />
+                    <Anchor className="h-3 w-3 shrink-0 text-[#0284c7] full-hud:h-3.5 full-hud:w-3.5" />
                   ) : hud.isSwimming ? (
-                    <Waves className="h-3 w-3 shrink-0 text-[#0284c7] sm:h-3.5 sm:w-3.5" />
+                    <Waves className="h-3 w-3 shrink-0 text-[#0284c7] full-hud:h-3.5 full-hud:w-3.5" />
                   ) : (
-                    <Compass className="h-3 w-3 shrink-0 text-[#28a85a] sm:h-3.5 sm:w-3.5" />
+                    <Compass className="h-3 w-3 shrink-0 text-[#28a85a] full-hud:h-3.5 full-hud:w-3.5" />
                   )}
                 </div>
-                <div className="mt-1 flex items-center gap-1.5">
+                <div className="mt-0.5 flex items-center gap-1.5 full-hud:mt-1">
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#dff3e6]">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#2ec46a] to-[#7be45a] transition-all duration-200"
                       style={{ width: `${Math.max(8, xpPct)}%` }}
                     />
                   </div>
-                  <span className="hidden font-mono text-[10px] font-extrabold text-[#d97706] tabular-nums sm:inline">
+                  <span className="hidden font-mono text-[10px] font-extrabold text-[#d97706] tabular-nums full-hud:inline">
                     {hud.score.toLocaleString()}
                   </span>
                 </div>
@@ -256,20 +256,20 @@ export const TopHud = React.memo(function TopHud({
               onClick={onOpenJournal}
               title="Open Lost Bunnies Journal (J)"
               aria-label={`Open Lost Bunnies Journal: ${rescuedCount} of ${totalBabies} rescued`}
-              className="flex w-full items-center justify-between gap-1.5 border-t border-[#f6cfdd] bg-[#fff5f8] px-2 py-1 text-left transition-colors hover:bg-[#ffe8f0] active:bg-[#ffdfea] sm:px-2.5 sm:py-1.5"
+              className="flex shrink-0 items-center justify-center gap-1 border-l border-[#f6cfdd] bg-[#fff5f8] px-2 py-1 text-left transition-colors hover:bg-[#ffe8f0] active:bg-[#ffdfea] full-hud:w-full full-hud:justify-between full-hud:gap-1.5 full-hud:border-l-0 full-hud:border-t full-hud:px-2.5 full-hud:py-1.5"
             >
-              <div className="flex min-w-0 items-center gap-1.5">
-                <LittleBunnyIcon className="h-3.5 w-3.5 shrink-0 sm:h-[18px] sm:w-[18px]" />
-                <span className="hidden truncate text-[11px] font-extrabold text-[#1d3526] sm:inline">
+              <div className="flex min-w-0 items-center gap-1 full-hud:gap-1.5">
+                <LittleBunnyIcon className="h-3.5 w-3.5 shrink-0 full-hud:h-[18px] full-hud:w-[18px]" />
+                <span className="hidden truncate text-[11px] font-extrabold text-[#1d3526] full-hud:inline">
                   {rescuedCount >= totalBabies ? 'Burrow Guardian' : 'Lost Bunnies'}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="font-mono text-[10px] font-extrabold text-[#d6336c] tabular-nums sm:text-[11px]">
+                <span className="font-mono text-[10px] font-extrabold text-[#d6336c] tabular-nums full-hud:text-[11px]">
                   {rescuedCount}/{totalBabies}
                 </span>
                 {!isTouchMode && (
-                  <span className="hidden font-mono text-[10px] font-bold text-[#9c5a74] sm:inline">
+                  <span className="hidden font-mono text-[10px] font-bold text-[#9c5a74] full-hud:inline">
                     J
                   </span>
                 )}
@@ -296,32 +296,32 @@ export const TopHud = React.memo(function TopHud({
                     type="button"
                     onClick={onOpenMap}
                     title={`${goal.title} — ${goal.subtitle}`}
-                    className={`flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left transition-colors sm:gap-2.5 sm:px-3 sm:py-2.5 ${
+                    className={`flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-left transition-colors full-hud:gap-2.5 full-hud:px-3 full-hud:py-2.5 ${
                       goal.readyToComplete ? 'hover:bg-[#dffce7]' : 'hover:bg-[#f4fbff]'
                     }`}
                   >
                     <div
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-sm sm:h-8 sm:w-8 ${
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full shadow-sm full-hud:h-8 full-hud:w-8 ${
                         goal.readyToComplete
                           ? 'bg-[#2fb85d] text-white'
                           : 'bg-[#2da0e8] text-white'
                       }`}
                     >
                       <Navigation
-                        className="h-3 w-3 sm:h-4 sm:w-4"
+                        className="h-3 w-3 full-hud:h-4 full-hud:w-4"
                         style={{ transform: `rotate(${arrowDeg}deg)` }}
                       />
                     </div>
-                    <div className="min-w-0 flex-1 leading-snug">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate text-[11px] font-extrabold text-[#1d3526] sm:text-xs md:text-[13px]">
+                    <div className="min-w-0 flex-1 leading-tight full-hud:leading-snug">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[10.5px] font-extrabold text-[#1d3526] full-hud:text-xs md:text-[13px]">
                           {goal.title}
                         </span>
-                        <span className="shrink-0 rounded-full bg-[#e6f5ff] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#1673aa] tabular-nums sm:text-[11px]">
+                        <span className="shrink-0 rounded-full bg-[#e6f5ff] px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-[#1673aa] tabular-nums full-hud:text-[11px]">
                           {goal.distance}m
                         </span>
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold text-[#3f5f4c] sm:text-[11px] md:text-xs">
+                      <p className="mt-0.5 hidden line-clamp-2 text-[11px] font-semibold text-[#3f5f4c] full-hud:block md:text-xs">
                         {goal.subtitle}
                       </p>
                     </div>
@@ -332,9 +332,9 @@ export const TopHud = React.memo(function TopHud({
                       onClick={onCycleNextGoal}
                       title="Shuffle to a different activity"
                       aria-label="Shuffle to a different activity"
-                      className="flex w-7 shrink-0 items-center justify-center border-l border-[#d8eee0] text-[#288450] transition-colors hover:bg-[#e8f8ee] active:bg-[#d5f2e0] sm:w-8"
+                      className="flex w-6 shrink-0 items-center justify-center border-l border-[#d8eee0] text-[#288450] transition-colors hover:bg-[#e8f8ee] active:bg-[#d5f2e0] full-hud:w-8"
                     >
-                      <Shuffle className="h-3.5 w-3.5" />
+                      <Shuffle className="h-3 w-3 full-hud:h-3.5 full-hud:w-3.5" />
                     </button>
                   )}
                 </div>
@@ -455,7 +455,7 @@ export const TopHud = React.memo(function TopHud({
         </div>
 
         {/* Top-Right Column: Responsive Resource Bar + Sleek Icon-Only Dock (never clips off-screen!) */}
-        <div className="pointer-events-auto flex min-w-0 max-w-[calc(100vw-158px)] shrink flex-col items-end gap-1.5 sm:max-w-none sm:shrink-0 sm:gap-2 lg:order-3">
+        <div className="pointer-events-auto flex min-w-0 max-w-[calc(100vw-176px)] shrink flex-col items-end gap-1.5 sm:max-w-none sm:shrink-0 full-hud:gap-2 lg:order-3">
           <button
             type="button"
             onClick={onOpenBackpack}
