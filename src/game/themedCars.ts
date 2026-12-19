@@ -865,7 +865,7 @@ export function createThemedCarsAndGarageSystem(
     st.isBoosting = isBoosting;
     st.honkTimer = honkTimer;
     st.hopOffset = hopOffset;
-    st.wheelSpin += (speed / 0.42) * dt;
+    st.wheelSpin = (st.wheelSpin + (speed / 0.42) * dt) % (Math.PI * 2);
 
     rig.root.position.set(x, y + hopOffset, z);
     rig.root.rotation.y = yaw;
@@ -884,7 +884,7 @@ export function createThemedCarsAndGarageSystem(
     const targetPitch = isBoosting ? -0.075 : THREE.MathUtils.clamp(-speed * 0.0025, -0.05, 0.05);
     rig.bodyTilt.rotation.z = THREE.MathUtils.damp(rig.bodyTilt.rotation.z, targetRoll, 12, dt);
     rig.bodyTilt.rotation.x = THREE.MathUtils.damp(rig.bodyTilt.rotation.x, targetPitch, 10, dt);
-    rig.bodyTilt.position.y = Math.max(0, honkBounce) + (isDriving ? Math.abs(Math.sin(st.wheelSpin * 0.5)) * 0.025 : 0);
+    rig.bodyTilt.position.y = Math.max(0, honkBounce) + (isDriving ? Math.abs(Math.sin(st.wheelSpin)) * 0.01 : 0);
 
     // Show turbo flames during boost (on Lv.3+ twin pipes!)
     for (const fl of rig.boostFlames) {

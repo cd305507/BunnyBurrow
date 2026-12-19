@@ -1271,20 +1271,22 @@ export function createBabyBunnySystem(
         }
       }
 
-      // Politely step clear of villagers (like Hazel), the Order Board, and cottage doorways
+      // Keep baby bunnies cleanly clear of villagers, doors, chests, vehicles, stalls, docks & all action spots
       if (keepOutZones) {
-        for (const z of keepOutZones) {
-          const kdx = b.x - z.x;
-          const kdz = b.z - z.z;
-          const kd = Math.hypot(kdx, kdz);
-          if (kd < z.radius) {
-            const nx = kd > 0.001 ? kdx / kd : Math.cos(b.phaseOffset);
-            const nz = kd > 0.001 ? kdz / kd : Math.sin(b.phaseOffset);
-            const push = Math.min(z.radius - kd, 2.6 * dt);
-            b.x += nx * push;
-            b.z += nz * push;
-            if (push > 0.01) {
-              moveSpeed = Math.max(moveSpeed, 1.2);
+        for (let pass = 0; pass < 2; pass++) {
+          for (const z of keepOutZones) {
+            const kdx = b.x - z.x;
+            const kdz = b.z - z.z;
+            const kd = Math.hypot(kdx, kdz);
+            if (kd < z.radius) {
+              const nx = kd > 0.001 ? kdx / kd : Math.cos(b.phaseOffset);
+              const nz = kd > 0.001 ? kdz / kd : Math.sin(b.phaseOffset);
+              const push = z.radius - kd;
+              b.x += nx * push;
+              b.z += nz * push;
+              if (push > 0.05) {
+                moveSpeed = Math.max(moveSpeed, 1.2);
+              }
             }
           }
         }

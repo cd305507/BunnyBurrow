@@ -20,9 +20,20 @@ interface RuntimeNpc {
   talkTimer: number;
 }
 
+export interface NpcKeepOutZone {
+  x: number;
+  z: number;
+  radius: number;
+}
+
 export interface NpcSystem {
   group: THREE.Group;
-  update: (time: number, dt: number, playerPos: THREE.Vector3) => void;
+  update: (
+    time: number,
+    dt: number,
+    playerPos: THREE.Vector3,
+    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+  ) => void;
   resolvePlayerSeparation: (playerPos: THREE.Vector3) => void;
   findNearbyNpc: (
     playerPos: THREE.Vector3,
@@ -188,7 +199,56 @@ export function createNpcSystem(
     });
   }
 
-  const update = (time: number, dt: number, playerPos: THREE.Vector3) => {
+  const pushOutOfKeepOutZones = (
+    x: number,
+    z: number,
+    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+  ): [number, number] => {
+    if (!keepOutZones || keepOutZones.length === 0) return [x, z];
+    let nx = x;
+    let nz = z;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < keepOutZones.length; i++) {
+        const zone = keepOutZones[i];
+        const dx = nx - zone.x;
+        const dz = nz - zone.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < zone.radius * zone.radius) {
+          const dist = Math.sqrt(distSq);
+          if (dist < 0.001) {
+            nx += zone.radius;
+          } else {
+            const push = (zone.radius - dist) / dist;
+            nx += dx * push;
+            nz += dz * push;
+          }
+        }
+      }
+    }
+    return [nx, nz];
+  };
+
+  const isInsideKeepOutZone = (
+    x: number,
+    z: number,
+    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+  ): boolean => {
+    if (!keepOutZones) return false;
+    for (let i = 0; i < keepOutZones.length; i++) {
+      const zone = keepOutZones[i];
+      const dx = x - zone.x;
+      const dz = z - zone.z;
+      if (dx * dx + dz * dz < zone.radius * zone.radius) return true;
+    }
+    return false;
+  };
+
+  const update = (
+    time: number,
+    dt: number,
+    playerPos: THREE.Vector3,
+    keepOutZones?: ReadonlyArray<NpcKeepOutZone>,
+  ) => {
     for (const npc of entries) {
       const dxPlayer = playerPos.x - npc.x;
       const dzPlayer = playerPos.z - npc.z;
@@ -218,35 +278,45 @@ export function createNpcSystem(
             npc.pauseTimer = Math.max(0, npc.pauseTimer - dt);
           } else {
             const target = waypoints[npc.waypointIdx];
-            const dx = target.x - npc.x;
-            const dz = target.z - npc.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist < 0.45) {
+            if (isInsideKeepOutZone(target.x, target.z, keepOutZones)) {
               npc.waypointIdx = (npc.waypointIdx + 1) % waypoints.length;
-              npc.pauseTimer = 1.6;
+              npc.pauseTimer = 0.25;
             } else {
-              const walkSpeed = 2.35;
-              const step = Math.min(dist, walkSpeed * dt);
-              const candX = npc.x + (dx / dist) * step;
-              const candZ = npc.z + (dz / dist) * step;
-              if (isPointInRiverOrLake(candX, candZ, 1.0) || getStreamDepth(candX, candZ) > 0.08) {
-                // Skip ahead to next waypoint instead of wading into water
+              const dx = target.x - npc.x;
+              const dz = target.z - npc.z;
+              const dist = Math.hypot(dx, dz);
+              if (dist < 0.45) {
                 npc.waypointIdx = (npc.waypointIdx + 1) % waypoints.length;
-                npc.pauseTimer = 0.4;
+                npc.pauseTimer = 1.6;
               } else {
-                npc.x = candX;
-                npc.z = candZ;
-                speed = walkSpeed;
-                const targetYaw = Math.atan2(dx, dz);
-                npc.yaw = dampAngle(npc.yaw, targetYaw, 6.5, dt);
+                const walkSpeed = 2.35;
+                const step = Math.min(dist, walkSpeed * dt);
+                const candX = npc.x + (dx / dist) * step;
+                const candZ = npc.z + (dz / dist) * step;
+                if (
+                  isPointInRiverOrLake(candX, candZ, 1.0) ||
+                  getStreamDepth(candX, candZ) > 0.08 ||
+                  isInsideKeepOutZone(candX, candZ, keepOutZones)
+                ) {
+                  // Skip ahead to next waypoint instead of wading into water or crowding an interactable
+                  npc.waypointIdx = (npc.waypointIdx + 1) % waypoints.length;
+                  npc.pauseTimer = 0.4;
+                } else {
+                  npc.x = candX;
+                  npc.z = candZ;
+                  speed = walkSpeed;
+                  const targetYaw = Math.atan2(dx, dz);
+                  npc.yaw = dampAngle(npc.yaw, targetYaw, 6.5, dt);
+                }
               }
             }
           }
         }
       }
 
-      // Prevent NPCs from clipping or standing inside cottages, stalls, village projects, hay bales, or rocks
-      const [resolvedX, resolvedZ] = pushOutOfObstacles(npc.x, npc.z, 0.82);
+      // Prevent NPCs from clipping inside cottages, stalls, projects, or overlapping any interactable zone
+      const [clearX, clearZ] = pushOutOfKeepOutZones(npc.x, npc.z, keepOutZones);
+      const [resolvedX, resolvedZ] = pushOutOfObstacles(clearX, clearZ, 0.82);
       if (!isPointInRiverOrLake(resolvedX, resolvedZ, 0.85) && getStreamDepth(resolvedX, resolvedZ) <= 0.08) {
         npc.x = resolvedX;
         npc.z = resolvedZ;

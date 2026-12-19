@@ -55,6 +55,8 @@ import {
   CAR_UPGRADE_TIERS,
   MAX_CAR_UPGRADE_LEVEL,
   MECHANIC_DRIVEWAY_POS,
+  MECHANIC_SHOP_POS,
+  THEMED_CAR_DEFS,
   THEMED_CAR_MAP,
   createThemedCarsAndGarageSystem,
 } from './themedCars';
@@ -149,6 +151,7 @@ import {
 } from './villageProjects';
 import {
   APPLE_ORCHARD_TREES,
+  ARCADE_BOOTH_LOCATIONS,
   BABY_BUNNIES,
   BRIDGE_X,
   BRIDGE_Z,
@@ -368,6 +371,7 @@ export function mountBunnyburrowEngine(
     }
   };
   const sharedKeepOutZones: BabyKeepOutZone[] = [];
+  const sharedInteractKeepOutZones: BabyKeepOutZone[] = [];
   bunnyAudio.updateSettings(saveState.settings);
 
   // ---------------------------------------------------------------------------
@@ -1224,12 +1228,14 @@ export function mountBunnyburrowEngine(
   // Drivable Red Farm Tractor & Rideable Farm Horses runtime state
   const tractorState = {
     x: FARM_TRACTOR_POS.x,
+    y: getTerrainHeight(FARM_TRACTOR_POS.x, FARM_TRACTOR_POS.z),
     z: FARM_TRACTOR_POS.z,
     yaw: -0.55,
     speed: 0,
     steer: 0,
     honkTimer: 0,
   };
+  let mountRippleCooldown = 0;
   const horseStates = new Map<
     string,
     {
@@ -4501,17 +4507,7 @@ export function mountBunnyburrowEngine(
       pushCircle(ROCK_PILLAR.x, ROCK_PILLAR.z, ROCK_PILLAR.radius);
     }
 
-    // Prevent driving/riding into deep river or deep pond (wooden bridges remain seamlessly crossable!)
-    if (!isMountOnBridge(x, z)) {
-      const rq = getRiverQuery(x, z);
-      const inDeepRiver = rq.inWater && getTerrainHeight(x, z) < RIVER_WATER_Y - 0.52;
-      const inDeepPond = getPondOffset(x, z) < -0.42;
-      if (inDeepRiver || inDeepPond) {
-        x = curX;
-        z = curZ;
-        blocked = true;
-      }
-    }
+    // Tractors & horses can now drive/wade right through rivers, lakes, and ponds (bridges remain cleanly crossable!).
 
     const distCenter = Math.hypot(x, z);
     const maxR = WORLD_PLAYABLE_RADIUS - 1.5;
@@ -4529,6 +4525,23 @@ export function mountBunnyburrowEngine(
     return { x, z, blocked, slideRatio };
   };
 
+  const getMountWaterSurfaceState = (
+    x: number,
+    z: number,
+    rawGroundY: number,
+    maxSubmerge: number,
+  ): { y: number; inWater: boolean } => {
+    if (isMountOnBridge(x, z)) {
+      return { y: rawGroundY, inWater: false };
+    }
+    const rq = getRiverQuery(x, z);
+    const inWaterBody = (rq.inWater || getPondOffset(x, z) < -0.18) && rawGroundY < RIVER_WATER_Y - 0.05;
+    if (!inWaterBody) {
+      return { y: rawGroundY, inWater: false };
+    }
+    return { y: Math.max(rawGroundY, RIVER_WATER_Y - maxSubmerge), inWater: true };
+  };
+
   const mountTractor = () => {
     if (currentInterior || boatsSystem.getActiveBoat()) return;
     if (fishingRuntime.active) exitFishingMode();
@@ -4536,10 +4549,11 @@ export function mountBunnyburrowEngine(
     tractorState.speed = 0;
     tractorState.steer = 0;
     tractorState.honkTimer = 0.8;
-    const ty = getGroundY(tractorState.x, tractorState.z);
+    const rawTy = getGroundY(tractorState.x, tractorState.z);
+    tractorState.y = getMountWaterSurfaceState(tractorState.x, tractorState.z, rawTy, 0.58).y;
     worldEnv.setTractorState(
       tractorState.x,
-      ty,
+      tractorState.y,
       tractorState.z,
       tractorState.yaw,
       0,
@@ -4567,7 +4581,8 @@ export function mountBunnyburrowEngine(
     horse.speed = 0;
     horse.velY = 0;
     horse.grounded = true;
-    horse.y = getGroundY(horse.x, horse.z);
+    const rawHy = getGroundY(horse.x, horse.z);
+    horse.y = getMountWaterSurfaceState(horse.x, horse.z, rawHy, 0.35).y;
     worldEnv.setHorseState(horse.id, horse.x, horse.y, horse.z, horse.yaw, 0, true, false);
     worldEnv.triggerAnimalHeart(horse.id);
     bunnyAudio.playHop(true);
@@ -4584,13 +4599,15 @@ export function mountBunnyburrowEngine(
     if (!activeMount) return;
     const prev = activeMount;
     activeMount = null;
+    let dismountInWater = false;
     if (prev.kind === 'tractor') {
       tractorState.speed = 0;
       tractorState.steer = 0;
-      const ty = getGroundY(tractorState.x, tractorState.z);
+      const rawTy = getGroundY(tractorState.x, tractorState.z);
+      tractorState.y = getMountWaterSurfaceState(tractorState.x, tractorState.z, rawTy, 0.58).y;
       worldEnv.setTractorState(
         tractorState.x,
-        ty,
+        tractorState.y,
         tractorState.z,
         tractorState.yaw,
         0,
@@ -4600,24 +4617,31 @@ export function mountBunnyburrowEngine(
       );
       const sideX = tractorState.x + Math.cos(tractorState.yaw) * 2.55;
       const sideZ = tractorState.z - Math.sin(tractorState.yaw) * 2.55;
-      playerPos.set(sideX, getGroundY(sideX, sideZ), sideZ);
+      const sideGroundY = getGroundY(sideX, sideZ);
+      const sideWater = getMountWaterSurfaceState(sideX, sideZ, sideGroundY, 0.35);
+      dismountInWater = sideWater.inWater;
+      playerPos.set(sideX, sideWater.y, sideZ);
     } else {
       const horse = horseStates.get(prev.horseId);
       if (horse) {
         horse.speed = 0;
         horse.velY = 0;
         horse.grounded = true;
-        horse.y = getGroundY(horse.x, horse.z);
+        const rawHy = getGroundY(horse.x, horse.z);
+        horse.y = getMountWaterSurfaceState(horse.x, horse.z, rawHy, 0.35).y;
         worldEnv.setHorseState(horse.id, horse.x, horse.y, horse.z, horse.yaw, 0, false, false);
         const sideX = horse.x + Math.cos(horse.yaw) * 1.9;
         const sideZ = horse.z - Math.sin(horse.yaw) * 1.9;
-        playerPos.set(sideX, getGroundY(sideX, sideZ), sideZ);
+        const sideGroundY = getGroundY(sideX, sideZ);
+        const sideWater = getMountWaterSurfaceState(sideX, sideZ, sideGroundY, 0.35);
+        dismountInWater = sideWater.inWater;
+        playerPos.set(sideX, sideWater.y, sideZ);
       }
     }
     verticalVel = 0;
-    isGrounded = true;
-    isSwimming = false;
-    bunny.contactShadow.visible = true;
+    isGrounded = !dismountInWater;
+    isSwimming = dismountInWater;
+    bunny.contactShadow.visible = !dismountInWater;
     if (!silent) {
       bunnyAudio.playHop(false);
       pushHudSnapshot(false);
@@ -6999,8 +7023,8 @@ export function mountBunnyburrowEngine(
         backWalkTimer = 0;
       }
       autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 8.5, dt);
-      targetCameraYaw += autoCamVel * dt;
-      cameraYaw = dampAngle(cameraYaw, targetCameraYaw, 11.5, dt);
+      targetCameraYaw = normalizeAngle(targetCameraYaw + autoCamVel * dt);
+      cameraYaw = normalizeAngle(dampAngle(cameraYaw, targetCameraYaw, 11.5, dt));
 
       let horizSpeed = 0;
       let boatSeatRoll = 0;
@@ -7219,10 +7243,29 @@ export function mountBunnyburrowEngine(
             worldEnv.triggerOutdoorSpot('farm_tractor');
           }
 
-          const ty = getGroundY(tractorState.x, tractorState.z);
+          const tractorBridgeOverrideY = isMountOnBridge(tractorState.x, tractorState.z)
+            ? undefined
+            : tractorState.y;
+          const rawTy = getGroundY(tractorState.x, tractorState.z, tractorBridgeOverrideY);
+          const tractorWater = getMountWaterSurfaceState(tractorState.x, tractorState.z, rawTy, 0.58);
+          tractorState.y = THREE.MathUtils.damp(tractorState.y, tractorWater.y, 14, dt);
+          if (tractorWater.inWater && Math.abs(tractorState.speed) > 1.2) {
+            mountRippleCooldown -= dt;
+            if (mountRippleCooldown <= 0) {
+              mountRippleCooldown = 0.22;
+              reactiveWorld.spawnWaterRipple(
+                tractorState.x,
+                RIVER_WATER_Y + 0.04,
+                tractorState.z,
+                1.45,
+              );
+            }
+          } else if (mountRippleCooldown > 0) {
+            mountRippleCooldown = Math.max(0, mountRippleCooldown - dt);
+          }
           worldEnv.setTractorState(
             tractorState.x,
-            ty,
+            tractorState.y,
             tractorState.z,
             tractorState.yaw,
             tractorState.speed,
@@ -7234,7 +7277,7 @@ export function mountBunnyburrowEngine(
           const seatBack = -0.64;
           playerPos.set(
             tractorState.x + Math.sin(tractorState.yaw) * seatBack,
-            ty + 1.48,
+            tractorState.y + 1.48,
             tractorState.z + Math.cos(tractorState.yaw) * seatBack,
           );
           playerYaw = tractorState.yaw;
@@ -7287,7 +7330,9 @@ export function mountBunnyburrowEngine(
               bunnyAudio.playHop(true);
             }
             const bridgeOverrideY = isMountOnBridge(horse.x, horse.z) ? undefined : horse.y;
-            const groundH = getGroundY(horse.x, horse.z, bridgeOverrideY);
+            const rawGroundH = getGroundY(horse.x, horse.z, bridgeOverrideY);
+            const horseWater = getMountWaterSurfaceState(horse.x, horse.z, rawGroundH, 0.35);
+            const groundH = horseWater.y;
             if (!horse.grounded) {
               horse.velY -= 25.0 * dt;
               horse.y += horse.velY * dt;
@@ -7295,11 +7340,25 @@ export function mountBunnyburrowEngine(
                 horse.y = groundH;
                 horse.velY = 0;
                 horse.grounded = true;
-                bunnyAudio.playLand('grass', false);
-                reactiveWorld.spawnDustPuff(horse.x, horse.y, horse.z, 1.0);
+                if (horseWater.inWater) {
+                  bunnyAudio.playSplash();
+                  reactiveWorld.spawnWaterRipple(horse.x, RIVER_WATER_Y + 0.04, horse.z, 1.35);
+                } else {
+                  bunnyAudio.playLand('grass', false);
+                  reactiveWorld.spawnDustPuff(horse.x, horse.y, horse.z, 1.0);
+                }
               }
             } else {
-              horse.y = THREE.MathUtils.damp(horse.y, groundH, 18, dt);
+              horse.y = THREE.MathUtils.damp(horse.y, groundH, 16, dt);
+              if (horseWater.inWater && Math.abs(horse.speed) > 1.0) {
+                mountRippleCooldown -= dt;
+                if (mountRippleCooldown <= 0) {
+                  mountRippleCooldown = 0.24;
+                  reactiveWorld.spawnWaterRipple(horse.x, RIVER_WATER_Y + 0.04, horse.z, 1.15);
+                }
+              } else if (mountRippleCooldown > 0) {
+                mountRippleCooldown = Math.max(0, mountRippleCooldown - dt);
+              }
             }
 
             worldEnv.setHorseState(
@@ -8113,7 +8172,17 @@ export function mountBunnyburrowEngine(
       reactiveWorld.group.visible = !currentInterior;
 
       // Reuse pre-allocated keep-out zone objects every frame (zero GC churn!)
-      const setZone = (idx: number, x: number, z: number, radius: number) => {
+      const setInteractZone = (idx: number, x: number, z: number, radius: number) => {
+        const existing = sharedInteractKeepOutZones[idx];
+        if (existing) {
+          existing.x = x;
+          existing.z = z;
+          existing.radius = radius;
+        } else {
+          sharedInteractKeepOutZones[idx] = { x, z, radius };
+        }
+      };
+      const setBunnyZone = (idx: number, x: number, z: number, radius: number) => {
         const existing = sharedKeepOutZones[idx];
         if (existing) {
           existing.x = x;
@@ -8123,30 +8192,81 @@ export function mountBunnyburrowEngine(
           sharedKeepOutZones[idx] = { x, z, radius };
         }
       };
-      let zIdx = 0;
-      setZone(zIdx++, ORDER_BOARD_POS.x, ORDER_BOARD_POS.z, 4.15);
-      setZone(zIdx++, BRIGADE_POST_POS.x, BRIGADE_POST_POS.z, 3.6);
-      setZone(zIdx++, HOP_RUN_BOOTH_POS.x, HOP_RUN_BOOTH_POS.z, 3.3);
-      setZone(zIdx++, ROOT_LOOT_ARCH_POS.x, ROOT_LOOT_ARCH_POS.z, 3.6);
-      setZone(zIdx++, HARE_VESTER_BOOTH_POS.x, HARE_VESTER_BOOTH_POS.z, 3.6);
-      setZone(zIdx++, REGROW_BELL_POS.x, REGROW_BELL_POS.z, 2.4);
-      setZone(zIdx++, PROJECTS_STAND_POS.x, PROJECTS_STAND_POS.z, 3.6);
-      setZone(zIdx++, GARDEN_CENTER.x, GARDEN_CENTER.z, 5.5);
-      setZone(zIdx++, SEED_STALL_POS.x, SEED_STALL_POS.z, 2.4);
+      let iIdx = 0;
+      setInteractZone(iIdx++, ORDER_BOARD_POS.x, ORDER_BOARD_POS.z, 4.2);
+      setInteractZone(iIdx++, BRIGADE_POST_POS.x, BRIGADE_POST_POS.z, 3.8);
+      setInteractZone(iIdx++, HOP_RUN_BOOTH_POS.x, HOP_RUN_BOOTH_POS.z, 3.6);
+      setInteractZone(iIdx++, ROOT_LOOT_ARCH_POS.x, ROOT_LOOT_ARCH_POS.z, 3.8);
+      setInteractZone(iIdx++, HARE_VESTER_BOOTH_POS.x, HARE_VESTER_BOOTH_POS.z, 3.8);
+      setInteractZone(iIdx++, REGROW_BELL_POS.x, REGROW_BELL_POS.z, 2.8);
+      setInteractZone(iIdx++, PROJECTS_STAND_POS.x, PROJECTS_STAND_POS.z, 3.8);
+      setInteractZone(iIdx++, GARDEN_CENTER.x, GARDEN_CENTER.z, 5.8);
+      setInteractZone(iIdx++, SEED_STALL_POS.x, SEED_STALL_POS.z, 3.4);
+      setInteractZone(iIdx++, MECHANIC_SHOP_POS.x, MECHANIC_SHOP_POS.z, 4.8);
+      setInteractZone(iIdx++, TOAD_TACKLE_POS.x, TOAD_TACKLE_POS.z, 4.4);
+      setInteractZone(iIdx++, FARM_EGG_GAME_POS.x, FARM_EGG_GAME_POS.z, 4.0);
+      setInteractZone(iIdx++, FARM_SHEEP_GAME_POS.x, FARM_SHEEP_GAME_POS.z, 4.0);
+      setInteractZone(iIdx++, FARM_BUNNY_HUT_POS.x, FARM_BUNNY_HUT_POS.z, 4.2);
+      setInteractZone(iIdx++, tractorState.x, tractorState.z, 3.6);
+      horseStates.forEach((h) => {
+        setInteractZone(iIdx++, h.x, h.z, 2.8);
+      });
+      for (let i = 0; i < HOUSE_DOORS.length; i++) {
+        const door = HOUSE_DOORS[i];
+        setInteractZone(iIdx++, door.outsideX, door.outsideZ, 3.2);
+      }
+      for (let i = 0; i < LAND_CHESTS.length; i++) {
+        const ch = LAND_CHESTS[i];
+        setInteractZone(iIdx++, ch.x, ch.z, 2.8);
+      }
+      for (let i = 0; i < THEMED_CAR_DEFS.length; i++) {
+        const carDef = THEMED_CAR_DEFS[i];
+        const liveCar = themedCars.cars.get(carDef.id);
+        setInteractZone(
+          iIdx++,
+          liveCar ? liveCar.x : carDef.spawnX,
+          liveCar ? liveCar.z : carDef.spawnZ,
+          3.4,
+        );
+      }
+      for (let i = 0; i < RIVER_DOCKS.length; i++) {
+        const dock = RIVER_DOCKS[i];
+        setInteractZone(iIdx++, dock.x, dock.z, 3.6);
+      }
+      for (let i = 0; i < FREE_ROD_STANDS.length; i++) {
+        const stand = FREE_ROD_STANDS[i];
+        setInteractZone(iIdx++, stand.x, stand.z, 2.8);
+      }
+      for (let i = 0; i < OUTDOOR_ACTIVITY_SPOTS.length; i++) {
+        const spot = OUTDOOR_ACTIVITY_SPOTS[i];
+        setInteractZone(iIdx++, spot.x, spot.z, 3.2);
+      }
+      for (let i = 0; i < ARCADE_BOOTH_LOCATIONS.length; i++) {
+        const booth = ARCADE_BOOTH_LOCATIONS[i];
+        setInteractZone(iIdx++, booth.x, booth.z, 3.6);
+      }
+      const wagonPos = worldEvents.getMerchantWagonPos();
+      if (wagonPos) {
+        setInteractZone(iIdx++, wagonPos.x, wagonPos.z, 4.4);
+      }
+      sharedInteractKeepOutZones.length = iIdx;
+
+      // Baby bunnies stay clear of all interactables PLUS all NPCs so action prompts never collide
+      let bIdx = 0;
+      for (let i = 0; i < sharedInteractKeepOutZones.length; i++) {
+        const iz = sharedInteractKeepOutZones[i];
+        setBunnyZone(bIdx++, iz.x, iz.z, iz.radius);
+      }
       for (let i = 0; i < NPCS.length; i++) {
         const nPos = npcs.getNpcPosition(NPCS[i].id);
         if (nPos) {
-          setZone(zIdx++, nPos.x, nPos.z, 2.55);
+          setBunnyZone(bIdx++, nPos.x, nPos.z, 2.8);
         }
       }
-      for (let i = 0; i < HOUSE_DOORS.length; i++) {
-        const door = HOUSE_DOORS[i];
-        setZone(zIdx++, door.outsideX, door.outsideZ, 2.35);
-      }
-      sharedKeepOutZones.length = zIdx;
+      sharedKeepOutZones.length = bIdx;
       babyBunnies.update(elapsed, dt, playerPos, playerYaw, !!currentInterior, sharedKeepOutZones);
       if (!currentInterior) {
-        npcs.update(elapsed, dt, playerPos);
+        npcs.update(elapsed, dt, playerPos, sharedInteractKeepOutZones);
         costumeBubbles.checkTouchPop(
           playerPos.x,
           playerPos.y,

@@ -8000,8 +8000,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
           if (rt.timer > 0) rt.timer = Math.max(0, rt.timer - dt);
           const chugActive = tractorDrivingNow || rt.timer > 0 || tractorHonkNow > 0;
           if (chugActive) {
-            const amp = tractorHonkNow > 0 ? 0.11 : tractorDrivingNow ? 0.045 : 0.1 * Math.min(1, rt.timer);
-            tractorBody.position.y = Math.abs(Math.sin(time * 24)) * amp;
+            const amp = tractorHonkNow > 0 ? 0.07 : tractorDrivingNow ? 0.012 : 0.07 * Math.min(1, rt.timer);
+            const freq = tractorDrivingNow ? 10 : 18;
+            tractorBody.position.y = Math.abs(Math.sin(time * freq)) * amp;
             puff.visible = true;
             const cyc = (time * 3.8) % 1;
             puff.position.y = 2.68 + cyc * 1.35;
@@ -8391,7 +8392,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     if (!tractorRootGroup) return;
     tractorRootGroup.position.set(x, y, z);
     tractorRootGroup.rotation.y = yaw;
-    tractorWheelSpin += speed * 0.042;
+    tractorWheelSpin = (tractorWheelSpin + speed * 0.042) % (Math.PI * 2);
     for (let i = 0; i < tractorRearWheels.length; i++) {
       tractorRearWheels[i].rotation.x = tractorWheelSpin;
     }

@@ -12,7 +12,7 @@ import {
 import { getTerrainHeight } from './worldData';
 
 export const GARDEN_CENTER = { x: -18.0, z: 58.0 };
-export const SEED_STALL_POS = { x: -23.0, z: -15.0 };
+export const SEED_STALL_POS = { x: -24.0, z: -52.0 };
 
 // 3 columns x 4 rows of larger, spacious raised garden patches inside the expanded fenced plot
 // Front 6 patches (0..5) start unlocked; row 3 (6..8) and row 4 (9..11) unlock for 150 carrots each.

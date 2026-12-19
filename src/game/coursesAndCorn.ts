@@ -418,7 +418,6 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
   const sandMat = track(new THREE.MeshStandardMaterial({ color: 0xe6cfa4, roughness: 0.95 }));
   const turfTrimMat = track(new THREE.MeshStandardMaterial({ color: 0x76b852, roughness: 0.88 }));
   const hayMat = track(new THREE.MeshStandardMaterial({ color: 0xdfba4e, roughness: 0.9 }));
-  const barrelRedMat = track(new THREE.MeshStandardMaterial({ color: 0xc93b32, roughness: 0.52 }));
   const coneOrangeMat = track(new THREE.MeshStandardMaterial({ color: 0xf26b21, roughness: 0.48 }));
   const creamMat = track(new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.58 }));
   const stoneMat = track(new THREE.MeshStandardMaterial({ color: 0x9aa3a8, roughness: 0.85 }));
@@ -635,20 +634,17 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
   cobMesh.instanceMatrix.needsUpdate = true;
   stubbleMesh.instanceMatrix.needsUpdate = true;
 
-  // Perimeter hay bales, cones & barrels framing the big cornfield course
+  // Perimeter hay bales & cones framing the big cornfield course
   const hayGeo = track(new THREE.CylinderGeometry(0.85, 0.85, 1.35, 12));
   hayGeo.rotateZ(Math.PI / 2);
   const coneGeo = track(new THREE.ConeGeometry(0.32, 0.78, 10));
   const coneBaseGeo = track(new THREE.BoxGeometry(0.68, 0.1, 0.68));
-  const barrelGeo = track(new THREE.CylinderGeometry(0.45, 0.45, 1.05, 12));
 
-  const propPositions: Array<{ kind: 'hay' | 'cone' | 'barrel'; x: number; z: number; rot: number }> = [
+  const propPositions: Array<{ kind: 'hay' | 'cone'; x: number; z: number; rot: number }> = [
     { kind: 'hay', x: CORNFIELD_ZONE.x - 21.8, z: CORNFIELD_ZONE.z - 16.5, rot: 0.4 },
     { kind: 'hay', x: CORNFIELD_ZONE.x + 21.8, z: CORNFIELD_ZONE.z + 16.5, rot: -0.3 },
     { kind: 'hay', x: CORNFIELD_ZONE.x + 21.8, z: CORNFIELD_ZONE.z - 16.5, rot: 0.75 },
     { kind: 'hay', x: CORNFIELD_ZONE.x - 21.8, z: CORNFIELD_ZONE.z + 16.5, rot: -0.5 },
-    { kind: 'barrel', x: CORNFIELD_ZONE.x - 6.8, z: CORNFIELD_ZONE.z + 8.5, rot: 0 },
-    { kind: 'barrel', x: CORNFIELD_ZONE.x + 6.8, z: CORNFIELD_ZONE.z - 8.5, rot: 0 },
     { kind: 'cone', x: CORNFIELD_ZONE.x - 4.2, z: CORNFIELD_ZONE.z - 13.5, rot: 0 },
     { kind: 'cone', x: CORNFIELD_ZONE.x + 4.2, z: CORNFIELD_ZONE.z - 13.5, rot: 0 },
   ];
@@ -660,11 +656,6 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
       m.rotation.y = pp.rot;
       m.castShadow = true;
       m.receiveShadow = true;
-      cornGroup.add(m);
-    } else if (pp.kind === 'barrel') {
-      const m = new THREE.Mesh(barrelGeo, barrelRedMat);
-      m.position.set(pp.x, gy + 0.54, pp.z);
-      m.castShadow = true;
       cornGroup.add(m);
     } else {
       const cg = new THREE.Group();

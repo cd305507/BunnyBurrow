@@ -306,7 +306,7 @@ export interface RooftopPadDef {
 
 export const ROOFTOP_PADS: RooftopPadDef[] = [
   { id: 'roof_burrow', buildingId: 'player_burrow', x: 0, z: 32.6, radius: 3.1, roofHeight: 3.85 },
-  { id: 'roof_poppy', buildingId: 'poppy_cottage', x: -50.0, z: -4.0, radius: 2.75, roofHeight: 6.25 },
+  { id: 'roof_poppy', buildingId: 'poppy_cottage', x: -64.0, z: 2.0, radius: 2.75, roofHeight: 6.25 },
   { id: 'roof_hazel', buildingId: 'hazel_bakery', x: 4.0, z: -48.0, radius: 2.9, roofHeight: 6.55 },
   { id: 'roof_millhouse', buildingId: 'millhouse_loft', x: 74, z: -44, radius: 2.9, roofHeight: 6.55 },
   {
@@ -416,9 +416,10 @@ export function getPondWaterY(): number {
 export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: number }> = [
   { x: 0, z: 32, innerR: 6.2, outerR: 12.5 }, // Home Burrow
   { x: -18.0, z: 58.0, innerR: 9.8, outerR: 18.0 }, // Your Burrow Garden (expanded sunny clearing!)
-  { x: -50.0, z: -4.0, innerR: 5.8, outerR: 12.0 }, // Poppy's Garden Cottage
+  { x: -64.0, z: 2.0, innerR: 5.8, outerR: 12.0 }, // Poppy's Garden Cottage
   { x: 4.0, z: -48.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
   { x: -46.0, z: -38.0, innerR: 5.8, outerR: 12.0 }, // Oliver's Den
+  { x: -24.0, z: -52.0, innerR: 4.0, outerR: 7.5 }, // Oliver's Seed Shop
   // Organized Downtown Cloverfield Arcade Row (4 evenly spaced booths along West Village Promenade)
   { x: -34.0, z: -24.0, innerR: 4.4, outerR: 8.6 }, // Hare-vester Corn Derby Booth (Downtown)
   { x: -36.5, z: -10.5, innerR: 4.4, outerR: 8.6 }, // Root & Loot Burrow Arch (Downtown)
@@ -1675,8 +1676,8 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'poppy_cottage',
     kind: 'cottage',
-    x: -50.0,
-    z: -4.0,
+    x: -64.0,
+    z: 2.0,
     rotation: Math.PI * 0.44,
     scale: 1,
     roofColor: '#c96f4b',
@@ -1725,9 +1726,9 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'market_stall',
     kind: 'stall',
-    x: -23.0,
-    z: -15.0,
-    rotation: Math.PI * 0.35,
+    x: -24.0,
+    z: -52.0,
+    rotation: 0.12,
     scale: 1,
   },
   {
@@ -2604,10 +2605,10 @@ export const NPCS: NpcDef[] = [
       eyeColor: 'emerald',
     },
     waypoints: [
-      { x: -34.0, z: 2.0 },
-      { x: -31.5, z: -6.5 },
-      { x: -35.0, z: -12.0 },
-      { x: -38.5, z: -2.0 },
+      { x: -53.0, z: 5.0 },
+      { x: -52.0, z: -2.0 },
+      { x: -55.0, z: -4.5 },
+      { x: -55.0, z: 8.5 },
     ],
     gift: { clovers: 2 },
     giftLabel: '+2 Lucky Clovers',
@@ -2795,8 +2796,8 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     region: 'village',
     difficulty: 'easy',
     spotHint: "Behind Poppy's Garden Cottage",
-    x: -53.2,
-    z: -3.5,
+    x: -67.2,
+    z: 2.5,
     furColor: 'snowdrop',
     scarfColor: 'berry',
   },
@@ -3609,7 +3610,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     // Keep Starlight Ridge Crystal Arch & its trail sign completely clear of overlapping trees!
     if (Math.hypot(x - RIDGE_CRYSTAL_ARCH_POS.x, z - RIDGE_CRYSTAL_ARCH_POS.z) < 11.5) return true;
     // Keep Oliver's Seed Stall, Toad's Tackle Shop, Carpenter's Workshop & Sunbell unobstructed
-    if (Math.hypot(x - -23.0, z - -15.0) < 7.5) return true;
+    if (Math.hypot(x - -24.0, z - -52.0) < 7.5) return true;
     if (Math.hypot(x - TOAD_TACKLE_POS.x, z - TOAD_TACKLE_POS.z) < 8.5) return true;
     if (Math.hypot(x - 12.5, z - 6.5) < 7.5) return true;
     const bellBld = BUILDINGS.find((b) => b.kind === 'regrow_bell');
@@ -4129,7 +4130,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     { id: 'bouncer_pillar_woods', x: ROCK_PILLAR.x + 4.4, z: ROCK_PILLAR.z, scale: 1.85, color: 'red' },
     // Rooftop & deep-grove helper bouncy toadstools positioned cleanly to the SIDE (never blocking doors or in water!)
     { id: 'bouncer_roof_burrow', x: -7.8, z: 30.0, scale: 1.55, color: 'red' },
-    { id: 'bouncer_roof_poppy', x: -44.0, z: 3.5, scale: 1.75, color: 'amber' },
+    { id: 'bouncer_roof_poppy', x: -58.0, z: 9.5, scale: 1.75, color: 'amber' },
     { id: 'bouncer_roof_hazel', x: 3.5, z: -56.5, scale: 1.75, color: 'red' },
     { id: 'bouncer_roof_millhouse', x: 72.5, z: -36.0, scale: 1.75, color: 'amber' },
     { id: 'bouncer_roof_observatory', x: -57.0, z: 54.5, scale: 1.75, color: 'red' },

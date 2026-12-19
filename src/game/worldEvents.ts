@@ -182,6 +182,7 @@ export interface WorldEventsSystem {
   getActiveWorldEvent: () => ActiveWorldEventState | null;
   getNextEventInSec: () => number;
   isNearMerchantWagon: (playerPos: THREE.Vector3, maxDist?: number) => boolean;
+  getMerchantWagonPos: () => { x: number; z: number } | null;
   update: (
     time: number,
     dt: number,
@@ -694,6 +695,11 @@ export function createWorldEventsSystem(
     return Math.hypot(playerPos.x - activeEvent.x, playerPos.z - activeEvent.z) <= maxDist;
   };
 
+  const getMerchantWagonPos = (): { x: number; z: number } | null => {
+    if (!activeEvent || activeEvent.kind !== 'merchant_wagon' || !wagonGroup.visible) return null;
+    return { x: activeEvent.x, z: activeEvent.z };
+  };
+
   const update = (
     time: number,
     dt: number,
@@ -820,6 +826,7 @@ export function createWorldEventsSystem(
     getActiveWorldEvent: () => (activeEvent ? { ...activeEvent } : null),
     getNextEventInSec: () => Math.max(0, Math.ceil(nextEventCountdown)),
     isNearMerchantWagon,
+    getMerchantWagonPos,
     update,
     dispose: () => {
       disposableGeos.forEach((g) => g.dispose());
