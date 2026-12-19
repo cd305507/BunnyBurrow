@@ -156,7 +156,14 @@ export function TouchControls({
       nearby.kind === 'costume_bubble');
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-end justify-between px-4 pb-5 pt-2 sm:px-6 sm:pb-6">
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-end justify-between pt-2"
+      style={{
+        paddingLeft: 'max(16px, calc(env(safe-area-inset-left) + 10px))',
+        paddingRight: 'max(16px, calc(env(safe-area-inset-right) + 10px))',
+        paddingBottom: 'max(26px, calc(env(safe-area-inset-bottom) + 18px))',
+      }}
+    >
       {/* Left Thumb Zone: Frosted Mint & Bunny-Head Movement Stick */}
       <div className="pointer-events-auto flex flex-col items-center gap-1.5">
         <div

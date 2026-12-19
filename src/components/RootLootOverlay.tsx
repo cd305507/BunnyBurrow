@@ -110,38 +110,48 @@ export function RootLootOverlay({
   const [jumpActive, setJumpActive] = useState(false);
   const [slamActive, setSlamActive] = useState(false);
   const [autoSprint, setAutoSprint] = useState(false);
-  const dpadPointerIdRef = useRef<number | null>(null);
-  const dpadRef = useRef<HTMLDivElement | null>(null);
 
-  // Responsive viewport detection for touch buttons & compact landscape HUD
-  const [viewport, setViewport] = useState(() => ({
-    w: typeof window !== 'undefined' ? window.innerWidth : 1024,
-    h: typeof window !== 'undefined' ? window.innerHeight : 768,
-    coarse:
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window),
-  }));
+  // Refs for native non-passive multi-touch handling (simultaneous D-pad + Jump + Slam + Run!)
+  const dpadRef = useRef<HTMLDivElement | null>(null);
+  const jumpBtnRef = useRef<HTMLDivElement | null>(null);
+  const slamBtnRef = useRef<HTMLButtonElement | null>(null);
+  const runBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dpadTouchIdRef = useRef<number | null>(null);
+  const jumpTouchIdsRef = useRef<Set<number>>(new Set());
+  const slamTouchIdsRef = useRef<Set<number>>(new Set());
+  const mouseDpadActiveRef = useRef(false);
+
+  // Responsive viewport detection using visualViewport so iOS Safari toolbar height is exact
+  const readViewport = () => {
+    if (typeof window === 'undefined') {
+      return { w: 1024, h: 768, coarse: false };
+    }
+    const vv = window.visualViewport;
+    return {
+      w: Math.round(vv?.width ?? window.innerWidth),
+      h: Math.round(vv?.height ?? window.innerHeight),
+      coarse:
+        window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window,
+    };
+  };
+
+  const [viewport, setViewport] = useState(readViewport);
 
   useEffect(() => {
-    const onResize = () => {
-      setViewport({
-        w: window.innerWidth,
-        h: window.innerHeight,
-        coarse:
-          window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window,
-      });
-    };
+    const onResize = () => setViewport(readViewport());
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
     };
   }, []);
 
   const showTouchControls =
     (isTouchMode || viewport.coarse || viewport.w <= 960) && hud.phase === 'running';
-  const isShortLandscape = viewport.h <= 480 && viewport.w > viewport.h;
+  const isShortLandscape = viewport.h <= 500 && viewport.w > viewport.h;
 
   // Tunnel-dive iris wipe on mount
   useEffect(() => {
@@ -157,7 +167,10 @@ export function RootLootOverlay({
   // Clear stuck touch inputs whenever phase leaves 'running'
   useEffect(() => {
     if (hud.phase !== 'running') {
-      dpadPointerIdRef.current = null;
+      dpadTouchIdRef.current = null;
+      jumpTouchIdsRef.current.clear();
+      slamTouchIdsRef.current.clear();
+      mouseDpadActiveRef.current = false;
       setDpadDir(null);
       setJumpActive(false);
       setSlamActive(false);
@@ -208,7 +221,7 @@ export function RootLootOverlay({
     }, 340);
   };
 
-  // Continuous slide D-pad handler (zero dead gap between Left & Right, never drops on tiny drift!)
+  // Continuous slide D-pad helper (zero dead gap between Left & Right)
   const updateDpadFromClientX = (clientX: number) => {
     const el = dpadRef.current;
     if (!el) return;
@@ -222,46 +235,201 @@ export function RootLootOverlay({
     });
   };
 
-  const handleDpadDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dpadPointerIdRef.current = e.pointerId;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+  // True independent multi-touch native listeners ({ passive: false }) for 0ms iOS Safari response!
+  // Holding Left/Right with one thumb while simultaneously tapping/holding Jump, Slam, or Run works flawlessly.
+  useEffect(() => {
+    if (!showTouchControls) return;
+    const dpadEl = dpadRef.current;
+    const jumpEl = jumpBtnRef.current;
+    const slamEl = slamBtnRef.current;
+    const runEl = runBtnRef.current;
+
+    const findTouchById = (list: TouchList, id: number): Touch | null => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i];
+      }
+      return null;
+    };
+
+    const syncJump = () => {
+      const active = jumpTouchIdsRef.current.size > 0;
+      setJumpActive(active);
+      engineRef.current?.setTouchInput({ jump: active });
+    };
+
+    const syncSlam = () => {
+      const active = slamTouchIdsRef.current.size > 0;
+      setSlamActive(active);
+      engineRef.current?.setTouchInput({ slam: active });
+    };
+
+    const onDpadTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const t = e.changedTouches[0];
+      if (!t) return;
+      dpadTouchIdRef.current = t.identifier;
+      updateDpadFromClientX(t.clientX);
+    };
+
+    const onDpadTouchMove = (e: TouchEvent) => {
+      if (dpadTouchIdRef.current === null) return;
+      const t = findTouchById(e.touches, dpadTouchIdRef.current);
+      if (!t) return;
+      e.preventDefault();
+      updateDpadFromClientX(t.clientX);
+    };
+
+    const onDpadTouchEnd = (e: TouchEvent) => {
+      if (dpadTouchIdRef.current === null) return;
+      if (findTouchById(e.changedTouches, dpadTouchIdRef.current)) {
+        e.preventDefault();
+        dpadTouchIdRef.current = null;
+        setDpadDir(null);
+        engineRef.current?.setTouchInput({ left: false, right: false });
+      }
+    };
+
+    const onJumpTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        jumpTouchIdsRef.current.add(e.changedTouches[i].identifier);
+      }
+      syncJump();
+    };
+
+    const onJumpTouchEnd = (e: TouchEvent) => {
+      e.preventDefault();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        jumpTouchIdsRef.current.delete(e.changedTouches[i].identifier);
+      }
+      syncJump();
+    };
+
+    const onSlamTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        slamTouchIdsRef.current.add(e.changedTouches[i].identifier);
+      }
+      syncSlam();
+    };
+
+    const onSlamTouchEnd = (e: TouchEvent) => {
+      e.preventDefault();
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        slamTouchIdsRef.current.delete(e.changedTouches[i].identifier);
+      }
+      syncSlam();
+    };
+
+    const onRunTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setAutoSprint((prev) => !prev);
+    };
+
+    // Global safety net: if iOS cancels or ends any finger outside a button, release cleanly
+    const onWindowTouchCleanup = (e: TouchEvent) => {
+      const liveIds = new Set<number>();
+      for (let i = 0; i < e.touches.length; i++) {
+        liveIds.add(e.touches[i].identifier);
+      }
+      if (dpadTouchIdRef.current !== null && !liveIds.has(dpadTouchIdRef.current)) {
+        dpadTouchIdRef.current = null;
+        setDpadDir(null);
+        engineRef.current?.setTouchInput({ left: false, right: false });
+      }
+      let jumpChanged = false;
+      jumpTouchIdsRef.current.forEach((id) => {
+        if (!liveIds.has(id)) {
+          jumpTouchIdsRef.current.delete(id);
+          jumpChanged = true;
+        }
+      });
+      if (jumpChanged) syncJump();
+
+      let slamChanged = false;
+      slamTouchIdsRef.current.forEach((id) => {
+        if (!liveIds.has(id)) {
+          slamTouchIdsRef.current.delete(id);
+          slamChanged = true;
+        }
+      });
+      if (slamChanged) syncSlam();
+    };
+
+    const opts: AddEventListenerOptions = { passive: false };
+    dpadEl?.addEventListener('touchstart', onDpadTouchStart, opts);
+    dpadEl?.addEventListener('touchmove', onDpadTouchMove, opts);
+    dpadEl?.addEventListener('touchend', onDpadTouchEnd, opts);
+    dpadEl?.addEventListener('touchcancel', onDpadTouchEnd, opts);
+
+    jumpEl?.addEventListener('touchstart', onJumpTouchStart, opts);
+    jumpEl?.addEventListener('touchend', onJumpTouchEnd, opts);
+    jumpEl?.addEventListener('touchcancel', onJumpTouchEnd, opts);
+
+    slamEl?.addEventListener('touchstart', onSlamTouchStart, opts);
+    slamEl?.addEventListener('touchend', onSlamTouchEnd, opts);
+    slamEl?.addEventListener('touchcancel', onSlamTouchEnd, opts);
+
+    runEl?.addEventListener('touchstart', onRunTouchStart, opts);
+
+    window.addEventListener('touchend', onWindowTouchCleanup, { passive: true });
+    window.addEventListener('touchcancel', onWindowTouchCleanup, { passive: true });
+
+    return () => {
+      dpadEl?.removeEventListener('touchstart', onDpadTouchStart);
+      dpadEl?.removeEventListener('touchmove', onDpadTouchMove);
+      dpadEl?.removeEventListener('touchend', onDpadTouchEnd);
+      dpadEl?.removeEventListener('touchcancel', onDpadTouchEnd);
+
+      jumpEl?.removeEventListener('touchstart', onJumpTouchStart);
+      jumpEl?.removeEventListener('touchend', onJumpTouchEnd);
+      jumpEl?.removeEventListener('touchcancel', onJumpTouchEnd);
+
+      slamEl?.removeEventListener('touchstart', onSlamTouchStart);
+      slamEl?.removeEventListener('touchend', onSlamTouchEnd);
+      slamEl?.removeEventListener('touchcancel', onSlamTouchEnd);
+
+      runEl?.removeEventListener('touchstart', onRunTouchStart);
+
+      window.removeEventListener('touchend', onWindowTouchCleanup);
+      window.removeEventListener('touchcancel', onWindowTouchCleanup);
+    };
+  }, [showTouchControls, isShortLandscape]);
+
+  // Desktop mouse fallback only (touch is handled directly via non-passive TouchEvents above)
+  const handleDpadMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    mouseDpadActiveRef.current = true;
     updateDpadFromClientX(e.clientX);
   };
 
-  const handleDpadMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dpadPointerIdRef.current !== e.pointerId) return;
-    e.preventDefault();
+  const handleDpadMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!mouseDpadActiveRef.current) return;
     updateDpadFromClientX(e.clientX);
   };
 
-  const handleDpadUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dpadPointerIdRef.current !== e.pointerId) return;
-    e.preventDefault();
-    dpadPointerIdRef.current = null;
+  const handleDpadMouseUp = () => {
+    if (!mouseDpadActiveRef.current) return;
+    mouseDpadActiveRef.current = false;
     setDpadDir(null);
     engineRef.current?.setTouchInput({ left: false, right: false });
   };
 
-  // Reliable pointer-captured action button binder (NO onPointerLeave drop!)
-  const bindActionTouch = (
-    key: 'jump' | 'slam',
-    setActive: (v: boolean) => void,
-  ) => ({
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
+  const bindActionMouse = (key: 'jump' | 'slam', setActive: (v: boolean) => void) => ({
+    onMouseDown: (e: React.MouseEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
       setActive(true);
       engineRef.current?.setTouchInput({ [key]: true });
     },
-    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
+    onMouseUp: () => {
       setActive(false);
       engineRef.current?.setTouchInput({ [key]: false });
     },
-    onPointerCancel: () => {
+    onMouseLeave: () => {
       setActive(false);
       engineRef.current?.setTouchInput({ [key]: false });
     },
@@ -280,7 +448,10 @@ export function RootLootOverlay({
   const cloverCount = hud.clovers.filter(Boolean).length;
 
   return (
-    <div className="fixed inset-0 z-50 h-screen w-screen overflow-hidden select-none touch-none bg-[#18291d]">
+    <div
+      className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden select-none touch-none bg-[#18291d]"
+      style={{ height: '100dvh', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
+    >
       {/* Main Full-Screen Iris Wipe Container */}
       <div
         className="relative h-full w-full transition-[clip-path] duration-500 ease-out"
@@ -446,9 +617,12 @@ export function RootLootOverlay({
         {/* Ready Start Banner (compact on landscape phones + built-in 30-level selector!) */}
         {hud.phase === 'ready' && !showLevelPicker && (
           <div
-            className={`pointer-events-none absolute inset-x-0 flex flex-col items-center px-3 ${
-              isShortLandscape ? 'bottom-3' : 'bottom-6 sm:bottom-10'
-            }`}
+            className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center px-3"
+            style={{
+              paddingBottom: isShortLandscape
+                ? 'max(14px, calc(env(safe-area-inset-bottom) + 10px))'
+                : 'max(36px, calc(env(safe-area-inset-bottom) + 26px))',
+            }}
           >
             <div
               className={`pointer-events-auto w-full rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2]/95 text-center shadow-2xl backdrop-blur-md ${
@@ -532,7 +706,7 @@ export function RootLootOverlay({
         {/* 30-Level Mario World Picker Modal (Worlds 1-6, 5 distinct stages each!) */}
         {showLevelPicker && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#122015]/65 p-3 backdrop-blur-sm">
-            <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2] shadow-2xl">
+            <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2] shadow-2xl">
               <div className="flex items-center justify-between border-b border-[#e5decb] px-4 py-3">
                 <div>
                   <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#22a055]">
@@ -716,7 +890,7 @@ export function RootLootOverlay({
         {hud.phase === 'cleared' && hud.summary && !showLevelPicker && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/45 p-3 backdrop-blur-[2px]">
             <div
-              className={`max-h-[94vh] w-full overflow-y-auto rounded-3xl border-2 border-[#d89c22]/50 bg-[#fdfaf2]/97 text-center shadow-2xl ${
+              className={`max-h-[90dvh] w-full overflow-y-auto rounded-3xl border-2 border-[#d89c22]/50 bg-[#fdfaf2]/97 text-center shadow-2xl ${
                 isShortLandscape ? 'max-w-xl p-3.5' : 'max-w-md p-5'
               }`}
             >
@@ -867,103 +1041,183 @@ export function RootLootOverlay({
           </div>
         )}
 
-        {/* Ergonomic Rethought Mobile Touch Controls */}
+        {/* Ergonomic Multi-Touch Mobile Controls (lifted cleanly above Safari bottom bar!) */}
         {showTouchControls && (
           <div
             className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between"
             style={{
-              paddingLeft: 'max(14px, env(safe-area-inset-left))',
-              paddingRight: 'max(14px, env(safe-area-inset-right))',
-              paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+              paddingLeft: isShortLandscape
+                ? 'max(20px, calc(env(safe-area-inset-left) + 10px))'
+                : 'max(16px, env(safe-area-inset-left))',
+              paddingRight: isShortLandscape
+                ? 'max(20px, calc(env(safe-area-inset-right) + 10px))'
+                : 'max(16px, env(safe-area-inset-right))',
+              paddingBottom: isShortLandscape
+                ? 'max(12px, calc(env(safe-area-inset-bottom) + 8px))'
+                : 'max(46px, calc(env(safe-area-inset-bottom) + 36px))',
             }}
           >
-            {/* Left Thumb: Unified Continuous Slide Rocker D-Pad (no gap between Left & Right!) */}
+            {/* Left Thumb: Unified Continuous Slide Rocker D-Pad (independent multi-touch finger!) */}
             <div
               ref={dpadRef}
-              onPointerDown={handleDpadDown}
-              onPointerMove={handleDpadMove}
-              onPointerUp={handleDpadUp}
-              onPointerCancel={handleDpadUp}
+              onMouseDown={handleDpadMouseDown}
+              onMouseMove={handleDpadMouseMove}
+              onMouseUp={handleDpadMouseUp}
+              onMouseLeave={handleDpadMouseUp}
               role="group"
               aria-label="Slide left or right to move"
-              className="pointer-events-auto grid h-17 w-44 grid-cols-2 overflow-hidden rounded-[26px] border-2 border-white/65 bg-[#15291c]/65 shadow-xl backdrop-blur-md touch-none"
+              className={`pointer-events-auto grid grid-cols-2 overflow-hidden border-2 border-white/70 bg-[#15291c]/68 shadow-xl backdrop-blur-md touch-none ${
+                isShortLandscape ? 'h-13 w-36 rounded-[20px]' : 'h-18 w-44 rounded-[26px]'
+              }`}
             >
               <div
                 className={`flex items-center justify-center border-r border-white/25 transition-colors ${
-                  dpadDir === 'left' ? 'bg-[#22a055]/90 text-white' : 'text-white/90'
+                  dpadDir === 'left' ? 'bg-[#22a055]/92 text-white' : 'text-white/95'
                 }`}
               >
-                <ArrowLeft className="h-8 w-8 stroke-[2.6]" />
+                <ArrowLeft className={isShortLandscape ? 'h-6.5 w-6.5 stroke-[2.6]' : 'h-8 w-8 stroke-[2.6]'} />
               </div>
               <div
                 className={`flex items-center justify-center transition-colors ${
-                  dpadDir === 'right' ? 'bg-[#22a055]/90 text-white' : 'text-white/90'
+                  dpadDir === 'right' ? 'bg-[#22a055]/92 text-white' : 'text-white/95'
                 }`}
               >
-                <ArrowRight className="h-8 w-8 stroke-[2.6]" />
+                <ArrowRight className={isShortLandscape ? 'h-6.5 w-6.5 stroke-[2.6]' : 'h-8 w-8 stroke-[2.6]'} />
               </div>
             </div>
 
-            {/* Right Thumb: Ergonomic NES-Style Arc (Toggle RUN + Contextual SLAM/BURROW + Giant JUMP) */}
-            <div className="pointer-events-auto flex items-end gap-2.5">
-              {/* Stacked secondary pair: RUN toggle + SLAM/BURROW */}
-              <div className="flex flex-col items-center gap-2">
+            {/* Right Thumb: Simultaneous Multi-Touch Action Cluster */}
+            {isShortLandscape ? (
+              /* Compact Landscape Arc: [RUN] [SLAM] [GIANT JUMP] with expanded touch hit-zone */
+              <div className="pointer-events-auto flex items-end gap-2.5 touch-none">
                 <button
+                  ref={runBtnRef}
                   type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
                     setAutoSprint((prev) => !prev);
                   }}
                   aria-label="Toggle Run Speed"
-                  className={`flex h-12 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition active:scale-95 ${
+                  className={`flex h-12 w-12 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition active:scale-95 touch-none ${
                     autoSprint
                       ? 'border-[#fff2a6] bg-[#e5940c]/95 shadow-[#e5940c]/40'
-                      : 'border-white/55 bg-[#2a2319]/65'
+                      : 'border-white/60 bg-[#2a2319]/68'
                   }`}
                 >
-                  <Zap className="h-4.5 w-4.5" />
-                  <span className="font-display text-[9px] font-black leading-none tracking-wide">
-                    {autoSprint ? 'RUN ON' : 'RUN'}
+                  <Zap className="h-4 w-4" />
+                  <span className="font-display text-[8px] font-black leading-none tracking-wide">
+                    {autoSprint ? 'RUN' : 'WALK'}
                   </span>
                 </button>
 
                 <button
+                  ref={slamBtnRef}
                   type="button"
-                  {...bindActionTouch('slam', setSlamActive)}
+                  {...bindActionMouse('slam', setSlamActive)}
                   aria-label="Slam or Enter Burrow"
-                  className={`flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition ${
+                  className={`flex h-13 w-13 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition touch-none ${
                     hud.nearBurrow
-                      ? 'border-[#ffe47a] bg-[#d98a16]/95 scale-105'
+                      ? 'scale-105 border-[#ffe47a] bg-[#d98a16]/95'
                       : slamActive
                         ? 'scale-92 border-white bg-[#8f5b2e]/95'
-                        : 'border-white/60 bg-[#5c3c21]/75'
+                        : 'border-white/65 bg-[#5c3c21]/78'
                   }`}
                 >
-                  <ArrowDown className="h-5.5 w-5.5 stroke-[2.6]" />
-                  <span className="font-display text-[9px] font-black leading-none tracking-wide">
+                  <ArrowDown className="h-5 w-5 stroke-[2.6]" />
+                  <span className="font-display text-[8px] font-black leading-none tracking-wide">
                     {hud.nearBurrow ? 'ENTER' : 'SLAM'}
                   </span>
                 </button>
-              </div>
 
-              {/* Primary Giant JUMP Anchor Button */}
-              <button
-                type="button"
-                {...bindActionTouch('jump', setJumpActive)}
-                aria-label="Jump"
-                className={`flex h-21 w-21 flex-col items-center justify-center rounded-full border-3 border-white/85 text-white shadow-2xl backdrop-blur-md transition ${
-                  jumpActive
-                    ? 'scale-92 bg-[#168542]'
-                    : 'bg-[#22a055]/92 shadow-[#22a055]/40'
-                }`}
-              >
-                <ArrowUp className="h-9 w-9 stroke-[2.8]" />
-                <span className="font-display text-[10px] font-black leading-none tracking-wider">
-                  JUMP
-                </span>
-              </button>
-            </div>
+                {/* Expanded invisible touch pad around giant Jump button for instant 0-miss response */}
+                <div
+                  ref={jumpBtnRef}
+                  {...bindActionMouse('jump', setJumpActive)}
+                  role="button"
+                  aria-label="Jump"
+                  className="-mr-3 -mb-3 flex cursor-pointer items-center justify-center p-3 touch-none"
+                >
+                  <div
+                    className={`flex h-20 w-20 flex-col items-center justify-center rounded-full border-3 border-white/90 text-white shadow-2xl backdrop-blur-md transition-transform duration-75 ${
+                      jumpActive
+                        ? 'scale-92 bg-[#168542]'
+                        : 'bg-[#22a055]/95 shadow-[#22a055]/45'
+                    }`}
+                  >
+                    <ArrowUp className="h-9 w-9 stroke-[2.8]" />
+                    <span className="font-display text-[10px] font-black leading-none tracking-wider">
+                      JUMP
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Portrait Arc: Stacked RUN + SLAM next to Giant JUMP inside the soil zone */
+              <div className="pointer-events-auto flex items-end gap-3 touch-none">
+                <div className="flex flex-col items-center gap-2">
+                  <button
+                    ref={runBtnRef}
+                    type="button"
+                    onMouseDown={(e) => {
+                      if (e.button !== 0) return;
+                      setAutoSprint((prev) => !prev);
+                    }}
+                    aria-label="Toggle Run Speed"
+                    className={`flex h-12 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition active:scale-95 touch-none ${
+                      autoSprint
+                        ? 'border-[#fff2a6] bg-[#e5940c]/95 shadow-[#e5940c]/40'
+                        : 'border-white/60 bg-[#2a2319]/68'
+                    }`}
+                  >
+                    <Zap className="h-4.5 w-4.5" />
+                    <span className="font-display text-[9px] font-black leading-none tracking-wide">
+                      {autoSprint ? 'RUN ON' : 'RUN'}
+                    </span>
+                  </button>
+
+                  <button
+                    ref={slamBtnRef}
+                    type="button"
+                    {...bindActionMouse('slam', setSlamActive)}
+                    aria-label="Slam or Enter Burrow"
+                    className={`flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition touch-none ${
+                      hud.nearBurrow
+                        ? 'scale-105 border-[#ffe47a] bg-[#d98a16]/95'
+                        : slamActive
+                          ? 'scale-92 border-white bg-[#8f5b2e]/95'
+                          : 'border-white/65 bg-[#5c3c21]/78'
+                    }`}
+                  >
+                    <ArrowDown className="h-5.5 w-5.5 stroke-[2.6]" />
+                    <span className="font-display text-[9px] font-black leading-none tracking-wide">
+                      {hud.nearBurrow ? 'ENTER' : 'SLAM'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Expanded invisible touch pad around giant Jump button for instant 0-miss response */}
+                <div
+                  ref={jumpBtnRef}
+                  {...bindActionMouse('jump', setJumpActive)}
+                  role="button"
+                  aria-label="Jump"
+                  className="-mr-3 -mb-3 flex cursor-pointer items-center justify-center p-3.5 touch-none"
+                >
+                  <div
+                    className={`flex h-24 w-24 flex-col items-center justify-center rounded-full border-3 border-white/90 text-white shadow-2xl backdrop-blur-md transition-transform duration-75 ${
+                      jumpActive
+                        ? 'scale-92 bg-[#168542]'
+                        : 'bg-[#22a055]/95 shadow-[#22a055]/45'
+                    }`}
+                  >
+                    <ArrowUp className="h-10 w-10 stroke-[2.8]" />
+                    <span className="font-display text-[11px] font-black leading-none tracking-wider">
+                      JUMP
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

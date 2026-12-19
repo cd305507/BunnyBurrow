@@ -560,7 +560,7 @@ export const TopHud = React.memo(function TopHud({
       {/* Top-edge Mount Pill (pinned high on desktop so it never blocks the bunny or jump view!) */}
       {activeMount && (
         <div className="pointer-events-none fixed left-1/2 top-2 z-40 -translate-x-1/2 sm:top-2.5">
-          <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border-2 border-[#f6ba6f] bg-[#2a1f16]/92 px-3.5 py-1 text-white shadow-lg backdrop-blur-sm">
+          <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border-2 border-[#f6ba6f] bg-[#2a1f16]/95 px-3.5 py-1 text-white shadow-lg">
             <span className="text-[11px] font-extrabold text-[#ffe29a]">{activeMount.name}</span>
             <span className="font-mono text-[11px] font-extrabold text-white tabular-nums">
               {Math.round(activeMount.speedKmh)} km/h

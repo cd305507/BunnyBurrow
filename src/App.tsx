@@ -1,15 +1,10 @@
 import { User } from 'firebase/auth';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BackpackModal } from './components/BackpackModal';
 import { BottomBar } from './components/BottomBar';
-import { BunnyBrigadeModal } from './components/BunnyBrigadeModal';
 import { CostumeUnlockToast } from './components/CostumeUnlockToast';
 import { CustomizeModal } from './components/CustomizeModal';
-import { FishingOverlay } from './components/FishingOverlay';
 import { GardenModal } from './components/GardenModal';
-import { HareVesterOverlay } from './components/HareVesterOverlay';
-import { HopRunOverlay } from './components/HopRunOverlay';
-import { RootLootOverlay } from './components/RootLootOverlay';
 import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
 import { MechanicShopModal } from './components/MechanicShopModal';
@@ -82,6 +77,22 @@ import {
 } from './game/types';
 import { WORLD_LAYOUT, getRegionAt } from './game/worldData';
 import { MerchantTradeOffer } from './game/worldEvents';
+
+const BunnyBrigadeModal = lazy(() =>
+  import('./components/BunnyBrigadeModal').then((m) => ({ default: m.BunnyBrigadeModal })),
+);
+const FishingOverlay = lazy(() =>
+  import('./components/FishingOverlay').then((m) => ({ default: m.FishingOverlay })),
+);
+const HareVesterOverlay = lazy(() =>
+  import('./components/HareVesterOverlay').then((m) => ({ default: m.HareVesterOverlay })),
+);
+const HopRunOverlay = lazy(() =>
+  import('./components/HopRunOverlay').then((m) => ({ default: m.HopRunOverlay })),
+);
+const RootLootOverlay = lazy(() =>
+  import('./components/RootLootOverlay').then((m) => ({ default: m.RootLootOverlay })),
+);
 
 type ActiveModal =
   | 'none'
@@ -1310,7 +1321,10 @@ export default function App() {
   const fullScreenMiniGame = hopRunActive || hareVesterActive || rootLootActive;
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#a7dcf2]">
+    <main
+      className="relative h-dvh w-dvw overflow-hidden bg-[#a7dcf2]"
+      style={{ height: '100dvh' }}
+    >
       {/* Dedicated isolated WebGL canvas container (cleanly hidden during full-screen mini-games) */}
       <div ref={canvasMountRef} className={`h-full w-full ${fullScreenMiniGame ? 'invisible' : ''}`} />
 
@@ -1422,16 +1436,18 @@ export default function App() {
 
       {/* Active Fishing HUD Overlay & Catch Card */}
       {activeModal === 'none' && !fullScreenMiniGame && hud.activeFishing && (
-        <FishingOverlay
-          hud={hud}
-          isTouch={isTouchMode}
-          onActionPressChange={handleFishingActionPress}
-          onExitFishing={handleExitFishing}
-          onResolveCatch={handleResolveFishingCatch}
-          onSelectBait={handleSelectFishingBait}
-          onMarkTutorialSeen={handleMarkFishingTutorialSeen}
-          onOpenFishJournal={handleOpenFishJournal}
-        />
+        <Suspense fallback={null}>
+          <FishingOverlay
+            hud={hud}
+            isTouch={isTouchMode}
+            onActionPressChange={handleFishingActionPress}
+            onExitFishing={handleExitFishing}
+            onResolveCatch={handleResolveFishingCatch}
+            onSelectBait={handleSelectFishingBait}
+            onMarkTutorialSeen={handleMarkFishingTutorialSeen}
+            onOpenFishJournal={handleOpenFishJournal}
+          />
+        </Suspense>
       )}
 
       {activeModal === 'none' && !fullScreenMiniGame && activeNpcChat && (
@@ -1540,18 +1556,28 @@ export default function App() {
       )}
 
       {activeModal === 'brigade' && (
-        <BunnyBrigadeModal
-          rescuedBabies={hud.rescuedBabies}
-          playerAppearance={appearance}
-          bestScore={hud.brigadeBestScore}
-          bagCarrots={hud.carrots}
-          bagGoldenCarrots={hud.goldenCarrots}
-          upgrades={hud.brigadeUpgrades}
-          sunflowerBonus={hud.sunflowerBrigadeBonus}
-          onBuyUpgrade={handleBuyBrigadeUpgrade}
-          onFinishRun={handleFinishBrigadeRun}
-          onClose={() => setActiveModal('none')}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18291d]/65 backdrop-blur-sm">
+              <div className="rounded-2xl bg-[#fdfaf2] px-5 py-3 font-display text-sm font-extrabold text-[#1d3526] shadow-xl">
+                Loading Bunny Brigade...
+              </div>
+            </div>
+          }
+        >
+          <BunnyBrigadeModal
+            rescuedBabies={hud.rescuedBabies}
+            playerAppearance={appearance}
+            bestScore={hud.brigadeBestScore}
+            bagCarrots={hud.carrots}
+            bagGoldenCarrots={hud.goldenCarrots}
+            upgrades={hud.brigadeUpgrades}
+            sunflowerBonus={hud.sunflowerBrigadeBonus}
+            onBuyUpgrade={handleBuyBrigadeUpgrade}
+            onFinishRun={handleFinishBrigadeRun}
+            onClose={() => setActiveModal('none')}
+          />
+        </Suspense>
       )}
 
       {activeModal === 'orders' && (
@@ -1677,36 +1703,66 @@ export default function App() {
       )}
 
       {hopRunActive && (
-        <HopRunOverlay
-          appearance={appearance}
-          settings={settings}
-          isTouchMode={isTouchMode}
-          onRewardEarned={handleHopRunReward}
-          onExit={handleExitHopRun}
-          onToggleMute={handleToggleHopRunMute}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#4aa8eb]">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+                Preparing Grand Hop-Run...
+              </div>
+            </div>
+          }
+        >
+          <HopRunOverlay
+            appearance={appearance}
+            settings={settings}
+            isTouchMode={isTouchMode}
+            onRewardEarned={handleHopRunReward}
+            onExit={handleExitHopRun}
+            onToggleMute={handleToggleHopRunMute}
+          />
+        </Suspense>
       )}
 
       {hareVesterActive && (
-        <HareVesterOverlay
-          appearance={appearance}
-          settings={settings}
-          isTouchMode={isTouchMode}
-          onRewardEarned={handleHareVesterReward}
-          onExit={handleExitHareVester}
-          onToggleMute={handleToggleHopRunMute}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#58a84f]">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+                Starting Hare-vester...
+              </div>
+            </div>
+          }
+        >
+          <HareVesterOverlay
+            appearance={appearance}
+            settings={settings}
+            isTouchMode={isTouchMode}
+            onRewardEarned={handleHareVesterReward}
+            onExit={handleExitHareVester}
+            onToggleMute={handleToggleHopRunMute}
+          />
+        </Suspense>
       )}
 
       {rootLootActive && (
-        <RootLootOverlay
-          appearance={appearance}
-          settings={settings}
-          isTouchMode={isTouchMode}
-          onRewardEarned={handleRootLootReward}
-          onExit={handleExitRootLoot}
-          onToggleMute={handleToggleHopRunMute}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#18291d]">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+                Loading Root &amp; Loot...
+              </div>
+            </div>
+          }
+        >
+          <RootLootOverlay
+            appearance={appearance}
+            settings={settings}
+            isTouchMode={isTouchMode}
+            onRewardEarned={handleRootLootReward}
+            onExit={handleExitRootLoot}
+            onToggleMute={handleToggleHopRunMute}
+          />
+        </Suspense>
       )}
     </main>
   );

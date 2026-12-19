@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Award,
+  Check,
+  ChevronRight,
   Clock,
   LogOut,
   Megaphone,
@@ -17,12 +19,13 @@ import {
 } from 'lucide-react';
 import { useDeviceInfo } from '../game/device';
 import { HareVesterEngine } from '../game/hareVester/engine';
+import { getNextPattern } from '../game/hareVester/fieldGenerator';
 import { getRibbonPalette, loadHareVesterBest } from '../game/hareVester/persistence';
 import {
   DEFAULT_HARE_VESTER_CONFIG,
-  FIELD_PATTERN_LABELS,
   FIELD_PATTERN_ORDER,
   FieldPatternId,
+  HARE_VESTER_COURSES,
   HareVesterHudSnapshot,
   HareVesterRewardPayload,
   RibbonTier,
@@ -76,9 +79,13 @@ interface FloatingStickState {
   thumbY: number;
 }
 
+const INITIAL_COURSE = HARE_VESTER_COURSES.meadow_oval;
+
 const INITIAL_HUD: HareVesterHudSnapshot = {
   phase: 'ready',
-  pattern: 'crop_circles',
+  pattern: 'meadow_oval',
+  courseLevel: INITIAL_COURSE.level,
+  rivalBenchmarkLb: INITIAL_COURSE.rivalBenchmarkLb,
   countdownNum: 3,
   timeLeftSec: DEFAULT_HARE_VESTER_CONFIG.heatDurationSec,
   heatDurationSec: DEFAULT_HARE_VESTER_CONFIG.heatDurationSec,
@@ -98,7 +105,7 @@ const INITIAL_HUD: HareVesterHudSnapshot = {
   crowsActive: 0,
   activeGoldenTimer: 0,
   stats: {
-    pattern: 'crop_circles',
+    pattern: 'meadow_oval',
     bankedWeightLb: 0,
     unbankedRawLb: 0,
     unbankedHalfCreditLb: 0,
@@ -124,10 +131,16 @@ const INITIAL_HUD: HareVesterHudSnapshot = {
 };
 
 function useViewportMetrics() {
-  const read = () => ({
-    vw: typeof window !== 'undefined' ? window.innerWidth : 1024,
-    vh: typeof window !== 'undefined' ? window.innerHeight : 768,
-  });
+  const read = () => {
+    if (typeof window === 'undefined') {
+      return { vw: 1024, vh: 768 };
+    }
+    const vv = window.visualViewport;
+    return {
+      vw: Math.round(vv?.width ?? window.innerWidth),
+      vh: Math.round(vv?.height ?? window.innerHeight),
+    };
+  };
   const [size, setSize] = useState(read);
 
   useEffect(() => {
@@ -176,16 +189,13 @@ export function HareVesterOverlay({
     bestRecord: loadHareVesterBest(),
     muted: !settings.soundEnabled,
   }));
-  const [doorsOpen, setDoorsOpen] = useState(false);
-  const [exiting, setExiting] = useState(false);
 
   const showTouchLayout =
-    isTouchMode || seenTouchPointer || device.isTouchDevice || viewport.isMobileWidth || viewport.isCompactLandscape;
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setDoorsOpen(true));
-    return () => cancelAnimationFrame(raf);
-  }, []);
+    isTouchMode ||
+    seenTouchPointer ||
+    device.isTouchDevice ||
+    viewport.isMobileWidth ||
+    viewport.isCompactLandscape;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -194,6 +204,7 @@ export function HareVesterOverlay({
       onHudUpdate: (nextHud) => setHud(nextHud),
       onRewardEarned: (reward) => rewardCallbackRef.current(reward),
     });
+    engine.setShowMiniMap(!showTouchLayout);
     engineRef.current = engine;
     return () => {
       engine.dispose();
@@ -202,6 +213,10 @@ export function HareVesterOverlay({
     // Mount once per entry so loops stay stable
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    engineRef.current?.setShowMiniMap(!showTouchLayout);
+  }, [showTouchLayout]);
 
   useEffect(() => {
     engineRef.current?.setMuted(!settings.soundEnabled, settings.volume);
@@ -219,15 +234,6 @@ export function HareVesterOverlay({
     }
   }, [hud.phase]);
 
-  const handleExit = () => {
-    if (exiting) return;
-    setExiting(true);
-    setDoorsOpen(false);
-    window.setTimeout(() => {
-      onExit();
-    }, 260);
-  };
-
   const handleToggleMute = () => {
     if (onToggleMute) {
       onToggleMute();
@@ -240,15 +246,44 @@ export function HareVesterOverlay({
     engineRef.current?.setPattern(pattern);
   };
 
-  // Play-anywhere floating thumbstick steering directly on the full-viewport canvas
+  // Edge-safe clamping + dynamic tethered follow so starting near ANY screen bezel NEVER traps steering!
+  const clampOriginToSafeArea = (x: number, y: number) => {
+    const marginX = viewport.isCompactLandscape ? 84 : 74;
+    const marginTop = viewport.isCompactLandscape ? 64 : 78;
+    const marginBottom = viewport.isCompactLandscape ? 68 : 96;
+    return {
+      x: Math.max(marginX, Math.min(viewport.vw - marginX, x)),
+      y: Math.max(marginTop, Math.min(viewport.vh - marginBottom, y)),
+    };
+  };
+
   const updateFloatingStick = (cx: number, cy: number) => {
     const origin = stickOriginRef.current;
     if (!origin) return;
-    const maxR = 46;
-    const dx = cx - origin.x;
-    const dy = cy - origin.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 4) {
+    // Tighter radius on short landscape phones makes vertical/diagonal turns super crisp and effortless
+    const maxR = viewport.isCompactLandscape ? 34 : 42;
+    let dx = cx - origin.x;
+    let dy = cy - origin.y;
+    let dist = Math.hypot(dx, dy);
+
+    // Dynamic tethered follow: if the thumb slides past the ring, pull the ring smoothly behind it
+    // (still clamped away from bezels) so reversing direction is always an instant short flick!
+    if (dist > maxR) {
+      const pull = dist - maxR;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const nextOrigin = clampOriginToSafeArea(
+        origin.x + nx * pull * 0.85,
+        origin.y + ny * pull * 0.85,
+      );
+      origin.x = nextOrigin.x;
+      origin.y = nextOrigin.y;
+      dx = cx - origin.x;
+      dy = cy - origin.y;
+      dist = Math.hypot(dx, dy);
+    }
+
+    if (dist < 3.5) {
       setFloatingStick({ originX: origin.x, originY: origin.y, thumbX: 0, thumbY: 0 });
       engineRef.current?.setVirtualStick(0, 0);
       return;
@@ -267,9 +302,11 @@ export function HareVesterOverlay({
     if (steeringPointerIdRef.current !== null) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     steeringPointerIdRef.current = e.pointerId;
-    stickOriginRef.current = { x: e.clientX, y: e.clientY };
+    const safeOrigin = clampOriginToSafeArea(e.clientX, e.clientY);
+    stickOriginRef.current = safeOrigin;
     setHasSteeredThisRun(true);
-    setFloatingStick({ originX: e.clientX, originY: e.clientY, thumbX: 0, thumbY: 0 });
+    // Immediately reflect any offset if the thumb started near a screen bezel!
+    updateFloatingStick(e.clientX, e.clientY);
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -285,6 +322,8 @@ export function HareVesterOverlay({
     engineRef.current?.setVirtualStick(0, 0);
   };
 
+  const activeCourse = HARE_VESTER_COURSES[hud.pattern] ?? INITIAL_COURSE;
+  const nextCourse = HARE_VESTER_COURSES[getNextPattern(hud.pattern)];
   const isFinalTen = hud.phase === 'running' && hud.timeLeftSec <= 10;
   const trailerIsFull = hud.trailerPct >= 0.995;
   const trailerIsHigh = hud.trailerPct >= 0.7;
@@ -307,15 +346,42 @@ export function HareVesterOverlay({
         className="block h-full w-full touch-none"
       />
 
-      {/* Floating Touch-Anywhere Steering Indicator */}
+      {/* Subtle Resting Thumb-Zone Anchor Ring on Mobile (guides thumb cleanly away from screen bezel) */}
+      {showTouchLayout &&
+        !floatingStick &&
+        (hud.phase === 'running' || hud.phase === 'countdown') && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed z-10 flex items-center justify-center rounded-full border-2 border-dashed border-white/45 bg-[#fdfaf2]/12"
+            style={{
+              width: viewport.isCompactLandscape ? 78 : 88,
+              height: viewport.isCompactLandscape ? 78 : 88,
+              left: viewport.isCompactLandscape
+                ? 'max(54px, calc(env(safe-area-inset-left) + 46px))'
+                : 'max(40px, calc(env(safe-area-inset-left) + 32px))',
+              bottom: viewport.isCompactLandscape
+                ? 'max(22px, calc(env(safe-area-inset-bottom) + 14px))'
+                : 'max(46px, calc(env(safe-area-inset-bottom) + 34px))',
+            }}
+          >
+            <div className="h-7 w-7 rounded-full border-2 border-white/60 bg-[#2a964f]/45" />
+          </div>
+        )}
+
+      {/* Active Edge-Safe Tethered Floating Thumbstick */}
       {floatingStick && (hud.phase === 'running' || hud.phase === 'countdown') && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-10 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white/75 bg-[#fdfaf2]/25 backdrop-blur-[2px]"
-          style={{ left: floatingStick.originX, top: floatingStick.originY }}
+          className="pointer-events-none fixed z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white/80 bg-[#fdfaf2]/25 backdrop-blur-[2px]"
+          style={{
+            width: viewport.isCompactLandscape ? 80 : 94,
+            height: viewport.isCompactLandscape ? 80 : 94,
+            left: floatingStick.originX,
+            top: floatingStick.originY,
+          }}
         >
           <div
-            className="h-10 w-10 rounded-full border-2 border-[#17572d] bg-[#2a964f]/90 shadow-lg"
+            className="h-10 w-10 rounded-full border-2 border-[#17572d] bg-[#2a964f]/92 shadow-lg"
             style={{ transform: `translate(${floatingStick.thumbX}px, ${floatingStick.thumbY}px)` }}
           />
         </div>
@@ -323,8 +389,8 @@ export function HareVesterOverlay({
 
       {/* Subtle First-Touch Hint on Touch Devices */}
       {hud.phase === 'running' && showTouchLayout && !hasSteeredThisRun && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-10 flex justify-center px-4">
-          <div className="rounded-xl border border-white/75 bg-[#193b25]/80 px-3.5 py-1.5 text-xs font-bold text-[#fff8e0] shadow-md backdrop-blur-sm">
+        <div className="pointer-events-none fixed inset-x-0 bottom-28 z-10 flex justify-center px-4">
+          <div className="rounded-xl border border-white/75 bg-[#193b25]/82 px-3.5 py-1.5 text-xs font-bold text-[#fff8e0] shadow-md backdrop-blur-sm">
             Drag anywhere on the field to steer
           </div>
         </div>
@@ -332,8 +398,18 @@ export function HareVesterOverlay({
 
       {/* Streamlined Top HUD (countdown, running, paused) */}
       {(hud.phase === 'countdown' || hud.phase === 'running' || hud.phase === 'paused') && (
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
-          {/* Left: Banked Weight & Field Progress */}
+        <div
+          className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4"
+          style={{
+            paddingLeft: viewport.isCompactLandscape
+              ? 'max(14px, env(safe-area-inset-left))'
+              : undefined,
+            paddingRight: viewport.isCompactLandscape
+              ? 'max(14px, env(safe-area-inset-right))'
+              : undefined,
+          }}
+        >
+          {/* Left: Banked Weight, Field Progress & Course Level */}
           <div className="flex items-center gap-2 rounded-2xl border border-white/85 bg-[#fdfaf2]/92 px-3 py-1.5 shadow-md backdrop-blur-md">
             <Wheat className="h-4 w-4 shrink-0 text-[#d88f12]" />
             <div className="flex items-baseline gap-2 leading-none">
@@ -388,7 +464,7 @@ export function HareVesterOverlay({
       {hud.phase === 'running' && (hud.activeGoldenTimer > 0 || hud.crowsActive > 0) && (
         <div
           className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center px-3 ${
-            viewport.isCompactLandscape ? 'top-[3.25rem]' : 'top-[3.75rem]'
+            viewport.isCompactLandscape ? 'top-[3.1rem]' : 'top-[3.75rem]'
           }`}
         >
           <div className="flex items-center gap-2.5 rounded-xl border border-white/80 bg-[#193b25]/82 px-3 py-1 text-[11px] font-bold text-[#fff8e0] shadow-md backdrop-blur-sm">
@@ -410,71 +486,94 @@ export function HareVesterOverlay({
         </div>
       )}
 
-      {/* Compact Bottom HUD & Ergonomic Thumb-Zone Controls (running) */}
+      {/* Bottom HUD & Ergonomic Thumb-Zone Action Buttons (running) */}
       {hud.phase === 'running' && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4">
-          {/* Bottom-Left: Low-Profile Trailer & Turbo Gauges */}
-          <div className="flex flex-col gap-1.5 rounded-2xl border border-white/85 bg-[#fdfaf2]/92 px-3 py-2 shadow-md backdrop-blur-md">
-            <div className="flex items-center gap-2">
-              <span className="w-11 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
-                Trailer
-              </span>
-              <div className="h-2.5 w-20 overflow-hidden rounded-full bg-[#e4dccb] sm:w-28">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-100 ${
-                    trailerIsFull
-                      ? 'bg-gradient-to-r from-[#ff7a29] to-[#ef4444]'
-                      : trailerIsHigh
-                        ? 'bg-gradient-to-r from-[#f5c024] to-[#f97316]'
-                        : 'bg-gradient-to-r from-[#45b864] to-[#f5c024]'
+        <div
+          className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end gap-2 ${
+            showTouchLayout ? 'justify-end' : 'justify-between px-4 pb-3'
+          }`}
+          style={
+            showTouchLayout
+              ? {
+                  paddingLeft: 'max(14px, env(safe-area-inset-left))',
+                  paddingRight: viewport.isCompactLandscape
+                    ? 'max(22px, calc(env(safe-area-inset-right) + 12px))'
+                    : 'max(16px, calc(env(safe-area-inset-right) + 8px))',
+                  paddingBottom: viewport.isCompactLandscape
+                    ? 'max(18px, calc(env(safe-area-inset-bottom) + 12px))'
+                    : 'max(36px, calc(env(safe-area-inset-bottom) + 26px))',
+                }
+              : undefined
+          }
+        >
+          {/* Desktop-Only Trailer & Turbo Gauges (removed on mobile for uncluttered playfield & zero cutoff!) */}
+          {!showTouchLayout && (
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-white/85 bg-[#fdfaf2]/92 px-3 py-2 shadow-md backdrop-blur-md">
+              <div className="flex items-center gap-2">
+                <span className="w-11 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
+                  Trailer
+                </span>
+                <div className="h-2.5 w-28 overflow-hidden rounded-full bg-[#e4dccb]">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-100 ${
+                      trailerIsFull
+                        ? 'bg-gradient-to-r from-[#ff7a29] to-[#ef4444]'
+                        : trailerIsHigh
+                          ? 'bg-gradient-to-r from-[#f5c024] to-[#f97316]'
+                          : 'bg-gradient-to-r from-[#45b864] to-[#f5c024]'
+                    }`}
+                    style={{ width: `${Math.round(hud.trailerPct * 100)}%` }}
+                  />
+                </div>
+                <span
+                  className={`min-w-[2.2rem] text-right font-display text-xs font-extrabold tabular-nums ${
+                    hud.loadMultiplier >= 2
+                      ? 'text-[#b91c1c]'
+                      : hud.loadMultiplier >= 1.5
+                        ? 'text-[#c2410c]'
+                        : 'text-[#854d0e]'
                   }`}
-                  style={{ width: `${Math.round(hud.trailerPct * 100)}%` }}
-                />
+                >
+                  x{hud.loadMultiplier}
+                </span>
               </div>
-              <span
-                className={`min-w-[2.2rem] text-right font-display text-xs font-extrabold tabular-nums ${
-                  hud.loadMultiplier >= 2
-                    ? 'text-[#b91c1c]'
-                    : hud.loadMultiplier >= 1.5
-                      ? 'text-[#c2410c]'
-                      : 'text-[#854d0e]'
-                }`}
-              >
-                x{hud.loadMultiplier}
-              </span>
-            </div>
 
-            <div className="flex items-center gap-2">
-              <span className="flex w-11 items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
-                <Zap
-                  className={`h-3 w-3 shrink-0 ${
-                    hud.turboActive ? 'fill-[#eab308] text-[#b45309]' : 'text-[#8c7b62]'
-                  }`}
-                />
-                Turbo
-              </span>
-              <div className="h-2 w-20 overflow-hidden rounded-full bg-[#e4dccb] sm:w-28">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-100 ${
-                    hud.turboActive
-                      ? 'bg-gradient-to-r from-[#ffe047] to-[#f97316]'
-                      : 'bg-gradient-to-r from-[#38bdf8] to-[#facc15]'
-                  }`}
-                  style={{ width: `${Math.round(Math.min(1, hud.turboPct) * 100)}%` }}
-                />
+              <div className="flex items-center gap-2">
+                <span className="flex w-11 items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
+                  <Zap
+                    className={`h-3 w-3 shrink-0 ${
+                      hud.turboActive ? 'fill-[#eab308] text-[#b45309]' : 'text-[#8c7b62]'
+                    }`}
+                  />
+                  Turbo
+                </span>
+                <div className="h-2 w-28 overflow-hidden rounded-full bg-[#e4dccb]">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-100 ${
+                      hud.turboActive
+                        ? 'bg-gradient-to-r from-[#ffe047] to-[#f97316]'
+                        : 'bg-gradient-to-r from-[#38bdf8] to-[#facc15]'
+                    }`}
+                    style={{ width: `${Math.round(Math.min(1, hud.turboPct) * 100)}%` }}
+                  />
+                </div>
+                <span className="min-w-[2.2rem] text-right text-[10px] font-extrabold tabular-nums text-[#5a3b1c]">
+                  {hud.turboActive
+                    ? `${hud.turboTimeLeft.toFixed(1)}s`
+                    : turboReady
+                      ? 'GO!'
+                      : `${Math.round(Math.min(1, hud.turboPct) * 100)}%`}
+                </span>
               </div>
-              <span className="min-w-[2.2rem] text-right text-[10px] font-extrabold tabular-nums text-[#5a3b1c]">
-                {hud.turboActive
-                  ? `${hud.turboTimeLeft.toFixed(1)}s`
-                  : turboReady
-                    ? 'GO!'
-                    : `${Math.round(Math.min(1, hud.turboPct) * 100)}%`}
-              </span>
             </div>
-          </div>
+          )}
 
-          {/* Bottom-Right: Thumb-Zone Action Buttons (>= 48px touch targets) */}
-          <div className="pointer-events-auto flex items-end gap-2">
+          {/* Bottom-Right: Larger, Easy-to-Hit TURBO & HONK Buttons (never cut off on vertical or horizontal mobile!) */}
+          <div
+            className={`pointer-events-auto flex items-end touch-none ${
+              showTouchLayout ? 'gap-3' : 'gap-2.5'
+            }`}
+          >
             {turboReady && (
               <button
                 type="button"
@@ -482,10 +581,17 @@ export function HareVesterOverlay({
                   e.stopPropagation();
                   engineRef.current?.triggerTurbo();
                 }}
-                className="flex min-h-[52px] items-center gap-1.5 rounded-2xl border-2 border-[#fff2a8] bg-gradient-to-b from-[#ffcf38] to-[#e58e09] px-4 font-display text-xs font-extrabold whitespace-nowrap text-[#4f2800] shadow-lg active:scale-95"
+                aria-label="Activate Turbo Overdrive"
+                className={`flex items-center justify-center gap-1.5 rounded-2xl border-3 border-[#fff5b8] bg-gradient-to-b from-[#ffd542] to-[#e58e09] font-display font-extrabold whitespace-nowrap text-[#4f2800] shadow-xl transition active:scale-95 touch-none ${
+                  showTouchLayout
+                    ? viewport.isCompactLandscape
+                      ? 'min-h-[62px] min-w-[104px] px-5 text-sm'
+                      : 'min-h-[60px] min-w-[100px] px-5 text-sm'
+                    : 'min-h-[52px] px-4 text-xs'
+                }`}
               >
-                <Zap className="h-4 w-4 fill-current" />
-                <span>Turbo</span>
+                <Zap className={showTouchLayout ? 'h-5 w-5 fill-current' : 'h-4 w-4 fill-current'} />
+                <span>TURBO</span>
               </button>
             )}
 
@@ -497,7 +603,13 @@ export function HareVesterOverlay({
               }}
               disabled={!hornReady}
               aria-label="Honk tractor horn"
-              className={`relative flex min-h-[52px] min-w-[72px] items-center justify-center gap-1.5 overflow-hidden rounded-2xl border-2 px-4 font-display text-xs font-extrabold whitespace-nowrap shadow-lg transition active:scale-95 sm:min-h-[48px] ${
+              className={`relative flex items-center justify-center gap-2 overflow-hidden rounded-2xl border-3 font-display font-extrabold whitespace-nowrap shadow-xl transition active:scale-95 touch-none ${
+                showTouchLayout
+                  ? viewport.isCompactLandscape
+                    ? 'min-h-[62px] min-w-[104px] px-5 text-sm'
+                    : 'min-h-[60px] min-w-[100px] px-5 text-sm'
+                  : 'min-h-[52px] min-w-[82px] px-4 text-xs'
+              } ${
                 hornReady
                   ? 'border-[#fff2b8] bg-[#e04637] text-white hover:bg-[#c8392b]'
                   : 'border-[#d6cfc0] bg-[#ebe4d7]/92 text-[#7c705e]'
@@ -510,7 +622,7 @@ export function HareVesterOverlay({
                   style={{ width: `${Math.round(hud.hornReadyPct * 100)}%` }}
                 />
               )}
-              <Megaphone className="relative h-4 w-4 shrink-0" />
+              <Megaphone className={`relative shrink-0 ${showTouchLayout ? 'h-5 w-5' : 'h-4 w-4'}`} />
               <span className="relative">
                 {hornReady ? (showTouchLayout ? 'HONK' : 'HONK (Space)') : 'Ready...'}
               </span>
@@ -528,77 +640,105 @@ export function HareVesterOverlay({
         </div>
       )}
 
-      {/* Ready Phase: Full-Bleed Cornfield + Responsive Title & Launch Card */}
+      {/* Ready Phase: Full-Bleed Shaped Cornfield Preview + 8-Course Level Picker */}
       {hud.phase === 'ready' && (
         <div
           className={`pointer-events-none fixed inset-0 z-20 flex pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
             viewport.isCompactLandscape
-              ? 'items-center justify-between gap-4'
+              ? 'items-center justify-between gap-3'
               : 'flex-col items-center justify-between'
           }`}
         >
-          {/* Title & Benchmark */}
+          {/* Title & Active Course Benchmark */}
           <div
             className={`flex flex-col ${
               viewport.isCompactLandscape
-                ? 'max-w-[44%] items-start text-left pl-2'
+                ? 'max-w-[38%] items-start text-left pl-2'
                 : 'mt-2 items-center text-center sm:mt-4'
             }`}
           >
             <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff8e0]/92 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#8c4f00] shadow-sm">
               <Tractor className="h-3.5 w-3.5 shrink-0" />
-              <span>John Hare Tractor Derby</span>
+              <span>
+                Level {activeCourse.level}/8 &middot; {activeCourse.shapeLabel}
+              </span>
             </div>
-            <h1 className="mt-1.5 font-display text-4xl font-extrabold tracking-tight text-white drop-shadow-[0_3px_0_rgba(24,58,28,0.8)] sm:text-5xl">
-              Hare-vester
+            <h1
+              className={`mt-1 font-display font-extrabold tracking-tight text-white drop-shadow-[0_3px_0_rgba(24,58,28,0.8)] ${
+                viewport.isCompactLandscape ? 'text-3xl' : 'text-4xl sm:text-5xl'
+              }`}
+            >
+              {activeCourse.name}
             </h1>
-            <p className="mt-1.5 rounded-xl bg-[#184227]/78 px-3 py-1 text-xs font-bold text-[#fef5d6] backdrop-blur-sm">
-              Beat {DEFAULT_HARE_VESTER_CONFIG.rivalName}&apos;s{' '}
+            <p className="mt-1 rounded-xl bg-[#184227]/80 px-3 py-1 text-xs font-bold text-[#fef5d6] backdrop-blur-sm">
+              Goal{' '}
               <span className="tabular-nums">
-                {DEFAULT_HARE_VESTER_CONFIG.rivalBenchmarkLb.toLocaleString()} lb
-              </span>{' '}
-              haul
-              {hud.bestRecord.bestWeightLb > 0 && (
+                {activeCourse.rivalBenchmarkLb.toLocaleString()} lb
+              </span>
+              {(hud.bestRecord.courseBestLb?.[activeCourse.id] ?? 0) > 0 && (
                 <span className="ml-2 inline-flex items-center gap-1 tabular-nums text-[#ffd55a]">
                   <Award className="h-3.5 w-3.5 shrink-0" />
-                  Best {hud.bestRecord.bestWeightLb.toLocaleString()} lb
+                  Best {(hud.bestRecord.courseBestLb?.[activeCourse.id] ?? 0).toLocaleString()} lb
                 </span>
               )}
             </p>
           </div>
 
-          {/* Launch Dock */}
+          {/* 8-Course Launch Dock */}
           <div
-            className={`pointer-events-auto flex flex-col items-center gap-2.5 rounded-3xl border-2 border-white/90 bg-[#fdfaf2]/95 p-3.5 shadow-2xl backdrop-blur-md sm:gap-3 sm:p-4 ${
-              viewport.isCompactLandscape ? 'w-full max-w-[360px]' : 'w-full max-w-lg'
+            className={`pointer-events-auto flex flex-col items-center gap-2 rounded-3xl border-2 border-white/90 bg-[#fdfaf2]/96 p-3 shadow-2xl backdrop-blur-md sm:gap-2.5 sm:p-4 ${
+              viewport.isCompactLandscape
+                ? 'max-h-full w-full max-w-[460px]'
+                : 'w-full max-w-xl'
             }`}
           >
             <div
               className={`grid w-full gap-1.5 ${
-                viewport.isCompactLandscape ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'
+                viewport.isCompactLandscape
+                  ? 'grid-cols-4'
+                  : 'grid-cols-2 sm:grid-cols-4'
               }`}
             >
-              {FIELD_PATTERN_ORDER.map((pat) => (
-                <button
-                  key={pat}
-                  type="button"
-                  onClick={() => handleSelectPattern(pat)}
-                  className={`min-h-[42px] rounded-xl border-2 px-2 py-1.5 text-[11px] font-extrabold leading-tight transition ${
-                    hud.pattern === pat
-                      ? 'border-[#22964c] bg-[#e6faed] text-[#14522b] shadow-sm'
-                      : 'border-[#e0d8c7] bg-white text-[#54695a] hover:bg-[#faf5e9]'
-                  }`}
-                >
-                  {FIELD_PATTERN_LABELS[pat]}
-                </button>
-              ))}
+              {FIELD_PATTERN_ORDER.map((pat) => {
+                const course = HARE_VESTER_COURSES[pat];
+                const best = hud.bestRecord.courseBestLb?.[pat] ?? 0;
+                const beaten = best >= course.rivalBenchmarkLb;
+                const active = hud.pattern === pat;
+                return (
+                  <button
+                    key={pat}
+                    type="button"
+                    onClick={() => handleSelectPattern(pat)}
+                    className={`flex flex-col items-start justify-between rounded-xl border-2 px-2 py-1.5 text-left transition ${
+                      viewport.isCompactLandscape ? 'min-h-[44px]' : 'min-h-[50px]'
+                    } ${
+                      active
+                        ? 'border-[#22964c] bg-[#e6faed] text-[#14522b] shadow-sm'
+                        : 'border-[#e0d8c7] bg-white text-[#485f4f] hover:bg-[#faf5e9]'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="text-[9px] font-black uppercase tracking-wider text-[#228547]">
+                        L{course.level}
+                      </span>
+                      {beaten && <Check className="h-3 w-3 shrink-0 text-[#1b8a47]" />}
+                    </div>
+                    <span className="line-clamp-1 text-[11px] font-extrabold leading-tight">
+                      {course.name}
+                    </span>
+                    <span className="line-clamp-1 text-[9px] font-semibold text-[#687e6e]">
+                      {course.shapeLabel}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex w-full items-center gap-2">
               <button
                 type="button"
-                onClick={handleExit}
-                className="flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d9d2c2] bg-white px-4 text-xs font-extrabold whitespace-nowrap text-[#3c5644] shadow-sm transition hover:bg-[#f5f0e5] sm:text-sm"
+                onClick={onExit}
+                className="flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d9d2c2] bg-white px-4 text-xs font-extrabold whitespace-nowrap text-[#3c5644] shadow-sm transition hover:bg-[#f5f0e5] sm:text-sm"
               >
                 <LogOut className="h-4 w-4 shrink-0" />
                 <span>Return</span>
@@ -606,18 +746,20 @@ export function HareVesterOverlay({
               <button
                 type="button"
                 onClick={() => engineRef.current?.startRun(hud.pattern)}
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 font-display text-sm font-extrabold whitespace-nowrap text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] sm:text-base"
+                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 font-display text-sm font-extrabold whitespace-nowrap text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] sm:text-base"
               >
                 <Play className="h-5 w-5 shrink-0 fill-current" />
-                <span>Start 75s Harvest</span>
+                <span>Play L{activeCourse.level}: {activeCourse.name}</span>
               </button>
             </div>
 
-            <p className="text-center text-[11px] font-semibold text-[#526d5a]">
-              {showTouchLayout
-                ? 'Drag anywhere to steer · Bank at the Barn Silo for up to 2x · Tap Honk for crows'
-                : 'WASD / Arrows to drive · Space / E to honk at crows · Shift for Golden Overdrive'}
-            </p>
+            {!viewport.isCompactLandscape && (
+              <p className="text-center text-[11px] font-semibold text-[#526d5a]">
+                {showTouchLayout
+                  ? 'Drag anywhere to steer · Bank at the Barn Silo for up to 2x · Tap Honk for crows'
+                  : 'WASD / Arrows to drive · Space / E to honk at crows · Shift for Golden Overdrive'}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -628,7 +770,8 @@ export function HareVesterOverlay({
           <div className="flex w-full max-w-xs flex-col items-center gap-2.5 rounded-3xl border-2 border-white bg-[#fdfaf2] p-5 text-center shadow-2xl">
             <h2 className="font-display text-2xl font-extrabold text-[#173824]">Harvest Paused</h2>
             <p className="text-xs font-bold tabular-nums text-[#4f6e59]">
-              {hud.bankedWeightLb.toLocaleString()} lb banked · {Math.ceil(hud.timeLeftSec)}s left
+              L{activeCourse.level} {activeCourse.name} · {hud.bankedWeightLb.toLocaleString()} lb ·{' '}
+              {Math.ceil(hud.timeLeftSec)}s left
             </p>
             <button
               type="button"
@@ -640,15 +783,23 @@ export function HareVesterOverlay({
             </button>
             <button
               type="button"
-              onClick={() => engineRef.current?.restartWithFreshPattern()}
+              onClick={() => engineRef.current?.startRun(hud.pattern)}
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#dce3d4] bg-white px-4 text-sm font-extrabold text-[#244630] transition hover:bg-[#f2f7f3]"
             >
               <RotateCcw className="h-4 w-4" />
-              <span>Restart Fresh Field</span>
+              <span>Restart Course</span>
             </button>
             <button
               type="button"
-              onClick={handleExit}
+              onClick={() => engineRef.current?.startNextCourse()}
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#cbe5d3] bg-[#edf9f1] px-4 text-sm font-extrabold text-[#195a31] transition hover:bg-[#e1f5e7]"
+            >
+              <ChevronRight className="h-4 w-4" />
+              <span>Next: L{nextCourse.level} {nextCourse.name}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onExit}
               className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#e3d7c6] bg-[#faf4e8] px-4 text-sm font-extrabold text-[#5c4832] transition hover:bg-[#f2e8d6]"
             >
               <LogOut className="h-4 w-4" />
@@ -658,7 +809,7 @@ export function HareVesterOverlay({
         </div>
       )}
 
-      {/* Responsive Weigh-In Ceremony (Ribbons + Haul Breakdown + Actions, Zero Overlap) */}
+      {/* Responsive Weigh-In Ceremony (Ribbons + Haul Breakdown + Next Course Action) */}
       {hud.phase === 'weigh_in' && (
         <div
           className={`pointer-events-none fixed inset-0 z-20 flex pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
@@ -671,7 +822,7 @@ export function HareVesterOverlay({
             className={`pointer-events-auto flex flex-col gap-2.5 overflow-y-auto rounded-3xl border-2 border-[#f2c866] bg-[#fdfaf2]/96 p-3.5 shadow-2xl backdrop-blur-md sm:gap-3 sm:p-4 ${
               viewport.isCompactLandscape
                 ? 'max-h-full w-[58%] max-w-lg'
-                : 'max-h-[56dvh] w-full max-w-2xl'
+                : 'max-h-[58dvh] w-full max-w-2xl'
             }`}
           >
             {/* Header Row */}
@@ -680,8 +831,8 @@ export function HareVesterOverlay({
                 <Trophy className="h-4 w-4 shrink-0 text-[#d88f12]" />
                 <span className="font-display text-base font-extrabold text-[#193824] sm:text-lg">
                   {hud.stats.beatRival
-                    ? `Beat ${DEFAULT_HARE_VESTER_CONFIG.rivalName}!`
-                    : `Final Haul: ${hud.stats.finalWeightLb.toLocaleString()} lb`}
+                    ? `L${activeCourse.level} Cleared · ${hud.stats.finalWeightLb.toLocaleString()} lb!`
+                    : `L${activeCourse.level} Haul: ${hud.stats.finalWeightLb.toLocaleString()} lb`}
                 </span>
               </div>
               {hud.isNewBest && (
@@ -692,7 +843,7 @@ export function HareVesterOverlay({
               )}
             </div>
 
-            {/* Responsive County Fair Ribbons Grid (2x2 on mobile/compact landscape, 4-col on tablet/desktop) */}
+            {/* Responsive County Fair Ribbons Grid */}
             {hud.ribbons.length > 0 && (
               <div
                 className={`grid gap-2 ${
@@ -757,52 +908,37 @@ export function HareVesterOverlay({
                 )}
               </div>
 
-              {/* Single-Line Accessible Action Buttons */}
-              <div className="mt-1 flex shrink-0 items-center gap-2 sm:mt-0">
+              {/* Action Buttons */}
+              <div className="mt-1 flex shrink-0 flex-wrap items-center gap-2 sm:mt-0">
                 <button
                   type="button"
-                  onClick={handleExit}
-                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d8d0c0] bg-white px-4 text-xs font-extrabold whitespace-nowrap text-[#385240] shadow-sm transition hover:bg-[#f5f0e5] sm:flex-initial sm:text-sm"
+                  onClick={onExit}
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d8d0c0] bg-white px-3.5 text-xs font-extrabold whitespace-nowrap text-[#385240] shadow-sm transition hover:bg-[#f5f0e5] sm:text-sm"
                 >
                   <LogOut className="h-4 w-4 shrink-0" />
                   <span>Return</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => engineRef.current?.restartWithFreshPattern()}
-                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-5 font-display text-xs font-extrabold whitespace-nowrap text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:flex-initial sm:text-sm"
+                  onClick={() => engineRef.current?.startRun(hud.pattern)}
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#cbe5d3] bg-[#edf9f1] px-3.5 text-xs font-extrabold whitespace-nowrap text-[#195a31] shadow-sm transition hover:bg-[#e0f5e7] sm:text-sm"
                 >
                   <RotateCcw className="h-4 w-4 shrink-0" />
-                  <span>Harvest Again</span>
+                  <span>Replay</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.startNextCourse()}
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-4 font-display text-xs font-extrabold whitespace-nowrap text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:flex-initial sm:text-sm"
+                >
+                  <span>Next: L{nextCourse.level}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0" />
                 </button>
               </div>
             </div>
           </div>
         </div>
       )}
-
-      {/* Barn-Door Wipe Transition */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-40 flex transition-opacity duration-300 ${
-          doorsOpen ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
-        <div
-          className={`relative h-full w-1/2 border-r-4 border-[#571915] bg-[#b8372e] transition-transform duration-300 ease-out ${
-            doorsOpen ? '-translate-x-full' : 'translate-x-0'
-          }`}
-        >
-          <div className="absolute inset-6 rounded-md border-4 border-[#fff6e0]/90" />
-        </div>
-        <div
-          className={`relative h-full w-1/2 border-l-4 border-[#571915] bg-[#b8372e] transition-transform duration-300 ease-out ${
-            doorsOpen ? 'translate-x-full' : 'translate-x-0'
-          }`}
-        >
-          <div className="absolute inset-6 rounded-md border-4 border-[#fff6e0]/90" />
-        </div>
-      </div>
     </div>
   );
 }

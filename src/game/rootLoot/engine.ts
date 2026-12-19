@@ -84,6 +84,7 @@ export class RootLootEngine {
   private hasRadish = false;
   private zoomieTimeLeft = 0;
   private invulnTimer = 0;
+  private stompGraceTimer = 0;
   private carrots = 0;
   private carrotStreak = 0;
   private carrotStreakTimer = 0;
@@ -125,6 +126,7 @@ export class RootLootEngine {
     slam: false,
     sprint: false,
   };
+  private queuedJumpPress = false;
   private resizeObserver: ResizeObserver | null = null;
 
   constructor(
@@ -149,6 +151,8 @@ export class RootLootEngine {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown, { passive: false, capture: true });
     window.addEventListener('keyup', this.handleKeyUp, { capture: true });
     window.addEventListener('blur', this.handleWindowBlur);
@@ -239,6 +243,9 @@ export class RootLootEngine {
   };
 
   public setTouchInput(next: Partial<RootLootTouchInput>): void {
+    if (next.jump === true && !this.touch.jump) {
+      this.queuedJumpPress = true;
+    }
     Object.assign(this.touch, next);
   }
 
@@ -325,6 +332,7 @@ export class RootLootEngine {
     this.hasRadish = false;
     this.zoomieTimeLeft = 0;
     this.invulnTimer = 0;
+    this.stompGraceTimer = 0;
     this.carrots = 0;
     this.carrotStreak = 0;
     this.carrotStreakTimer = 0;
@@ -350,6 +358,7 @@ export class RootLootEngine {
     this.hitStopTimer = 0;
     this.camX = 0;
     this.camY = 0;
+    this.snapCamera();
     this.emitHud();
   }
 
@@ -445,6 +454,7 @@ export class RootLootEngine {
 
     this.elapsedSec += dt;
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.stompGraceTimer > 0) this.stompGraceTimer = Math.max(0, this.stompGraceTimer - dt);
     if (this.burrowCooldown > 0) this.burrowCooldown = Math.max(0, this.burrowCooldown - dt);
     if (this.zoomieTimeLeft > 0) {
       this.zoomieTimeLeft = Math.max(0, this.zoomieTimeLeft - dt);
@@ -474,8 +484,9 @@ export class RootLootEngine {
     if (this.skidSoundTimer > 0) this.skidSoundTimer -= dt;
 
     const input = this.getInput();
-    const jumpPressed = input.jump && !this.jumpHeldPrev;
+    const jumpPressed = (input.jump && !this.jumpHeldPrev) || this.queuedJumpPress;
     const jumpReleased = !input.jump && this.jumpHeldPrev;
+    this.queuedJumpPress = false;
     this.jumpHeldPrev = input.jump;
 
     if (jumpPressed) {
@@ -1033,8 +1044,19 @@ export class RootLootEngine {
         }
       }
 
-      // Check player collision with enemy
-      if (this.overlaps(this.px + 3, this.py + 3, PLAYER_W - 6, PLAYER_H - 4, e.x, e.y, e.w, e.h)) {
+      // Check player collision with enemy (generous stomp zone first, smaller forgiving hurtbox!)
+      const generousHit = this.overlaps(
+        this.px - 6,
+        this.py + 2,
+        PLAYER_W + 12,
+        PLAYER_H + 2,
+        e.x - 5,
+        e.y - 4,
+        e.w + 10,
+        e.h + 4,
+      );
+
+      if (generousHit) {
         // Zoomie invincibility knocks everything flying!
         if (this.zoomieTimeLeft > 0) {
           this.comboChain += 1;
@@ -1044,23 +1066,45 @@ export class RootLootEngine {
           continue;
         }
 
-        // Kick an idle curled Roly-Poly shell sideways!
+        // Kick an idle curled Roly-Poly shell sideways with a generous touch radius!
         if (e.state === 'shell_idle' && (!e.shellCooldown || e.shellCooldown <= 0)) {
           const dir = this.px + PLAYER_W * 0.5 < e.x + e.w * 0.5 ? 1 : -1;
           e.state = 'shell_roll';
           e.vx = dir * 485;
-          e.shellCooldown = 0.25;
+          e.shellCooldown = 0.28;
+          this.stompGraceTimer = Math.max(this.stompGraceTimer, 0.22);
           this.playSfx(() => bunnyAudio.playRlShellKick());
           this.addCallout(e.x + e.w * 0.5, e.y - 10, 'STRIKE!', '#ffffff', '#396285');
           alive.push(e);
           continue;
         }
 
-        // Forgiving aerial stomp check
-        const fallingOntoTop = this.vy > 0 && this.py + PLAYER_H - this.vy * RL_PHYSICS.fixedDt <= e.y + e.h * 0.62;
+        // Super-forgiving Mario aerial stomp check:
+        // Any airborne downward/cresting approach whose feet are above the lower part of the bug counts as a stomp!
+        const prevFeetY = this.py + PLAYER_H - this.vy * RL_PHYSICS.fixedDt;
+        const currFeetY = this.py + PLAYER_H;
+        const fallingOntoTop =
+          !this.onGround &&
+          this.vy >= -95 &&
+          currFeetY <= e.y + e.h * 0.88 &&
+          prevFeetY <= e.y + e.h * 0.72;
+
         if (fallingOntoTop || this.isSlamming) {
           this.handleEnemyStomp(e, jumpHeld);
-        } else if (e.state !== 'shell_idle' && (!e.shellCooldown || e.shellCooldown <= 0)) {
+        } else if (
+          e.state !== 'shell_idle' &&
+          (!e.shellCooldown || e.shellCooldown <= 0) &&
+          this.overlaps(
+            this.px + 7,
+            this.py + 6,
+            PLAYER_W - 14,
+            PLAYER_H - 12,
+            e.x + 5,
+            e.y + 7,
+            e.w - 10,
+            e.h - 7,
+          )
+        ) {
           this.damagePlayer(false);
         }
       }
@@ -1075,6 +1119,7 @@ export class RootLootEngine {
     this.comboChain += 1;
     this.bestStompChain = Math.max(this.bestStompChain, this.comboChain);
     this.isSlamming = false;
+    this.stompGraceTimer = 0.24;
     this.py = e.y - PLAYER_H;
     this.vy = jumpHeld ? RL_PHYSICS.stompBounceHoldVel : RL_PHYSICS.stompBounceVel;
     this.scaleX = 0.78;
@@ -1101,7 +1146,7 @@ export class RootLootEngine {
       // Roly-Poly curls up (or stops rolling!) ready to kick!
       e.state = 'shell_idle';
       e.vx = 0;
-      e.shellCooldown = 0.22;
+      e.shellCooldown = 0.25;
       this.addCallout(e.x + e.w * 0.5, e.y - 12, 'KICK IT!', '#fffce0', '#41658a');
     }
   }
@@ -1117,7 +1162,7 @@ export class RootLootEngine {
   }
 
   private damagePlayer(fromPit: boolean): void {
-    if (!fromPit && (this.invulnTimer > 0 || this.zoomieTimeLeft > 0)) return;
+    if (!fromPit && (this.invulnTimer > 0 || this.stompGraceTimer > 0 || this.zoomieTimeLeft > 0)) return;
 
     this.playSfx(() => bunnyAudio.playRlHurt());
     this.triggerShake(7.5, 0.22);
@@ -1205,7 +1250,7 @@ export class RootLootEngine {
     } else {
       this.addCallout(this.px + 20, this.py - 14, 'BACK TO GARDEN!', '#ffffff', '#22a055');
     }
-    this.camX = Math.max(0, this.px - 260);
+    this.snapCamera();
     this.emitHud();
   }
 
@@ -1425,6 +1470,45 @@ export class RootLootEngine {
     this.callouts = next;
   }
 
+  private computeTargetCamY(viewH: number, isCompactLandscape: boolean, isPortrait: boolean): number {
+    if (isCompactLandscape) {
+      // Place the grass floor ~115 virtual px (~70 CSS px) above the bottom edge so the bunny
+      // stands cleanly ABOVE the D-pad, and keep camY locked on the floor during all normal jumps!
+      // Only softly pan upward when bouncing way up onto high toadstool/sky trellises.
+      const maxCamY = GROUND_Y + 115 - viewH;
+      const minCamY = -125;
+      const ceilingMargin = 95;
+      return this.py < maxCamY + ceilingMargin
+        ? Math.max(minCamY, this.py - ceilingMargin)
+        : maxCamY;
+    }
+    if (isPortrait) {
+      // Place the ground cleanly around ~58% down the tall screen so lifted touch controls rest on burrow soil!
+      const baseCamY = GROUND_Y - viewH * 0.58;
+      const highLift = this.py < GROUND_Y - 220 ? this.py - (GROUND_Y - 220) : 0;
+      return baseCamY + highLift * 0.65;
+    }
+    if (viewH < VIRTUAL_HEIGHT - 10) {
+      const maxCamY = GROUND_Y + 86 - viewH;
+      const ceilingMargin = 95;
+      return this.py < maxCamY + ceilingMargin
+        ? Math.max(-115, this.py - ceilingMargin)
+        : maxCamY;
+    }
+    // Standard desktop: gently pan up if bouncing way above sky trellises
+    return this.py < 110 ? Math.max(-110, this.py - 110) : 0;
+  }
+
+  private snapCamera(): void {
+    const { viewW, viewH, isCompactLandscape, isPortrait } =
+      this.renderer.getViewMetrics(VIRTUAL_HEIGHT);
+    const maxCamX = Math.max(0, this.room.width - viewW);
+    const focusFrac = isPortrait ? 0.36 : 0.41;
+    const targetX = this.px + PLAYER_W * 0.5 - viewW * focusFrac;
+    this.camX = Math.max(0, Math.min(maxCamX, targetX));
+    this.camY = this.computeTargetCamY(viewH, isCompactLandscape, isPortrait);
+  }
+
   private updateCamera(dt: number): void {
     const { viewW, viewH, isCompactLandscape, isPortrait } =
       this.renderer.getViewMetrics(VIRTUAL_HEIGHT);
@@ -1435,28 +1519,7 @@ export class RootLootEngine {
     const clampedTargetX = Math.max(0, Math.min(maxCamX, targetX));
     this.camX += (clampedTargetX - this.camX) * Math.min(1, dt * 7.2);
 
-    // Smart vertical camera framing so landscape mobile keeps ground cleanly above thumb buttons
-    // AND tracks upward seamlessly when bouncing onto high trellises!
-    let targetCamY = 0;
-    if (isCompactLandscape) {
-      // Reserve bottom ~88 virtual px below GROUND_Y so touch buttons never cover the bunny's feet!
-      const maxCamY = GROUND_Y + 86 - viewH;
-      const minCamY = -115;
-      const followY = this.py - viewH * 0.44;
-      targetCamY = Math.max(minCamY, Math.min(maxCamY, followY));
-    } else if (isPortrait) {
-      // Place the ground cleanly around ~62% down the tall screen so touch controls rest on burrow soil!
-      const baseCamY = GROUND_Y - viewH * 0.62;
-      const highLift = this.py < GROUND_Y - 220 ? this.py - (GROUND_Y - 220) : 0;
-      targetCamY = baseCamY + highLift * 0.65;
-    } else if (viewH < VIRTUAL_HEIGHT - 10) {
-      const maxCamY = GROUND_Y + 72 - viewH;
-      const followY = this.py - viewH * 0.48;
-      targetCamY = Math.max(-100, Math.min(maxCamY, followY));
-    } else {
-      // Standard desktop: gently pan up if bouncing way above sky trellises
-      targetCamY = this.py < 110 ? Math.max(-110, this.py - 110) : 0;
-    }
+    const targetCamY = this.computeTargetCamY(viewH, isCompactLandscape, isPortrait);
 
     if (this.phase === 'ready' && this.worldTime < 0.1) {
       this.camY = targetCamY;
@@ -1565,6 +1628,8 @@ export class RootLootEngine {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown, true);
     window.removeEventListener('keyup', this.handleKeyUp, true);
     window.removeEventListener('blur', this.handleWindowBlur);

@@ -110,10 +110,11 @@ export class RootLootRenderer {
 
     let scale: number;
     if (isCompactLandscape) {
-      // Landscape mobile: keep a crisp, playable handheld Mario zoom (~680..800 virtual px wide)
-      // instead of zooming way out to 1250px wide!
-      const targetViewW = Math.min(800, Math.max(660, width * 0.9));
-      scale = width / targetViewW;
+      // Landscape mobile (e.g. iPhone Safari ~852x315): frame ~520 virtual px vertically
+      // so the floor sits cleanly above touch controls AND stays in view through full jumps.
+      const scaleByH = height / 520;
+      const maxScaleForMinW = width / 860;
+      scale = Math.min(scaleByH, maxScaleForMinW);
     } else if (isPortrait) {
       // Portrait mobile: preserve generous horizontal sightline (~540px wide) so upcoming gaps are clear
       scale = Math.min(height / 600, width / 540);
@@ -604,11 +605,12 @@ export class RootLootRenderer {
       }
     }
 
-    // Twisting wooden roots hanging from ceiling
+    // Twisting wooden roots hanging from ceiling across the full extended cellar
     ctx.strokeStyle = '#5c3820';
     ctx.lineCap = 'round';
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 16; i++) {
       const rx = 95 + i * 165 - camX * 0.55;
+      if (rx < -80 || rx > viewW + 80) continue;
       ctx.lineWidth = 10 + (i % 3) * 4;
       ctx.beginPath();
       ctx.moveTo(rx, 0);
@@ -616,10 +618,11 @@ export class RootLootRenderer {
       ctx.stroke();
     }
 
-    // Warm glowing mason-jar candle lanterns
-    const lanternXs = [150, 390, 640, 890];
+    // Warm glowing mason-jar candle lanterns spanning the entire extended cellar
+    const lanternXs = [150, 390, 640, 890, 1140, 1390, 1640, 1890, 2140, 2380];
     for (let i = 0; i < lanternXs.length; i++) {
       const lx = lanternXs[i] - camX * 0.8;
+      if (lx < -140 || lx > viewW + 140) continue;
       const ly = 148 + (i % 2) * 32 + Math.sin(time * 1.4 + i * 1.7) * 4;
       const flicker = 0.92 + Math.sin(time * 6.5 + i * 2.9) * 0.08;
 

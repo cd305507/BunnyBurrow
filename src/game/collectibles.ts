@@ -399,21 +399,38 @@ export function createCollectiblesSystem(
     count = 10,
   ) => {
     const mat = particleMats[type];
-    for (let i = 0; i < count; i++) {
-      const p = new THREE.Mesh(particleGeo, mat);
-      p.position.set(worldX, worldY + 0.45, worldZ);
-      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+    const maxCap = Math.min(count, 14);
+    for (let i = 0; i < maxCap; i++) {
+      let b: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number } | undefined;
+      for (let j = 0; j < bursts.length; j++) {
+        if (bursts[j].life <= 0) {
+          b = bursts[j];
+          break;
+        }
+      }
+      const angle = (i / maxCap) * Math.PI * 2 + Math.random() * 0.4;
       const spd = 2.0 + Math.random() * 2.5;
-      group.add(p);
-      bursts.push({
-        mesh: p,
-        vel: new THREE.Vector3(
-          Math.cos(angle) * spd,
-          2.6 + Math.random() * 2.4,
-          Math.sin(angle) * spd,
-        ),
-        life: 0.55,
-      });
+      if (b) {
+        b.mesh.material = mat;
+        b.mesh.position.set(worldX, worldY + 0.45, worldZ);
+        b.mesh.scale.setScalar(1);
+        b.mesh.visible = true;
+        b.vel.set(Math.cos(angle) * spd, 2.6 + Math.random() * 2.4, Math.sin(angle) * spd);
+        b.life = 0.55;
+      } else if (bursts.length < 72) {
+        const p = new THREE.Mesh(particleGeo, mat);
+        p.position.set(worldX, worldY + 0.45, worldZ);
+        group.add(p);
+        bursts.push({
+          mesh: p,
+          vel: new THREE.Vector3(
+            Math.cos(angle) * spd,
+            2.6 + Math.random() * 2.4,
+            Math.sin(angle) * spd,
+          ),
+          life: 0.55,
+        });
+      }
     }
   };
 
@@ -491,14 +508,15 @@ export function createCollectiblesSystem(
     if (shouldCheckRegrow) regrowCheckAccum = 0;
     let newlyRegrown: string[] | null = null;
 
+    const VIS_DIST_SQ = 105 * 105;
+    const ANIM_DIST_SQ = 82 * 82;
+
     for (const item of items) {
       if (item.collected) {
         if (shouldCheckRegrow && item.regrowAt > 0 && time >= item.regrowAt) {
-          const distFromPlayer = Math.hypot(
-            playerPos.x - item.originX,
-            playerPos.z - item.originZ,
-          );
-          if (distFromPlayer > 16) {
+          const rdx = playerPos.x - item.originX;
+          const rdz = playerPos.z - item.originZ;
+          if (rdx * rdx + rdz * rdz > 256) {
             item.collected = false;
             item.regrowAt = 0;
             item.sproutAnim = 0.01;
@@ -506,7 +524,7 @@ export function createCollectiblesSystem(
             item.group.position.x = item.originX;
             item.group.position.z = item.originZ;
             item.group.scale.setScalar(0.05);
-            item.group.visible = true;
+            item.group.visible = rdx * rdx + rdz * rdz < VIS_DIST_SQ;
             if (!newlyRegrown) newlyRegrown = [];
             newlyRegrown.push(item.def.id);
           }
@@ -514,45 +532,57 @@ export function createCollectiblesSystem(
         continue;
       }
 
+      const dx = playerPos.x - item.group.position.x;
+      const dz = playerPos.z - item.group.position.z;
+      const distSq = dx * dx + dz * dz;
+
+      // Distance-cull sub-pixel ground collectibles beyond 105m (big draw-call win, zero near-view impact!)
+      const shouldShow = distSq < VIS_DIST_SQ;
+      if (item.group.visible !== shouldShow) {
+        item.group.visible = shouldShow;
+      }
+      if (!shouldShow) continue;
+
       if (item.sproutAnim < 1) {
         item.sproutAnim = Math.min(1, item.sproutAnim + dt * 2.4);
         const t = item.sproutAnim;
-        // Soft bouncy spring overshoot
         const popScale = t < 0.7 ? (t / 0.7) * 1.15 : 1.15 - ((t - 0.7) / 0.3) * 0.15;
         item.group.scale.setScalar(Math.max(0.05, popScale));
       }
 
-      item.model.rotation.y = time * 1.9 + item.phase;
-      item.model.position.y = item.baseY + Math.sin(time * 2.8 + item.phase) * 0.14;
-      const baseRingScale = item.def.type === 'clover' ? 1.38 : 1.0;
-      const ringPulse = baseRingScale * (1 + Math.sin(time * 3.5 + item.phase) * 0.14);
-      item.ring.scale.setScalar(ringPulse);
-
-      const dx = playerPos.x - item.group.position.x;
-      const dz = playerPos.z - item.group.position.z;
-      const dy = playerPos.y - item.group.position.y;
-      const dist = Math.hypot(dx, dz);
-
-      if (dist < 2.6 && Math.abs(dy) < 2.6) {
-        item.magnetActive = true;
-      }
-      if (item.magnetActive && dist > 0.01) {
-        const pull = Math.min(1, dt * 11);
-        item.group.position.x += dx * pull;
-        item.group.position.z += dz * pull;
+      if (distSq < ANIM_DIST_SQ) {
+        item.model.rotation.y = time * 1.9 + item.phase;
+        item.model.position.y = item.baseY + Math.sin(time * 2.8 + item.phase) * 0.14;
+        const baseRingScale = item.def.type === 'clover' ? 1.38 : 1.0;
+        const ringPulse = baseRingScale * (1 + Math.sin(time * 3.5 + item.phase) * 0.14);
+        item.ring.scale.setScalar(ringPulse);
       }
 
-      if (dist < 1.2 && Math.abs(dy) < 2.3) {
-        item.collected = true;
-        item.regrowAt = time + scheduleRegrowDelay(item.def.type);
-        item.group.visible = false;
-        spawnBurst(
-          item.group.position.x,
-          item.group.position.y,
-          item.group.position.z,
-          item.def.type,
-        );
-        onCollect(item.def);
+      if (distSq < 16) {
+        const dy = playerPos.y - item.group.position.y;
+        const dist = Math.sqrt(distSq);
+
+        if (dist < 2.6 && Math.abs(dy) < 2.6) {
+          item.magnetActive = true;
+        }
+        if (item.magnetActive && dist > 0.01) {
+          const pull = Math.min(1, dt * 11);
+          item.group.position.x += dx * pull;
+          item.group.position.z += dz * pull;
+        }
+
+        if (dist < 1.2 && Math.abs(dy) < 2.3) {
+          item.collected = true;
+          item.regrowAt = time + scheduleRegrowDelay(item.def.type);
+          item.group.visible = false;
+          spawnBurst(
+            item.group.position.x,
+            item.group.position.y,
+            item.group.position.z,
+            item.def.type,
+          );
+          onCollect(item.def);
+        }
       }
     }
 
@@ -560,12 +590,12 @@ export function createCollectiblesSystem(
       onAutoRegrow(newlyRegrown);
     }
 
-    for (let i = bursts.length - 1; i >= 0; i--) {
+    for (let i = 0; i < bursts.length; i++) {
       const b = bursts[i];
+      if (b.life <= 0) continue;
       b.life -= dt;
       if (b.life <= 0) {
-        group.remove(b.mesh);
-        bursts.splice(i, 1);
+        b.mesh.visible = false;
         continue;
       }
       b.vel.y -= 9.8 * dt;

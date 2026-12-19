@@ -1,7 +1,10 @@
 import { bunnyAudio } from '../audio';
 import { BunnyAppearance, GameSettings } from '../types';
 import {
+  clampInsideFieldShape,
   generateFieldGrid,
+  getNextPattern,
+  isInsidePlayableField,
   isInsideSiloPad,
   pickRandomPattern,
   spawnGoldenCluster,
@@ -138,6 +141,7 @@ export class HareVesterEngine {
   private virtualY = 0;
   private muted = false;
   private volume = 0.7;
+  private showMiniMap = true;
 
   // Gentle synthesized tractor engine hum
   private audioCtx: AudioContext | null = null;
@@ -161,7 +165,7 @@ export class HareVesterEngine {
     this.timeLeftSec = config.heatDurationSec;
 
     this.renderer = new HareVesterRenderer(config);
-    this.grid = generateFieldGrid(config, pickRandomPattern());
+    this.grid = generateFieldGrid(config, 'meadow_oval');
     this.renderer.rebuildGroundCache(this.grid);
     this.stats = this.createStats();
     this.resetTractorPose();
@@ -202,8 +206,8 @@ export class HareVesterEngine {
   }
 
   private resetTractorPose(): void {
-    this.tractorX = this.cfg.fieldWidth * 0.5;
-    this.tractorY = this.cfg.fieldHeight * 0.52;
+    this.tractorX = this.grid.spawnX;
+    this.tractorY = this.grid.spawnY;
     this.tractorAngle = -Math.PI * 0.5;
     this.prevTractorX = this.tractorX;
     this.prevTractorY = this.tractorY;
@@ -220,6 +224,7 @@ export class HareVesterEngine {
     const vw = Math.max(1, this.viewportW);
     const vh = Math.max(1, this.viewportH);
     const minDim = Math.min(vw, vh);
+    const isCompactLandscape = vw > vh && vh < 520;
     const isPhoneOrCompact = vw < 768 || vh < 520;
     const isDesktop = vw >= 1024 && vh >= 620;
 
@@ -227,9 +232,13 @@ export class HareVesterEngine {
     const coverZoom = Math.max(vw / (this.cfg.fieldWidth + 240), vh / (this.cfg.fieldHeight + 220));
 
     let targetZoom: number;
-    if (isPhoneOrCompact) {
-      // Crisp, tactile close-up action scale on mobile portrait & landscape
-      const actionZoom = Math.min(1.12, Math.max(0.8, minDim / 425));
+    if (isCompactLandscape) {
+      // Wider sightline on horizontal mobile so upcoming curves, rocks & rows are easy to read while steering!
+      const landscapeZoom = Math.min(0.92, Math.max(0.64, minDim / 485));
+      targetZoom = Math.max(coverZoom, landscapeZoom);
+    } else if (isPhoneOrCompact) {
+      // Crisp, tactile close-up action scale on vertical mobile
+      const actionZoom = Math.min(1.08, Math.max(0.76, minDim / 445));
       targetZoom = Math.max(coverZoom, actionZoom);
     } else if (isDesktop) {
       // Wide farm panorama that fills the desktop screen cleanly edge-to-edge
@@ -355,6 +364,14 @@ export class HareVesterEngine {
 
   public restartWithFreshPattern(): void {
     this.startRun(pickRandomPattern(this.grid.pattern));
+  }
+
+  public startNextCourse(): void {
+    this.startRun(getNextPattern(this.grid.pattern));
+  }
+
+  public setShowMiniMap(show: boolean): void {
+    this.showMiniMap = show;
   }
 
   public togglePause(): void {
@@ -702,31 +719,36 @@ export class HareVesterEngine {
       this.bumpRecoilTimer = Math.max(0, this.bumpRecoilTimer - dt);
       this.speed = Math.max(0, this.speed - dt * 320);
       this.steerTilt = Math.sin(this.bumpRecoilTimer * 28) * 0.65;
-    } else if (inputLen > 0.08) {
+    } else if (inputLen > 0.06) {
       const targetAngle = Math.atan2(inY, inX);
       const diff = wrapAngle(targetAngle - this.tractorAngle);
-      const turnRate = this.inMud && !turbo ? 5.2 : 8.4;
+      const turnRate = this.inMud && !turbo ? 7.0 : 11.6;
       this.tractorAngle = wrapAngle(
         this.tractorAngle + Math.max(-turnRate * dt, Math.min(turnRate * dt, diff)),
       );
       this.steerTilt = this.steerTilt * 0.8 + Math.max(-1, Math.min(1, diff * 1.5)) * 0.2;
       const targetSpd = maxSpd * Math.min(1, inputLen);
-      this.speed += (targetSpd - this.speed) * Math.min(1, dt * 7.2);
+      this.speed += (targetSpd - this.speed) * Math.min(1, dt * 8.4);
     } else {
       this.steerTilt *= 0.85;
-      this.speed = Math.max(0, this.speed - dt * 380);
+      this.speed = Math.max(0, this.speed - dt * 420);
     }
 
-    // Move tractor & clamp cleanly inside fenced farm field
+    // Move tractor & glide smoothly inside the course's custom shaped field & around ponds!
     this.prevTractorX = this.tractorX;
     this.prevTractorY = this.tractorY;
     this.tractorX += Math.cos(this.tractorAngle) * this.speed * dt;
     this.tractorY += Math.sin(this.tractorAngle) * this.speed * dt;
 
-    const padX = 36;
-    const padY = 44;
-    this.tractorX = Math.max(padX, Math.min(this.cfg.fieldWidth - padX, this.tractorX));
-    this.tractorY = Math.max(padY, Math.min(this.cfg.fieldHeight - padY, this.tractorY));
+    const clamped = clampInsideFieldShape(
+      this.tractorX,
+      this.tractorY,
+      this.grid.perimeter,
+      this.grid.pond,
+      34,
+    );
+    this.tractorX = clamped.x;
+    this.tractorY = clamped.y;
 
     // Articulated trailer follows tractor cleanly
     const hitchX = this.tractorX - Math.cos(this.tractorAngle) * 24;
@@ -1009,12 +1031,19 @@ export class HareVesterEngine {
     const activeCount = this.crows.filter((c) => c.state !== 'scattered').length;
     if (this.crowSpawnTimer <= 0 && activeCount < 5) {
       this.crowSpawnTimer = 11.5;
-      const targetX = this.goldenEvent
-        ? this.goldenEvent.x
-        : 120 + Math.random() * (this.cfg.fieldWidth - 240);
-      const targetY = this.goldenEvent
-        ? this.goldenEvent.y
-        : 180 + Math.random() * (this.cfg.fieldHeight - 250);
+      let targetX = this.goldenEvent ? this.goldenEvent.x : this.grid.spawnX;
+      let targetY = this.goldenEvent ? this.goldenEvent.y : this.grid.spawnY;
+      if (!this.goldenEvent) {
+        for (let t = 0; t < 24; t++) {
+          const cx = 110 + Math.random() * (this.cfg.fieldWidth - 220);
+          const cy = 165 + Math.random() * (this.cfg.fieldHeight - 230);
+          if (isInsidePlayableField(this.grid.perimeter, this.grid.pond, cx, cy, 48)) {
+            targetX = cx;
+            targetY = cy;
+            break;
+          }
+        }
+      }
       const flockId = this.nextEntityId++;
       for (let i = 0; i < 3; i++) {
         const edgeX = Math.random() > 0.5 ? -80 : this.cfg.fieldWidth + 80;
@@ -1142,7 +1171,7 @@ export class HareVesterEngine {
     const { ribbons, ribbonBonusLb } = evaluateWeighInRibbons(partialStats);
     const finalWeightLb =
       partialStats.bankedWeightLb + partialStats.unbankedHalfCreditLb + ribbonBonusLb;
-    const beatRival = finalWeightLb >= this.cfg.rivalBenchmarkLb;
+    const beatRival = finalWeightLb >= this.grid.rivalBenchmarkLb;
 
     this.stats = {
       ...partialStats,
@@ -1155,7 +1184,12 @@ export class HareVesterEngine {
     this.bestRecord = saved.record;
     this.isNewBest = saved.isNewBest;
 
-    this.reward = buildHareVesterReward(this.stats, ribbons, this.isNewBest);
+    this.reward = buildHareVesterReward(
+      this.stats,
+      ribbons,
+      this.isNewBest,
+      this.grid.rivalBenchmarkLb,
+    );
     this.weighIn = {
       elapsed: 0,
       displayWeightLb: 0,
@@ -1260,6 +1294,7 @@ export class HareVesterEngine {
       callouts: this.callouts,
       siloPourActive: this.siloPourActive,
       weighIn: this.weighIn,
+      showMiniMap: this.showMiniMap,
     });
   }
 
@@ -1274,6 +1309,8 @@ export class HareVesterEngine {
     this.callbacks.onHudUpdate({
       phase: this.phase,
       pattern: this.grid.pattern,
+      courseLevel: this.grid.courseLevel,
+      rivalBenchmarkLb: this.grid.rivalBenchmarkLb,
       countdownNum: this.countdownNum,
       timeLeftSec: this.timeLeftSec,
       heatDurationSec: this.cfg.heatDurationSec,

@@ -70,11 +70,11 @@ export class HopRunEngine {
   private particles: ActiveParticle[] = [];
   private particleGeo = new THREE.SphereGeometry(0.14, 6, 5);
   private particleMats: Record<string, THREE.MeshBasicMaterial> = {
-    gold: new THREE.MeshBasicMaterial({ color: 0xffd54f }),
-    pink: new THREE.MeshBasicMaterial({ color: 0xf472b6 }),
-    dust: new THREE.MeshBasicMaterial({ color: 0xe6cfa4 }),
-    mud: new THREE.MeshBasicMaterial({ color: 0x5c3c24 }),
-    white: new THREE.MeshBasicMaterial({ color: 0xfffaf0 }),
+    gold: new THREE.MeshBasicMaterial({ color: 0xffbe1a }),
+    pink: new THREE.MeshBasicMaterial({ color: 0xec3f78 }),
+    dust: new THREE.MeshBasicMaterial({ color: 0xc9965b }),
+    mud: new THREE.MeshBasicMaterial({ color: 0x4d2e18 }),
+    white: new THREE.MeshBasicMaterial({ color: 0xffeec4 }),
   };
 
   private rafId = 0;
@@ -157,7 +157,7 @@ export class HopRunEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.90;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -174,9 +174,10 @@ export class HopRunEngine {
 
     this.assets = buildHopRunScene(appearance);
 
-    // Zero-dependency procedural studio environment reflections for metallic golds & ribbons
+    // Subtle procedural studio reflections for metallic golds & ribbons without washing out matte turf
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.assets.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.assets.scene.environmentIntensity = 0.26;
     pmrem.dispose();
 
     this.resize();
@@ -184,6 +185,8 @@ export class HopRunEngine {
     this.emitHud();
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
     this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
@@ -986,6 +989,7 @@ export class HopRunEngine {
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
+    if (e.target !== this.renderer.domElement) return;
     this.touchActive = true;
     this.swipeHandled = false;
     this.touchStartX = e.clientX;
@@ -1030,6 +1034,8 @@ export class HopRunEngine {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);

@@ -69,6 +69,7 @@ export interface HareVesterRenderFrame {
   callouts: FloatingCallout[];
   siloPourActive: boolean;
   weighIn: WeighInRenderState | null;
+  showMiniMap: boolean;
 }
 
 const BORDER_PAD = 160;
@@ -122,18 +123,36 @@ export class HareVesterRenderer {
       ctx.fill();
     }
 
-    // 2. Warm tilled soil rectangle
+    // 2. Warm tilled soil shaped to the course's unique field polygon!
     ctx.save();
     ctx.translate(BORDER_PAD, BORDER_PAD);
-    this.roundRectPath(ctx, -6, -6, grid.width + 12, grid.height + 12, 24);
-    ctx.fillStyle = '#5c3c22';
-    ctx.fill();
 
-    this.roundRectPath(ctx, 0, 0, grid.width, grid.height, 20);
+    const tracePerimeter = () => {
+      const pts = grid.perimeter;
+      if (pts.length < 3) {
+        this.roundRectPath(ctx, 0, 0, grid.width, grid.height, 20);
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+    };
+
+    // Soft earthy soil border halo
+    tracePerimeter();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = '#5c3c22';
+    ctx.stroke();
+
+    tracePerimeter();
     const soilGrad = ctx.createLinearGradient(0, 0, 0, grid.height);
-    soilGrad.addColorStop(0, '#8d6039');
-    soilGrad.addColorStop(0.5, '#825732');
-    soilGrad.addColorStop(1, '#734b2a');
+    soilGrad.addColorStop(0, grid.soilColors[0]);
+    soilGrad.addColorStop(0.5, grid.soilColors[1]);
+    soilGrad.addColorStop(1, grid.soilColors[2]);
     ctx.fillStyle = soilGrad;
     ctx.fill();
     ctx.clip();
@@ -219,8 +238,102 @@ export class HareVesterRenderer {
     }
     ctx.restore();
 
-    // 5. Split-rail wooden fence around field perimeter
+    // 5. Split-rail wooden fence around the shaped field perimeter
     this.drawFencePerimeter(ctx, grid);
+
+    // 6. Optional scenic Duck Pond cove or Central Lily Pond Island!
+    if (grid.pond) {
+      this.drawPondStatic(ctx, grid.pond);
+    }
+  }
+
+  private drawPondStatic(
+    ctx: CanvasRenderingContext2D,
+    pond: { x: number; y: number; rx: number; ry: number; isInterior: boolean },
+  ): void {
+    ctx.save();
+    ctx.translate(BORDER_PAD + pond.x, BORDER_PAD + pond.y);
+
+    // Lush grassy/sandy shore bank
+    ctx.fillStyle = pond.isInterior ? '#65b357' : '#d6c18f';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pond.rx + 18, pond.ry + 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Warm sandy bank edge
+    ctx.fillStyle = '#e0cc9b';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pond.rx + 8, pond.ry + 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sparkling turquoise pond water
+    const waterGrad = ctx.createRadialGradient(-pond.rx * 0.2, -pond.ry * 0.25, 10, 0, 0, pond.rx);
+    waterGrad.addColorStop(0, '#64d8f5');
+    waterGrad.addColorStop(0.55, '#33b5de');
+    waterGrad.addColorStop(1, '#1d8ab8');
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pond.rx, pond.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner shallow water ring
+    ctx.strokeStyle = 'rgba(225, 252, 255, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, pond.rx - 10, pond.ry - 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Cute green lily pads + pink lotus flowers
+    const pads = [
+      { x: -pond.rx * 0.42, y: -pond.ry * 0.18, r: 15, ang: 0.5, flower: true },
+      { x: pond.rx * 0.36, y: pond.ry * 0.22, r: 17, ang: 2.2, flower: true },
+      { x: -pond.rx * 0.1, y: pond.ry * 0.36, r: 13, ang: 4.1, flower: false },
+      { x: pond.rx * 0.24, y: -pond.ry * 0.34, r: 14, ang: 1.4, flower: false },
+    ];
+    for (const pad of pads) {
+      ctx.save();
+      ctx.translate(pad.x, pad.y);
+      ctx.rotate(pad.ang);
+      ctx.fillStyle = '#3da34d';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, pad.r, 0.28, Math.PI * 2 - 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#257034';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      if (pad.flower) {
+        ctx.fillStyle = '#ff9ec2';
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(Math.cos(a) * 4, Math.sin(a) * 4, 4.5, 2.5, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffe052';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Small decorative wooden posts ringing an interior island pond
+    if (pond.isInterior) {
+      const postCount = 16;
+      for (let i = 0; i < postCount; i++) {
+        const th = (i / postCount) * Math.PI * 2;
+        const px = Math.cos(th) * (pond.rx + 12);
+        const py = Math.sin(th) * (pond.ry + 11);
+        ctx.fillStyle = '#6f4219';
+        ctx.fillRect(px - 4, py - 10, 8, 14);
+        ctx.fillStyle = '#c48d53';
+        ctx.fillRect(px - 3, py - 11, 6, 4);
+      }
+    }
+
+    ctx.restore();
   }
 
   public stampStubble(grid: FieldGrid, col: number, row: number): void {
@@ -330,6 +443,31 @@ export class HareVesterRenderer {
     ctx.drawImage(this.groundCanvas, -BORDER_PAD, -BORDER_PAD);
     // Cached fading tire tracks layer
     ctx.drawImage(this.trackCanvas, -BORDER_PAD, -BORDER_PAD);
+
+    // Subtle animated pond water shimmer
+    if (grid.pond) {
+      const pd = grid.pond;
+      ctx.save();
+      ctx.translate(pd.x, pd.y);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 3; i++) {
+        const phase = (time * 0.45 + i * 0.33) % 1;
+        ctx.globalAlpha = (1 - phase) * 0.45;
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.sin(i * 2.1) * pd.rx * 0.25,
+          Math.cos(i * 1.7) * pd.ry * 0.2,
+          10 + phase * 34,
+          6 + phase * 20,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // 1. Mud pits (flat ground decals)
     for (let i = 0; i < grid.mudPits.length; i++) {
@@ -621,15 +759,17 @@ export class HareVesterRenderer {
 
     ctx.restore(); // end world camera space
 
-    // 16. Screen-space diegetic compass edge pointers & compact mini-field radar when zoomed in!
+    // 16. Screen-space diegetic compass edge pointers & desktop-only compact mini-field radar!
     if (frame.phase === 'running') {
       this.drawOffscreenPointers(ctx, viewportW, viewportH, frame, viewOriginX, viewOriginY, scale);
 
-      const visibleFieldAreaRatio =
-        Math.min(1, (visRight - visLeft) / grid.width) *
-        Math.min(1, (visBottom - visTop) / grid.height);
-      if (visibleFieldAreaRatio < 0.84) {
-        this.drawMiniFieldRadar(ctx, viewportW, viewportH, frame);
+      if (frame.showMiniMap) {
+        const visibleFieldAreaRatio =
+          Math.min(1, (visRight - visLeft) / grid.width) *
+          Math.min(1, (visBottom - visTop) / grid.height);
+        if (visibleFieldAreaRatio < 0.84) {
+          this.drawMiniFieldRadar(ctx, viewportW, viewportH, frame);
+        }
       }
     }
   }
@@ -875,54 +1015,85 @@ export class HareVesterRenderer {
   private drawFencePerimeter(ctx: CanvasRenderingContext2D, grid: FieldGrid): void {
     ctx.save();
     ctx.translate(BORDER_PAD, BORDER_PAD);
-    const w = grid.width;
-    const h = grid.height;
+    const pts = grid.perimeter;
+    if (pts.length < 3) {
+      ctx.restore();
+      return;
+    }
+
+    const gapL = grid.silo.x - 16;
+    const gapR = grid.silo.x + grid.silo.width + 16;
+    const isSiloGate = (px: number, py: number) => py < 85 && px > gapL && px < gapR;
 
     const drawRailSegment = (x1: number, y1: number, x2: number, y2: number) => {
       ctx.strokeStyle = 'rgba(35, 22, 10, 0.22)';
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 8.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(x1, y1 + 7);
-      ctx.lineTo(x2, y2 + 7);
+      ctx.moveTo(x1, y1 + 6);
+      ctx.lineTo(x2, y2 + 6);
       ctx.stroke();
 
       ctx.strokeStyle = '#8b5a2f';
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 6.5;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
 
       ctx.strokeStyle = '#b9834b';
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.moveTo(x1, y1 - 8);
-      ctx.lineTo(x2, y2 - 8);
+      ctx.moveTo(x1, y1 - 7);
+      ctx.lineTo(x2, y2 - 7);
       ctx.stroke();
     };
 
-    const gapL = grid.silo.x - 16;
-    const gapR = grid.silo.x + grid.silo.width + 16;
-    drawRailSegment(0, -10, gapL, -10);
-    drawRailSegment(gapR, -10, w, -10);
-    drawRailSegment(0, h + 10, w, h + 10);
-    drawRailSegment(-10, -10, -10, h + 10);
-    drawRailSegment(w + 10, -10, w + 10, h + 10);
-
     const drawPost = (px: number, py: number) => {
       ctx.fillStyle = '#6f4219';
-      ctx.fillRect(px - 5, py - 18, 10, 24);
+      ctx.fillRect(px - 5, py - 17, 10, 22);
       ctx.fillStyle = '#c48d53';
-      ctx.fillRect(px - 4, py - 19, 8, 5);
+      ctx.fillRect(px - 4, py - 18, 8, 5);
     };
-    for (let x = 0; x <= w; x += 62) {
-      if (x < gapL + 2 || x > gapR - 2) drawPost(x, -10);
-      drawPost(x, h + 10);
+
+    // Compute slightly outward-offset fence ring following any shaped field polygon!
+    const fencePts: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < pts.length; i++) {
+      const prev = pts[(i - 1 + pts.length) % pts.length];
+      const curr = pts[i];
+      const next = pts[(i + 1) % pts.length];
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const outX = dy / len;
+      const outY = -dx / len;
+      fencePts.push({ x: curr.x + outX * 9, y: curr.y + outY * 9 });
     }
-    for (let y = 0; y <= h; y += 64) {
-      drawPost(-10, y);
-      drawPost(w + 10, y);
+
+    for (let i = 0; i < fencePts.length; i++) {
+      const a = fencePts[i];
+      const b = fencePts[(i + 1) % fencePts.length];
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+      if (isSiloGate(mx, my)) continue;
+      drawRailSegment(a.x, a.y, b.x, b.y);
     }
+
+    let accumDist = 0;
+    const postSpacing = 62;
+    for (let i = 0; i < fencePts.length; i++) {
+      const a = fencePts[i];
+      const b = fencePts[(i + 1) % fencePts.length];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (accumDist >= postSpacing || i === 0) {
+        if (!isSiloGate(a.x, a.y)) {
+          drawPost(a.x, a.y);
+        }
+        accumDist = 0;
+      }
+      accumDist += segLen;
+    }
+
     ctx.restore();
   }
 

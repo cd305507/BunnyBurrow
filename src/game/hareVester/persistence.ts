@@ -14,12 +14,13 @@ const EMPTY_BEST: HareVesterBestRecord = {
   bestCleanlinessPct: 0,
   bestSingleBankLb: 0,
   runsCompleted: 0,
+  courseBestLb: {},
 };
 
 export function loadHareVesterBest(): HareVesterBestRecord {
   try {
     const raw = window.localStorage.getItem(HARE_VESTER_BEST_KEY);
-    if (!raw) return { ...EMPTY_BEST };
+    if (!raw) return { ...EMPTY_BEST, courseBestLb: {} };
     const parsed = JSON.parse(raw) as Partial<HareVesterBestRecord>;
     return {
       bestWeightLb: typeof parsed.bestWeightLb === 'number' ? Math.max(0, parsed.bestWeightLb) : 0,
@@ -28,9 +29,13 @@ export function loadHareVesterBest(): HareVesterBestRecord {
       bestSingleBankLb:
         typeof parsed.bestSingleBankLb === 'number' ? Math.max(0, parsed.bestSingleBankLb) : 0,
       runsCompleted: typeof parsed.runsCompleted === 'number' ? Math.max(0, parsed.runsCompleted) : 0,
+      courseBestLb:
+        parsed.courseBestLb && typeof parsed.courseBestLb === 'object'
+          ? { ...parsed.courseBestLb }
+          : {},
     };
   } catch {
-    return { ...EMPTY_BEST };
+    return { ...EMPTY_BEST, courseBestLb: {} };
   }
 }
 
@@ -39,12 +44,17 @@ export function saveHareVesterBest(stats: HareVesterStats): {
   isNewBest: boolean;
 } {
   const prev = loadHareVesterBest();
-  const isNewBest = stats.finalWeightLb > prev.bestWeightLb;
+  const prevCourseBest = prev.courseBestLb?.[stats.pattern] ?? 0;
+  const isNewBest = stats.finalWeightLb > prev.bestWeightLb || stats.finalWeightLb > prevCourseBest;
   const next: HareVesterBestRecord = {
     bestWeightLb: Math.max(prev.bestWeightLb, stats.finalWeightLb),
     bestCleanlinessPct: Math.max(prev.bestCleanlinessPct, stats.cleanlinessPct),
     bestSingleBankLb: Math.max(prev.bestSingleBankLb, stats.biggestSingleBankLb),
     runsCompleted: prev.runsCompleted + 1,
+    courseBestLb: {
+      ...(prev.courseBestLb ?? {}),
+      [stats.pattern]: Math.max(prevCourseBest, Math.round(stats.finalWeightLb)),
+    },
   };
   try {
     window.localStorage.setItem(HARE_VESTER_BEST_KEY, JSON.stringify(next));
@@ -164,10 +174,11 @@ export function buildHareVesterReward(
   stats: HareVesterStats,
   ribbons: WeighInRibbon[],
   isNewBest: boolean,
+  rivalBenchmarkLb = DEFAULT_HARE_VESTER_CONFIG.rivalBenchmarkLb,
 ): HareVesterRewardPayload {
   const ribbonCount = ribbons.filter((r) => r.unlocked).length;
   const blueCount = ribbons.filter((r) => r.tier === 'blue').length;
-  const beatRival = stats.finalWeightLb >= DEFAULT_HARE_VESTER_CONFIG.rivalBenchmarkLb;
+  const beatRival = stats.finalWeightLb >= rivalBenchmarkLb;
 
   const scoreEarned = Math.max(
     90,

@@ -56,46 +56,52 @@ function createRoadTexture(): THREE.CanvasTexture {
   c.height = 512;
   const ctx = c.getContext('2d')!;
 
-  // Base warm packed-earth track
+  // Rich warm packed-earth dirt track with lush emerald grass shoulders
   const grad = ctx.createLinearGradient(0, 0, 512, 0);
-  grad.addColorStop(0.0, '#62a44c');
-  grad.addColorStop(0.055, '#6eb554');
-  grad.addColorStop(0.075, '#d7b47c');
-  grad.addColorStop(0.5, '#e7c996');
-  grad.addColorStop(0.925, '#d7b47c');
-  grad.addColorStop(0.945, '#6eb554');
-  grad.addColorStop(1.0, '#62a44c');
+  grad.addColorStop(0.0, '#2e7d2c');
+  grad.addColorStop(0.055, '#429e3b');
+  grad.addColorStop(0.075, '#b6793c');
+  grad.addColorStop(0.5, '#cc9250');
+  grad.addColorStop(0.925, '#b6793c');
+  grad.addColorStop(0.945, '#429e3b');
+  grad.addColorStop(1.0, '#2e7d2c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle sandy grain & pebbles so speed reads smoothly
-  for (let i = 0; i < 620; i++) {
+  // Subtle compacted lane hoof/track grooves so the 3 lanes read with crisp depth
+  ctx.fillStyle = 'rgba(128, 76, 30, 0.14)';
+  ctx.fillRect(88, 0, 52, 512);
+  ctx.fillRect(230, 0, 52, 512);
+  ctx.fillRect(372, 0, 52, 512);
+
+  // Rich sandy earth grain & pebbles so speed reads vividly
+  for (let i = 0; i < 660; i++) {
     const px = 42 + Math.random() * 428;
     const py = Math.random() * 512;
-    const r = 1.2 + Math.random() * 2.8;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(155, 112, 58, 0.22)' : 'rgba(255, 244, 214, 0.22)';
+    const r = 1.3 + Math.random() * 2.8;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(116, 67, 26, 0.32)' : 'rgba(244, 210, 152, 0.24)';
     ctx.beginPath();
     ctx.ellipse(px, py, r, r * 0.7, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Soft clover tufts along outer grass shoulders
-  for (let i = 0; i < 42; i++) {
+  // Lush clover tufts along outer grass shoulders
+  for (let i = 0; i < 46; i++) {
     const side = i % 2 === 0 ? 18 : 494;
-    const py = (i / 42) * 512 + Math.random() * 14;
-    ctx.fillStyle = i % 3 === 0 ? '#4d8d3b' : '#80c862';
+    const py = (i / 46) * 512 + Math.random() * 14;
+    ctx.fillStyle = i % 3 === 0 ? '#246c25' : '#53b844';
     ctx.beginPath();
     ctx.arc(side + (Math.random() - 0.5) * 18, py, 6 + Math.random() * 4, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Crisp chalk edge rails
-  ctx.fillStyle = '#fff9ec';
+  // Crisp warm-cream chalk edge rails (high contrast without blinding white glare)
+  ctx.fillStyle = '#fff0c7';
   ctx.fillRect(42, 0, 8, 512);
   ctx.fillRect(462, 0, 8, 512);
 
   // Dashed lane dividers between the 3 lanes
-  ctx.fillStyle = 'rgba(255, 250, 232, 0.92)';
+  ctx.fillStyle = 'rgba(255, 241, 199, 0.9)';
   const d1 = 186;
   const d2 = 326;
   for (let y = 18; y < 512; y += 96) {
@@ -112,23 +118,33 @@ function createRoadTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Procedural soft clover meadow ground texture */
+/** Procedural lush vibrant clover & wildflower meadow ground texture */
 function createMeadowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#73be59';
+  ctx.fillStyle = '#3f9c38';
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 260; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(94, 166, 70, 0.45)' : 'rgba(146, 214, 108, 0.35)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(40, 118, 38, 0.48)' : 'rgba(98, 196, 72, 0.38)';
     ctx.beginPath();
     ctx.ellipse(x, y, 4 + Math.random() * 6, 3 + Math.random() * 4, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // Tiny cheerful meadow wildflower flecks for natural color pop
+  const flowerColors = ['#ffd944', '#ff6e9c', '#fff4cc', '#6ec6ff'];
+  for (let i = 0; i < 28; i++) {
+    ctx.fillStyle = flowerColors[i % flowerColors.length];
+    ctx.beginPath();
+    ctx.arc(Math.random() * 256, Math.random() * 256, 1.8 + Math.random() * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
@@ -192,18 +208,18 @@ function drawPaddleScore(
   ctx.fillText(score.toFixed(1), w / 2, h / 2 + 4);
 }
 
-/** Procedural plush sky gradient dome */
+/** Procedural vivid storybook sky gradient dome */
 function createSkyTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 256;
   const ctx = c.getContext('2d')!;
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, '#4ca6e8');
-  grad.addColorStop(0.38, '#87cef5');
-  grad.addColorStop(0.68, '#d4f0fb');
-  grad.addColorStop(0.86, '#fff4dc');
-  grad.addColorStop(1.0, '#b7e09a');
+  grad.addColorStop(0.0, '#1a75d2');
+  grad.addColorStop(0.36, '#3ba0e8');
+  grad.addColorStop(0.68, '#7ac8f5');
+  grad.addColorStop(0.86, '#b8e3fa');
+  grad.addColorStop(1.0, '#67ba59');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 256);
   const tex = new THREE.CanvasTexture(c);
@@ -213,8 +229,9 @@ function createSkyTexture(): THREE.CanvasTexture {
 
 export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9ed8f5);
-  scene.fog = new THREE.FogExp2(0xd8f0f9, 0.0092);
+  scene.background = new THREE.Color(0x4aa8eb);
+  // Crisp distant linear horizon fog: keeps the entire 0-82m active course 100% fog-free and vibrant!
+  scene.fog = new THREE.Fog(0x7ac8f5, 82, 225);
 
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
@@ -232,11 +249,11 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
     return t;
   };
 
-  // Studio-warm outdoor sunlit lighting rig
-  const hemi = new THREE.HemisphereLight(0xbbe6ff, 0x73b058, 1.05);
+  // Balanced sunny outdoor lighting rig (warm golden sun + cool sky fill for vivid contrast)
+  const hemi = new THREE.HemisphereLight(0x78c8ff, 0x2f6b28, 0.56);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff4d6, 1.65);
+  const sun = new THREE.DirectionalLight(0xffe6b3, 1.38);
   sun.position.set(22, 34, 18);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -247,9 +264,10 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
   sun.shadow.camera.top = 42;
   sun.shadow.camera.bottom = -18;
   sun.shadow.bias = -0.0008;
+  sun.shadow.normalBias = 0.03;
   scene.add(sun);
 
-  const rim = new THREE.DirectionalLight(0xc2ebff, 0.45);
+  const rim = new THREE.DirectionalLight(0x6ec2ff, 0.24);
   rim.position.set(-16, 14, -24);
   scene.add(rim);
 
@@ -261,8 +279,15 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
   );
   scene.add(sky);
 
-  // Fluffy distant clouds
-  const cloudMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfffef8, roughness: 0.95 }));
+  // Fluffy distant clouds contrasting cleanly against the cerulean sky
+  const cloudMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.95,
+      envMapIntensity: 0.35,
+      fog: false,
+    }),
+  );
   const cloudGeo = trackGeo(new THREE.SphereGeometry(3.2, 10, 8));
   for (let i = 0; i < 12; i++) {
     const cg = new THREE.Group();
@@ -278,9 +303,13 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
     scene.add(cg);
   }
 
-  // Rolling distant green meadow hills framing the horizon (natural outdoor perimeter!)
-  const hillMatA = trackMat(new THREE.MeshStandardMaterial({ color: 0x6ec05a, roughness: 0.92 }));
-  const hillMatB = trackMat(new THREE.MeshStandardMaterial({ color: 0x5aa84d, roughness: 0.94 }));
+  // Rolling distant emerald meadow hills framing the horizon (natural outdoor perimeter!)
+  const hillMatA = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x44a63f, roughness: 0.94, envMapIntensity: 0.2 }),
+  );
+  const hillMatB = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x2f8532, roughness: 0.95, envMapIntensity: 0.2 }),
+  );
   const hillGeo = trackGeo(new THREE.SphereGeometry(1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5));
   for (let i = 0; i < 18; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -298,9 +327,9 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
   shadowC.height = 64;
   const sCtx = shadowC.getContext('2d')!;
   const sg = sCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  sg.addColorStop(0, 'rgba(30, 46, 20, 0.48)');
-  sg.addColorStop(0.65, 'rgba(30, 46, 20, 0.22)');
-  sg.addColorStop(1, 'rgba(30, 46, 20, 0.0)');
+  sg.addColorStop(0, 'rgba(18, 36, 14, 0.56)');
+  sg.addColorStop(0.65, 'rgba(18, 36, 14, 0.26)');
+  sg.addColorStop(1, 'rgba(18, 36, 14, 0.0)');
   sCtx.fillStyle = sg;
   sCtx.fillRect(0, 0, 64, 64);
   const shadowTex = trackTex(new THREE.CanvasTexture(shadowC));
@@ -309,10 +338,15 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
   );
   const shadowDiscGeo = trackGeo(new THREE.PlaneGeometry(1, 1));
 
-  // Wide lush meadow floor extending cleanly to the horizon fog
+  // Wide lush meadow floor extending cleanly to the horizon
   const grassTex = trackTex(createMeadowTexture());
   const groundMat = trackMat(
-    new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0.0 }),
+    new THREE.MeshStandardMaterial({
+      map: grassTex,
+      roughness: 0.96,
+      metalness: 0.0,
+      envMapIntensity: 0.18,
+    }),
   );
   const ground = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(240, 260)), groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -323,7 +357,12 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
   // Main long 3-lane straightaway road pointing straight down -Z toward vanishing point!
   const roadTex = trackTex(createRoadTexture());
   const roadMat = trackMat(
-    new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({
+      map: roadTex,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.18,
+    }),
   );
   const road = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(HOP_RUN_ROAD_WIDTH, 190)),
@@ -334,34 +373,60 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
   road.receiveShadow = true;
   scene.add(road);
 
-  // Shared PBR prop materials
-  const woodLightMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc8955d, roughness: 0.82 }));
-  const woodDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6f4726, roughness: 0.86 }));
-  const whitePaintMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff8eb, roughness: 0.58 }));
-  const redPaintMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xdf4f41, roughness: 0.45 }));
+  // Shared vibrant PBR prop materials
+  const woodLightMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xbe7f42, roughness: 0.84, envMapIntensity: 0.35 }),
+  );
+  const woodDarkMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x5d3518, roughness: 0.86, envMapIntensity: 0.35 }),
+  );
+  const whitePaintMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.68, envMapIntensity: 0.35 }),
+  );
+  const redPaintMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xe0352b, roughness: 0.42, envMapIntensity: 0.45 }),
+  );
   const goldMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xffcf45,
-      emissive: 0xc97b06,
-      emissiveIntensity: 0.25,
-      roughness: 0.28,
-      metalness: 0.68,
+      color: 0xffbf24,
+      emissive: 0xb86500,
+      emissiveIntensity: 0.22,
+      roughness: 0.26,
+      metalness: 0.72,
     }),
   );
-  const tealMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x208899, roughness: 0.48 }));
-  const hayMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xebbb4d, roughness: 0.92 }));
-  const hayBandMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x9b5a28, roughness: 0.85 }));
-  const hedgeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b8c42, roughness: 0.88 }));
-  const hedgeDarkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c6e34, roughness: 0.9 }));
-  const carrotMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf47a22, roughness: 0.52 }));
-  const leafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3cb35a, roughness: 0.78 }));
-  const mudMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3c24, roughness: 0.26, metalness: 0.1 }));
-  const mudRimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7c5737, roughness: 0.85 }));
+  const tealMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x0e8c9e, roughness: 0.42, envMapIntensity: 0.45 }),
+  );
+  const hayMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xe5a928, roughness: 0.92, envMapIntensity: 0.25 }),
+  );
+  const hayBandMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x8c471b, roughness: 0.86, envMapIntensity: 0.25 }),
+  );
+  const hedgeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x288537, roughness: 0.88, envMapIntensity: 0.25 }),
+  );
+  const hedgeDarkMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x1b6428, roughness: 0.9, envMapIntensity: 0.25 }),
+  );
+  const carrotMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0xf96912, roughness: 0.48, envMapIntensity: 0.35 }),
+  );
+  const leafMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x25a846, roughness: 0.78, envMapIntensity: 0.3 }),
+  );
+  const mudMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x4d2e18, roughness: 0.26, metalness: 0.1 }),
+  );
+  const mudRimMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x6e492a, roughness: 0.86, envMapIntensity: 0.25 }),
+  );
   const ribbonPinkMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xf45f89,
-      emissive: 0xbe185d,
-      emissiveIntensity: 0.28,
+      color: 0xf03e7d,
+      emissive: 0xa6104a,
+      emissiveIntensity: 0.26,
       roughness: 0.34,
       metalness: 0.35,
     }),
@@ -686,11 +751,11 @@ export function buildHopRunScene(appearance: BunnyAppearance): HopRunSceneAssets
   playerRig.root.scale.setScalar(1.06);
   scene.add(playerRig.root);
 
-  // Subtle translucent speed-line streaks on the outer edges during high combo streaks!
+  // Subtle golden speed-line streaks on the outer edges during high combo streaks!
   const speedLinesGroup = new THREE.Group();
   const speedLineMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xfff8cf,
+      color: 0xffdc66,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,

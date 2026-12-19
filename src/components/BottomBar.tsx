@@ -85,9 +85,10 @@ export const BottomBar = React.memo(function BottomBar({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2.5 px-3 transition-[padding] duration-200 sm:px-4 ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2.5 px-3 transition-[padding] duration-200 sm:px-4 ${
         miniMapVisible ? 'md:pl-[196px] xl:pl-4' : ''
       }`}
+      style={{ paddingBottom: 'max(16px, calc(env(safe-area-inset-bottom) + 10px))' }}
     >
       {/* Active Boat Speed & Boost Gauge (desktop bottom-center, zero overlap with top HUD) */}
       {activeBoat && (
@@ -97,7 +98,7 @@ export const BottomBar = React.memo(function BottomBar({
               Big Air! +{activeBoat.bigAirXp} XP
             </div>
           )}
-          <div className="flex items-center gap-3 rounded-full border-2 border-[#67d5f0] bg-[#0e394f]/90 px-4 py-1.5 text-white shadow-xl backdrop-blur-sm">
+          <div className="flex items-center gap-3 rounded-full border-2 border-[#67d5f0] bg-[#0e394f]/95 px-4 py-1.5 text-white shadow-xl">
             <div className="flex items-center gap-1.5">
               <Anchor className="h-3.5 w-3.5 text-[#7be7ff]" />
               <span className="text-xs font-extrabold">{activeBoat.boatName}</span>

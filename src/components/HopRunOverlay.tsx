@@ -121,6 +121,72 @@ export function HopRunOverlay({
   const [selectedMode, setSelectedMode] = useState<HopRunMode>('championship');
   const [curtainOpen, setCurtainOpen] = useState(false);
   const [exiting, setExiting] = useState(false);
+  const leftBtnRef = useRef<HTMLButtonElement | null>(null);
+  const rightBtnRef = useRef<HTMLButtonElement | null>(null);
+  const jumpBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  const readViewport = () => {
+    if (typeof window === 'undefined') return { w: 1024, h: 768, coarse: false };
+    const vv = window.visualViewport;
+    return {
+      w: Math.round(vv?.width ?? window.innerWidth),
+      h: Math.round(vv?.height ?? window.innerHeight),
+      coarse:
+        window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window,
+    };
+  };
+  const [viewport, setViewport] = useState(readViewport);
+
+  useEffect(() => {
+    const onResize = () => setViewport(readViewport());
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  const showTouchButtons = (isTouchMode || viewport.coarse) && hud.phase === 'running';
+  const isShortLandscape = viewport.h <= 500 && viewport.w > viewport.h;
+
+  // Native non-passive touchstart listeners on Hop-Run buttons so taps respond in 0ms,
+  // support simultaneous steer + jump, and never double-trigger or leak through to canvas!
+  useEffect(() => {
+    if (!showTouchButtons) return;
+    const leftEl = leftBtnRef.current;
+    const rightEl = rightBtnRef.current;
+    const jumpEl = jumpBtnRef.current;
+
+    const onLeftTouch = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      engineRef.current?.steer(-1);
+    };
+    const onRightTouch = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      engineRef.current?.steer(1);
+    };
+    const onJumpTouch = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      engineRef.current?.requestJump();
+    };
+
+    const opts: AddEventListenerOptions = { passive: false };
+    leftEl?.addEventListener('touchstart', onLeftTouch, opts);
+    rightEl?.addEventListener('touchstart', onRightTouch, opts);
+    jumpEl?.addEventListener('touchstart', onJumpTouch, opts);
+
+    return () => {
+      leftEl?.removeEventListener('touchstart', onLeftTouch);
+      rightEl?.removeEventListener('touchstart', onRightTouch);
+      jumpEl?.removeEventListener('touchstart', onJumpTouch);
+    };
+  }, [showTouchButtons]);
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setCurtainOpen(true));
@@ -181,23 +247,22 @@ export function HopRunOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-screen w-screen overflow-hidden bg-[#a7dcf2] select-none touch-none"
+      className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-[#4aa8eb] select-none touch-none"
+      style={{ height: '100dvh', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
       role="application"
       aria-label="Grand Hop-Run Championship"
     >
       {/* Dedicated Full-Screen 3D Behind-the-Bunny POV Canvas */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Subtle warm speed-streak vignette during hot streaks */}
-      {hud.phase === 'running' && hud.speedPct > 0.25 && (
+      {/* Subtle warm golden edge glow only during hot combo streaks (zero white haze) */}
+      {hud.phase === 'running' && isStreakHot && hud.speedPct > 0.25 && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-300"
           style={{
-            opacity: Math.min(0.65, hud.speedPct * 0.65),
-            boxShadow: isStreakHot
-              ? 'inset 0 0 90px rgba(255, 210, 79, 0.55)'
-              : 'inset 0 0 65px rgba(255, 255, 255, 0.35)',
+            opacity: Math.min(0.55, hud.speedPct * 0.55),
+            boxShadow: 'inset 0 0 84px rgba(255, 196, 46, 0.45)',
           }}
         />
       )}
@@ -358,7 +423,14 @@ export function HopRunOverlay({
 
       {/* Ready Phase: Clean title + heat selector over the live 3D POV course */}
       {hud.phase === 'ready' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between p-4 sm:p-6">
+        <div
+          className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-4 pt-4 sm:px-6 sm:pt-6"
+          style={{
+            paddingBottom: isShortLandscape
+              ? 'max(14px, calc(env(safe-area-inset-bottom) + 10px))'
+              : 'max(28px, calc(env(safe-area-inset-bottom) + 18px))',
+          }}
+        >
           {/* Top Title Crest */}
           <div className="mt-1 flex flex-col items-center text-center sm:mt-3">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-[#f5d277] bg-[#fff8e0]/95 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#905700] shadow-md">
@@ -443,33 +515,67 @@ export function HopRunOverlay({
       )}
 
       {/* Touch-Friendly Lane & Jump Buttons while running on mobile/tablet */}
-      {isTouchMode && hud.phase === 'running' && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex items-end justify-between px-4 sm:px-6">
-          <div className="pointer-events-auto flex items-center gap-2.5">
+      {showTouchButtons && (
+        <div
+          className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between"
+          style={{
+            paddingLeft: isShortLandscape
+              ? 'max(22px, calc(env(safe-area-inset-left) + 12px))'
+              : 'max(18px, calc(env(safe-area-inset-left) + 12px))',
+            paddingRight: isShortLandscape
+              ? 'max(22px, calc(env(safe-area-inset-right) + 12px))'
+              : 'max(18px, calc(env(safe-area-inset-right) + 12px))',
+            paddingBottom: isShortLandscape
+              ? 'max(18px, calc(env(safe-area-inset-bottom) + 12px))'
+              : 'max(34px, calc(env(safe-area-inset-bottom) + 24px))',
+          }}
+        >
+          <div className="pointer-events-auto flex items-center gap-3 touch-none">
             <button
+              ref={leftBtnRef}
               type="button"
-              onPointerDown={() => engineRef.current?.steer(-1)}
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                engineRef.current?.steer(-1);
+              }}
               aria-label="Steer Left"
-              className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/78 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white"
+              className={`flex items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/82 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
+                isShortLandscape ? 'h-14 w-14' : 'h-15 w-15'
+              }`}
             >
-              <ArrowLeft className="h-7 w-7 stroke-[2.5]" />
+              <ArrowLeft className="h-7 w-7 stroke-[2.6]" />
             </button>
             <button
+              ref={rightBtnRef}
               type="button"
-              onPointerDown={() => engineRef.current?.steer(1)}
+              onMouseDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                engineRef.current?.steer(1);
+              }}
               aria-label="Steer Right"
-              className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/78 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white"
+              className={`flex items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/82 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
+                isShortLandscape ? 'h-14 w-14' : 'h-15 w-15'
+              }`}
             >
-              <ArrowRight className="h-7 w-7 stroke-[2.5]" />
+              <ArrowRight className="h-7 w-7 stroke-[2.6]" />
             </button>
           </div>
           <button
+            ref={jumpBtnRef}
             type="button"
-            onPointerDown={() => engineRef.current?.requestJump()}
+            onMouseDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              engineRef.current?.requestJump();
+            }}
             aria-label="Jump"
-            className="pointer-events-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#fff3bd] bg-[#22a659]/90 text-white shadow-xl active:scale-95"
+            className={`pointer-events-auto flex items-center justify-center rounded-full border-2 border-[#fff3bd] bg-[#22a659]/92 text-white shadow-xl active:scale-95 touch-none ${
+              isShortLandscape ? 'h-16 w-16' : 'h-18 w-18'
+            }`}
           >
-            <ArrowUp className="h-8 w-8 stroke-[2.7]" />
+            <ArrowUp className="h-8 w-8 stroke-[2.8]" />
           </button>
         </div>
       )}
@@ -512,7 +618,12 @@ export function HopRunOverlay({
 
       {/* Ceremony Phase: Keep upper/center open so the live 3D Judges' Stand & raising paddles shine! */}
       {hud.phase === 'ceremony' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between p-3 sm:p-5">
+        <div
+          className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-3 pt-3 sm:px-5 sm:pt-5"
+          style={{
+            paddingBottom: 'max(22px, calc(env(safe-area-inset-bottom) + 14px))',
+          }}
+        >
           {/* Compact Top Ceremony Banner */}
           <div className="flex flex-wrap items-center justify-center gap-2 rounded-full border-2 border-white/90 bg-[#fdfaf2]/92 px-4 py-1.5 shadow-xl backdrop-blur-sm">
             <Trophy className="h-4 w-4 text-[#d88f12]" />

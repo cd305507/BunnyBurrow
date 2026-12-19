@@ -274,7 +274,7 @@ class RoomBuilder {
   ): void {
     const w = kind === 'rolypoly' ? 40 : 38;
     const h = kind === 'rolypoly' ? 36 : 32;
-    const baseSpeed = kind === 'rolypoly' ? 84 : 70;
+    const baseSpeed = kind === 'rolypoly' ? 72 : 60;
     this.enemies.push({
       id: this.uid(kind),
       kind,
@@ -296,46 +296,106 @@ function buildCellarRoom(
   rng: () => number,
 ): RoomData {
   const b = new RoomBuilder(`l${levelIndex}_cellar`);
-  b.addGround(0, 1020, 'cellar_floor');
+  const cellarW = 2500;
+  b.addGround(0, cellarW, 'cellar_floor');
   b.addPlatform(0, 60, 44, GROUND_Y - 60, 'stone_wall', false);
-  b.addPlatform(976, 60, 44, GROUND_Y - 60, 'stone_wall', false);
+  b.addPlatform(cellarW - 44, 60, 44, GROUND_Y - 60, 'stone_wall', false);
 
   const variant = levelIndex % 3;
+
+  // Chamber 1 (x: 290..940): Welcoming underground entry gallery with crates, carrots & easy stomps
+  b.addCarrotArc(300, GROUND_Y - 46, 6, 40, 12);
+  for (let i = 0; i < 5; i++) {
+    const bx = 430 + i * BLOCK_SIZE;
+    b.addBlock(
+      bx,
+      GROUND_Y - 140,
+      i === 1 || i === 3 ? 'wicker_crate' : 'cracked_dirt',
+      i === 1 ? 'carrots' : i === 3 ? 'radish' : 'carrots',
+    );
+  }
+  b.addCarrotArc(444, GROUND_Y - 202, 5, 42, 16);
+  b.addEnemy('beetle', 610, 440, 820, 0.9);
+  b.addPlatform(740, GROUND_Y - 96, 155, 22, 'trellis', true);
+  b.addCarrotArc(758, GROUND_Y - 138, 4, 36, 14);
+  b.addEnemy('beetle', 860, 740, 960, 0.9);
+
+  // Chamber 2 (x: 980..1780): Distinct subterranean centerpiece per cellar variant
   if (variant === 0) {
-    // Vault A: Tiered glowing trellises + radish/zoomie crate
-    b.addPlatform(230, GROUND_Y - 92, 185, 22, 'trellis', true);
-    b.addPlatform(465, GROUND_Y - 160, 210, 22, 'trellis', true);
-    b.addCarrotArc(248, GROUND_Y - 134, 5, 36, 14);
-    b.addCarrotArc(486, GROUND_Y - 204, 5, 38, 18);
-    b.addBlock(335, GROUND_Y - 216, 'wicker_crate', 'carrots');
-    b.addBlock(545, GROUND_Y - 275, 'wicker_crate', rng() > 0.45 ? 'zoomie' : 'radish');
-    b.addCarrotArc(220, GROUND_Y - 38, 10, 44, 0);
+    // Vault A: Toadstool Mushroom Cavern + Gliding Subterranean Bridge
+    b.addToadstool(1020);
+    b.addPlatform(1115, GROUND_Y - 210, 210, 22, 'trellis', true);
+    b.addCarrotArc(1135, GROUND_Y - 255, 6, 36, 18);
+    b.addBlock(1205, GROUND_Y - 315, 'wicker_crate', 'carrots');
+    b.addEnemy('rolypoly', 1210, 1080, 1440, 0.9);
+    b.addEnemy('beetle', 1350, 1140, 1520, 0.9);
+
+    b.addPlatform(1425, GROUND_Y - 155, 138, 22, 'trellis', true, {
+      moveAxis: 'x',
+      moveAmp: 82,
+      moveSpeed: 1.25,
+      movePhase: levelIndex * 0.7,
+    });
+    b.addCarrotArc(1395, GROUND_Y - 222, 6, 40, 22);
+    b.addCarrotArc(1140, GROUND_Y - 40, 9, 46, 0);
+    b.addToadstool(1655);
+    b.addPlatform(1720, GROUND_Y - 225, 160, 22, 'trellis', true);
+    b.addBlock(1780, GROUND_Y - 325, 'wicker_crate', rng() > 0.45 ? 'zoomie' : 'radish');
   } else if (variant === 1) {
-    // Vault B: Classic Mario brick/crate treasure bank
-    for (let i = 0; i < 6; i++) {
-      const bx = 250 + i * BLOCK_SIZE;
+    // Vault B: Roly-Poly Shell Bowling Tunnel + Double Brick Treasure Bank
+    b.addPlatform(985, GROUND_Y - 76, 62, 76, 'flower_pot');
+    b.addEnemy('rolypoly', 1105, 1060, 1240, 0.85);
+    for (let i = 0; i < 4; i++) {
+      b.addEnemy('beetle', 1280 + i * 74, 1180, 1650, 0.85);
+    }
+    for (let i = 0; i < 7; i++) {
+      const bx = 1140 + i * BLOCK_SIZE;
       b.addBlock(
         bx,
-        GROUND_Y - 138,
-        i === 2 || i === 3 ? 'wicker_crate' : 'cracked_dirt',
-        i === 2 ? 'carrots' : i === 3 ? 'radish' : 'carrots',
+        GROUND_Y - 144,
+        i === 1 || i === 3 || i === 5 ? 'wicker_crate' : 'cracked_dirt',
+        i === 3 ? 'zoomie' : 'carrots',
       );
     }
-    b.addCarrotArc(264, GROUND_Y - 196, 7, 40, 14);
-    b.addCarrotArc(264, GROUND_Y - 252, 7, 40, 14);
-    b.addCarrotArc(250, GROUND_Y - 38, 9, 46, 0);
+    b.addCarrotArc(1156, GROUND_Y - 204, 8, 40, 16);
+    b.addCarrotArc(1156, GROUND_Y - 262, 8, 40, 16);
+    b.addPlatform(1665, GROUND_Y - 84, 62, 84, 'flower_pot');
   } else {
-    // Vault C: Toadstool high-ceiling vault
-    b.addToadstool(260);
-    b.addPlatform(365, GROUND_Y - 215, 290, 22, 'trellis', true);
-    b.addCarrotArc(385, GROUND_Y - 262, 7, 38, 22);
-    b.addBlock(488, GROUND_Y - 318, 'wicker_crate', 'zoomie');
-    b.addCarrotArc(375, GROUND_Y - 38, 8, 44, 0);
+    // Vault C: Rising & Falling Cellar Lift Shaft + Tiered Treasure Shelves
+    b.addPlatform(1015, GROUND_Y - 115, 132, 22, 'trellis', true, {
+      moveAxis: 'y',
+      moveAmp: 78,
+      moveSpeed: 1.3,
+      movePhase: 0.4,
+    });
+    b.addCarrotArc(1035, GROUND_Y - 225, 3, 38, 14);
+    b.addPlatform(1210, GROUND_Y - 205, 220, 22, 'trellis', true);
+    b.addCarrotArc(1230, GROUND_Y - 252, 6, 36, 18);
+    b.addBlock(1295, GROUND_Y - 315, 'wicker_crate', 'zoomie');
+    b.addEnemy('beetle', 1240, 1140, 1490, 0.9);
+    b.addEnemy('rolypoly', 1390, 1180, 1560, 0.9);
+    b.addPlatform(1500, GROUND_Y - 135, 132, 22, 'trellis', true, {
+      moveAxis: 'y',
+      moveAmp: 74,
+      moveSpeed: 1.35,
+      movePhase: Math.PI + 0.4,
+    });
+    b.addPlatform(1675, GROUND_Y - 215, 165, 22, 'trellis', true);
+    b.addCarrotArc(1692, GROUND_Y - 258, 4, 38, 14);
+    b.addCarrotArc(1150, GROUND_Y - 40, 8, 48, 0);
   }
+
+  // Chamber 3 (x: 1870..2440): Deep Treasure Dais, Bonus Crate Vault & Glowing Exit Burrow
+  b.addPlatform(1915, GROUND_Y - 44, 56, 44, 'stone_wall', false);
+  b.addPlatform(1971, GROUND_Y - 88, 56, 88, 'stone_wall', false);
+  b.addPlatform(2027, GROUND_Y - 132, 120, 132, 'stone_wall', false);
+  b.addBlock(2063, GROUND_Y - 265, 'wicker_crate', rng() > 0.4 ? 'zoomie' : 'radish');
+  b.addCarrotArc(1930, GROUND_Y - 180, 7, 38, 28);
+  b.addCarrotArc(2175, GROUND_Y - 42, 4, 38, 0);
 
   b.burrowHoles.push({
     id: `l${levelIndex}_cellar_exit`,
-    x: 815,
+    x: 2295,
     y: GROUND_Y - 22,
     w: 76,
     h: 22,
@@ -347,9 +407,9 @@ function buildCellarRoom(
 
   return {
     id: 'cellar',
-    width: 1020,
+    width: cellarW,
     pitKillY: GROUND_Y + 220,
-    spawnX: 115,
+    spawnX: 215,
     spawnY: GROUND_Y - 165,
     platforms: b.platforms,
     blocks: b.blocks,
@@ -374,7 +434,7 @@ export function createWorld11Stage(): StageData {
   s.addGround(3595, 1245);
 
   // Opening carrot arc & iconic crate row
-  s.addCarrotArc(235, GROUND_Y - 52, 4, 38, 24);
+  s.addCarrotArc(285, GROUND_Y - 52, 4, 38, 24);
   s.addBlock(410, GROUND_Y - 142, 'wicker_crate', 'carrots');
   s.addBlock(536, GROUND_Y - 142, 'cracked_dirt', 'none');
   s.addBlock(584, GROUND_Y - 142, 'wicker_crate', 'radish');
@@ -398,7 +458,7 @@ export function createWorld11Stage(): StageData {
     w: 76,
     h: 22,
     targetRoom: 'cellar',
-    targetX: 115,
+    targetX: 215,
     targetY: GROUND_Y - 165,
   });
 
@@ -463,7 +523,7 @@ export function createWorld11Stage(): StageData {
     id: 'surface',
     width: 4840,
     pitKillY: GROUND_Y + 190,
-    spawnX: 110,
+    spawnX: 225,
     spawnY: GROUND_Y - 56,
     platforms: s.platforms,
     blocks: s.blocks,
@@ -531,11 +591,11 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
   };
 
   // Safe Mario-style opening runway with starter power-up box!
-  s.addCarrotArc(215, GROUND_Y - 52, 3, 38, 18);
-  s.addBlock(315, GROUND_Y - 142, 'wicker_crate', 'radish');
-  s.addBlock(363, GROUND_Y - 142, 'cracked_dirt', 'none');
-  s.addBlock(411, GROUND_Y - 142, 'wicker_crate', 'carrots');
-  cursorX = 505;
+  s.addCarrotArc(285, GROUND_Y - 52, 3, 38, 18);
+  s.addBlock(385, GROUND_Y - 142, 'wicker_crate', 'radish');
+  s.addBlock(433, GROUND_Y - 142, 'cracked_dirt', 'none');
+  s.addBlock(481, GROUND_Y - 142, 'wicker_crate', 'carrots');
+  cursorX = 565;
 
   let cloversPlaced = 0;
   const targetCloverSegs = new Set<number>([
@@ -565,7 +625,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
         w: 76,
         h: 22,
         targetRoom: 'cellar',
-        targetX: 115,
+        targetX: 215,
         targetY: GROUND_Y - 165,
       });
       burrowInPlaced = true;
@@ -904,7 +964,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
     id: 'surface',
     width: totalWidth,
     pitKillY: GROUND_Y + 190,
-    spawnX: 110,
+    spawnX: 225,
     spawnY: GROUND_Y - 56,
     platforms: s.platforms,
     blocks: s.blocks,
