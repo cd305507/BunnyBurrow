@@ -12,7 +12,7 @@ import {
   loadHareVesterBest,
   saveHareVesterBest,
 } from './persistence';
-import { HareVesterRenderer, WeighInRenderState } from './renderer';
+import { HareVesterCamera, HareVesterRenderer, WeighInRenderState } from './renderer';
 import {
   CornCellState,
   CrowAgent,
@@ -59,6 +59,13 @@ export class HareVesterEngine {
   private disposed = false;
   private globalTime = 0;
   private hudEmitTimer = 0;
+  private viewportW = 1;
+  private viewportH = 1;
+
+  // Smooth, shake-free responsive camera
+  private camX = 0;
+  private camY = 0;
+  private camZoom = 1;
 
   // Game State
   private phase: HareVesterPhase = 'ready';
@@ -75,6 +82,8 @@ export class HareVesterEngine {
   private steerTilt = 0;
   private bladeSpin = 0;
   private bobPhase = 0;
+  private cutPulse = 0;
+  private bumpRecoilTimer = 0;
   private trailerX = 0;
   private trailerY = 0;
   private trailerAngle = -Math.PI * 0.5;
@@ -97,11 +106,6 @@ export class HareVesterEngine {
   private turboActiveTimer = 0;
   private hornCooldown = 0;
   private dewBuffTimer = 0;
-  private spinOutTimer = 0;
-  private hitStopTimer = 0;
-  private hitFlash = 0;
-  private shakeTimer = 0;
-  private shakeStrength = 0;
   private inMud = false;
   private siloPourActive = false;
   private dumpTickTimer = 0;
@@ -163,7 +167,11 @@ export class HareVesterEngine {
     this.resetTractorPose();
 
     this.resize();
+    this.snapCameraToTarget();
+
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
     window.addEventListener('keyup', this.handleKeyUp);
 
@@ -201,9 +209,88 @@ export class HareVesterEngine {
     this.prevTractorY = this.tractorY;
     this.speed = 0;
     this.steerTilt = 0;
+    this.cutPulse = 0;
+    this.bumpRecoilTimer = 0;
     this.trailerAngle = this.tractorAngle;
     this.trailerX = this.tractorX - Math.cos(this.tractorAngle) * 58;
     this.trailerY = this.tractorY - Math.sin(this.tractorAngle) * 58;
+  }
+
+  private computeCameraTarget(): HareVesterCamera {
+    const vw = Math.max(1, this.viewportW);
+    const vh = Math.max(1, this.viewportH);
+    const minDim = Math.min(vw, vh);
+    const isPhoneOrCompact = vw < 768 || vh < 520;
+    const isDesktop = vw >= 1024 && vh >= 620;
+
+    // Guarantee full-bleed coverage of the farm world (zero tiny centered square or letterbox gaps)
+    const coverZoom = Math.max(vw / (this.cfg.fieldWidth + 240), vh / (this.cfg.fieldHeight + 220));
+
+    let targetZoom: number;
+    if (isPhoneOrCompact) {
+      // Crisp, tactile close-up action scale on mobile portrait & landscape
+      const actionZoom = Math.min(1.12, Math.max(0.8, minDim / 425));
+      targetZoom = Math.max(coverZoom, actionZoom);
+    } else if (isDesktop) {
+      // Wide farm panorama that fills the desktop screen cleanly edge-to-edge
+      targetZoom = Math.min(1.24, Math.max(0.82, coverZoom));
+    } else {
+      // Tablet: rich mid-close follow view
+      const tabletZoom = Math.min(1.15, Math.max(0.84, minDim / 720));
+      targetZoom = Math.max(coverZoom, tabletZoom);
+    }
+
+    const visW = vw / targetZoom;
+    const visH = vh / targetZoom;
+
+    // Gentle velocity look-ahead while driving; steady balanced framing while ready
+    let desiredX: number;
+    let desiredY: number;
+    if (this.phase === 'ready') {
+      desiredX = this.cfg.fieldWidth * 0.5;
+      desiredY = this.cfg.fieldHeight * 0.44;
+    } else {
+      const lookAhead = Math.min(72, this.speed * 0.22);
+      desiredX = this.tractorX + Math.cos(this.tractorAngle) * lookAhead;
+      desiredY = this.tractorY + Math.sin(this.tractorAngle) * lookAhead;
+    }
+
+    // Clamp cleanly within the lush farm meadow boundaries, with extra HUD breathing room top/bottom
+    const minBoundX = -135;
+    const maxBoundX = this.cfg.fieldWidth + 135;
+    const minBoundY = -135;
+    const maxBoundY = this.cfg.fieldHeight + 145;
+
+    const spanX = maxBoundX - minBoundX;
+    const spanY = maxBoundY - minBoundY;
+
+    const clampedX =
+      visW >= spanX
+        ? this.cfg.fieldWidth * 0.5
+        : Math.max(minBoundX + visW * 0.5, Math.min(maxBoundX - visW * 0.5, desiredX));
+
+    const clampedY =
+      visH >= spanY
+        ? this.cfg.fieldHeight * 0.5
+        : Math.max(minBoundY + visH * 0.5, Math.min(maxBoundY - visH * 0.5, desiredY));
+
+    return { x: clampedX, y: clampedY, zoom: targetZoom };
+  }
+
+  private snapCameraToTarget(): void {
+    const target = this.computeCameraTarget();
+    this.camX = target.x;
+    this.camY = target.y;
+    this.camZoom = target.zoom;
+  }
+
+  private updateCamera(dt: number): void {
+    const target = this.computeCameraTarget();
+    const posEase = 1 - Math.exp(-6.2 * dt);
+    const zoomEase = 1 - Math.exp(-5.0 * dt);
+    this.camX += (target.x - this.camX) * posEase;
+    this.camY += (target.y - this.camY) * posEase;
+    this.camZoom += (target.zoom - this.camZoom) * zoomEase;
   }
 
   public setPattern(pattern: FieldPatternId): void {
@@ -239,10 +326,8 @@ export class HareVesterEngine {
     this.turboActiveTimer = 0;
     this.hornCooldown = 0;
     this.dewBuffTimer = 0;
-    this.spinOutTimer = 0;
-    this.hitStopTimer = 0;
-    this.hitFlash = 0;
-    this.shakeTimer = 0;
+    this.bumpRecoilTimer = 0;
+    this.cutPulse = 0;
     this.inMud = false;
     this.siloPourActive = false;
     this.fullLoadAnnounced = false;
@@ -263,7 +348,8 @@ export class HareVesterEngine {
     this.phase = 'countdown';
     this.countdownTimer = 2.1;
     this.countdownNum = 3;
-    bunnyAudio.playCountdownTick(false);
+    this.snapCameraToTarget();
+    if (!this.muted) bunnyAudio.playCountdownTick(false);
     this.emitHud();
   }
 
@@ -311,12 +397,11 @@ export class HareVesterEngine {
       y: this.tractorY,
       radius: 18,
       maxRadius: this.cfg.hornRadius,
-      life: 0.42,
-      maxLife: 0.42,
+      life: 0.44,
+      maxLife: 0.44,
     });
-    this.addShake(0.14, 4.5);
 
-    // Rattle nearby cornstalks!
+    // Rattle nearby cornstalks (purely local plant animation, zero screen shake)
     const rad = this.cfg.hornRadius;
     const minC = Math.max(0, Math.floor((this.tractorX - rad) / this.grid.cellW));
     const maxC = Math.min(this.grid.cols - 1, Math.floor((this.tractorX + rad) / this.grid.cellW));
@@ -339,7 +424,7 @@ export class HareVesterEngine {
       const cw = this.crows[i];
       if (cw.state === 'scattered') continue;
       const d = Math.hypot(cw.x - this.tractorX, cw.y - this.tractorY);
-      if (d <= rad + 24) {
+      if (d <= rad + 28) {
         cw.state = 'scattered';
         const ang = Math.atan2(cw.y - this.tractorY, cw.x - this.tractorX);
         cw.vx = Math.cos(ang) * 320;
@@ -376,7 +461,7 @@ export class HareVesterEngine {
     this.turboActiveTimer = this.cfg.turboDurationSec;
     this.turboActivations += 1;
     if (!this.muted) bunnyAudio.playTurboIgnite();
-    this.addShake(0.22, 5.5);
+    this.spawnBurst(this.tractorX, this.tractorY, 12, 12, 'spark', '#ffe052');
     this.pushCallout(
       this.tractorX,
       this.tractorY - 46,
@@ -429,7 +514,7 @@ export class HareVesterEngine {
     const now = this.audioCtx.currentTime;
     const speedRatio = Math.min(1.4, this.speed / this.cfg.baseSpeed);
     const freq = 52 + speedRatio * 48 + (this.turboActiveTimer > 0 ? 28 : 0);
-    const targetGain = Math.min(0.055, (0.018 + speedRatio * 0.022) * this.volume);
+    const targetGain = Math.min(0.052, (0.016 + speedRatio * 0.02) * this.volume);
     this.engineOsc.frequency.setTargetAtTime(freq, now, 0.05);
     this.engineGain.gain.setTargetAtTime(targetGain, now, 0.06);
   }
@@ -437,11 +522,6 @@ export class HareVesterEngine {
   private silenceEngineHum(): void {
     if (!this.audioCtx || !this.engineGain) return;
     this.engineGain.gain.setTargetAtTime(0.0001, this.audioCtx.currentTime, 0.05);
-  }
-
-  private addShake(dur: number, strength: number): void {
-    this.shakeTimer = Math.max(this.shakeTimer, dur);
-    this.shakeStrength = Math.max(this.shakeStrength, strength);
   }
 
   private pushCallout(x: number, y: number, text: string, color: string, bgColor: string): void {
@@ -452,8 +532,8 @@ export class HareVesterEngine {
       text,
       color,
       bgColor,
-      life: 1.25,
-      maxLife: 1.25,
+      life: 1.2,
+      maxLife: 1.2,
     });
     if (this.callouts.length > 6) this.callouts.shift();
   }
@@ -468,14 +548,14 @@ export class HareVesterEngine {
   ): void {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = kind === 'confetti' ? 60 + Math.random() * 140 : 40 + Math.random() * 120;
+      const spd = kind === 'confetti' ? 65 + Math.random() * 145 : 38 + Math.random() * 115;
       this.particles.push({
         x,
         y,
         z,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
-        vz: kind === 'exhaust' ? 36 + Math.random() * 20 : 48 + Math.random() * 68,
+        vz: kind === 'exhaust' ? 36 + Math.random() * 20 : 46 + Math.random() * 64,
         size: kind === 'exhaust' ? 5 + Math.random() * 4 : 3.5 + Math.random() * 3,
         color,
         alpha: kind === 'exhaust' ? 0.55 : 1,
@@ -510,8 +590,12 @@ export class HareVesterEngine {
         this.phase = 'running';
         this.emitHud();
       }
+      this.updateCamera(dt);
     } else if (this.phase === 'running') {
       this.updateSimulation(dt);
+      this.updateCamera(dt);
+    } else if (this.phase === 'ready') {
+      this.updateCamera(dt);
     } else if (this.phase === 'weigh_in') {
       this.updateWeighIn(dt);
     }
@@ -529,18 +613,12 @@ export class HareVesterEngine {
   };
 
   private updateSimulation(dt: number): void {
-    if (this.hitStopTimer > 0) {
-      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
-      return;
-    }
-
-    if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 2.8);
-    if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - dt);
     if (this.dewBuffTimer > 0) this.dewBuffTimer = Math.max(0, this.dewBuffTimer - dt);
     if (this.cutSoundTimer > 0) this.cutSoundTimer = Math.max(0, this.cutSoundTimer - dt);
+    if (this.cutPulse > 0) this.cutPulse = Math.max(0, this.cutPulse - dt * 5.5);
 
-    // Final 10s pulsing horn/tick countdown
+    // Final 10s countdown tick
     this.timeLeftSec = Math.max(0, this.timeLeftSec - dt);
     if (this.timeLeftSec <= 10 && this.timeLeftSec > 0) {
       const secCeil = Math.ceil(this.timeLeftSec);
@@ -575,7 +653,7 @@ export class HareVesterEngine {
       }
     }
 
-    // 1. Arcade directional steering (WASD / Arrows / Touch Joystick)
+    // 1. Arcade directional steering (WASD / Arrows / Touch-Anywhere Drag)
     let inX = this.virtualX;
     let inY = this.virtualY;
     if (this.keys.has('ArrowLeft') || this.keys.has('KeyA')) inX -= 1;
@@ -614,29 +692,29 @@ export class HareVesterEngine {
       }
     }
 
-    // Steering response
+    // Smooth, crisp steering response
     const turbo = this.turboActiveTimer > 0;
     const maxSpd =
       (turbo ? this.cfg.turboSpeed : this.cfg.baseSpeed) *
-      (this.inMud && !turbo ? 0.56 : 1.0);
+      (this.inMud && !turbo ? 0.58 : 1.0);
 
-    if (this.spinOutTimer > 0) {
-      this.spinOutTimer = Math.max(0, this.spinOutTimer - dt);
-      this.tractorAngle += dt * 11.5;
-      this.speed = Math.max(0, this.speed - dt * 260);
+    if (this.bumpRecoilTimer > 0) {
+      this.bumpRecoilTimer = Math.max(0, this.bumpRecoilTimer - dt);
+      this.speed = Math.max(0, this.speed - dt * 320);
+      this.steerTilt = Math.sin(this.bumpRecoilTimer * 28) * 0.65;
     } else if (inputLen > 0.08) {
       const targetAngle = Math.atan2(inY, inX);
       const diff = wrapAngle(targetAngle - this.tractorAngle);
-      const turnRate = this.inMud && !turbo ? 4.8 : 7.8;
+      const turnRate = this.inMud && !turbo ? 5.2 : 8.4;
       this.tractorAngle = wrapAngle(
         this.tractorAngle + Math.max(-turnRate * dt, Math.min(turnRate * dt, diff)),
       );
-      this.steerTilt = this.steerTilt * 0.8 + Math.max(-1, Math.min(1, diff * 1.6)) * 0.2;
+      this.steerTilt = this.steerTilt * 0.8 + Math.max(-1, Math.min(1, diff * 1.5)) * 0.2;
       const targetSpd = maxSpd * Math.min(1, inputLen);
-      this.speed += (targetSpd - this.speed) * Math.min(1, dt * 6.5);
+      this.speed += (targetSpd - this.speed) * Math.min(1, dt * 7.2);
     } else {
       this.steerTilt *= 0.85;
-      this.speed = Math.max(0, this.speed - dt * 360);
+      this.speed = Math.max(0, this.speed - dt * 380);
     }
 
     // Move tractor & clamp cleanly inside fenced farm field
@@ -659,7 +737,7 @@ export class HareVesterEngine {
     this.trailerY = hitchY - Math.sin(this.trailerAngle) * 34;
 
     this.bladeSpin += dt * (turbo ? 24 : this.speed > 20 ? 15 : 4);
-    this.bobPhase += dt * (6 + (this.speed / this.cfg.baseSpeed) * 9);
+    this.bobPhase += dt * (5.5 + (this.speed / this.cfg.baseSpeed) * 8);
 
     // Stamp fading tire tracks onto cached track canvas
     if (Math.hypot(this.tractorX - this.prevTractorX, this.tractorY - this.prevTractorY) > 1.2) {
@@ -672,18 +750,25 @@ export class HareVesterEngine {
         this.inMud,
         turbo,
       );
-      if (this.inMud && Math.random() < 0.45) {
+      if (this.inMud && Math.random() < 0.42) {
         this.spawnBurst(this.tractorX, this.tractorY, 2, 1, 'mud', '#5a361a');
       }
-      if (turbo && Math.random() < 0.65) {
-        this.spawnBurst(this.tractorX - Math.cos(this.tractorAngle) * 18, this.tractorY - Math.sin(this.tractorAngle) * 18, 4, 1, 'spark', '#ffe052');
+      if (turbo && Math.random() < 0.6) {
+        this.spawnBurst(
+          this.tractorX - Math.cos(this.tractorAngle) * 18,
+          this.tractorY - Math.sin(this.tractorAngle) * 18,
+          4,
+          1,
+          'spark',
+          '#ffe052',
+        );
       }
     }
     this.renderer.fadeTireTracks();
 
     // Exhaust puffs
     this.exhaustTimer += dt;
-    if (this.exhaustTimer >= (turbo ? 0.08 : 0.19)) {
+    if (this.exhaustTimer >= (turbo ? 0.09 : 0.2)) {
       this.exhaustTimer = 0;
       const exX = this.tractorX + Math.cos(this.tractorAngle) * 17 + Math.sin(this.tractorAngle) * 10;
       const exY = this.tractorY + Math.sin(this.tractorAngle) * 17 - Math.cos(this.tractorAngle) * 10;
@@ -703,7 +788,6 @@ export class HareVesterEngine {
     if (this.goldenEvent) {
       this.goldenEvent.timeLeft -= dt;
       if (this.goldenEvent.timeLeft <= 0) {
-        // Revert remaining golden stalks back to normal stalks
         for (let i = 0; i < this.goldenEvent.cellIndices.length; i++) {
           const idx = this.goldenEvent.cellIndices[i];
           if (this.grid.cells[idx] === CornCellState.Golden) {
@@ -739,7 +823,7 @@ export class HareVesterEngine {
     const bladeCenterX = this.tractorX + Math.cos(this.tractorAngle) * 30;
     const bladeCenterY = this.tractorY + Math.sin(this.tractorAngle) * 30;
     const halfW = turbo ? this.cfg.turboBladeHalfWidth : this.cfg.bladeHalfWidth;
-    const reach = halfW + (turbo ? 32 : 16); // Golden Overdrive cob magnet radius!
+    const reach = halfW + (turbo ? 32 : 16);
 
     const { cols, rows, cellW, cellH, cells } = this.grid;
     const minC = Math.max(0, Math.floor((bladeCenterX - reach) / cellW));
@@ -774,11 +858,9 @@ export class HareVesterEngine {
         this.stalksCut += 1;
         cutAny = true;
 
-        // Permanently stamp golden stubble row onto cached terrain canvas
         this.renderer.stampStubble(this.grid, c, r);
         this.spawnBurst(wx, wy, 10, isGolden ? 5 : 2, 'chaff', isGolden ? '#ffe066' : '#65b84b');
 
-        // Cob flies magnetically from cutter bar into the trailer!
         const midX = (wx + this.trailerX) * 0.5 + (Math.random() - 0.5) * 40;
         const midY = (wy + this.trailerY) * 0.5 - 48;
         this.flyingCobs.push({
@@ -817,9 +899,9 @@ export class HareVesterEngine {
     }
 
     if (cutAny) {
-      // Slight tactile cutting resistance & micro-shake when blasting into thick corn
-      if (!turbo) this.speed = Math.max(85, this.speed - dt * 18);
-      this.addShake(0.05, turbo ? 2.2 : 1.35);
+      // Purely local tactile bounce on the tractor hood (zero camera shake!)
+      if (!turbo) this.speed = Math.max(92, this.speed - dt * 16);
+      this.cutPulse = Math.min(1, this.cutPulse + 0.45);
       if (this.cutSoundTimer <= 0 && !this.muted) {
         this.cutSoundTimer = 0.095;
         bunnyAudio.playBladeCut();
@@ -829,7 +911,6 @@ export class HareVesterEngine {
         this.pushCallout(this.tractorX, this.tractorY - 46, 'FULL LOAD x2!', '#8a1e1e', '#ffe4db');
       }
     } else if (!turbo && this.speed > 40) {
-      // Gentle decay on empty dirt so Turbo encourages bold mowing lines
       this.turboEnergy = Math.max(0, this.turboEnergy - dt * 1.15);
     }
   }
@@ -842,29 +923,25 @@ export class HareVesterEngine {
       const d = Math.hypot(this.tractorX - rk.x, this.tractorY - rk.y);
       if (d < rk.radius + 22) {
         if (turbo) {
-          // Golden Overdrive smashes/deflects rocks with sparks!
           rk.smashed = true;
           this.spawnBurst(rk.x, rk.y, 12, 10, 'spark', '#ffe052');
           this.bankedWeightLb += 30;
-          this.addShake(0.14, 4.5);
           this.pushCallout(rk.x, rk.y - 24, 'SMASH +30 lb!', '#7a4b00', '#fff5b8');
-        } else if (this.spinOutTimer <= 0) {
+        } else if (this.bumpRecoilTimer <= 0) {
           rk.hitFlash = 1;
           this.rockHits += 1;
-          this.spinOutTimer = 0.58;
-          this.hitStopTimer = 0.055;
-          this.hitFlash = 1;
+          this.bumpRecoilTimer = 0.36;
           this.turboEnergy = 0;
           this.turboFullAutoTimer = 0;
-          this.addShake(0.28, 9);
           if (!this.muted) bunnyAudio.playRockBump();
 
-          // Bounce tractor away from rock
+          // Smooth elastic bounce away from boulder (zero camera shake, zero screen freeze!)
           const ang = Math.atan2(this.tractorY - rk.y, this.tractorX - rk.x);
-          this.tractorX = rk.x + Math.cos(ang) * (rk.radius + 26);
-          this.tractorY = rk.y + Math.sin(ang) * (rk.radius + 26);
+          this.tractorX = rk.x + Math.cos(ang) * (rk.radius + 28);
+          this.tractorY = rk.y + Math.sin(ang) * (rk.radius + 28);
+          this.speed = Math.min(this.speed, 95);
+          this.spawnBurst(rk.x, rk.y, 10, 7, 'spark', '#ffe4c4');
 
-          // Spill ~15% of unbanked corn
           const spill = this.trailerFill * 0.15;
           if (spill > 0.5) {
             this.trailerFill = Math.max(0, this.trailerFill - spill);
@@ -873,7 +950,7 @@ export class HareVesterEngine {
             this.pushCallout(
               this.tractorX,
               this.tractorY - 40,
-              `SPILL -${Math.round(spill)} lb!`,
+              `SPILL -${Math.round(spill)} lb`,
               '#8a1e1e',
               '#ffe4e6',
             );
@@ -907,7 +984,7 @@ export class HareVesterEngine {
         this.pushCallout(
           this.grid.silo.chuteX,
           this.grid.silo.y + 42,
-          `BANKED +${totalBank} lb! (${mult}x)`,
+          `BANKED +${totalBank} lb (${mult}x)`,
           '#115931',
           '#e3fae9',
         );
@@ -973,7 +1050,6 @@ export class HareVesterEngine {
         }
       } else if (cw.state === 'pecking') {
         cw.peckTimer += dt;
-        // Slowly nibble tiny unbanked bonus yield if ignored
         if (cw.peckTimer >= 1.6) {
           cw.peckTimer = 0;
           if (this.trailerFill > 3) {
@@ -1085,7 +1161,7 @@ export class HareVesterEngine {
       displayWeightLb: 0,
       targetWeightLb: finalWeightLb,
       revealedRibbons: 0,
-      scaleBounce: 1,
+      scaleBounce: 0.7,
       ribbons,
       stats: this.stats,
       bestRecord: this.bestRecord,
@@ -1099,25 +1175,26 @@ export class HareVesterEngine {
     const wi = this.weighIn;
     if (!wi) return;
     wi.elapsed += dt;
-    wi.scaleBounce = Math.max(0, wi.scaleBounce - dt * 1.4);
+    wi.scaleBounce = Math.max(0, wi.scaleBounce - dt * 1.6);
 
-    // Smoothly tick analog harvest scale dial upward to finalWeightLb
-    const tickT = Math.min(1, wi.elapsed / 1.55);
+    const tickT = Math.min(1, wi.elapsed / 1.45);
     const eased = 1 - Math.pow(1 - tickT, 3);
     wi.displayWeightLb = wi.targetWeightLb * eased;
 
-    // Stamp County Fair ribbons one by one!
-    const targetRev = Math.min(wi.ribbons.length, Math.floor(Math.max(0, wi.elapsed - 0.9) / 0.45));
+    const targetRev = Math.min(wi.ribbons.length, Math.floor(Math.max(0, wi.elapsed - 0.75) / 0.4));
     if (targetRev > wi.revealedRibbons) {
       const nextRibbon = wi.ribbons[wi.revealedRibbons];
       wi.revealedRibbons = targetRev;
-      wi.scaleBounce = 0.9;
+      wi.scaleBounce = 0.55;
       if (!this.muted) bunnyAudio.playWeighInRibbon(nextRibbon.tier);
+      const isCompactLandscape = this.viewportW > this.viewportH && this.viewportH < 520;
+      const burstX = isCompactLandscape ? this.viewportW * 0.28 : this.viewportW * 0.5;
+      const burstY = isCompactLandscape ? this.viewportH * 0.48 : this.viewportH * 0.28;
       this.spawnBurst(
-        this.canvas.clientWidth * 0.5,
-        this.canvas.clientHeight * 0.36,
+        burstX,
+        burstY,
         0,
-        nextRibbon.tier === 'blue' ? 16 : 8,
+        nextRibbon.tier === 'blue' ? 16 : 9,
         'confetti',
         nextRibbon.tier === 'blue' ? '#3b82f6' : nextRibbon.tier === 'gold' ? '#f59e0b' : '#f472b6',
       );
@@ -1142,16 +1219,19 @@ export class HareVesterEngine {
   }
 
   private renderFrame(): void {
-    const w = Math.max(1, this.canvas.clientWidth);
-    const h = Math.max(1, this.canvas.clientHeight);
-    const shakeX = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeStrength * 2 : 0;
-    const shakeY = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeStrength * 2 : 0;
+    const w = Math.max(1, this.viewportW);
+    const h = Math.max(1, this.viewportH);
 
     this.renderer.render(this.ctx, w, h, {
       phase: this.phase,
       time: this.globalTime,
       cfg: this.cfg,
       grid: this.grid,
+      camera: {
+        x: this.camX,
+        y: this.camY,
+        zoom: this.camZoom,
+      },
       tractor: {
         x: this.tractorX,
         y: this.tractorY,
@@ -1165,7 +1245,8 @@ export class HareVesterEngine {
         trailerPct: this.trailerFill / this.cfg.trailerCapacity,
         turboActive: this.turboActiveTimer > 0,
         dewBuffTimer: this.dewBuffTimer,
-        spinOutTimer: this.spinOutTimer,
+        bumpRecoilTimer: this.bumpRecoilTimer,
+        cutPulse: this.cutPulse,
         dumping: this.siloPourActive,
         inMud: this.inMud,
         bobPhase: this.bobPhase,
@@ -1177,9 +1258,6 @@ export class HareVesterEngine {
       particles: this.particles,
       hornWaves: this.hornWaves,
       callouts: this.callouts,
-      shakeX,
-      shakeY,
-      hitFlash: this.hitFlash,
       siloPourActive: this.siloPourActive,
       weighIn: this.weighIn,
     });
@@ -1192,6 +1270,7 @@ export class HareVesterEngine {
         ? Math.min(100, (this.stalksCut / this.grid.totalInitialStalks) * 100)
         : 0;
     const ribbons: WeighInRibbon[] = this.weighIn ? this.weighIn.ribbons : [];
+    const revealedRibbons = this.weighIn ? this.weighIn.revealedRibbons : 0;
     this.callbacks.onHudUpdate({
       phase: this.phase,
       pattern: this.grid.pattern,
@@ -1223,6 +1302,7 @@ export class HareVesterEngine {
         stalksCut: this.stalksCut,
       },
       ribbons,
+      revealedRibbons,
       bestRecord: this.bestRecord,
       isNewBest: this.isNewBest,
       reward: this.reward,
@@ -1234,6 +1314,8 @@ export class HareVesterEngine {
     const parent = this.canvas.parentElement;
     const w = Math.max(1, parent ? parent.clientWidth : window.innerWidth);
     const h = Math.max(1, parent ? parent.clientHeight : window.innerHeight);
+    this.viewportW = w;
+    this.viewportH = h;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
@@ -1242,6 +1324,9 @@ export class HareVesterEngine {
 
   private handleResize = (): void => {
     this.resize();
+    if (this.phase === 'ready' || this.phase === 'paused') {
+      this.snapCameraToTarget();
+    }
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -1276,6 +1361,8 @@ export class HareVesterEngine {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     this.silenceEngineHum();

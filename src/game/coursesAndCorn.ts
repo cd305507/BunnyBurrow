@@ -419,7 +419,6 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
   const turfTrimMat = track(new THREE.MeshStandardMaterial({ color: 0x76b852, roughness: 0.88 }));
   const hayMat = track(new THREE.MeshStandardMaterial({ color: 0xdfba4e, roughness: 0.9 }));
   const barrelRedMat = track(new THREE.MeshStandardMaterial({ color: 0xc93b32, roughness: 0.52 }));
-  const coneOrangeMat = track(new THREE.MeshStandardMaterial({ color: 0xf26b21, roughness: 0.48 }));
   const creamMat = track(new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.58 }));
   const stoneMat = track(new THREE.MeshStandardMaterial({ color: 0x9aa3a8, roughness: 0.85 }));
   const blueWaterMat = track(
@@ -556,69 +555,241 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
   }
 
   const stalkCount = cornStalks.length;
-  const stalkGeo = track(new THREE.CylinderGeometry(0.06, 0.1, 2.05, 6));
-  stalkGeo.translate(0, 1.025, 0);
-  const stalkMat = track(new THREE.MeshStandardMaterial({ color: 0x5ea338, roughness: 0.78 }));
+
+  // Procedural Canvas kernel-row texture for plump golden corn cobs
+  const cobCanvas = document.createElement('canvas');
+  cobCanvas.width = 128;
+  cobCanvas.height = 128;
+  const cctx = cobCanvas.getContext('2d');
+  if (cctx) {
+    cctx.fillStyle = '#d99316';
+    cctx.fillRect(0, 0, 128, 128);
+    const cols = 10;
+    const rows = 14;
+    const cw = 128 / cols;
+    const rh = 128 / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const kx = c * cw + cw * 0.5;
+        const ky = r * rh + rh * 0.5;
+        const shade = ((r * 7 + c * 13) % 5) * 6;
+        cctx.fillStyle = `rgb(${252 - shade}, ${212 - shade}, ${54 + Math.floor(shade * 0.6)})`;
+        cctx.beginPath();
+        cctx.ellipse(kx, ky, cw * 0.42, rh * 0.42, 0, 0, Math.PI * 2);
+        cctx.fill();
+        cctx.fillStyle = 'rgba(255, 250, 210, 0.55)';
+        cctx.beginPath();
+        cctx.ellipse(kx - cw * 0.12, ky - rh * 0.12, cw * 0.16, rh * 0.14, 0, 0, Math.PI * 2);
+        cctx.fill();
+      }
+    }
+    // Delicate golden silk tuft hint near the cob tip
+    cctx.fillStyle = 'rgba(235, 194, 96, 0.55)';
+    cctx.fillRect(0, 0, 128, 12);
+  }
+  const cobTex = track(new THREE.CanvasTexture(cobCanvas));
+  cobTex.colorSpace = THREE.SRGBColorSpace;
+  cobTex.wrapS = THREE.RepeatWrapping;
+  cobTex.wrapT = THREE.ClampToEdgeWrapping;
+
+  // Curved arching corn frond leaf geometry (organic drooping blade with V-crease)
+  const makeArchingLeafGeo = (len: number, width: number) => {
+    const geo = new THREE.PlaneGeometry(len, width, 6, 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i);
+      const ly = pos.getY(i);
+      // Shift pivot to base (x = 0 -> tip x = len)
+      const u = (lx + len * 0.5) / len; // 0 at stalk, 1 at tip
+      const taper = Math.sin(Math.min(1, u * 0.92 + 0.08) * Math.PI);
+      const archY = Math.sin(u * Math.PI * 0.78) * 0.24 - u * u * 0.34;
+      const vFold = Math.abs(ly) * 0.18;
+      pos.setXYZ(i, u * len, archY + vFold, ly * (0.35 + 0.65 * taper));
+    }
+    geo.computeVertexNormals();
+    return track(geo);
+  };
+
+  // Segmented tapered green stalk
+  const stalkGeo = track(new THREE.CylinderGeometry(0.052, 0.115, 2.24, 7, 3));
+  stalkGeo.translate(0, 1.12, 0);
+  const stalkMat = track(new THREE.MeshStandardMaterial({ color: 0x5aa636, roughness: 0.78 }));
   const stalkMesh = new THREE.InstancedMesh(stalkGeo, stalkMat, stalkCount);
   stalkMesh.castShadow = true;
   stalkMesh.receiveShadow = true;
+  stalkMesh.frustumCulled = false;
 
-  const leafGeo = track(new THREE.BoxGeometry(0.76, 0.055, 0.17));
-  const leafMat = track(new THREE.MeshStandardMaterial({ color: 0x76b843, roughness: 0.72 }));
-  const leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, stalkCount);
+  // Dual layered curved arching corn leaves (4 lush blades per stalk via 2 opposing pairs)
+  const leafBladeA = makeArchingLeafGeo(0.92, 0.24);
+  const leafBladeB = makeArchingLeafGeo(0.76, 0.2);
+  const leafMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x6eb83e,
+      roughness: 0.72,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const leafUpperMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x82c94b,
+      roughness: 0.68,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const leafLowerMesh = new THREE.InstancedMesh(leafBladeA, leafMat, stalkCount * 2);
+  const leafUpperMesh = new THREE.InstancedMesh(leafBladeB, leafUpperMat, stalkCount * 2);
+  leafLowerMesh.frustumCulled = false;
+  leafUpperMesh.frustumCulled = false;
 
-  const cobGeo = track(new THREE.CapsuleGeometry(0.12, 0.36, 4, 8));
+  // Plump golden kernel-textured corn cob
+  const cobGeo = track(new THREE.CapsuleGeometry(0.135, 0.42, 6, 10));
   const cobMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0xf9c62f,
-      emissive: 0x9e6f08,
-      emissiveIntensity: 0.18,
-      roughness: 0.44,
+      map: cobTex,
+      color: 0xffffff,
+      emissive: 0x8f6206,
+      emissiveIntensity: 0.14,
+      roughness: 0.42,
     }),
   );
   const cobMesh = new THREE.InstancedMesh(cobGeo, cobMat, stalkCount);
+  cobMesh.frustumCulled = false;
 
-  const stubbleGeo = track(new THREE.CylinderGeometry(0.08, 0.105, 0.22, 6));
-  stubbleGeo.translate(0, 0.11, 0);
+  // Pale-green leafy husk cup hugging the base of each golden cob
+  const huskGeo = track(new THREE.CylinderGeometry(0.165, 0.11, 0.34, 7, 1, true));
+  const huskMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xa4d162,
+      roughness: 0.78,
+      side: THREE.DoubleSide,
+    }),
+  );
+  const huskMesh = new THREE.InstancedMesh(huskGeo, huskMat, stalkCount);
+  huskMesh.frustumCulled = false;
+
+  // Feathery golden-tan corn tassel crowning each stalk top
+  const tasselGeo = track(new THREE.ConeGeometry(0.15, 0.46, 6));
+  tasselGeo.translate(0, 0.23, 0);
+  const tasselMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xe6c465,
+      emissive: 0x7a5c14,
+      emissiveIntensity: 0.1,
+      roughness: 0.82,
+    }),
+  );
+  const tasselMesh = new THREE.InstancedMesh(tasselGeo, tasselMat, stalkCount);
+  tasselMesh.frustumCulled = false;
+
+  // Harvested golden stubble
+  const stubbleGeo = track(new THREE.CylinderGeometry(0.085, 0.11, 0.24, 6));
+  stubbleGeo.translate(0, 0.12, 0);
   const stubbleMat = track(new THREE.MeshStandardMaterial({ color: 0xc9a84a, roughness: 0.9 }));
   const stubbleMesh = new THREE.InstancedMesh(stubbleGeo, stubbleMat, stalkCount);
+  stubbleMesh.frustumCulled = false;
 
-  cornGroup.add(stalkMesh, leafMesh, cobMesh, stubbleMesh);
+  cornGroup.add(
+    stalkMesh,
+    leafLowerMesh,
+    leafUpperMesh,
+    cobMesh,
+    huskMesh,
+    tasselMesh,
+    stubbleMesh,
+  );
+
+  // Subtle organic per-stalk color variation so the golden field feels alive
+  const _tintCol = new THREE.Color();
+  for (let i = 0; i < cornStalks.length; i++) {
+    const hShift = ((i * 37) % 11) / 11;
+    _tintCol.setHSL(0.25 + (hShift - 0.5) * 0.035, 0.52, 0.44 + (hShift - 0.5) * 0.06);
+    stalkMesh.setColorAt(i, _tintCol);
+    _tintCol.setHSL(0.12 + (hShift - 0.5) * 0.02, 0.78, 0.58 + (hShift - 0.5) * 0.06);
+    tasselMesh.setColorAt(i, _tintCol);
+  }
+  if (stalkMesh.instanceColor) stalkMesh.instanceColor.needsUpdate = true;
+  if (tasselMesh.instanceColor) tasselMesh.instanceColor.needsUpdate = true;
 
   const _dummy = new THREE.Object3D();
   const updateCornInstance = (stalk: CornStalk, sway = 0) => {
     const gf = stalk.growFactor;
+    const idx2 = stalk.index * 2;
     if (gf > 0.04) {
-      const sXZ = stalk.scale * (0.4 + 0.6 * gf);
+      const sXZ = stalk.scale * (0.42 + 0.58 * gf);
       const sY = stalk.scale * gf;
+      const sc = stalk.scale * gf;
+
+      // Stalk
       _dummy.position.set(stalk.x, stalk.baseY + 0.04, stalk.z);
       _dummy.rotation.set(sway * 0.04, stalk.rotY, sway * 0.05);
       _dummy.scale.set(sXZ, sY, sXZ);
       _dummy.updateMatrix();
       stalkMesh.setMatrixAt(stalk.index, _dummy.matrix);
 
-      _dummy.position.set(stalk.x, stalk.baseY + 0.04 + 1.24 * sY, stalk.z);
-      _dummy.rotation.set(0.28, stalk.rotY + 0.45, 0.18 + sway * 0.06);
-      _dummy.scale.set(stalk.scale * gf, stalk.scale * gf, stalk.scale * gf);
+      // Two opposing lower arching leaves
+      _dummy.position.set(stalk.x, stalk.baseY + 0.04 + 0.88 * sY, stalk.z);
+      _dummy.rotation.set(0.08, stalk.rotY + 0.3, 0.14 + sway * 0.05);
+      _dummy.scale.set(sc, sc, sc);
       _dummy.updateMatrix();
-      leafMesh.setMatrixAt(stalk.index, _dummy.matrix);
+      leafLowerMesh.setMatrixAt(idx2, _dummy.matrix);
 
-      _dummy.position.set(
-        stalk.x + Math.cos(stalk.rotY) * 0.15 * gf,
-        stalk.baseY + 0.04 + 1.12 * sY,
-        stalk.z + Math.sin(stalk.rotY) * 0.15 * gf,
-      );
-      _dummy.rotation.set(0.18, stalk.rotY, -0.35);
-      _dummy.scale.set(stalk.scale * gf, stalk.scale * gf, stalk.scale * gf);
+      _dummy.position.set(stalk.x, stalk.baseY + 0.04 + 1.02 * sY, stalk.z);
+      _dummy.rotation.set(-0.06, stalk.rotY + Math.PI + 0.45, 0.16 - sway * 0.05);
+      _dummy.scale.set(sc * 0.94, sc * 0.94, sc * 0.94);
+      _dummy.updateMatrix();
+      leafLowerMesh.setMatrixAt(idx2 + 1, _dummy.matrix);
+
+      // Two opposing upper arching leaves rotated ~90° for full lush canopy
+      _dummy.position.set(stalk.x, stalk.baseY + 0.04 + 1.48 * sY, stalk.z);
+      _dummy.rotation.set(0.1, stalk.rotY + Math.PI * 0.52, 0.22 + sway * 0.06);
+      _dummy.scale.set(sc, sc, sc);
+      _dummy.updateMatrix();
+      leafUpperMesh.setMatrixAt(idx2, _dummy.matrix);
+
+      _dummy.position.set(stalk.x, stalk.baseY + 0.04 + 1.62 * sY, stalk.z);
+      _dummy.rotation.set(-0.08, stalk.rotY + Math.PI * 1.54, 0.24 - sway * 0.06);
+      _dummy.scale.set(sc * 0.9, sc * 0.9, sc * 0.9);
+      _dummy.updateMatrix();
+      leafUpperMesh.setMatrixAt(idx2 + 1, _dummy.matrix);
+
+      // Plump kernel-textured golden cob + leafy husk cup
+      const cobX = stalk.x + Math.cos(stalk.rotY) * 0.17 * gf;
+      const cobY = stalk.baseY + 0.04 + 1.24 * sY;
+      const cobZ = stalk.z + Math.sin(stalk.rotY) * 0.17 * gf;
+      _dummy.position.set(cobX, cobY, cobZ);
+      _dummy.rotation.set(0.22, stalk.rotY, -0.42);
+      _dummy.scale.set(sc, sc, sc);
       _dummy.updateMatrix();
       cobMesh.setMatrixAt(stalk.index, _dummy.matrix);
+
+      _dummy.position.set(
+        stalk.x + Math.cos(stalk.rotY) * 0.12 * gf,
+        stalk.baseY + 0.04 + 1.1 * sY,
+        stalk.z + Math.sin(stalk.rotY) * 0.12 * gf,
+      );
+      _dummy.rotation.set(0.22, stalk.rotY, -0.42);
+      _dummy.scale.set(sc, sc, sc);
+      _dummy.updateMatrix();
+      huskMesh.setMatrixAt(stalk.index, _dummy.matrix);
+
+      // Feathery golden tassel crown on top of the stalk
+      _dummy.position.set(stalk.x, stalk.baseY + 0.04 + 2.2 * sY, stalk.z);
+      _dummy.rotation.set(sway * 0.07, stalk.rotY * 1.3, sway * 0.08);
+      _dummy.scale.set(sc, sc, sc);
+      _dummy.updateMatrix();
+      tasselMesh.setMatrixAt(stalk.index, _dummy.matrix);
     } else {
       _dummy.position.set(stalk.x, stalk.baseY - 2, stalk.z);
       _dummy.scale.set(0.001, 0.001, 0.001);
       _dummy.updateMatrix();
       stalkMesh.setMatrixAt(stalk.index, _dummy.matrix);
-      leafMesh.setMatrixAt(stalk.index, _dummy.matrix);
+      leafLowerMesh.setMatrixAt(idx2, _dummy.matrix);
+      leafLowerMesh.setMatrixAt(idx2 + 1, _dummy.matrix);
+      leafUpperMesh.setMatrixAt(idx2, _dummy.matrix);
+      leafUpperMesh.setMatrixAt(idx2 + 1, _dummy.matrix);
       cobMesh.setMatrixAt(stalk.index, _dummy.matrix);
+      huskMesh.setMatrixAt(stalk.index, _dummy.matrix);
+      tasselMesh.setMatrixAt(stalk.index, _dummy.matrix);
     }
 
     const stubVis = stalk.harvested ? 1 : 0.001;
@@ -629,28 +800,31 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
     stubbleMesh.setMatrixAt(stalk.index, _dummy.matrix);
   };
 
-  for (const s of cornStalks) updateCornInstance(s, 0);
-  stalkMesh.instanceMatrix.needsUpdate = true;
-  leafMesh.instanceMatrix.needsUpdate = true;
-  cobMesh.instanceMatrix.needsUpdate = true;
-  stubbleMesh.instanceMatrix.needsUpdate = true;
+  const flushCornMatrices = () => {
+    stalkMesh.instanceMatrix.needsUpdate = true;
+    leafLowerMesh.instanceMatrix.needsUpdate = true;
+    leafUpperMesh.instanceMatrix.needsUpdate = true;
+    cobMesh.instanceMatrix.needsUpdate = true;
+    huskMesh.instanceMatrix.needsUpdate = true;
+    tasselMesh.instanceMatrix.needsUpdate = true;
+    stubbleMesh.instanceMatrix.needsUpdate = true;
+  };
 
-  // Perimeter hay bales, cones & barrels framing the big cornfield course
+  for (const s of cornStalks) updateCornInstance(s, 0);
+  flushCornMatrices();
+
+  // Perimeter hay bales & farm barrels framing the big cornfield course (cones removed!)
   const hayGeo = track(new THREE.CylinderGeometry(0.85, 0.85, 1.35, 12));
   hayGeo.rotateZ(Math.PI / 2);
-  const coneGeo = track(new THREE.ConeGeometry(0.32, 0.78, 10));
-  const coneBaseGeo = track(new THREE.BoxGeometry(0.68, 0.1, 0.68));
   const barrelGeo = track(new THREE.CylinderGeometry(0.45, 0.45, 1.05, 12));
 
-  const propPositions: Array<{ kind: 'hay' | 'cone' | 'barrel'; x: number; z: number; rot: number }> = [
+  const propPositions: Array<{ kind: 'hay' | 'barrel'; x: number; z: number; rot: number }> = [
     { kind: 'hay', x: CORNFIELD_ZONE.x - 21.8, z: CORNFIELD_ZONE.z - 16.5, rot: 0.4 },
     { kind: 'hay', x: CORNFIELD_ZONE.x + 21.8, z: CORNFIELD_ZONE.z + 16.5, rot: -0.3 },
     { kind: 'hay', x: CORNFIELD_ZONE.x + 21.8, z: CORNFIELD_ZONE.z - 16.5, rot: 0.75 },
     { kind: 'hay', x: CORNFIELD_ZONE.x - 21.8, z: CORNFIELD_ZONE.z + 16.5, rot: -0.5 },
     { kind: 'barrel', x: CORNFIELD_ZONE.x - 6.8, z: CORNFIELD_ZONE.z + 8.5, rot: 0 },
     { kind: 'barrel', x: CORNFIELD_ZONE.x + 6.8, z: CORNFIELD_ZONE.z - 8.5, rot: 0 },
-    { kind: 'cone', x: CORNFIELD_ZONE.x - 4.2, z: CORNFIELD_ZONE.z - 13.5, rot: 0 },
-    { kind: 'cone', x: CORNFIELD_ZONE.x + 4.2, z: CORNFIELD_ZONE.z - 13.5, rot: 0 },
   ];
   for (const pp of propPositions) {
     const gy = getTerrainHeight(pp.x, pp.z);
@@ -661,21 +835,11 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
       m.castShadow = true;
       m.receiveShadow = true;
       cornGroup.add(m);
-    } else if (pp.kind === 'barrel') {
+    } else {
       const m = new THREE.Mesh(barrelGeo, barrelRedMat);
       m.position.set(pp.x, gy + 0.54, pp.z);
       m.castShadow = true;
       cornGroup.add(m);
-    } else {
-      const cg = new THREE.Group();
-      cg.position.set(pp.x, gy + 0.05, pp.z);
-      const b = new THREE.Mesh(coneBaseGeo, darkWoodMat);
-      b.position.y = 0.05;
-      const c = new THREE.Mesh(coneGeo, coneOrangeMat);
-      c.position.y = 0.44;
-      c.castShadow = true;
-      cg.add(b, c);
-      cornGroup.add(cg);
     }
   }
 
@@ -1227,10 +1391,7 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
       }
     }
     if (regrown > 0) {
-      stalkMesh.instanceMatrix.needsUpdate = true;
-      leafMesh.instanceMatrix.needsUpdate = true;
-      cobMesh.instanceMatrix.needsUpdate = true;
-      stubbleMesh.instanceMatrix.needsUpdate = true;
+      flushCornMatrices();
     }
     return regrown;
   };
@@ -1273,10 +1434,7 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
     }
 
     if (changed) {
-      stalkMesh.instanceMatrix.needsUpdate = true;
-      leafMesh.instanceMatrix.needsUpdate = true;
-      cobMesh.instanceMatrix.needsUpdate = true;
-      stubbleMesh.instanceMatrix.needsUpdate = true;
+      flushCornMatrices();
     }
     return { count: positions.length, positions };
   };
@@ -1411,10 +1569,7 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
     }
     if (cornChanged) {
       for (const s of cornStalks) updateCornInstance(s, 0);
-      stalkMesh.instanceMatrix.needsUpdate = true;
-      leafMesh.instanceMatrix.needsUpdate = true;
-      cobMesh.instanceMatrix.needsUpdate = true;
-      stubbleMesh.instanceMatrix.needsUpdate = true;
+      flushCornMatrices();
     }
 
     // 2. Wobble rails on rub

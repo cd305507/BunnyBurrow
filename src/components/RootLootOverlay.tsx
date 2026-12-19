@@ -5,9 +5,13 @@ import {
   ArrowRight,
   ArrowUp,
   Carrot,
+  Check,
+  ChevronRight,
   Clock,
   Clover,
   Heart,
+  Layers,
+  Lock,
   LogOut,
   Pause,
   Play,
@@ -19,6 +23,11 @@ import {
   Zap,
 } from 'lucide-react';
 import { RootLootEngine } from '../game/rootLoot/engine';
+import {
+  ROOT_LOOT_LEVEL_META,
+  TOTAL_ROOT_LOOT_LEVELS,
+  WORLD_THEME_META,
+} from '../game/rootLoot/levelData';
 import { loadRootLootBest } from '../game/rootLoot/persistence';
 import {
   RL_PHYSICS,
@@ -36,11 +45,20 @@ interface RootLootOverlayProps {
   onToggleMute?: () => void;
 }
 
+const INITIAL_BEST = loadRootLootBest();
+
 const INITIAL_HUD: RootLootHudSnapshot = {
   phase: 'ready',
+  levelIndex: INITIAL_BEST.lastPlayedLevel || 1,
+  worldNum: Math.floor(((INITIAL_BEST.lastPlayedLevel || 1) - 1) / 5) + 1,
+  stageNum: (((INITIAL_BEST.lastPlayedLevel || 1) - 1) % 5) + 1,
+  theme: 'meadow',
+  totalLevels: TOTAL_ROOT_LOOT_LEVELS,
+  hasNextLevel: (INITIAL_BEST.lastPlayedLevel || 1) < TOTAL_ROOT_LOOT_LEVELS,
   stageCode: 'WORLD 1-1',
   stageName: 'Clover Garden',
   room: 'surface',
+  nearBurrow: false,
   hearts: RL_PHYSICS.maxHearts,
   maxHearts: RL_PHYSICS.maxHearts,
   hasRadish: false,
@@ -51,7 +69,7 @@ const INITIAL_HUD: RootLootHudSnapshot = {
   comboChain: 0,
   elapsedSec: 0,
   secretVaultFound: false,
-  bestRecord: loadRootLootBest(),
+  bestRecord: INITIAL_BEST,
   summary: null,
   reward: null,
   muted: false,
@@ -84,12 +102,74 @@ export function RootLootOverlay({
   const [irisOpen, setIrisOpen] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [diveFlash, setDiveFlash] = useState<'none' | 'burrow_dive' | 'finish'>('none');
+  const [showLevelPicker, setShowLevelPicker] = useState(false);
+  const [pickerWorld, setPickerWorld] = useState<number>(() => INITIAL_HUD.worldNum);
+
+  // Mobile tactile control feedback state
+  const [dpadDir, setDpadDir] = useState<'left' | 'right' | null>(null);
+  const [jumpActive, setJumpActive] = useState(false);
+  const [slamActive, setSlamActive] = useState(false);
+  const [autoSprint, setAutoSprint] = useState(false);
+  const dpadPointerIdRef = useRef<number | null>(null);
+  const dpadRef = useRef<HTMLDivElement | null>(null);
+
+  // Responsive viewport detection for touch buttons & compact landscape HUD
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    h: typeof window !== 'undefined' ? window.innerHeight : 768,
+    coarse:
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window),
+  }));
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({
+        w: window.innerWidth,
+        h: window.innerHeight,
+        coarse:
+          window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window,
+      });
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, []);
+
+  const showTouchControls =
+    (isTouchMode || viewport.coarse || viewport.w <= 960) && hud.phase === 'running';
+  const isShortLandscape = viewport.h <= 480 && viewport.w > viewport.h;
 
   // Tunnel-dive iris wipe on mount
   useEffect(() => {
     const raf = requestAnimationFrame(() => setIrisOpen(true));
     return () => cancelAnimationFrame(raf);
   }, []);
+
+  // Sync autoSprint toggle into engine
+  useEffect(() => {
+    engineRef.current?.setTouchInput({ sprint: autoSprint });
+  }, [autoSprint]);
+
+  // Clear stuck touch inputs whenever phase leaves 'running'
+  useEffect(() => {
+    if (hud.phase !== 'running') {
+      dpadPointerIdRef.current = null;
+      setDpadDir(null);
+      setJumpActive(false);
+      setSlamActive(false);
+      engineRef.current?.setTouchInput({
+        left: false,
+        right: false,
+        jump: false,
+        slam: false,
+        sprint: autoSprint,
+      });
+    }
+  }, [hud.phase, autoSprint]);
 
   const appearanceRef = useRef(appearance);
   const settingsRef = useRef(settings);
@@ -128,22 +208,76 @@ export function RootLootOverlay({
     }, 340);
   };
 
-  const bindTouch = (key: 'left' | 'right' | 'jump' | 'slam' | 'sprint') => ({
-    onPointerDown: (e: React.PointerEvent) => {
+  // Continuous slide D-pad handler (zero dead gap between Left & Right, never drops on tiny drift!)
+  const updateDpadFromClientX = (clientX: number) => {
+    const el = dpadRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const mid = rect.left + rect.width * 0.5;
+    const dir: 'left' | 'right' = clientX < mid ? 'left' : 'right';
+    setDpadDir(dir);
+    engineRef.current?.setTouchInput({
+      left: dir === 'left',
+      right: dir === 'right',
+    });
+  };
+
+  const handleDpadDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dpadPointerIdRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    updateDpadFromClientX(e.clientX);
+  };
+
+  const handleDpadMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dpadPointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    updateDpadFromClientX(e.clientX);
+  };
+
+  const handleDpadUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dpadPointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    dpadPointerIdRef.current = null;
+    setDpadDir(null);
+    engineRef.current?.setTouchInput({ left: false, right: false });
+  };
+
+  // Reliable pointer-captured action button binder (NO onPointerLeave drop!)
+  const bindActionTouch = (
+    key: 'jump' | 'slam',
+    setActive: (v: boolean) => void,
+  ) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
+      e.stopPropagation();
       e.currentTarget.setPointerCapture?.(e.pointerId);
+      setActive(true);
       engineRef.current?.setTouchInput({ [key]: true });
     },
-    onPointerUp: (e: React.PointerEvent) => {
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
+      setActive(false);
       engineRef.current?.setTouchInput({ [key]: false });
     },
-    onPointerCancel: () => engineRef.current?.setTouchInput({ [key]: false }),
-    onPointerLeave: () => engineRef.current?.setTouchInput({ [key]: false }),
+    onPointerCancel: () => {
+      setActive(false);
+      engineRef.current?.setTouchInput({ [key]: false });
+    },
   });
 
+  const levelMeta = ROOT_LOOT_LEVEL_META[hud.levelIndex - 1] ?? ROOT_LOOT_LEVEL_META[0];
+  const nextLevelMeta =
+    hud.levelIndex < TOTAL_ROOT_LOOT_LEVELS
+      ? ROOT_LOOT_LEVEL_META[hud.levelIndex]
+      : null;
+  const levelRec = hud.bestRecord.levelRecords?.[hud.levelIndex];
+  const worldStages = ROOT_LOOT_LEVEL_META.filter((m) => m.worldNum === pickerWorld);
+  const totalClearedCount = Object.values(hud.bestRecord.levelRecords ?? {}).filter(
+    (r) => r.cleared,
+  ).length;
   const cloverCount = hud.clovers.filter(Boolean).length;
-  const persistentClovers = Math.min(3, hud.bestRecord.collectedCloverIds.length);
 
   return (
     <div className="fixed inset-0 z-50 h-screen w-screen overflow-hidden select-none touch-none bg-[#18291d]">
@@ -164,15 +298,27 @@ export function RootLootOverlay({
           <div className="pointer-events-none fixed inset-0 bg-[#fff5b8]/35 transition-opacity duration-500" />
         )}
 
-        {/* Top Minimal HUD */}
-        <div className="pointer-events-none absolute top-0 left-0 right-0 flex items-start justify-between gap-2 p-3 sm:p-4">
+        {/* Top Minimal HUD (ultra-compact on short landscape phones so playfield stays spacious!) */}
+        <div
+          className={`pointer-events-none absolute top-0 left-0 right-0 flex items-start justify-between gap-1.5 ${
+            isShortLandscape ? 'px-2.5 pt-1.5' : 'p-3 sm:p-4'
+          }`}
+          style={{
+            paddingLeft: isShortLandscape ? 'max(10px, env(safe-area-inset-left))' : undefined,
+            paddingRight: isShortLandscape ? 'max(10px, env(safe-area-inset-right))' : undefined,
+          }}
+        >
           {/* Left: Hearts, Radish/Zoomie, Carrots, 3 Golden Clovers */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 px-3 py-1.5 shadow-md backdrop-blur-sm">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className={`flex items-center gap-1 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
+                isShortLandscape ? 'px-2 py-1' : 'px-3 py-1.5'
+              }`}
+            >
               {Array.from({ length: hud.maxHearts }).map((_, i) => (
                 <Heart
                   key={i}
-                  className={`h-4.5 w-4.5 transition-transform ${
+                  className={`${isShortLandscape ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5'} transition-transform ${
                     i < hud.hearts
                       ? 'fill-[#ef4c68] text-[#b82842] scale-100'
                       : 'fill-[#d9d0be] text-[#b5aa94] scale-90'
@@ -180,29 +326,37 @@ export function RootLootOverlay({
                 />
               ))}
               {hud.hasRadish && (
-                <span className="ml-1.5 rounded-lg bg-[#e83e7c]/15 px-1.5 py-0.5 font-display text-[11px] font-bold text-[#c2235c]">
+                <span className="ml-1 font-display text-[10px] font-extrabold text-[#c2235c]">
                   RADISH
                 </span>
               )}
               {hud.zoomieTimeLeft > 0 && (
-                <span className="ml-1.5 flex items-center gap-0.5 rounded-lg bg-[#ffd23f] px-1.5 py-0.5 font-display text-[11px] font-extrabold text-[#472d00]">
+                <span className="ml-1 flex items-center gap-0.5 rounded-md bg-[#ffd23f] px-1.5 py-0.5 font-display text-[10px] font-extrabold tabular-nums text-[#472d00]">
                   <Zap className="h-3 w-3" />
                   {hud.zoomieTimeLeft.toFixed(1)}s
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-2 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 px-3 py-1.5 shadow-md backdrop-blur-sm">
-              <span className="flex items-center gap-1 font-display text-sm font-extrabold text-[#c95610]">
-                <Carrot className="h-4 w-4 text-[#ff7a22]" />
+            <div
+              className={`flex items-center gap-2 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
+                isShortLandscape ? 'px-2 py-1' : 'px-3 py-1.5'
+              }`}
+            >
+              <span
+                className={`flex items-center gap-1 font-display font-extrabold tabular-nums text-[#c95610] ${
+                  isShortLandscape ? 'text-xs' : 'text-sm'
+                }`}
+              >
+                <Carrot className={isShortLandscape ? 'h-3.5 w-3.5 text-[#ff7a22]' : 'h-4 w-4 text-[#ff7a22]'} />
                 {hud.carrots}
               </span>
-              <span className="h-4 w-px bg-[#d6ccb6]" />
-              <div className="flex items-center gap-1" title="Golden Clovers">
+              <span className="h-3.5 w-px bg-[#d6ccb6]" />
+              <div className="flex items-center gap-0.5" title="Golden Clovers">
                 {hud.clovers.map((got, idx) => (
                   <Clover
                     key={idx}
-                    className={`h-4 w-4 transition-transform ${
+                    className={`${isShortLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} transition-transform ${
                       got
                         ? 'fill-[#ffd23f] text-[#b87908] scale-110'
                         : 'fill-[#e0d8c7] text-[#b2a896]'
@@ -213,30 +367,42 @@ export function RootLootOverlay({
             </div>
 
             {hud.room === 'cellar' && (
-              <div className="rounded-xl bg-[#2c1a0e]/90 px-2.5 py-1 font-display text-xs font-bold tracking-wide text-[#ffd96b] shadow-md">
+              <div className="rounded-xl bg-[#2c1a0e]/90 px-2 py-1 font-display text-[11px] font-bold tracking-wide text-[#ffd96b] shadow-md">
                 ROOT CELLAR
               </div>
             )}
           </div>
 
-          {/* Right: Score, Combo, Timer, Audio & Pause */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2.5 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 px-3 py-1.5 shadow-md backdrop-blur-sm">
+          {/* Right: World/Level, Score, Combo, Timer, Audio & Pause */}
+          <div className="flex items-center gap-1.5">
+            <div
+              className={`flex items-center gap-2 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
+                isShortLandscape ? 'px-2.5 py-1' : 'px-3 py-1.5'
+              }`}
+            >
               <div className="text-right leading-none">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#5b7562]">
+                <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#5b7562]">
                   {hud.stageCode}
                 </div>
-                <div className="font-display text-sm font-extrabold text-[#1d3526]">
+                <div
+                  className={`font-display font-extrabold tabular-nums text-[#1d3526] ${
+                    isShortLandscape ? 'text-xs' : 'text-sm'
+                  }`}
+                >
                   {hud.score.toLocaleString()}
                 </div>
               </div>
               {hud.comboChain >= 2 && (
-                <span className="rounded-lg bg-[#22a055] px-1.5 py-0.5 font-display text-xs font-extrabold text-white">
+                <span className="rounded-lg bg-[#22a055] px-1.5 py-0.5 font-display text-[11px] font-extrabold text-white">
                   x{hud.comboChain}
                 </span>
               )}
-              <span className="h-5 w-px bg-[#d6ccb6]" />
-              <span className="flex items-center gap-1 font-display text-sm font-bold text-[#3f5946]">
+              <span className="h-4 w-px bg-[#d6ccb6]" />
+              <span
+                className={`flex items-center gap-1 font-display font-bold tabular-nums text-[#3f5946] ${
+                  isShortLandscape ? 'text-xs' : 'text-sm'
+                }`}
+              >
                 <Clock className="h-3.5 w-3.5" />
                 {formatTime(hud.elapsedSec)}
               </span>
@@ -244,72 +410,116 @@ export function RootLootOverlay({
 
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
+                e.currentTarget.blur();
                 if (onToggleMute) onToggleMute();
                 else engineRef.current?.setMuted(!hud.muted);
               }}
-              className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md backdrop-blur-sm transition hover:bg-white active:scale-95"
+              className={`pointer-events-auto flex items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md backdrop-blur-sm transition hover:bg-white active:scale-95 ${
+                isShortLandscape ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
               aria-label="Toggle sound"
             >
-              {hud.muted ? <VolumeX className="h-4.5 w-4.5" /> : <Volume2 className="h-4.5 w-4.5" />}
+              {hud.muted ? (
+                <VolumeX className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+              ) : (
+                <Volume2 className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+              )}
             </button>
 
             <button
               type="button"
-              onClick={() => engineRef.current?.togglePause()}
-              className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md backdrop-blur-sm transition hover:bg-white active:scale-95"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                engineRef.current?.togglePause();
+              }}
+              className={`pointer-events-auto flex items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md backdrop-blur-sm transition hover:bg-white active:scale-95 ${
+                isShortLandscape ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
               aria-label="Pause"
             >
-              <Pause className="h-4.5 w-4.5" />
+              <Pause className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
             </button>
           </div>
         </div>
 
-        {/* Ready Start Banner (compact, lets world parallax shine!) */}
-        {hud.phase === 'ready' && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-8 flex flex-col items-center px-4 sm:bottom-12">
-            <div className="pointer-events-auto w-full max-w-md rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2]/95 p-5 text-center shadow-2xl backdrop-blur-md">
-              <div className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-[#22a055]">
-                {hud.stageCode}
+        {/* Ready Start Banner (compact on landscape phones + built-in 30-level selector!) */}
+        {hud.phase === 'ready' && !showLevelPicker && (
+          <div
+            className={`pointer-events-none absolute inset-x-0 flex flex-col items-center px-3 ${
+              isShortLandscape ? 'bottom-3' : 'bottom-6 sm:bottom-10'
+            }`}
+          >
+            <div
+              className={`pointer-events-auto w-full rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2]/95 text-center shadow-2xl backdrop-blur-md ${
+                isShortLandscape ? 'max-w-lg px-4 py-3' : 'max-w-md p-5'
+              }`}
+            >
+              <div className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#22a055]">
+                {hud.stageCode} &middot; LEVEL {hud.levelIndex}/{TOTAL_ROOT_LOOT_LEVELS}
               </div>
-              <h1 className="font-display text-3xl font-black tracking-tight text-[#1d3526]">
-                Root &amp; Loot
+              <h1
+                className={`font-display font-black tracking-tight text-[#1d3526] ${
+                  isShortLandscape ? 'text-xl' : 'text-3xl'
+                }`}
+              >
+                {hud.stageName}
               </h1>
-              <p className="mt-0.5 text-sm font-semibold text-[#546e5a]">
-                {hud.stageName} &bull; Grab clovers, stomp bugs &amp; reach the Sunflower!
+              <p className="mt-0.5 text-xs font-semibold text-[#546e5a]">
+                {levelMeta.subtitle} &middot; Best{' '}
+                {(levelRec?.bestScore ?? hud.bestRecord.bestScore).toLocaleString()} &middot;{' '}
+                {levelRec?.bestClovers ?? 0}/3 Clovers
               </p>
 
-              <div className="mt-3 flex items-center justify-center gap-3 text-xs font-bold text-[#4a6350]">
-                <span className="flex items-center gap-1 rounded-xl bg-[#eef4e8] px-2.5 py-1">
-                  <Trophy className="h-3.5 w-3.5 text-[#d88f12]" />
-                  Best {hud.bestRecord.bestScore.toLocaleString()}
-                </span>
-                <span className="flex items-center gap-1 rounded-xl bg-[#eef4e8] px-2.5 py-1">
-                  <Clover className="h-3.5 w-3.5 fill-[#ffd23f] text-[#b87908]" />
-                  {persistentClovers}/3 Found
-                </span>
-              </div>
+              {!isShortLandscape && (
+                <div className="mt-2.5 hidden items-center justify-center gap-2 text-[11px] font-semibold text-[#5f7865] sm:flex">
+                  <span>A/D or Arrows Move</span>
+                  <span>&middot;</span>
+                  <span>Space / W Jump</span>
+                  <span>&middot;</span>
+                  <span>Shift Run</span>
+                  <span>&middot;</span>
+                  <span>S / &darr; Slam &amp; Burrow</span>
+                </div>
+              )}
 
-              <div className="mt-3 hidden flex-wrap items-center justify-center gap-1.5 text-[11px] font-semibold text-[#5f7865] sm:flex">
-                <span className="rounded-lg bg-[#e7e2d3] px-2 py-0.5">A/D Move</span>
-                <span className="rounded-lg bg-[#e7e2d3] px-2 py-0.5">Space Jump</span>
-                <span className="rounded-lg bg-[#e7e2d3] px-2 py-0.5">Shift Run</span>
-                <span className="rounded-lg bg-[#e7e2d3] px-2 py-0.5">S/↓ Slam &amp; Burrow</span>
-              </div>
-
-              <div className="mt-4 flex items-center justify-center gap-2.5">
+              <div className={`${isShortLandscape ? 'mt-2.5' : 'mt-4'} flex flex-wrap items-center justify-center gap-2`}>
                 <button
                   type="button"
-                  onClick={() => engineRef.current?.startRun()}
-                  className="flex items-center gap-2 rounded-2xl bg-[#22a055] px-7 py-3 font-display text-base font-extrabold text-white shadow-lg shadow-[#22a055]/30 transition hover:bg-[#1b8a47] active:scale-95"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    engineRef.current?.startRun();
+                  }}
+                  className={`flex items-center gap-2 rounded-2xl bg-[#22a055] font-display font-extrabold text-white shadow-lg shadow-[#22a055]/30 transition hover:bg-[#1b8a47] active:scale-95 ${
+                    isShortLandscape ? 'px-5 py-2 text-sm' : 'px-7 py-3 text-base'
+                  }`}
                 >
-                  <Play className="h-4.5 w-4.5 fill-current" />
-                  Play!
+                  <Play className="h-4 w-4 fill-current" />
+                  Play {hud.stageCode}
                 </button>
                 <button
                   type="button"
-                  onClick={handleExit}
-                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#c8bfaa] bg-white px-4 py-3 font-display text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setPickerWorld(hud.worldNum);
+                    setShowLevelPicker(true);
+                  }}
+                  className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] font-display font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95 ${
+                    isShortLandscape ? 'px-3.5 py-2 text-xs' : 'px-4 py-3 text-sm'
+                  }`}
+                >
+                  <Layers className="h-4 w-4" />
+                  Levels ({totalClearedCount}/{TOTAL_ROOT_LOOT_LEVELS})
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleExit();
+                  }}
+                  className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#c8bfaa] bg-white font-display font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95 ${
+                    isShortLandscape ? 'px-3.5 py-2 text-xs' : 'px-4 py-3 text-sm'
+                  }`}
                 >
                   <LogOut className="h-4 w-4" />
                   Return
@@ -319,35 +529,180 @@ export function RootLootOverlay({
           </div>
         )}
 
-        {/* Pause Overlay */}
-        {hud.phase === 'paused' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/55 p-4 backdrop-blur-sm">
-            <div className="w-full max-w-xs rounded-3xl border-2 border-[#2a5c38]/25 bg-[#fdfaf2] p-6 text-center shadow-2xl">
-              <h2 className="font-display text-2xl font-black text-[#1d3526]">Paused</h2>
-              <p className="mt-1 text-xs font-semibold text-[#5b7562]">
-                {hud.stageCode} &bull; {hud.stageName}
-              </p>
-              <div className="mt-5 flex flex-col gap-2.5">
+        {/* 30-Level Mario World Picker Modal (Worlds 1-6, 5 distinct stages each!) */}
+        {showLevelPicker && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#122015]/65 p-3 backdrop-blur-sm">
+            <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#e5decb] px-4 py-3">
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#22a055]">
+                    Root &amp; Loot World Map &middot; {totalClearedCount}/{TOTAL_ROOT_LOOT_LEVELS} Cleared
+                  </div>
+                  <h2 className="font-display text-lg font-black text-[#1d3526]">
+                    World {pickerWorld}: {WORLD_THEME_META[pickerWorld - 1]?.title}
+                  </h2>
+                </div>
                 <button
                   type="button"
-                  onClick={() => engineRef.current?.togglePause()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 py-3 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setShowLevelPicker(false);
+                  }}
+                  className="rounded-xl border border-[#d6ccb6] bg-white px-3 py-1.5 font-display text-xs font-bold text-[#3f5946] hover:bg-[#f4f0e4]"
+                >
+                  Close
+                </button>
+              </div>
+
+              {/* World 1..6 Tabs */}
+              <div className="flex gap-1.5 overflow-x-auto border-b border-[#ece6d6] bg-[#f6f2e7] px-3 py-2">
+                {WORLD_THEME_META.map((w) => {
+                  const firstLevelInWorld = (w.worldNum - 1) * 5 + 1;
+                  const unlocked = firstLevelInWorld <= hud.bestRecord.highestUnlockedLevel;
+                  const active = pickerWorld === w.worldNum;
+                  return (
+                    <button
+                      key={w.worldNum}
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        setPickerWorld(w.worldNum);
+                      }}
+                      className={`shrink-0 rounded-xl px-3 py-1.5 font-display text-xs font-extrabold transition ${
+                        active
+                          ? 'bg-[#22a055] text-white shadow-sm'
+                          : unlocked
+                            ? 'bg-white text-[#294432] hover:bg-[#e8f5ec]'
+                            : 'bg-[#ebe5d6] text-[#8d8573]'
+                      }`}
+                    >
+                      W{w.worldNum} {!unlocked && '🔒'}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 5 Stages in Selected World */}
+              <div className="grid grid-cols-1 gap-2 overflow-y-auto p-3 sm:grid-cols-2">
+                {worldStages.map((stage) => {
+                  const unlocked = stage.index <= hud.bestRecord.highestUnlockedLevel;
+                  const rec = hud.bestRecord.levelRecords?.[stage.index];
+                  const isCurrent = stage.index === hud.levelIndex;
+                  return (
+                    <button
+                      key={stage.index}
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        setShowLevelPicker(false);
+                        engineRef.current?.selectLevel(stage.index, true);
+                      }}
+                      className={`flex items-center justify-between rounded-2xl border-2 px-3.5 py-2.5 text-left transition ${
+                        !unlocked
+                          ? 'cursor-not-allowed border-[#e4ddcc] bg-[#f2ede0]/70 opacity-60'
+                          : isCurrent
+                            ? 'border-[#22a055] bg-[#e9f8ee] shadow-sm'
+                            : 'border-[#ded6c3] bg-white hover:border-[#22a055]/60 hover:bg-[#f6fcf8]'
+                      }`}
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-display text-xs font-black text-[#22a055]">
+                            {stage.code}
+                          </span>
+                          {rec?.cleared && (
+                            <Check className="h-3.5 w-3.5 text-[#1b8a47]" />
+                          )}
+                        </div>
+                        <div className="truncate font-display text-sm font-extrabold text-[#1d3526]">
+                          {stage.name}
+                        </div>
+                        <div className="truncate text-[11px] font-medium text-[#647a69]">
+                          {stage.subtitle}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {unlocked ? (
+                          <>
+                            <div className="flex items-center gap-0.5">
+                              {[0, 1, 2].map((ci) => (
+                                <Clover
+                                  key={ci}
+                                  className={`h-3.5 w-3.5 ${
+                                    ci < (rec?.bestClovers ?? 0)
+                                      ? 'fill-[#ffd23f] text-[#b87908]'
+                                      : 'fill-[#e0d8c7] text-[#b5aa94]'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-[10px] font-bold tabular-nums text-[#5b7562]">
+                              {rec?.bestScore ? rec.bestScore.toLocaleString() : 'Play'}
+                            </span>
+                          </>
+                        ) : (
+                          <Lock className="h-4 w-4 text-[#8d8573]" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Pause Overlay */}
+        {hud.phase === 'paused' && !showLevelPicker && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/55 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-xs rounded-3xl border-2 border-[#2a5c38]/25 bg-[#fdfaf2] p-5 text-center shadow-2xl">
+              <h2 className="font-display text-2xl font-black text-[#1d3526]">Paused</h2>
+              <p className="mt-0.5 text-xs font-semibold text-[#5b7562]">
+                {hud.stageCode} &middot; {hud.stageName}
+              </p>
+              <div className="mt-4 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    engineRef.current?.togglePause();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 py-2.5 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Resume
                 </button>
                 <button
                   type="button"
-                  onClick={() => engineRef.current?.restart()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-white px-4 py-2.5 font-display text-sm font-bold text-[#1d3526] transition hover:bg-[#f5f0e3] active:scale-95"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    engineRef.current?.restart();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-white px-4 py-2 font-display text-sm font-bold text-[#1d3526] transition hover:bg-[#f5f0e3] active:scale-95"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Restart Stage
                 </button>
                 <button
                   type="button"
-                  onClick={handleExit}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-[#f4efe2] px-4 py-2.5 font-display text-sm font-bold text-[#524334] transition hover:bg-[#ebe4d2] active:scale-95"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setPickerWorld(hud.worldNum);
+                    setShowLevelPicker(true);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] px-4 py-2 font-display text-sm font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95"
+                >
+                  <Layers className="h-4 w-4" />
+                  Choose Level ({hud.levelIndex}/{TOTAL_ROOT_LOOT_LEVELS})
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleExit();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-[#f4efe2] px-4 py-2 font-display text-sm font-bold text-[#524334] transition hover:bg-[#ebe4d2] active:scale-95"
                 >
                   <LogOut className="h-4 w-4" />
                   Return to Burrow Arch
@@ -357,36 +712,44 @@ export function RootLootOverlay({
           </div>
         )}
 
-        {/* Stage Clear Summary Card */}
-        {hud.phase === 'cleared' && hud.summary && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/45 p-4 backdrop-blur-[2px]">
-            <div className="w-full max-w-md rounded-3xl border-2 border-[#d89c22]/50 bg-[#fdfaf2]/97 p-5 text-center shadow-2xl">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#ffd23f]/30 px-3 py-1 font-display text-xs font-extrabold uppercase tracking-wider text-[#996005]">
-                <Sparkles className="h-3.5 w-3.5" />
-                Stage Clear!
+        {/* Stage Clear Summary Card (fits cleanly on both desktop & horizontal mobile!) */}
+        {hud.phase === 'cleared' && hud.summary && !showLevelPicker && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/45 p-3 backdrop-blur-[2px]">
+            <div
+              className={`max-h-[94vh] w-full overflow-y-auto rounded-3xl border-2 border-[#d89c22]/50 bg-[#fdfaf2]/97 text-center shadow-2xl ${
+                isShortLandscape ? 'max-w-xl p-3.5' : 'max-w-md p-5'
+              }`}
+            >
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#996005]">
+                <Sparkles className="mr-1 inline h-3.5 w-3.5" />
+                {hud.stageCode} Clear!
+                {hud.summary.isNewBestScore && (
+                  <span className="ml-2 text-[#22a055]">&middot; New Best!</span>
+                )}
               </div>
-              <h2 className="mt-1 font-display text-3xl font-black text-[#1d3526]">
+              <h2
+                className={`mt-0.5 font-display font-black text-[#1d3526] ${
+                  isShortLandscape ? 'text-xl' : 'text-3xl'
+                }`}
+              >
                 {hud.summary.heightLabel}
               </h2>
-              {hud.summary.isNewBestScore && (
-                <div className="mt-1 text-xs font-extrabold text-[#22a055]">
-                  NEW PERSONAL BEST!
-                </div>
-              )}
 
               {/* Golden Clovers trio */}
-              <div className="mt-3 flex items-center justify-center gap-3">
+              <div className={`${isShortLandscape ? 'mt-2' : 'mt-3'} flex items-center justify-center gap-2.5`}>
                 {[0, 1, 2].map((i) => (
                   <div
                     key={i}
-                    className={`flex h-11 w-11 items-center justify-center rounded-2xl border-2 ${
+                    className={`flex items-center justify-center rounded-2xl border-2 ${
+                      isShortLandscape ? 'h-9 w-9' : 'h-11 w-11'
+                    } ${
                       hud.clovers[i]
                         ? 'border-[#d89c22] bg-[#fff3bd]'
                         : 'border-[#d8d0bd] bg-[#f1ecde]'
                     }`}
                   >
                     <Clover
-                      className={`h-6 w-6 ${
+                      className={`${isShortLandscape ? 'h-5 w-5' : 'h-6 w-6'} ${
                         hud.clovers[i]
                           ? 'fill-[#ffd23f] text-[#b37406]'
                           : 'fill-[#d9d1c0] text-[#ada38e]'
@@ -396,144 +759,218 @@ export function RootLootOverlay({
                 ))}
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-2 text-left text-xs">
-                <div className="rounded-xl bg-[#f1ece0] px-3 py-2">
-                  <div className="font-bold text-[#617565]">Course Score</div>
-                  <div className="font-display text-base font-extrabold text-[#1d3526]">
-                    {hud.summary.courseScore.toLocaleString()}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-[#f1ece0] px-3 py-2">
-                  <div className="font-bold text-[#617565]">Total Score</div>
-                  <div className="font-display text-base font-extrabold text-[#d88f12]">
+              <div
+                className={`${isShortLandscape ? 'mt-2.5 grid-cols-3' : 'mt-4 grid-cols-2'} grid gap-1.5 text-left text-xs`}
+              >
+                <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
+                  <div className="text-[10px] font-bold text-[#617565]">Total Score</div>
+                  <div className="font-display text-sm font-extrabold tabular-nums text-[#d88f12]">
                     {hud.summary.totalScore.toLocaleString()}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#f1ece0] px-3 py-2">
-                  <div className="font-bold text-[#617565]">Time Bonus</div>
-                  <div className="font-display text-sm font-extrabold text-[#1d3526]">
+                <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
+                  <div className="text-[10px] font-bold text-[#617565]">Time Bonus</div>
+                  <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
                     +{hud.summary.timeBonus} ({formatTime(hud.summary.elapsedSec)})
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#f1ece0] px-3 py-2">
-                  <div className="font-bold text-[#617565]">Sunflower Bonus</div>
-                  <div className="font-display text-sm font-extrabold text-[#1d3526]">
+                <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
+                  <div className="text-[10px] font-bold text-[#617565]">Sunflower</div>
+                  <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
                     +{hud.summary.heightBonus}
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#f1ece0] px-3 py-2">
-                  <div className="font-bold text-[#617565]">Best Stomp Chain</div>
-                  <div className="font-display text-sm font-extrabold text-[#1d3526]">
-                    x{hud.summary.bestStompChain}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-[#f1ece0] px-3 py-2">
-                  <div className="font-bold text-[#617565]">Secret Vault</div>
-                  <div className="font-display text-sm font-extrabold text-[#1d3526]">
-                    {hud.summary.secretVaultFound ? 'Found!' : 'Not yet'}
-                  </div>
-                </div>
+                {!isShortLandscape && (
+                  <>
+                    <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
+                      <div className="text-[10px] font-bold text-[#617565]">Course Score</div>
+                      <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
+                        {hud.summary.courseScore.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
+                      <div className="text-[10px] font-bold text-[#617565]">Best Stomp</div>
+                      <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
+                        x{hud.summary.bestStompChain}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
+                      <div className="text-[10px] font-bold text-[#617565]">Secret Vault</div>
+                      <div className="font-display text-sm font-extrabold text-[#1d3526]">
+                        {hud.summary.secretVaultFound ? 'Found!' : 'Not yet'}
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               {hud.reward && (
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs font-extrabold">
-                  <span className="rounded-xl bg-[#e7f7ed] px-2.5 py-1 text-[#1c7d43]">
-                    +{hud.reward.scoreEarned} Score
-                  </span>
-                  <span className="rounded-xl bg-[#fff3cf] px-2.5 py-1 text-[#a86a07]">
-                    +{hud.reward.xpEarned} XP
-                  </span>
-                  <span className="rounded-xl bg-[#ffefe0] px-2.5 py-1 text-[#bf5613]">
-                    +{hud.reward.carrotsEarned} Carrots
-                  </span>
-                  {hud.reward.goldenCarrotsEarned > 0 && (
-                    <span className="rounded-xl bg-[#ffe79c] px-2.5 py-1 text-[#8f5b00]">
-                      +{hud.reward.goldenCarrotsEarned} Golden
-                    </span>
-                  )}
+                <div className="mt-2.5 text-xs font-extrabold text-[#2b5e3b]">
+                  +{hud.reward.scoreEarned} Score &middot; +{hud.reward.xpEarned} XP &middot; +
+                  {hud.reward.carrotsEarned} Carrots
+                  {hud.reward.goldenCarrotsEarned > 0
+                    ? ` · +${hud.reward.goldenCarrotsEarned} Golden`
+                    : ''}
                 </div>
               )}
 
-              <div className="mt-4 flex items-center justify-center gap-2.5">
+              <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+                {nextLevelMeta && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      engineRef.current?.nextLevel();
+                    }}
+                    className="flex items-center gap-1.5 rounded-2xl bg-[#22a055] px-5 py-2.5 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
+                  >
+                    Next: {nextLevelMeta.code}
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => engineRef.current?.restart()}
-                  className="flex items-center gap-2 rounded-2xl bg-[#22a055] px-5 py-2.5 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    engineRef.current?.restart();
+                  }}
+                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] px-4 py-2.5 font-display text-sm font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95"
                 >
                   <RotateCcw className="h-4 w-4" />
-                  Play Again
+                  Replay
                 </button>
                 <button
                   type="button"
-                  onClick={handleExit}
-                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#cfc6b0] bg-white px-4 py-2.5 font-display text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setPickerWorld(hud.worldNum);
+                    setShowLevelPicker(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#cfc6b0] bg-white px-3.5 py-2.5 font-display text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
+                >
+                  <Layers className="h-4 w-4" />
+                  Levels
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleExit();
+                  }}
+                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#cfc6b0] bg-white px-3.5 py-2.5 font-display text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
                 >
                   <LogOut className="h-4 w-4" />
-                  Return to Burrow
+                  Exit
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Responsive Touch Controls */}
-        {(isTouchMode || typeof window !== 'undefined' && window.innerWidth <= 900) &&
-          hud.phase === 'running' && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-4 flex items-end justify-between px-4">
-              {/* Left / Right D-pad */}
-              <div className="pointer-events-auto flex items-center gap-2.5">
-                <button
-                  type="button"
-                  {...bindTouch('left')}
-                  aria-label="Move left"
-                  className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/60 bg-[#1d3526]/65 text-white shadow-lg backdrop-blur-sm active:scale-90 active:bg-[#22a055]/85"
-                >
-                  <ArrowLeft className="h-7 w-7" />
-                </button>
-                <button
-                  type="button"
-                  {...bindTouch('right')}
-                  aria-label="Move right"
-                  className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/60 bg-[#1d3526]/65 text-white shadow-lg backdrop-blur-sm active:scale-90 active:bg-[#22a055]/85"
-                >
-                  <ArrowRight className="h-7 w-7" />
-                </button>
+        {/* Ergonomic Rethought Mobile Touch Controls */}
+        {showTouchControls && (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between"
+            style={{
+              paddingLeft: 'max(14px, env(safe-area-inset-left))',
+              paddingRight: 'max(14px, env(safe-area-inset-right))',
+              paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+            }}
+          >
+            {/* Left Thumb: Unified Continuous Slide Rocker D-Pad (no gap between Left & Right!) */}
+            <div
+              ref={dpadRef}
+              onPointerDown={handleDpadDown}
+              onPointerMove={handleDpadMove}
+              onPointerUp={handleDpadUp}
+              onPointerCancel={handleDpadUp}
+              role="group"
+              aria-label="Slide left or right to move"
+              className="pointer-events-auto grid h-17 w-44 grid-cols-2 overflow-hidden rounded-[26px] border-2 border-white/65 bg-[#15291c]/65 shadow-xl backdrop-blur-md touch-none"
+            >
+              <div
+                className={`flex items-center justify-center border-r border-white/25 transition-colors ${
+                  dpadDir === 'left' ? 'bg-[#22a055]/90 text-white' : 'text-white/90'
+                }`}
+              >
+                <ArrowLeft className="h-8 w-8 stroke-[2.6]" />
               </div>
-
-              {/* Action buttons: Slam/Burrow, Sprint, Jump */}
-              <div className="pointer-events-auto flex items-center gap-2.5">
-                <button
-                  type="button"
-                  {...bindTouch('slam')}
-                  aria-label="Slam or Enter Burrow"
-                  className="flex h-13 w-13 items-center justify-center rounded-2xl border-2 border-white/60 bg-[#6e4626]/75 text-white shadow-lg backdrop-blur-sm active:scale-90"
-                >
-                  <ArrowDown className="h-6 w-6" />
-                </button>
-                <button
-                  type="button"
-                  {...bindTouch('sprint')}
-                  aria-label="Sprint"
-                  className="flex h-13 w-13 items-center justify-center rounded-2xl border-2 border-white/60 bg-[#d88f12]/80 text-white shadow-lg backdrop-blur-sm active:scale-90"
-                >
-                  <Zap className="h-6 w-6" />
-                </button>
-                <button
-                  type="button"
-                  {...bindTouch('jump')}
-                  aria-label="Jump"
-                  className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-white/80 bg-[#22a055]/90 text-white shadow-xl backdrop-blur-sm active:scale-90"
-                >
-                  <ArrowUp className="h-8 w-8" />
-                </button>
+              <div
+                className={`flex items-center justify-center transition-colors ${
+                  dpadDir === 'right' ? 'bg-[#22a055]/90 text-white' : 'text-white/90'
+                }`}
+              >
+                <ArrowRight className="h-8 w-8 stroke-[2.6]" />
               </div>
             </div>
-          )}
+
+            {/* Right Thumb: Ergonomic NES-Style Arc (Toggle RUN + Contextual SLAM/BURROW + Giant JUMP) */}
+            <div className="pointer-events-auto flex items-end gap-2.5">
+              {/* Stacked secondary pair: RUN toggle + SLAM/BURROW */}
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setAutoSprint((prev) => !prev);
+                  }}
+                  aria-label="Toggle Run Speed"
+                  className={`flex h-12 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition active:scale-95 ${
+                    autoSprint
+                      ? 'border-[#fff2a6] bg-[#e5940c]/95 shadow-[#e5940c]/40'
+                      : 'border-white/55 bg-[#2a2319]/65'
+                  }`}
+                >
+                  <Zap className="h-4.5 w-4.5" />
+                  <span className="font-display text-[9px] font-black leading-none tracking-wide">
+                    {autoSprint ? 'RUN ON' : 'RUN'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  {...bindActionTouch('slam', setSlamActive)}
+                  aria-label="Slam or Enter Burrow"
+                  className={`flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition ${
+                    hud.nearBurrow
+                      ? 'border-[#ffe47a] bg-[#d98a16]/95 scale-105'
+                      : slamActive
+                        ? 'scale-92 border-white bg-[#8f5b2e]/95'
+                        : 'border-white/60 bg-[#5c3c21]/75'
+                  }`}
+                >
+                  <ArrowDown className="h-5.5 w-5.5 stroke-[2.6]" />
+                  <span className="font-display text-[9px] font-black leading-none tracking-wide">
+                    {hud.nearBurrow ? 'ENTER' : 'SLAM'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Primary Giant JUMP Anchor Button */}
+              <button
+                type="button"
+                {...bindActionTouch('jump', setJumpActive)}
+                aria-label="Jump"
+                className={`flex h-21 w-21 flex-col items-center justify-center rounded-full border-3 border-white/85 text-white shadow-2xl backdrop-blur-md transition ${
+                  jumpActive
+                    ? 'scale-92 bg-[#168542]'
+                    : 'bg-[#22a055]/92 shadow-[#22a055]/40'
+                }`}
+              >
+                <ArrowUp className="h-9 w-9 stroke-[2.8]" />
+                <span className="font-display text-[10px] font-black leading-none tracking-wider">
+                  JUMP
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Quiet control hint for desktop during play */}
-        {!isTouchMode && hud.phase === 'running' && cloverCount < 3 && (
+        {!showTouchControls && hud.phase === 'running' && cloverCount < 3 && (
           <div className="pointer-events-none absolute bottom-2.5 left-1/2 hidden -translate-x-1/2 rounded-full bg-[#1a2e20]/50 px-3.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-sm sm:block">
-            A/D Move &bull; Space Jump &bull; Shift Sprint &bull; S/↓ Thumper Slam &amp; Burrow
+            A/D or Arrows Move &middot; Space / W Jump &middot; Shift Sprint &middot; S / &darr; Slam &amp; Burrow
           </div>
         )}
       </div>

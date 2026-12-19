@@ -15,6 +15,7 @@ import {
   GardenSeedId,
   RiverRaceGhostSample,
   SaveData,
+  ThemedCarId,
   getLevelInfo,
   getMinXpForLevel,
 } from './types';
@@ -106,7 +107,47 @@ export function normalizeGardenState(
   };
 }
 
-const VALID_BOATS = new Set<BoatTypeId>(['leaf', 'walnut', 'lilypad', 'canoe', 'carrot_speedboat']);
+const VALID_BOATS = new Set<BoatTypeId>([
+  'leaf',
+  'walnut',
+  'lilypad',
+  'canoe',
+  'carrot_speedboat',
+  'carrot_cruiser',
+]);
+const VALID_CAR_IDS: ThemedCarId[] = [
+  'carrot_roadster',
+  'acorn_buggy',
+  'strawberry_coupe',
+  'toadstool_van',
+  'clover_kart',
+  'pumpkin_cruiser',
+];
+
+export function createDefaultCarUpgrades(): Record<ThemedCarId, number> {
+  return {
+    carrot_roadster: 1,
+    acorn_buggy: 1,
+    strawberry_coupe: 1,
+    toadstool_van: 1,
+    clover_kart: 1,
+    pumpkin_cruiser: 1,
+  };
+}
+
+export function normalizeCarUpgrades(
+  raw: Partial<Record<string, number>> | null | undefined,
+): Record<ThemedCarId, number> {
+  const out = createDefaultCarUpgrades();
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of VALID_CAR_IDS) {
+    const val = raw[id];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      out[id] = Math.max(1, Math.min(5, Math.round(val)));
+    }
+  }
+  return out;
+}
 const VALID_PAINTS = new Set<BoatPaintId>([
   'natural',
   'sunset',
@@ -139,7 +180,7 @@ const VALID_DECORS = new Set<BoatDecorId>([
 
 export function createDefaultBoatingState(): BoatingSaveState {
   return {
-    unlockedBoats: ['leaf'],
+    unlockedBoats: ['leaf', 'carrot_cruiser'],
     favoriteBoat: 'leaf',
     paintColor: 'natural',
     flagStyle: 'none',
@@ -165,6 +206,7 @@ export function normalizeBoatingState(
   const unlockedBoats = Array.from(
     new Set<BoatTypeId>([
       'leaf',
+      'carrot_cruiser',
       ...(Array.isArray(raw.unlockedBoats)
         ? raw.unlockedBoats.filter((b): b is BoatTypeId => VALID_BOATS.has(b as BoatTypeId))
         : []),
@@ -549,6 +591,7 @@ export function createDefaultSave(
     trailPoints: [{ x: 0, z: 5.2 }],
     activeOrder: createOrderForIndex(0),
     bestTrialTimes: {},
+    carUpgrades: createDefaultCarUpgrades(),
     trackedGoalId: null,
     appearance: {
       furColor: 'cream',
@@ -680,7 +723,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
       if (raw.projectLevels && typeof raw.projectLevels === 'object') {
         for (const [k, v] of Object.entries(raw.projectLevels)) {
           if (typeof v === 'number' && Number.isFinite(v)) {
-            levels[k] = Math.max(1, Math.min(5, Math.round(v)));
+            levels[k] = Math.max(1, Math.min(20, Math.round(v)));
           }
         }
       }
@@ -722,6 +765,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
       : defaults.trailPoints,
     activeOrder: raw.activeOrder ?? createOrderForIndex(raw.ordersCompleted ?? 0),
     bestTrialTimes: raw.bestTrialTimes && typeof raw.bestTrialTimes === 'object' ? raw.bestTrialTimes : {},
+    carUpgrades: normalizeCarUpgrades(raw.carUpgrades),
     trackedGoalId: raw.trackedGoalId ?? null,
   };
 }

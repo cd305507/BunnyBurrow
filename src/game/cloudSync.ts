@@ -24,7 +24,7 @@ import {
   getLevelInfo,
   getMinXpForLevel,
 } from './types';
-import { createDefaultSave, normalizeSaveData } from './storage';
+import { createDefaultSave, normalizeCarUpgrades, normalizeSaveData } from './storage';
 
 export const MAX_CLOUD_SLOTS = 5;
 export const LEADERBOARD_LIMIT = 25;
@@ -170,6 +170,7 @@ function computeProgressRank(save: SaveData): {
   const babies = save.rescuedBabies?.length ?? 0;
   const level = getLevelInfo(save.xp || 0, babies).level;
   const projectSum = Object.values(save.projectLevels ?? {}).reduce((acc, v) => acc + (v || 0), 0);
+  const carUpgradeSum = Object.values(save.carUpgrades ?? {}).reduce((acc, v) => acc + Math.max(0, (v || 1) - 1), 0);
   const fishSpeciesCount = Object.keys(save.fishing?.records ?? {}).length;
   const unlockWeight =
     babies * 10 +
@@ -177,6 +178,7 @@ function computeProgressRank(save: SaveData): {
     (save.discoveredLandmarks?.length ?? 0) * 3 +
     (save.builtProjects?.length ?? 0) * 6 +
     projectSum * 4 +
+    carUpgradeSum * 4 +
     fishSpeciesCount * 5 +
     (save.openedLandChests?.length ?? 0) * 3 +
     (save.unlockedCostumes?.length ?? 0) * 2;
@@ -247,8 +249,19 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     const a = primary.projectLevels?.[key] ?? (primary.builtProjects.includes(key as SaveData['builtProjects'][number]) ? 1 : 0);
     const b = secondary.projectLevels?.[key] ?? (secondary.builtProjects.includes(key as SaveData['builtProjects'][number]) ? 1 : 0);
     const best = Math.max(a, b);
-    if (best > 0) mergedProjectLevels[key] = Math.min(5, best);
+    if (best > 0) mergedProjectLevels[key] = Math.min(20, best);
   }
+
+  const carA = normalizeCarUpgrades(local.carUpgrades);
+  const carB = normalizeCarUpgrades(cloud.carUpgrades);
+  const mergedCarUpgrades = normalizeCarUpgrades({
+    carrot_roadster: Math.max(carA.carrot_roadster, carB.carrot_roadster),
+    acorn_buggy: Math.max(carA.acorn_buggy, carB.acorn_buggy),
+    strawberry_coupe: Math.max(carA.strawberry_coupe, carB.strawberry_coupe),
+    toadstool_van: Math.max(carA.toadstool_van, carB.toadstool_van),
+    clover_kart: Math.max(carA.clover_kart, carB.clover_kart),
+    pumpkin_cruiser: Math.max(carA.pumpkin_cruiser, carB.pumpkin_cruiser),
+  });
 
   const mergedBestTrialTimes: Record<string, number> = { ...(primary.bestTrialTimes ?? {}) };
   for (const [k, v] of Object.entries(secondary.bestTrialTimes ?? {})) {
@@ -314,6 +327,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     bouncedMushrooms: unionStringLists(primary.bouncedMushrooms, secondary.bouncedMushrooms, 100),
     exploredCells: unionStringLists(primary.exploredCells, secondary.exploredCells, 1500),
     bestTrialTimes: mergedBestTrialTimes,
+    carUpgrades: mergedCarUpgrades,
     brigadeUpgrades: {
       volley: Math.max(local.brigadeUpgrades?.volley ?? 0, cloud.brigadeUpgrades?.volley ?? 0),
       power: Math.max(local.brigadeUpgrades?.power ?? 0, cloud.brigadeUpgrades?.power ?? 0),
@@ -484,7 +498,7 @@ function sanitizeProjectLevels(levels: SaveData['projectLevels']): Record<string
   for (const [k, v] of Object.entries(levels)) {
     if (count >= 20) break;
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-      out[k.slice(0, 48)] = Math.min(10, Math.round(v));
+      out[k.slice(0, 48)] = Math.min(20, Math.round(v));
       count++;
     }
   }
@@ -670,6 +684,7 @@ function buildEmbeddedSavePayload(
     })),
     activeOrder: sanitizeActiveOrder(save.activeOrder),
     bestTrialTimes: sanitizeBestTrialTimes(save.bestTrialTimes),
+    carUpgrades: normalizeCarUpgrades(save.carUpgrades),
     trackedGoalId: clampString(save.trackedGoalId ?? '', '', 64),
     lastSavedAt,
   };

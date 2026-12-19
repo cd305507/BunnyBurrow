@@ -485,7 +485,15 @@ export interface TrackedGoalInfo {
   readyToComplete: boolean;
 }
 
-export type BoatTypeId = 'leaf' | 'walnut' | 'lilypad' | 'canoe' | 'carrot_speedboat';
+export type BoatTypeId = 'leaf' | 'walnut' | 'lilypad' | 'canoe' | 'carrot_speedboat' | 'carrot_cruiser';
+
+export type ThemedCarId =
+  | 'carrot_roadster'
+  | 'acorn_buggy'
+  | 'strawberry_coupe'
+  | 'toadstool_van'
+  | 'clover_kart'
+  | 'pumpkin_cruiser';
 export type BoatPaintId =
   | 'natural'
   | 'sunset'
@@ -688,6 +696,7 @@ export interface SaveData {
   trailPoints: TrailPoint[];
   activeOrder: CountrysideOrder | null;
   bestTrialTimes: Record<string, number>;
+  carUpgrades: Record<ThemedCarId, number>;
   trackedGoalId: string | null;
   appearance: BunnyAppearance;
   settings: GameSettings;
@@ -814,7 +823,10 @@ export interface NearbyInteractable {
     | 'farm_sheep_game'
     | 'tractor_drive'
     | 'horse_ride'
+    | 'car_drive'
     | 'mount_exit'
+    | 'mechanic_shop'
+    | 'mushroom_course'
     | 'minigames_hub';
   label: string;
   actionShort: string;
@@ -823,11 +835,13 @@ export interface NearbyInteractable {
 }
 
 export interface ActiveMountHudState {
-  kind: 'tractor' | 'horse';
+  kind: 'tractor' | 'horse' | 'car';
   mountId: string;
   name: string;
   speedKmh: number;
   actionLabel: string;
+  upgradeLevel?: number;
+  boostCharge?: number;
 }
 
 export interface HudSnapshot {
@@ -889,6 +903,7 @@ export interface HudSnapshot {
   trailPoints: TrailPoint[];
   activeOrder: CountrysideOrder | null;
   bestTrialTimes: Record<string, number>;
+  carUpgrades: Record<ThemedCarId, number>;
   activeTrial: ActiveTrialState | null;
   activeFarmMiniGame: ActiveFarmMiniGameHud | null;
   farmHutCount: number;

@@ -430,10 +430,11 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
     visualGroup.scale.setScalar(1.06);
     root.add(visualGroup);
 
+    const isCarrotBoat = type === 'carrot_speedboat' || type === 'carrot_cruiser';
     const hullMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: type === 'carrot_speedboat' ? 0xf56c16 : 0x43b859,
-        roughness: type === 'carrot_speedboat' ? 0.52 : 0.48,
+        color: type === 'carrot_cruiser' ? 0xff7f24 : type === 'carrot_speedboat' ? 0xf56c16 : 0x43b859,
+        roughness: isCarrotBoat ? 0.44 : 0.48,
         side: THREE.DoubleSide,
       }),
     );
@@ -835,18 +836,85 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       motorShaft.position.set(0, 0.28, -2.06);
 
       propeller = new THREE.Group();
-      propeller.position.set(0, 0.06, -2.18);
-      const propHub = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.09, 8, 6)), brassMat);
+      propeller.position.set(0, type === 'carrot_cruiser' ? 0.52 : 0.06, -2.26);
+      const propHub = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(type === 'carrot_cruiser' ? 0.14 : 0.09, 8, 6)),
+        brassMat,
+      );
       propeller.add(propHub);
-      for (let b = 0; b < 3; b++) {
-        const bl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.38, 0.045)), brassMat);
-        bl.rotation.z = (b / 3) * Math.PI * 2;
-        propeller.add(bl);
+      if (type === 'carrot_cruiser') {
+        // Hilarious oversized spinning 5-leaf carrot-frond pinwheel propeller!
+        for (let b = 0; b < 5; b++) {
+          const leafBlade = new THREE.Mesh(
+            trackGeo(new THREE.ConeGeometry(0.16, 0.72, 6)),
+            b % 2 === 0 ? carrotLeafBrightMat : carrotLeafDarkMat,
+          );
+          const ang = (b / 5) * Math.PI * 2;
+          leafBlade.position.set(Math.sin(ang) * 0.36, Math.cos(ang) * 0.36, 0);
+          leafBlade.rotation.z = -ang;
+          propeller.add(leafBlade);
+        }
+      } else {
+        for (let b = 0; b < 3; b++) {
+          const bl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.38, 0.045)), brassMat);
+          bl.rotation.z = (b / 3) * Math.PI * 2;
+          propeller.add(bl);
+        }
       }
       boostFlame = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.28, 1.15, 8)), boostFlameMat);
       boostFlame.rotation.x = -Math.PI / 2;
       boostFlame.position.set(0, 0.16, -2.68);
       boostFlame.visible = false;
+
+      // Extra funny & adorable styling for the Googly Carrot Cruiser: giant pilot goggles, googly eyes, buck-tooth grin, rosy cheeks & floppy bunny-ear hood ornament!
+      if (type === 'carrot_cruiser') {
+        const whiteEyeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 }));
+        const pupilMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.15 }));
+        const blushMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.5 }));
+        const goggleStrapMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x5c361a, roughness: 0.78 }));
+
+        // Googly cartoon eyes + brass aviator goggle rims perched on the carrot bow!
+        const goggleStrap = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.56, 0.055, 6, 16)), goggleStrapMat);
+        goggleStrap.position.set(0, 0.78, 1.02);
+        goggleStrap.scale.set(1.06, 0.82, 1);
+        visualGroup.add(goggleStrap);
+
+        [-0.28, 0.28].forEach((ex, idx) => {
+          const rim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.21, 0.048, 8, 16)), brassMat);
+          rim.position.set(ex, 1.06, 1.12);
+          rim.rotation.y = ex * 0.42;
+          const eyeball = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 12, 10)), whiteEyeMat);
+          eyeball.position.set(ex, 1.06, 1.13);
+          const pupil = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.095, 10, 8)), pupilMat);
+          // Slightly cross-eyed goofy look!
+          pupil.position.set(ex + (idx === 0 ? 0.035 : -0.025), 1.08 + (idx === 0 ? 0.02 : -0.02), 1.28);
+          const gleam = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.035, 6, 6)), whiteEyeMat);
+          gleam.position.set(ex + 0.04, 1.13, 1.35);
+          const cheek = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 8, 6)), blushMat);
+          cheek.scale.set(1.2, 0.72, 0.6);
+          cheek.position.set(ex * 1.65, 0.76, 1.35);
+          visualGroup.add(rim, eyeball, pupil, gleam, cheek);
+        });
+
+        // Goofy happy buck-tooth bunny smile right on the tapered carrot nose!
+        const mouthBg = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 10, 8)), pupilMat);
+        mouthBg.scale.set(1.45, 0.65, 0.55);
+        mouthBg.position.set(0, 0.74, 1.68);
+        [-0.06, 0.06].forEach((tx) => {
+          const tooth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.095, 0.14, 0.07)), whiteEyeMat);
+          tooth.position.set(tx, 0.72, 1.76);
+          visualGroup.add(tooth);
+        });
+        visualGroup.add(mouthBg);
+
+        // Cute golden-brass bunny-ear hood ornament up front!
+        [-0.12, 0.12].forEach((ox) => {
+          const earOrn = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.048, 0.34, 4, 8)), brassMat);
+          earOrn.position.set(ox, 1.16, 1.68);
+          earOrn.rotation.set(-0.28, 0, ox > 0 ? -0.25 : 0.25);
+          visualGroup.add(earOrn);
+        });
+      }
 
       visualGroup.add(
         hullMesh,
@@ -1456,9 +1524,10 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         b.boostCharge = Math.min(1, b.boostCharge + dt * 0.34);
       }
 
-      // Silky-smooth, rock-steady agile steering (effortless carving, zero twitchiness!)
-      const targetYawVel = input.turn * spec.turnRate * (b.isAirborne ? 0.55 : 1.05);
-      b.yawVel = THREE.MathUtils.damp(b.yawVel, targetYawVel, 16, dt);
+      // Silky-smooth, rock-steady agile steering (Googly Carrot Cruiser glides like silk on rails!)
+      const isUltraSmoothCarrot = b.type === 'carrot_cruiser';
+      const targetYawVel = input.turn * spec.turnRate * (b.isAirborne ? 0.6 : isUltraSmoothCarrot ? 1.12 : 1.05);
+      b.yawVel = THREE.MathUtils.damp(b.yawVel, targetYawVel, isUltraSmoothCarrot ? 22 : 16, dt);
       b.yaw += b.yawVel * dt;
 
       const fwdX = Math.sin(b.yaw);
@@ -1468,7 +1537,7 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
 
       // Drive thrust + crisp keel grip (tracks cleanly where you steer without fishtailing!)
       const topSpeed = isBoosting ? spec.boostSpeed : spec.maxSpeed;
-      const forwardAccel = input.forward >= 0 ? spec.acceleration * 1.18 : spec.acceleration * 0.95;
+      const forwardAccel = input.forward >= 0 ? spec.acceleration * 1.18 : spec.acceleration * 1.05;
       const thrust = input.forward * forwardAccel;
       const boostBonus = isBoosting ? spec.acceleration * 1.12 : 0;
 
@@ -1477,17 +1546,20 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         const vSide = b.vx * rightX + b.vz * rightZ;
         const newVFwd = vFwd + (thrust + boostBonus) * dt;
         // Strong lateral keel grip eliminates sloppy drifting and wobbly steering
-        const dampedVSide = vSide * Math.exp(-dt * 14.0);
+        const keelGrip = isUltraSmoothCarrot ? 24.0 : 14.0;
+        const dampedVSide = vSide * Math.exp(-dt * keelGrip);
 
         b.vx = fwdX * newVFwd + rightX * dampedVSide;
         b.vz = fwdZ * newVFwd + rightZ * dampedVSide;
 
         // Subtle friendly current that never fights the player's steering
-        const currentPush = rq.currentSpeed * (rq.inRapids ? 0.18 : 0.1);
+        const currentScale = isUltraSmoothCarrot ? 0.45 : 1.0;
+        const currentPush = rq.currentSpeed * (rq.inRapids ? 0.18 : 0.1) * currentScale;
         b.vx += rq.tx * currentPush * dt * 1.2;
         b.vz += rq.tz * currentPush * dt * 1.2;
 
-        const drag = Math.exp(-dt * (Math.abs(input.forward) < 0.05 && !isBoosting ? 3.2 : 1.35));
+        const dragRate = Math.abs(input.forward) < 0.05 && !isBoosting ? (isUltraSmoothCarrot ? 4.4 : 3.2) : 1.35;
+        const drag = Math.exp(-dt * dragRate);
         b.vx *= drag;
         b.vz *= drag;
 
@@ -1635,8 +1707,9 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         applySoftGlideDeflect(outX, outZ, -outZ, outX, dPond - pondIslMinR, 1.6);
       }
 
-      // 3) Unified smooth shoreline glide across ALL connected waterways (1.6m soft cushion!)
-      if (!b.isAirborne && bestWaterClearance < 1.6) {
+      // 3) Unified smooth shoreline glide across ALL connected waterways (wider cushion on Googly Carrot Cruiser!)
+      const shoreCushion = b.type === 'carrot_cruiser' ? 2.35 : 1.6;
+      if (!b.isAirborne && bestWaterClearance < shoreCushion) {
         let inX = 0;
         let inZ = 0;
         let tangentX = nextQ.tx;
@@ -1673,7 +1746,7 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
           inZ = -nextQ.nz * side;
         }
 
-        applySoftGlideDeflect(inX, inZ, tangentX, tangentZ, bestWaterClearance, 1.6);
+        applySoftGlideDeflect(inX, inZ, tangentX, tangentZ, bestWaterClearance, shoreCushion);
       }
 
       if (bumpedBank && b.bankBumpCooldown <= 0) {

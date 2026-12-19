@@ -12,6 +12,7 @@ import { HopRunOverlay } from './components/HopRunOverlay';
 import { RootLootOverlay } from './components/RootLootOverlay';
 import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
+import { MechanicShopModal } from './components/MechanicShopModal';
 import { MerchantCartModal } from './components/MerchantCartModal';
 import { LaunchableMiniGameId, MiniGamesHubModal } from './components/MiniGamesHubModal';
 import { MiniMap } from './components/MiniMap';
@@ -23,6 +24,7 @@ import { TackleShopModal } from './components/TackleShopModal';
 import { ToastFeed } from './components/ToastFeed';
 import { TopHud } from './components/TopHud';
 import { TouchControls } from './components/TouchControls';
+import { UpgradeMapPopupModal } from './components/UpgradeMapPopupModal';
 import { VillageProjectsModal } from './components/VillageProjectsModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import { useViewportLayout } from './hooks/useViewportLayout';
@@ -72,6 +74,7 @@ import {
   HudToast,
   LeaderboardEntry,
   SaveData,
+  ThemedCarId,
   VillageProjectId,
   WorldEventKind,
   getLevelInfo,
@@ -95,7 +98,9 @@ type ActiveModal =
   | 'garden'
   | 'seed_shop'
   | 'tackle_shop'
-  | 'minigames_hub';
+  | 'mechanic_shop'
+  | 'minigames_hub'
+  | 'upgrade_map';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -110,6 +115,10 @@ export default function App() {
     loadSeasonalDecorPreference(),
   );
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
+  const [upgradedProjectPopup, setUpgradedProjectPopup] = useState<{
+    projectId: VillageProjectId;
+    level: number;
+  } | null>(null);
   const [selectedGardenPatchId, setSelectedGardenPatchId] = useState<number | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [doorFading, setDoorFading] = useState(false);
@@ -220,6 +229,7 @@ export default function App() {
     trailPoints: initialSaveRef.current.trailPoints,
     activeOrder: initialSaveRef.current.activeOrder,
     bestTrialTimes: initialSaveRef.current.bestTrialTimes,
+    carUpgrades: initialSaveRef.current.carUpgrades,
     activeTrial: null,
     activeFarmMiniGame: null,
     activeHideAndSeek: null,
@@ -1090,6 +1100,14 @@ export default function App() {
     return engineRef.current?.spawnFavoriteBoatNearby() ?? false;
   }, []);
 
+  const handleUpgradeCar = useCallback((carId: ThemedCarId) => {
+    return engineRef.current?.upgradeCar(carId) ?? { ok: false, reason: 'Garage is still opening.' };
+  }, []);
+
+  const handleSummonCar = useCallback((carId: ThemedCarId) => {
+    engineRef.current?.summonCarToGarage(carId);
+  }, []);
+
   const handleStartRiverRace = useCallback(() => {
     return engineRef.current?.startRiverRace() ?? false;
   }, []);
@@ -1155,11 +1173,33 @@ export default function App() {
   }, []);
 
   const handleBuildProject = useCallback((projectId: VillageProjectId) => {
-    return engineRef.current?.buildVillageProject(projectId) ?? false;
+    const ok = engineRef.current?.buildVillageProject(projectId) ?? false;
+    if (ok) {
+      setUpgradedProjectPopup({ projectId, level: 1 });
+      setActiveModal('upgrade_map');
+    }
+    return ok;
   }, []);
 
-  const handleUpgradeProject = useCallback((projectId: VillageProjectId) => {
-    return engineRef.current?.upgradeVillageProject(projectId) ?? false;
+  const handleUpgradeProject = useCallback(
+    (projectId: VillageProjectId) => {
+      const prevLevel = Math.max(1, hud.projectLevels?.[projectId] ?? 1);
+      const ok = engineRef.current?.upgradeVillageProject(projectId) ?? false;
+      if (ok) {
+        setUpgradedProjectPopup({ projectId, level: prevLevel + 1 });
+        setActiveModal('upgrade_map');
+      }
+      return ok;
+    },
+    [hud.projectLevels],
+  );
+
+  const handlePortalFlyToProject = useCallback((projectId: VillageProjectId) => {
+    setActiveModal('none');
+    setUpgradedProjectPopup(null);
+    window.setTimeout(() => {
+      engineRef.current?.portalFlyToProject(projectId);
+    }, 60);
   }, []);
 
   const handleStartHideAndSeek = useCallback(() => {
@@ -1537,6 +1577,20 @@ export default function App() {
         />
       )}
 
+      {activeModal === 'upgrade_map' && upgradedProjectPopup && (
+        <UpgradeMapPopupModal
+          hud={hud}
+          projectId={upgradedProjectPopup.projectId}
+          level={upgradedProjectPopup.level}
+          onPortalFly={handlePortalFlyToProject}
+          onBackToBuilder={() => setActiveModal('projects')}
+          onClose={() => {
+            setActiveModal('none');
+            setUpgradedProjectPopup(null);
+          }}
+        />
+      )}
+
       {activeModal === 'merchant' && (
         <MerchantCartModal
           hud={hud}
@@ -1562,6 +1616,15 @@ export default function App() {
           onBuyFishingBait={handleBuyFishingBait}
           onSelectFishingBait={handleSelectFishingBait}
           onOpenFishJournal={handleOpenFishJournal}
+          onClose={() => setActiveModal('none')}
+        />
+      )}
+
+      {activeModal === 'mechanic_shop' && (
+        <MechanicShopModal
+          hud={hud}
+          onUpgradeCar={handleUpgradeCar}
+          onSummonCar={handleSummonCar}
           onClose={() => setActiveModal('none')}
         />
       )}

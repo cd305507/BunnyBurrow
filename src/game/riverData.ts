@@ -591,7 +591,7 @@ function makeBridgeFromPoint(
   z: number,
   style: RiverBridgeDef['style'],
   extraSpan = 3.6,
-  halfWidth = 2.35,
+  halfWidth = 3.15,
 ): RiverBridgeDef {
   const q = getRiverQuery(x, z);
   // Deck runs across normal (nx, nz), so local +X = (nx, nz) => yaw = atan2(-nz, nx)
@@ -609,7 +609,7 @@ function makeBridgeFromPoint(
   };
 }
 
-// 6 walkable bridges spanning the Bramble River (high enough for boats to zoom underneath!)
+// 6 wide walkable & drivable bridges spanning the Bramble River (high enough for boats to zoom underneath, wide enough for cute themed cars!)
 export const RIVER_BRIDGES: RiverBridgeDef[] = [
   // Classic Stone Village Bridge at z = -4
   {
@@ -619,7 +619,7 @@ export const RIVER_BRIDGES: RiverBridgeDef[] = [
     z: -4.0,
     yaw: 0,
     span: 9.2,
-    halfWidth: 2.5,
+    halfWidth: 3.45,
     deckHeightAboveWater: 2.75,
     style: 'stone',
   },
@@ -631,18 +631,18 @@ export const RIVER_BRIDGES: RiverBridgeDef[] = [
     z: -46.0,
     yaw: -0.18,
     span: 9.0,
-    halfWidth: 2.4,
+    halfWidth: 3.35,
     deckHeightAboveWater: 2.75,
     style: 'blossom',
   },
   // Mossy Fallen-Log Bridge in Whispering Woods
-  makeBridgeFromPoint('woods_log_bridge', 'Mossy Fallen-Log Bridge', -72, -56, 'fallen_log', 3.8, 2.2),
+  makeBridgeFromPoint('woods_log_bridge', 'Mossy Fallen-Log Bridge', -72, -56, 'fallen_log', 3.8, 3.15),
   // Buttercup Meadow Footbridge
-  makeBridgeFromPoint('meadow_footbridge', 'Buttercup Meadow Bridge', 48, 48, 'timber', 3.6, 2.2),
+  makeBridgeFromPoint('meadow_footbridge', 'Buttercup Meadow Bridge', 48, 48, 'timber', 3.6, 3.2),
   // Starlight Ridge Timber Footbridge
-  makeBridgeFromPoint('ridge_footbridge', 'Starlight Ridge Bridge', -24, 90, 'timber', 3.6, 2.2),
+  makeBridgeFromPoint('ridge_footbridge', 'Starlight Ridge Bridge', -24, 90, 'timber', 3.6, 3.2),
   // Pinecrest Western Inlet Footbridge
-  makeBridgeFromPoint('pinecrest_bridge', 'Pinecrest Inlet Bridge', -122, -48, 'fallen_log', 3.6, 2.15),
+  makeBridgeFromPoint('pinecrest_bridge', 'Pinecrest Inlet Bridge', -122, -48, 'fallen_log', 3.6, 3.1),
 ];
 
 // Helper to build a dock anchored on a riverbank facing out into the channel
@@ -694,7 +694,7 @@ export const RIVER_DOCKS: RiverDockDef[] = [
   makeDockAtSample('village_home_dock', 'Cloverfield Home Dock', 'village', 30, 14, 1, 'leaf', {
     isHomeDock: true,
   }),
-  makeDockAtSample('village_market_dock', 'Riverside Market Dock', 'village', 28.5, -20, 1, 'canoe'),
+  makeDockAtSample('village_market_dock', 'Riverside Market Dock', 'village', 28.5, -20, 1, 'carrot_cruiser'),
   makeDockAtSample('orchard_dock', 'Apple Orchard Beach', 'orchard', 22, -56, -1, 'lilypad', {
     isBeach: true,
   }),
@@ -820,7 +820,7 @@ function makeShoreBoatAtSample(
 // so players can hop in along quiet shores without cluttering the riverbanks!
 export const SCATTERED_SHORE_BOATS: ScatteredBoatDef[] = [
   // East bank near Village Stone Bridge
-  makeShoreBoatAtSample('shore_village_east_meadow', 29.5, -1.5, -1, 'canoe'),
+  makeShoreBoatAtSample('shore_village_east_meadow', 29.5, -1.5, -1, 'carrot_cruiser'),
   // Blossom Orchard sunny shore
   makeShoreBoatAtSample('shore_orchard_bridge_s', 26.5, -35.0, -1, 'leaf'),
   // Buttercup Meadows south bend
@@ -1043,19 +1043,41 @@ export const BOAT_CATALOG: Record<BoatTypeId, BoatSpec> = {
     tagline: 'Turbo orange carrot hull with a buzzing rear motor! Unlocks at Lv 6 or 500 Carrots.',
     maxSpeed: 20.8,
     boostSpeed: 29.2,
-    turnRate: 3.45,
+    turnRate: 3.75,
     acceleration: 23.5,
-    rapidsStability: 0.94,
-    bounciness: 0.45,
+    rapidsStability: 0.96,
+    bounciness: 0.42,
     passengerSeats: 1,
     hasBoost: true,
     unlockCostCarrots: 500,
     unlockLevel: 6,
     accentHex: '#ff7a1f',
   },
+  carrot_cruiser: {
+    id: 'carrot_cruiser',
+    name: 'Googly Carrot Cruiser',
+    tagline: 'Ridiculously funny giant carrot boat with pilot goggles, floppy ears & buttery-smooth gliding!',
+    maxSpeed: 18.6,
+    boostSpeed: 26.4,
+    turnRate: 4.35,
+    acceleration: 22.0,
+    rapidsStability: 0.99,
+    bounciness: 0.28,
+    passengerSeats: 1,
+    hasBoost: true,
+    unlockCostCarrots: 0,
+    accentHex: '#ff8528',
+  },
 };
 
-export const BOAT_ORDER: BoatTypeId[] = ['leaf', 'walnut', 'lilypad', 'canoe', 'carrot_speedboat'];
+export const BOAT_ORDER: BoatTypeId[] = [
+  'leaf',
+  'carrot_cruiser',
+  'walnut',
+  'lilypad',
+  'canoe',
+  'carrot_speedboat',
+];
 
 export const BOAT_PAINTS: Record<BoatPaintId, BoatPaintDef> = {
   natural: {

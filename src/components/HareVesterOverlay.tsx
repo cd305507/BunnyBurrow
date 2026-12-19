@@ -3,6 +3,7 @@ import {
   Award,
   Clock,
   LogOut,
+  Megaphone,
   Pause,
   Play,
   RotateCcw,
@@ -14,8 +15,9 @@ import {
   Wheat,
   Zap,
 } from 'lucide-react';
+import { useDeviceInfo } from '../game/device';
 import { HareVesterEngine } from '../game/hareVester/engine';
-import { loadHareVesterBest } from '../game/hareVester/persistence';
+import { getRibbonPalette, loadHareVesterBest } from '../game/hareVester/persistence';
 import {
   DEFAULT_HARE_VESTER_CONFIG,
   FIELD_PATTERN_LABELS,
@@ -23,8 +25,40 @@ import {
   FieldPatternId,
   HareVesterHudSnapshot,
   HareVesterRewardPayload,
+  RibbonTier,
 } from '../game/hareVester/types';
 import { BunnyAppearance, GameSettings } from '../game/types';
+
+const RIBBON_CARD_CLASSES: Record<
+  RibbonTier,
+  { card: string; badge: string; text: string }
+> = {
+  blue: {
+    card: 'bg-[#e3f1ff] border-[#1e6fd9]',
+    badge: 'bg-[#1e6fd9]',
+    text: 'text-[#0f3d7a]',
+  },
+  gold: {
+    card: 'bg-[#fff4cf] border-[#e09a0b]',
+    badge: 'bg-[#e09a0b]',
+    text: 'text-[#754c00]',
+  },
+  silver: {
+    card: 'bg-[#f1f5f9] border-[#7c8b9e]',
+    badge: 'bg-[#7c8b9e]',
+    text: 'text-[#334155]',
+  },
+  bronze: {
+    card: 'bg-[#fbeee4] border-[#c9743a]',
+    badge: 'bg-[#c9743a]',
+    text: 'text-[#6e3712]',
+  },
+  none: {
+    card: 'bg-[#f2ece1] border-[#afa392]',
+    badge: 'bg-[#afa392]',
+    text: 'text-[#6c6255]',
+  },
+};
 
 interface HareVesterOverlayProps {
   appearance: BunnyAppearance;
@@ -33,6 +67,13 @@ interface HareVesterOverlayProps {
   onRewardEarned: (reward: HareVesterRewardPayload) => void;
   onExit: () => void;
   onToggleMute?: () => void;
+}
+
+interface FloatingStickState {
+  originX: number;
+  originY: number;
+  thumbX: number;
+  thumbY: number;
 }
 
 const INITIAL_HUD: HareVesterHudSnapshot = {
@@ -75,11 +116,38 @@ const INITIAL_HUD: HareVesterHudSnapshot = {
     beatRival: false,
   },
   ribbons: [],
+  revealedRibbons: 0,
   bestRecord: loadHareVesterBest(),
   isNewBest: false,
   reward: null,
   muted: false,
 };
+
+function useViewportMetrics() {
+  const read = () => ({
+    vw: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    vh: typeof window !== 'undefined' ? window.innerHeight : 768,
+  });
+  const [size, setSize] = useState(read);
+
+  useEffect(() => {
+    const update = () => setSize(read());
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, []);
+
+  return {
+    ...size,
+    isCompactLandscape: size.vw > size.vh && size.vh < 520,
+    isMobileWidth: size.vw < 640,
+  };
+}
 
 export function HareVesterOverlay({
   appearance,
@@ -89,13 +157,20 @@ export function HareVesterOverlay({
   onExit,
   onToggleMute,
 }: HareVesterOverlayProps) {
+  const device = useDeviceInfo();
+  const viewport = useViewportMetrics();
+  const [seenTouchPointer, setSeenTouchPointer] = useState(false);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<HareVesterEngine | null>(null);
   const rewardCallbackRef = useRef(onRewardEarned);
   rewardCallbackRef.current = onRewardEarned;
 
+  const steeringPointerIdRef = useRef<number | null>(null);
   const stickOriginRef = useRef<{ x: number; y: number } | null>(null);
-  const [stickThumb, setStickThumb] = useState({ x: 0, y: 0 });
+  const [floatingStick, setFloatingStick] = useState<FloatingStickState | null>(null);
+  const [hasSteeredThisRun, setHasSteeredThisRun] = useState(false);
+
   const [hud, setHud] = useState<HareVesterHudSnapshot>(() => ({
     ...INITIAL_HUD,
     bestRecord: loadHareVesterBest(),
@@ -103,6 +178,9 @@ export function HareVesterOverlay({
   }));
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [exiting, setExiting] = useState(false);
+
+  const showTouchLayout =
+    isTouchMode || seenTouchPointer || device.isTouchDevice || viewport.isMobileWidth || viewport.isCompactLandscape;
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setDoorsOpen(true));
@@ -129,13 +207,25 @@ export function HareVesterOverlay({
     engineRef.current?.setMuted(!settings.soundEnabled, settings.volume);
   }, [settings.soundEnabled, settings.volume]);
 
+  useEffect(() => {
+    if (hud.phase === 'countdown') {
+      setHasSteeredThisRun(false);
+    }
+    if (hud.phase !== 'running' && hud.phase !== 'countdown') {
+      steeringPointerIdRef.current = null;
+      stickOriginRef.current = null;
+      setFloatingStick(null);
+      engineRef.current?.setVirtualStick(0, 0);
+    }
+  }, [hud.phase]);
+
   const handleExit = () => {
     if (exiting) return;
     setExiting(true);
     setDoorsOpen(false);
     window.setTimeout(() => {
       onExit();
-    }, 280);
+    }, 260);
   };
 
   const handleToggleMute = () => {
@@ -150,87 +240,131 @@ export function HareVesterOverlay({
     engineRef.current?.setPattern(pattern);
   };
 
-  const handleStickDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const rect = e.currentTarget.getBoundingClientRect();
-    stickOriginRef.current = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
-    updateStick(e.clientX, e.clientY);
-  };
-
-  const handleStickMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!stickOriginRef.current) return;
-    updateStick(e.clientX, e.clientY);
-  };
-
-  const handleStickUp = () => {
-    stickOriginRef.current = null;
-    setStickThumb({ x: 0, y: 0 });
-    engineRef.current?.setVirtualStick(0, 0);
-  };
-
-  const updateStick = (cx: number, cy: number) => {
-    const o = stickOriginRef.current;
-    if (!o) return;
-    const maxR = 40;
-    const dx = cx - o.x;
-    const dy = cy - o.y;
-    const d = Math.hypot(dx, dy);
-    const clamped = Math.min(maxR, d);
+  // Play-anywhere floating thumbstick steering directly on the full-viewport canvas
+  const updateFloatingStick = (cx: number, cy: number) => {
+    const origin = stickOriginRef.current;
+    if (!origin) return;
+    const maxR = 46;
+    const dx = cx - origin.x;
+    const dy = cy - origin.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 4) {
+      setFloatingStick({ originX: origin.x, originY: origin.y, thumbX: 0, thumbY: 0 });
+      engineRef.current?.setVirtualStick(0, 0);
+      return;
+    }
+    const clamped = Math.min(maxR, dist);
     const ang = Math.atan2(dy, dx);
-    const tx = d > 1 ? Math.cos(ang) * clamped : 0;
-    const ty = d > 1 ? Math.sin(ang) * clamped : 0;
-    setStickThumb({ x: tx, y: ty });
+    const tx = Math.cos(ang) * clamped;
+    const ty = Math.sin(ang) * clamped;
+    setFloatingStick({ originX: origin.x, originY: origin.y, thumbX: tx, thumbY: ty });
     engineRef.current?.setVirtualStick(tx / maxR, ty / maxR);
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch') setSeenTouchPointer(true);
+    if (hud.phase !== 'running' && hud.phase !== 'countdown') return;
+    if (steeringPointerIdRef.current !== null) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    steeringPointerIdRef.current = e.pointerId;
+    stickOriginRef.current = { x: e.clientX, y: e.clientY };
+    setHasSteeredThisRun(true);
+    setFloatingStick({ originX: e.clientX, originY: e.clientY, thumbX: 0, thumbY: 0 });
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (steeringPointerIdRef.current !== e.pointerId) return;
+    updateFloatingStick(e.clientX, e.clientY);
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (steeringPointerIdRef.current !== e.pointerId) return;
+    steeringPointerIdRef.current = null;
+    stickOriginRef.current = null;
+    setFloatingStick(null);
+    engineRef.current?.setVirtualStick(0, 0);
   };
 
   const isFinalTen = hud.phase === 'running' && hud.timeLeftSec <= 10;
   const trailerIsFull = hud.trailerPct >= 0.995;
   const trailerIsHigh = hud.trailerPct >= 0.7;
+  const hornReady = hud.hornReadyPct >= 0.99;
+  const turboReady = hud.turboPct >= 1 && !hud.turboActive;
 
   return (
     <div
-      className="fixed inset-0 z-50 h-screen w-screen overflow-hidden bg-[#58a84f] select-none touch-none"
+      className="fixed inset-0 z-50 h-[100dvh] w-[100dvw] overflow-hidden bg-[#58a84f] select-none touch-none"
       role="application"
       aria-label="Hare-vester Corn Harvest"
     >
-      {/* Full-Viewport 60 FPS Open-Field Canvas */}
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      {/* Full-Viewport Edge-to-Edge 60 FPS Farm Canvas */}
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerUp}
+        onPointerCancel={handleCanvasPointerUp}
+        className="block h-full w-full touch-none"
+      />
 
-      {/* Minimal Top HUD (countdown, running, paused) */}
+      {/* Floating Touch-Anywhere Steering Indicator */}
+      {floatingStick && (hud.phase === 'running' || hud.phase === 'countdown') && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-10 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white/75 bg-[#fdfaf2]/25 backdrop-blur-[2px]"
+          style={{ left: floatingStick.originX, top: floatingStick.originY }}
+        >
+          <div
+            className="h-10 w-10 rounded-full border-2 border-[#17572d] bg-[#2a964f]/90 shadow-lg"
+            style={{ transform: `translate(${floatingStick.thumbX}px, ${floatingStick.thumbY}px)` }}
+          />
+        </div>
+      )}
+
+      {/* Subtle First-Touch Hint on Touch Devices */}
+      {hud.phase === 'running' && showTouchLayout && !hasSteeredThisRun && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-10 flex justify-center px-4">
+          <div className="rounded-xl border border-white/75 bg-[#193b25]/80 px-3.5 py-1.5 text-xs font-bold text-[#fff8e0] shadow-md backdrop-blur-sm">
+            Drag anywhere on the field to steer
+          </div>
+        </div>
+      )}
+
+      {/* Streamlined Top HUD (countdown, running, paused) */}
       {(hud.phase === 'countdown' || hud.phase === 'running' || hud.phase === 'paused') && (
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2.5 sm:p-3.5">
-          {/* Left: Banked Weight & Field % */}
-          <div className="flex items-center gap-2 rounded-2xl border-2 border-white/85 bg-[#fdfaf2]/92 px-3 py-1.5 shadow-lg backdrop-blur-sm">
-            <Wheat className="h-4 w-4 text-[#d88f12] sm:h-5 sm:w-5" />
-            <div className="leading-tight">
-              <div className="font-display text-sm font-extrabold text-[#193b25] sm:text-lg">
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+          {/* Left: Banked Weight & Field Progress */}
+          <div className="flex items-center gap-2 rounded-2xl border border-white/85 bg-[#fdfaf2]/92 px-3 py-1.5 shadow-md backdrop-blur-md">
+            <Wheat className="h-4 w-4 shrink-0 text-[#d88f12]" />
+            <div className="flex items-baseline gap-2 leading-none">
+              <span className="font-display text-sm font-extrabold tabular-nums text-[#193b25] sm:text-base">
                 {hud.bankedWeightLb.toLocaleString()} lb
-              </div>
-              <div className="text-[10px] font-bold uppercase tracking-wide text-[#4f725b]">
-                {Math.round(hud.cleanlinessPct)}% cleared
-              </div>
+              </span>
+              <span className="text-[11px] font-bold tabular-nums text-[#4f725b]">
+                {Math.round(hud.cleanlinessPct)}%
+              </span>
             </div>
           </div>
 
           {/* Center: Heat Timer */}
           <div
-            className={`flex items-center gap-1.5 rounded-2xl border-2 px-4 py-1.5 font-display text-lg font-extrabold shadow-lg backdrop-blur-sm transition-transform sm:text-2xl ${
+            className={`flex items-center gap-1.5 rounded-2xl border px-3.5 py-1.5 font-display text-base font-extrabold tabular-nums shadow-md backdrop-blur-md transition-colors sm:px-4 sm:text-xl ${
               isFinalTen
-                ? 'scale-105 border-[#ffcf38] bg-[#c9382e]/95 text-[#fff6cf]'
+                ? 'border-[#ffcf38] bg-[#c9382e]/95 text-[#fff6cf]'
                 : 'border-white/85 bg-[#fdfaf2]/92 text-[#193b25]'
             }`}
           >
-            <Clock className="h-4 w-4 sm:h-5 sm:w-5" />
+            <Clock className="h-4 w-4 shrink-0" />
             <span>{Math.ceil(hud.timeLeftSec)}s</span>
           </div>
 
-          {/* Right: Mute & Pause */}
+          {/* Right: Mute & Pause (44px accessible hitboxes) */}
           <div className="pointer-events-auto flex items-center gap-1.5">
             <button
               type="button"
               onClick={handleToggleMute}
               aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-white/85 bg-[#fdfaf2]/92 text-[#1d3e29] shadow-md transition hover:bg-white sm:h-10 sm:w-10"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/85 bg-[#fdfaf2]/92 text-[#1d3e29] shadow-md backdrop-blur-md transition hover:bg-white active:scale-95"
             >
               {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
@@ -238,7 +372,7 @@ export function HareVesterOverlay({
               type="button"
               onClick={() => engineRef.current?.togglePause()}
               aria-label={hud.phase === 'paused' ? 'Resume' : 'Pause'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-white/85 bg-[#fdfaf2]/92 text-[#1d3e29] shadow-md transition hover:bg-white sm:h-10 sm:w-10"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/85 bg-[#fdfaf2]/92 text-[#1d3e29] shadow-md backdrop-blur-md transition hover:bg-white active:scale-95"
             >
               {hud.phase === 'paused' ? (
                 <Play className="h-4 w-4 fill-current" />
@@ -250,125 +384,136 @@ export function HareVesterOverlay({
         </div>
       )}
 
-      {/* Active Event Badges (top-center subtle indicator when Golden Corn or Crows active) */}
+      {/* Subtle Single-Line Event Alert (Golden Corn or Crows) */}
       {hud.phase === 'running' && (hud.activeGoldenTimer > 0 || hud.crowsActive > 0) && (
-        <div className="pointer-events-none fixed inset-x-0 top-14 z-20 flex justify-center gap-2 px-3 sm:top-16">
-          {hud.activeGoldenTimer > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#f2b705] bg-[#fff8d6]/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#7d4e00] shadow-md">
-              <Sparkles className="h-3 w-3" />
-              Golden Corn {Math.ceil(hud.activeGoldenTimer)}s
-            </span>
-          )}
-          {hud.crowsActive > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[#475569] bg-[#eef2f7]/95 px-2.5 py-0.5 text-[11px] font-extrabold text-[#1e293b] shadow-md">
-              Honk to scare {hud.crowsActive} crows!
-            </span>
-          )}
+        <div
+          className={`pointer-events-none fixed inset-x-0 z-20 flex justify-center px-3 ${
+            viewport.isCompactLandscape ? 'top-[3.25rem]' : 'top-[3.75rem]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 rounded-xl border border-white/80 bg-[#193b25]/82 px-3 py-1 text-[11px] font-bold text-[#fff8e0] shadow-md backdrop-blur-sm">
+            {hud.activeGoldenTimer > 0 && (
+              <span className="inline-flex items-center gap-1 tabular-nums text-[#ffd95a]">
+                <Sparkles className="h-3 w-3 shrink-0" />
+                Golden Corn {Math.ceil(hud.activeGoldenTimer)}s
+              </span>
+            )}
+            {hud.activeGoldenTimer > 0 && hud.crowsActive > 0 && (
+              <span className="text-white/40">|</span>
+            )}
+            {hud.crowsActive > 0 && (
+              <span className="tabular-nums">
+                Honk to scare {hud.crowsActive} crow{hud.crowsActive === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Compact Bottom Corner Tractor Gauges (running) */}
+      {/* Compact Bottom HUD & Ergonomic Thumb-Zone Controls (running) */}
       {hud.phase === 'running' && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 p-2.5 sm:p-4">
-          {/* Bottom-Left: Touch Joystick OR Compact Trailer + Turbo Gauges */}
-          <div className="flex items-end gap-2.5">
-            {isTouchMode && (
-              <div
-                onPointerDown={handleStickDown}
-                onPointerMove={handleStickMove}
-                onPointerUp={handleStickUp}
-                onPointerCancel={handleStickUp}
-                className="pointer-events-auto relative flex h-24 w-24 items-center justify-center rounded-full border-2 border-white/85 bg-[#fff8e6]/45 shadow-lg"
-                style={{ touchAction: 'none' }}
-                aria-label="Steer tractor joystick"
-              >
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-2 px-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-4">
+          {/* Bottom-Left: Low-Profile Trailer & Turbo Gauges */}
+          <div className="flex flex-col gap-1.5 rounded-2xl border border-white/85 bg-[#fdfaf2]/92 px-3 py-2 shadow-md backdrop-blur-md">
+            <div className="flex items-center gap-2">
+              <span className="w-11 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
+                Trailer
+              </span>
+              <div className="h-2.5 w-20 overflow-hidden rounded-full bg-[#e4dccb] sm:w-28">
                 <div
-                  className="pointer-events-none h-11 w-11 rounded-full border-2 border-[#1d6b38] bg-[#2a964f] shadow-md"
-                  style={{ transform: `translate(${stickThumb.x}px, ${stickThumb.y}px)` }}
+                  className={`h-full rounded-full transition-[width] duration-100 ${
+                    trailerIsFull
+                      ? 'bg-gradient-to-r from-[#ff7a29] to-[#ef4444]'
+                      : trailerIsHigh
+                        ? 'bg-gradient-to-r from-[#f5c024] to-[#f97316]'
+                        : 'bg-gradient-to-r from-[#45b864] to-[#f5c024]'
+                  }`}
+                  style={{ width: `${Math.round(hud.trailerPct * 100)}%` }}
                 />
               </div>
-            )}
+              <span
+                className={`min-w-[2.2rem] text-right font-display text-xs font-extrabold tabular-nums ${
+                  hud.loadMultiplier >= 2
+                    ? 'text-[#b91c1c]'
+                    : hud.loadMultiplier >= 1.5
+                      ? 'text-[#c2410c]'
+                      : 'text-[#854d0e]'
+                }`}
+              >
+                x{hud.loadMultiplier}
+              </span>
+            </div>
 
-            <div className="flex flex-col gap-1.5 rounded-2xl border-2 border-white/85 bg-[#fdfaf2]/92 px-3 py-2 shadow-lg backdrop-blur-sm">
-              {/* Trailer Fill Gauge + Multiplier */}
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
-                  Trailer
-                </span>
-                <div className="h-3 w-24 overflow-hidden rounded-full bg-[#e6dfd0] sm:w-32">
-                  <div
-                    className={`h-full rounded-full transition-[width] duration-100 ${
-                      trailerIsFull
-                        ? 'bg-gradient-to-r from-[#ff7a29] to-[#ef4444]'
-                        : trailerIsHigh
-                          ? 'bg-gradient-to-r from-[#f5c024] to-[#f97316]'
-                          : 'bg-gradient-to-r from-[#45b864] to-[#f5c024]'
-                    }`}
-                    style={{ width: `${Math.round(hud.trailerPct * 100)}%` }}
-                  />
-                </div>
-                <span
-                  className={`rounded-lg px-1.5 py-0.5 font-display text-[11px] font-extrabold ${
-                    hud.loadMultiplier >= 2
-                      ? 'bg-[#fee2e2] text-[#991b1b]'
-                      : hud.loadMultiplier >= 1.5
-                        ? 'bg-[#ffedd5] text-[#9a3412]'
-                        : 'bg-[#fef3c7] text-[#92400e]'
-                  }`}
-                >
-                  x{hud.loadMultiplier}
-                </span>
-              </div>
-
-              {/* Turbo Overdrive Meter */}
-              <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex w-11 items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
                 <Zap
-                  className={`h-3.5 w-3.5 ${
+                  className={`h-3 w-3 shrink-0 ${
                     hud.turboActive ? 'fill-[#eab308] text-[#b45309]' : 'text-[#8c7b62]'
                   }`}
                 />
-                <div className="h-2.5 w-24 overflow-hidden rounded-full bg-[#e6dfd0] sm:w-32">
-                  <div
-                    className={`h-full rounded-full transition-[width] duration-100 ${
-                      hud.turboActive
-                        ? 'bg-gradient-to-r from-[#ffe047] to-[#f97316]'
-                        : 'bg-gradient-to-r from-[#38bdf8] to-[#facc15]'
-                    }`}
-                    style={{ width: `${Math.round(Math.min(1, hud.turboPct) * 100)}%` }}
-                  />
-                </div>
-                <span className="text-[10px] font-extrabold text-[#5a3b1c]">
-                  {hud.turboActive ? `${hud.turboTimeLeft.toFixed(1)}s` : hud.turboPct >= 1 ? 'READY' : 'TURBO'}
-                </span>
+                Turbo
+              </span>
+              <div className="h-2 w-20 overflow-hidden rounded-full bg-[#e4dccb] sm:w-28">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-100 ${
+                    hud.turboActive
+                      ? 'bg-gradient-to-r from-[#ffe047] to-[#f97316]'
+                      : 'bg-gradient-to-r from-[#38bdf8] to-[#facc15]'
+                  }`}
+                  style={{ width: `${Math.round(Math.min(1, hud.turboPct) * 100)}%` }}
+                />
               </div>
+              <span className="min-w-[2.2rem] text-right text-[10px] font-extrabold tabular-nums text-[#5a3b1c]">
+                {hud.turboActive
+                  ? `${hud.turboTimeLeft.toFixed(1)}s`
+                  : turboReady
+                    ? 'GO!'
+                    : `${Math.round(Math.min(1, hud.turboPct) * 100)}%`}
+              </span>
             </div>
           </div>
 
-          {/* Bottom-Right: Horn Button (and Turbo tap trigger when ready) */}
+          {/* Bottom-Right: Thumb-Zone Action Buttons (>= 48px touch targets) */}
           <div className="pointer-events-auto flex items-end gap-2">
-            {hud.turboPct >= 1 && !hud.turboActive && (
+            {turboReady && (
               <button
                 type="button"
-                onPointerDown={() => engineRef.current?.triggerTurbo()}
-                className="flex h-12 items-center gap-1 rounded-2xl border-2 border-[#fff2a8] bg-gradient-to-b from-[#ffcf38] to-[#e58e09] px-3.5 font-display text-xs font-extrabold text-[#4f2800] shadow-lg active:scale-95"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  engineRef.current?.triggerTurbo();
+                }}
+                className="flex min-h-[52px] items-center gap-1.5 rounded-2xl border-2 border-[#fff2a8] bg-gradient-to-b from-[#ffcf38] to-[#e58e09] px-4 font-display text-xs font-extrabold whitespace-nowrap text-[#4f2800] shadow-lg active:scale-95"
               >
                 <Zap className="h-4 w-4 fill-current" />
-                Turbo!
+                <span>Turbo</span>
               </button>
             )}
+
             <button
               type="button"
-              onPointerDown={() => engineRef.current?.triggerHorn()}
-              disabled={hud.hornReadyPct < 0.99}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                engineRef.current?.triggerHorn();
+              }}
+              disabled={!hornReady}
               aria-label="Honk tractor horn"
-              className={`flex h-14 flex-col items-center justify-center rounded-2xl border-2 px-4 font-display text-xs font-extrabold shadow-xl transition active:scale-95 sm:h-12 sm:flex-row sm:gap-1.5 ${
-                hud.hornReadyPct >= 0.99
-                  ? 'border-[#fff2b8] bg-[#e64a3b] text-white hover:bg-[#cf3c2e]'
-                  : 'border-[#d6cfc0] bg-[#ebe4d7]/90 text-[#8a7e6c]'
+              className={`relative flex min-h-[52px] min-w-[72px] items-center justify-center gap-1.5 overflow-hidden rounded-2xl border-2 px-4 font-display text-xs font-extrabold whitespace-nowrap shadow-lg transition active:scale-95 sm:min-h-[48px] ${
+                hornReady
+                  ? 'border-[#fff2b8] bg-[#e04637] text-white hover:bg-[#c8392b]'
+                  : 'border-[#d6cfc0] bg-[#ebe4d7]/92 text-[#7c705e]'
               }`}
             >
-              <Tractor className="h-4 w-4" />
-              <span>{hud.hornReadyPct >= 0.99 ? 'HONK! (Space)' : '...'}</span>
+              {!hornReady && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 bg-[#f5b49b]/45"
+                  style={{ width: `${Math.round(hud.hornReadyPct * 100)}%` }}
+                />
+              )}
+              <Megaphone className="relative h-4 w-4 shrink-0" />
+              <span className="relative">
+                {hornReady ? (showTouchLayout ? 'HONK' : 'HONK (Space)') : 'Ready...'}
+              </span>
             </button>
           </div>
         </div>
@@ -377,42 +522,68 @@ export function HareVesterOverlay({
       {/* Countdown Badge */}
       {hud.phase === 'countdown' && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
-          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-[#fff9e6]/95 font-display text-6xl font-extrabold text-[#218043] shadow-2xl sm:h-36 sm:w-36 sm:text-7xl">
+          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-[#fff9e6]/95 font-display text-6xl font-extrabold tabular-nums text-[#218043] shadow-2xl sm:h-36 sm:w-36 sm:text-7xl">
             {hud.countdownNum > 0 ? hud.countdownNum : 'GO!'}
           </div>
         </div>
       )}
 
-      {/* Ready Phase: Clean Title + Field Layout Selector over live swaying cornfield */}
+      {/* Ready Phase: Full-Bleed Cornfield + Responsive Title & Launch Card */}
       {hud.phase === 'ready' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between p-4 sm:p-6">
-          <div className="mt-1 flex flex-col items-center text-center sm:mt-3">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#f5d277] bg-[#fff8e0]/95 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#8c4f00] shadow-md">
-              <Tractor className="h-3.5 w-3.5" />
-              John Hare Tractor Derby
+        <div
+          className={`pointer-events-none fixed inset-0 z-20 flex pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
+            viewport.isCompactLandscape
+              ? 'items-center justify-between gap-4'
+              : 'flex-col items-center justify-between'
+          }`}
+        >
+          {/* Title & Benchmark */}
+          <div
+            className={`flex flex-col ${
+              viewport.isCompactLandscape
+                ? 'max-w-[44%] items-start text-left pl-2'
+                : 'mt-2 items-center text-center sm:mt-4'
+            }`}
+          >
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff8e0]/92 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#8c4f00] shadow-sm">
+              <Tractor className="h-3.5 w-3.5 shrink-0" />
+              <span>John Hare Tractor Derby</span>
             </div>
-            <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight text-white drop-shadow-[0_4px_0_rgba(24,58,28,0.75)] sm:text-5xl">
+            <h1 className="mt-1.5 font-display text-4xl font-extrabold tracking-tight text-white drop-shadow-[0_3px_0_rgba(24,58,28,0.8)] sm:text-5xl">
               Hare-vester
             </h1>
-            <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/80 bg-[#1a472a]/75 px-3.5 py-1 text-xs font-bold text-[#fef5d6] backdrop-blur-sm">
-              <span>Beat {DEFAULT_HARE_VESTER_CONFIG.rivalName}&apos;s {DEFAULT_HARE_VESTER_CONFIG.rivalBenchmarkLb.toLocaleString()} lb haul!</span>
+            <p className="mt-1.5 rounded-xl bg-[#184227]/78 px-3 py-1 text-xs font-bold text-[#fef5d6] backdrop-blur-sm">
+              Beat {DEFAULT_HARE_VESTER_CONFIG.rivalName}&apos;s{' '}
+              <span className="tabular-nums">
+                {DEFAULT_HARE_VESTER_CONFIG.rivalBenchmarkLb.toLocaleString()} lb
+              </span>{' '}
+              haul
               {hud.bestRecord.bestWeightLb > 0 && (
-                <span className="inline-flex items-center gap-1 text-[#ffd55a]">
-                  <Award className="h-3.5 w-3.5" />
+                <span className="ml-2 inline-flex items-center gap-1 tabular-nums text-[#ffd55a]">
+                  <Award className="h-3.5 w-3.5 shrink-0" />
                   Best {hud.bestRecord.bestWeightLb.toLocaleString()} lb
                 </span>
               )}
-            </div>
+            </p>
           </div>
 
-          <div className="pointer-events-auto mb-1 flex w-full max-w-lg flex-col items-center gap-3 rounded-[28px] border-2 border-white/90 bg-[#fdfaf2]/94 p-4 shadow-2xl backdrop-blur-md">
-            <div className="grid w-full grid-cols-2 gap-1.5 sm:grid-cols-4">
+          {/* Launch Dock */}
+          <div
+            className={`pointer-events-auto flex flex-col items-center gap-2.5 rounded-3xl border-2 border-white/90 bg-[#fdfaf2]/95 p-3.5 shadow-2xl backdrop-blur-md sm:gap-3 sm:p-4 ${
+              viewport.isCompactLandscape ? 'w-full max-w-[360px]' : 'w-full max-w-lg'
+            }`}
+          >
+            <div
+              className={`grid w-full gap-1.5 ${
+                viewport.isCompactLandscape ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'
+              }`}
+            >
               {FIELD_PATTERN_ORDER.map((pat) => (
                 <button
                   key={pat}
                   type="button"
                   onClick={() => handleSelectPattern(pat)}
-                  className={`rounded-xl border-2 px-2 py-1.5 text-[11px] font-extrabold leading-tight transition ${
+                  className={`min-h-[42px] rounded-xl border-2 px-2 py-1.5 text-[11px] font-extrabold leading-tight transition ${
                     hud.pattern === pat
                       ? 'border-[#22964c] bg-[#e6faed] text-[#14522b] shadow-sm'
                       : 'border-[#e0d8c7] bg-white text-[#54695a] hover:bg-[#faf5e9]'
@@ -427,24 +598,24 @@ export function HareVesterOverlay({
               <button
                 type="button"
                 onClick={handleExit}
-                className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d9d2c2] bg-white px-4 py-3 text-xs font-extrabold text-[#3c5644] shadow-sm transition hover:bg-[#f5f0e5] sm:text-sm"
+                className="flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d9d2c2] bg-white px-4 text-xs font-extrabold whitespace-nowrap text-[#3c5644] shadow-sm transition hover:bg-[#f5f0e5] sm:text-sm"
               >
-                <LogOut className="h-4 w-4" />
-                Return
+                <LogOut className="h-4 w-4 shrink-0" />
+                <span>Return</span>
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.startRun(hud.pattern)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-base font-extrabold text-white shadow-lg transition hover:brightness-105 active:scale-[0.98]"
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 font-display text-sm font-extrabold whitespace-nowrap text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] sm:text-base"
               >
-                <Play className="h-5 w-5 fill-current" />
-                Start 75s Harvest!
+                <Play className="h-5 w-5 shrink-0 fill-current" />
+                <span>Start 75s Harvest</span>
               </button>
             </div>
 
-            <p className="text-center text-[11px] font-bold text-[#526d5a]">
-              {isTouchMode
-                ? 'Drag joystick to steer · Bank at the Barn Silo for up to 2x! · Tap Honk to scare crows'
+            <p className="text-center text-[11px] font-semibold text-[#526d5a]">
+              {showTouchLayout
+                ? 'Drag anywhere to steer · Bank at the Barn Silo for up to 2x · Tap Honk for crows'
                 : 'WASD / Arrows to drive · Space / E to honk at crows · Shift for Golden Overdrive'}
             </p>
           </div>
@@ -454,102 +625,157 @@ export function HareVesterOverlay({
       {/* Pause Card */}
       {hud.phase === 'paused' && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
-          <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-[28px] border-2 border-white bg-[#fdfaf2] p-6 text-center shadow-2xl">
+          <div className="flex w-full max-w-xs flex-col items-center gap-2.5 rounded-3xl border-2 border-white bg-[#fdfaf2] p-5 text-center shadow-2xl">
             <h2 className="font-display text-2xl font-extrabold text-[#173824]">Harvest Paused</h2>
-            <p className="text-xs font-bold text-[#4f6e59]">
+            <p className="text-xs font-bold tabular-nums text-[#4f6e59]">
               {hud.bankedWeightLb.toLocaleString()} lb banked · {Math.ceil(hud.timeLeftSec)}s left
             </p>
             <button
               type="button"
               onClick={() => engineRef.current?.togglePause()}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 py-3 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1c8a48]"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1c8a48]"
             >
               <Play className="h-4 w-4 fill-current" />
-              Resume Harvest
+              <span>Resume Harvest</span>
             </button>
             <button
               type="button"
               onClick={() => engineRef.current?.restartWithFreshPattern()}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#dce3d4] bg-white px-4 py-2.5 text-sm font-extrabold text-[#244630] transition hover:bg-[#f2f7f3]"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#dce3d4] bg-white px-4 text-sm font-extrabold text-[#244630] transition hover:bg-[#f2f7f3]"
             >
               <RotateCcw className="h-4 w-4" />
-              Restart Fresh Field
+              <span>Restart Fresh Field</span>
             </button>
             <button
               type="button"
               onClick={handleExit}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#e3d7c6] bg-[#faf4e8] px-4 py-2.5 text-sm font-extrabold text-[#5c4832] transition hover:bg-[#f2e8d6]"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#e3d7c6] bg-[#faf4e8] px-4 text-sm font-extrabold text-[#5c4832] transition hover:bg-[#f2e8d6]"
             >
               <LogOut className="h-4 w-4" />
-              Return to Burrow
+              <span>Return to Burrow</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Weigh-In Ceremony Action Bar (keeps on-canvas Harvest Scale & Ribbons completely open!) */}
+      {/* Responsive Weigh-In Ceremony (Ribbons + Haul Breakdown + Actions, Zero Overlap) */}
       {hud.phase === 'weigh_in' && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center p-3 sm:p-5">
-          <div className="pointer-events-auto flex w-full max-w-2xl flex-col gap-2.5 rounded-[26px] border-2 border-[#f2c866] bg-[#fdfaf2]/95 p-3.5 shadow-2xl backdrop-blur-md sm:flex-row sm:items-center sm:justify-between sm:p-4">
-            <div className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Trophy className="h-4 w-4 text-[#d88f12]" />
-                <span className="font-display text-base font-extrabold text-[#193824]">
+        <div
+          className={`pointer-events-none fixed inset-0 z-20 flex pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
+            viewport.isCompactLandscape
+              ? 'items-center justify-end'
+              : 'flex-col items-center justify-end'
+          }`}
+        >
+          <div
+            className={`pointer-events-auto flex flex-col gap-2.5 overflow-y-auto rounded-3xl border-2 border-[#f2c866] bg-[#fdfaf2]/96 p-3.5 shadow-2xl backdrop-blur-md sm:gap-3 sm:p-4 ${
+              viewport.isCompactLandscape
+                ? 'max-h-full w-[58%] max-w-lg'
+                : 'max-h-[56dvh] w-full max-w-2xl'
+            }`}
+          >
+            {/* Header Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e8dfc9] pb-2">
+              <div className="flex items-center gap-2">
+                <Trophy className="h-4 w-4 shrink-0 text-[#d88f12]" />
+                <span className="font-display text-base font-extrabold text-[#193824] sm:text-lg">
                   {hud.stats.beatRival
                     ? `Beat ${DEFAULT_HARE_VESTER_CONFIG.rivalName}!`
                     : `Final Haul: ${hud.stats.finalWeightLb.toLocaleString()} lb`}
                 </span>
-                {hud.isNewBest && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ffe699] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#7a4800]">
-                    <Sparkles className="h-3 w-3" />
-                    New Personal Best!
-                  </span>
-                )}
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#496352]">
-                <span>Banked {hud.stats.bankedWeightLb} lb</span>
-                {hud.stats.unbankedHalfCreditLb > 0 && (
-                  <span>· Trailer ½ credit +{hud.stats.unbankedHalfCreditLb} lb</span>
-                )}
-                <span>· Ribbons +{hud.stats.ribbonBonusLb} lb</span>
-              </div>
-              {hud.reward && (
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
-                  <span className="rounded-lg bg-[#e8f8ee] px-2 py-0.5 text-[#15693a]">
-                    +{hud.reward.scoreEarned} pts
-                  </span>
-                  <span className="rounded-lg bg-[#e8f3ff] px-2 py-0.5 text-[#18528a]">
-                    +{hud.reward.xpEarned} XP
-                  </span>
-                  <span className="rounded-lg bg-[#fff2e0] px-2 py-0.5 text-[#9e4f06]">
-                    +{hud.reward.carrotsEarned} Carrots
-                  </span>
-                  {hud.reward.goldenCarrotsEarned > 0 && (
-                    <span className="rounded-lg bg-[#fff7d1] px-2 py-0.5 text-[#8f6000]">
-                      +{hud.reward.goldenCarrotsEarned} Golden
-                    </span>
-                  )}
-                </div>
+              {hud.isNewBest && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#ffe699] px-2 py-0.5 text-[11px] font-extrabold text-[#7a4800]">
+                  <Sparkles className="h-3 w-3 shrink-0" />
+                  New Best
+                </span>
               )}
             </div>
 
-            <div className="flex shrink-0 items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={handleExit}
-                className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d8d0c0] bg-white px-4 py-2.5 text-xs font-extrabold text-[#385240] shadow-sm transition hover:bg-[#f5f0e5] sm:text-sm"
+            {/* Responsive County Fair Ribbons Grid (2x2 on mobile/compact landscape, 4-col on tablet/desktop) */}
+            {hud.ribbons.length > 0 && (
+              <div
+                className={`grid gap-2 ${
+                  viewport.isCompactLandscape ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'
+                }`}
               >
-                <LogOut className="h-4 w-4" />
-                Return to Stand
-              </button>
-              <button
-                type="button"
-                onClick={() => engineRef.current?.restartWithFreshPattern()}
-                className="flex items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-5 py-2.5 font-display text-xs font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:text-sm"
-              >
-                <RotateCcw className="h-4 w-4" />
-                Harvest Again
-              </button>
+                {hud.ribbons.map((rb, idx) => {
+                  const shown = idx < hud.revealedRibbons;
+                  const tier = shown ? rb.tier : 'none';
+                  const pal = getRibbonPalette(tier);
+                  const cls = RIBBON_CARD_CLASSES[tier];
+                  return (
+                    <div
+                      key={rb.id}
+                      className={`flex flex-col items-center justify-between rounded-2xl border-2 px-2 py-2 text-center transition-all duration-200 ${cls.card} ${
+                        shown ? 'scale-100 opacity-100' : 'scale-95 opacity-50'
+                      }`}
+                    >
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-white ${cls.badge}`}
+                      >
+                        {shown ? pal.label : '...'}
+                      </span>
+                      <span className={`mt-1 text-[11px] font-extrabold leading-tight ${cls.text}`}>
+                        {rb.title}
+                      </span>
+                      <span className={`mt-0.5 font-display text-xs font-extrabold tabular-nums ${cls.text}`}>
+                        {shown ? rb.valueText : '—'}
+                      </span>
+                      {shown && rb.bonusLb > 0 && (
+                        <span className="text-[10px] font-bold tabular-nums text-[#526d5a]">
+                          +{rb.bonusLb} lb
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Weight Breakdown & Rewards */}
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold tabular-nums text-[#496352]">
+                  <span>Banked {hud.stats.bankedWeightLb.toLocaleString()} lb</span>
+                  {hud.stats.unbankedHalfCreditLb > 0 && (
+                    <span>· Trailer ½ +{hud.stats.unbankedHalfCreditLb} lb</span>
+                  )}
+                  <span>· Ribbons +{hud.stats.ribbonBonusLb} lb</span>
+                </div>
+                {hud.reward && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-extrabold tabular-nums">
+                    <span className="text-[#15693a]">+{hud.reward.scoreEarned} pts</span>
+                    <span className="text-[#18528a]">+{hud.reward.xpEarned} XP</span>
+                    <span className="text-[#9e4f06]">+{hud.reward.carrotsEarned} Carrots</span>
+                    {hud.reward.goldenCarrotsEarned > 0 && (
+                      <span className="text-[#8f6000]">
+                        +{hud.reward.goldenCarrotsEarned} Golden
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Single-Line Accessible Action Buttons */}
+              <div className="mt-1 flex shrink-0 items-center gap-2 sm:mt-0">
+                <button
+                  type="button"
+                  onClick={handleExit}
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d8d0c0] bg-white px-4 text-xs font-extrabold whitespace-nowrap text-[#385240] shadow-sm transition hover:bg-[#f5f0e5] sm:flex-initial sm:text-sm"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  <span>Return</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.restartWithFreshPattern()}
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-5 font-display text-xs font-extrabold whitespace-nowrap text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:flex-initial sm:text-sm"
+                >
+                  <RotateCcw className="h-4 w-4 shrink-0" />
+                  <span>Harvest Again</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

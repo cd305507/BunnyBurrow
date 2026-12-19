@@ -37,8 +37,8 @@ import {
 } from '../game/riverData';
 import { WATER_BODY_LABELS } from '../game/fishingData';
 import {
+  ARCADE_BOOTH_LOCATIONS,
   BABY_BUNNIES,
-  BRIGADE_POST_POS,
   HOUSE_DOORS,
   LAND_CHESTS,
   LANDMARKS,
@@ -57,6 +57,12 @@ import {
   getRegionAt,
 } from '../game/worldData';
 import { VILLAGE_PROJECTS } from '../game/villageProjects';
+import {
+  MUSHROOM_COURSE_ID,
+  MUSHROOM_COURSE_NAME,
+  MUSHROOM_COURSE_START_POS,
+} from '../game/mushroomCourse';
+import { MECHANIC_SHOP_POS, THEMED_CAR_DEFS } from '../game/themedCars';
 
 interface WorldMapModalProps {
   hud: HudSnapshot;
@@ -745,25 +751,72 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                 <circle cx={0} cy={0} r={5.2} fill="#67e883" stroke="#18251c" strokeWidth={1.3} />
               </g>
 
-              {/* Bunny Brigade Starting Post */}
-              <g
-                transform={`translate(${toX(BRIGADE_POST_POS.x)}, ${toY(BRIGADE_POST_POS.z)})`}
-                onClick={() =>
-                  selectPinSafe({
-                    key: 'brigade_post',
-                    x: BRIGADE_POST_POS.x,
-                    z: BRIGADE_POST_POS.z,
-                    title: 'Bunny Brigade Starting Post',
-                    subtitle: `Lead your herd of ${hud.brigadeStartingSquad} bunnies! Every rescued baby adds +1 to your starting squad.`,
-                  })
-                }
-                className="cursor-pointer"
-              >
-                <rect x={-5.2} y={-5.2} width={10.4} height={10.4} rx={3} fill="#7c4dff" stroke="#ffffff" strokeWidth={1.4} />
-                <text x={0} y={2.8} textAnchor="middle" fill="#ffffff" fontSize="7.5" fontWeight="900">
-                  B
-                </text>
-              </g>
+              {/* All Dual-Location Mini-Game Arcade Booths (Downtown Arcade Row + Map-Side) */}
+              {ARCADE_BOOTH_LOCATIONS.map((booth) => {
+                const bx = toX(booth.x);
+                const by = toY(booth.z);
+                const fill =
+                  booth.game === 'brigade'
+                    ? '#7c4dff'
+                    : booth.game === 'hop_run'
+                      ? '#e64980'
+                      : booth.game === 'hare_vester'
+                        ? '#e67700'
+                        : '#2b8a3e';
+                const letter =
+                  booth.game === 'brigade'
+                    ? 'B'
+                    : booth.game === 'hop_run'
+                      ? 'H'
+                      : booth.game === 'hare_vester'
+                        ? 'C'
+                        : 'R';
+                const subtitle =
+                  booth.game === 'brigade'
+                    ? `Bunny Brigade (${booth.areaHint}) · Squad: ${hud.brigadeStartingSquad}`
+                    : booth.game === 'hop_run'
+                      ? `Hop-Run Championship (${booth.areaHint})`
+                      : booth.game === 'hare_vester'
+                        ? `Hare-vester Corn Derby (${booth.areaHint})`
+                        : `Root & Loot Platformer (${booth.areaHint})`;
+                return (
+                  <g
+                    key={`map_booth_${booth.id}`}
+                    transform={`translate(${bx}, ${by})`}
+                    onClick={() =>
+                      selectPinSafe({
+                        key: booth.id,
+                        x: booth.x,
+                        z: booth.z,
+                        title: booth.label,
+                        subtitle,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <rect
+                      x={-5.2}
+                      y={-5.2}
+                      width={10.4}
+                      height={10.4}
+                      rx={3}
+                      fill={fill}
+                      stroke="#ffffff"
+                      strokeWidth={1.3}
+                    />
+                    <text
+                      x={0}
+                      y={2.8}
+                      textAnchor="middle"
+                      fill="#ffffff"
+                      fontSize="7.3"
+                      fontWeight="900"
+                    >
+                      {letter}
+                    </text>
+                  </g>
+                );
+              })}
 
               {/* 10 River Boat Docks (small boat icon markers along the river & Pinecrest Lake) */}
               {RIVER_DOCKS.map((dock) => {
@@ -853,6 +906,74 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                   T
                 </text>
               </g>
+
+              {/* Downtown Wrench & Whiskers Mechanic Shop */}
+              <g
+                transform={`translate(${toX(MECHANIC_SHOP_POS.x)}, ${toY(MECHANIC_SHOP_POS.z)})`}
+                onClick={() =>
+                  selectPinSafe({
+                    key: 'mechanic_shop',
+                    x: MECHANIC_SHOP_POS.x,
+                    z: MECHANIC_SHOP_POS.z,
+                    title: 'Wrench & Whiskers Garage',
+                    subtitle: 'Upgrade all 6 themed Bunnyburrow cars (Lv.1–5) or summon any ride to the driveway!',
+                    trackGoalId: 'mechanic_shop',
+                  })
+                }
+                className="cursor-pointer"
+              >
+                <rect x={-6.2} y={-6.2} width={12.4} height={12.4} rx={3.4} fill="#1e3a5f" stroke="#fde047" strokeWidth={1.5} />
+                <text x={0} y={3} textAnchor="middle" fill="#fde047" fontSize="7.8" fontWeight="900">
+                  G
+                </text>
+              </g>
+
+              {/* Whispering Woods Toadstool Hop Mushroom Bounce Course */}
+              <g
+                transform={`translate(${toX(MUSHROOM_COURSE_START_POS.x)}, ${toY(MUSHROOM_COURSE_START_POS.z)})`}
+                onClick={() =>
+                  selectPinSafe({
+                    key: MUSHROOM_COURSE_ID,
+                    x: MUSHROOM_COURSE_START_POS.x,
+                    z: MUSHROOM_COURSE_START_POS.z,
+                    title: MUSHROOM_COURSE_NAME,
+                    subtitle: 'Bounce across 9 giant spotted toadstools in Whispering Woods! +145 XP & +18 Carrots.',
+                    trackGoalId: 'mushroom_glade',
+                  })
+                }
+                className="cursor-pointer"
+              >
+                <circle cx={0} cy={0} r={7.2} fill="#dc2626" stroke="#ffffff" strokeWidth={1.5} />
+                <circle cx={-2.3} cy={-1.6} r={1.4} fill="#fff8e1" />
+                <circle cx={2.2} cy={-1.2} r={1.2} fill="#fff8e1" />
+                <rect x={-1.6} y={1.4} width={3.2} height={3.4} rx={1} fill="#fff8e1" />
+              </g>
+
+              {/* Scattered Themed Car Parking Locations */}
+              {THEMED_CAR_DEFS.map((car) => {
+                const cx = toX(car.spawnX);
+                const cy = toY(car.spawnZ);
+                const lv = hud.carUpgrades?.[car.id] ?? 1;
+                return (
+                  <g
+                    key={`map_car_${car.id}`}
+                    transform={`translate(${cx}, ${cy})`}
+                    onClick={() =>
+                      selectPinSafe({
+                        key: `car_${car.id}`,
+                        x: car.spawnX,
+                        z: car.spawnZ,
+                        title: `${car.name} (Lv. ${lv})`,
+                        subtitle: `${car.regionLabel} · ${car.tagline}`,
+                      })
+                    }
+                    className="cursor-pointer"
+                  >
+                    <circle cx={0} cy={0} r={5.4} fill={car.accentHex} stroke="#ffffff" strokeWidth={1.3} />
+                    <rect x={-2.6} y={-1.3} width={5.2} height={2.8} rx={1} fill="#ffffff" />
+                  </g>
+                );
+              })}
 
               {/* Highland Waterfall River Race Start */}
               <g

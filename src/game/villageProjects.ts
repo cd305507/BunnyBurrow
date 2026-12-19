@@ -3,11 +3,22 @@ import { ProceduralMaterialSet } from './materials';
 import { QuestCost, VillageProjectId } from './types';
 import { getTerrainHeight } from './worldData';
 
+import {
+  BuildingActivityKind,
+  buildLevels6To20Meshes,
+  getBaseActivityForLevel,
+  getExtraUpgradesForProject,
+} from './projectLevelsCatalog';
+
+export type { BuildingActivityKind };
+
 export interface ProjectLevelUpgrade {
   level: number;
   title: string;
   teaser: string;
   interactBonusMsg: string;
+  activityName?: string;
+  activityKind?: BuildingActivityKind;
 }
 
 export interface VillageProjectDef {
@@ -28,7 +39,21 @@ export interface VillageProjectDef {
 }
 
 export const PROJECTS_STAND_POS = { x: 15.5, z: 9.5 };
-export const MAX_PROJECT_LEVEL = 5;
+export const MAX_PROJECT_LEVEL = 20;
+
+export function getProjectActivityForLevel(
+  project: VillageProjectDef,
+  level: number,
+): { activityName: string; activityKind: BuildingActivityKind } {
+  const clamped = Math.max(1, Math.min(MAX_PROJECT_LEVEL, Math.floor(level || 1)));
+  if (clamped >= 2) {
+    const up = project.levelUpgrades.find((u) => u.level === clamped);
+    if (up?.activityName && up?.activityKind) {
+      return { activityName: up.activityName, activityKind: up.activityKind };
+    }
+  }
+  return getBaseActivityForLevel(project.id, clamped);
+}
 
 export interface ProjectPlatformSpec {
   id: VillageProjectId;
@@ -165,26 +190,39 @@ export function getBuiltProjectColliders(
 }
 
 export function getProjectUpgradeCost(project: VillageProjectDef, nextLevel: number): QuestCost {
+  const lvl = Math.max(2, Math.min(MAX_PROJECT_LEVEL, Math.floor(nextLevel)));
   const mult =
-    nextLevel === 2 ? 1.15 : nextLevel === 3 ? 1.55 : nextLevel === 4 ? 2.0 : 2.55;
+    lvl === 2
+      ? 1.15
+      : lvl === 3
+        ? 1.48
+        : lvl === 4
+          ? 1.82
+          : lvl === 5
+            ? 2.18
+            : 2.18 + (lvl - 5) * 0.34;
   const out: QuestCost = {};
   if (project.cost.carrots) out.carrots = Math.max(8, Math.round(project.cost.carrots * mult));
   if (project.cost.goldenCarrots) {
-    out.goldenCarrots = Math.max(
-      1,
-      Math.round(project.cost.goldenCarrots * (nextLevel <= 2 ? 1 : nextLevel === 3 ? 1.4 : nextLevel === 4 ? 1.8 : 2.2)),
-    );
+    const gcMult = lvl <= 2 ? 1 : lvl <= 5 ? 1 + (lvl - 2) * 0.35 : 2.05 + (lvl - 5) * 0.25;
+    out.goldenCarrots = Math.max(1, Math.round(project.cost.goldenCarrots * gcMult));
   }
   if (project.cost.berries) out.berries = Math.max(3, Math.round(project.cost.berries * mult));
   if (project.cost.mushrooms) out.mushrooms = Math.max(2, Math.round(project.cost.mushrooms * mult));
   if (project.cost.apples) out.apples = Math.max(3, Math.round(project.cost.apples * mult));
   if (project.cost.clovers) out.clovers = Math.max(2, Math.round(project.cost.clovers * mult));
-  if (nextLevel === 3) {
+  if (lvl === 3) {
     out.goldenCarrots = (out.goldenCarrots ?? 0) + 1;
-  } else if (nextLevel === 4) {
+  } else if (lvl >= 4 && lvl <= 6) {
     out.goldenCarrots = (out.goldenCarrots ?? 0) + 2;
-  } else if (nextLevel >= 5) {
+  } else if (lvl >= 7 && lvl <= 10) {
     out.goldenCarrots = (out.goldenCarrots ?? 0) + 3;
+  } else if (lvl >= 11 && lvl <= 14) {
+    out.goldenCarrots = (out.goldenCarrots ?? 0) + 4;
+  } else if (lvl >= 15 && lvl <= 18) {
+    out.goldenCarrots = (out.goldenCarrots ?? 0) + 5;
+  } else if (lvl >= 19) {
+    out.goldenCarrots = (out.goldenCarrots ?? 0) + 6;
   }
   return out;
 }
@@ -237,8 +275,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A striped berry-and-cream awning with cozy café tables, carrot pies & fairy lights.',
     perkLabel: '+25% Order Board XP & Score (+12% per upgrade)',
     locationName: "South-East of Hazel's Bakery",
-    x: 13.5,
-    z: -36.5,
+    x: 14.0,
+    z: -35.5,
     cost: { carrots: 26, berries: 10, mushrooms: 4 },
     xpReward: 150,
     scoreReward: 420,
@@ -442,8 +480,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A scalloped cream-and-buttercup wooden music gazebo with brass chimes & festival pennants.',
     perkLabel: 'Ring the Bandstand for a cheerful Meadow Sprint Boost!',
     locationName: 'Buttercup Meadows Lawn',
-    x: 62,
-    z: 52,
+    x: 60.0,
+    z: 26.0,
     cost: { carrots: 28, apples: 6, clovers: 4 },
     xpReward: 175,
     scoreReward: 480,
@@ -483,8 +521,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'An inviting cedar lookout pavilion with hanging windchimes on the far western riverbank.',
     perkLabel: 'Cheers up your travels on the far side of Bramble River (+XP & Boost)',
     locationName: 'Far West Riverbank',
-    x: -108,
-    z: 18,
+    x: -104.0,
+    z: 18.0,
     cost: { carrots: 26, berries: 8, mushrooms: 6 },
     xpReward: 190,
     scoreReward: 520,
@@ -601,6 +639,19 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     ],
   },
 ];
+
+// Enrich Lv.2–5 with activity metadata and append handcrafted Lv.6–20 tiers for all 10 buildings!
+for (const proj of VILLAGE_PROJECTS) {
+  for (const up of proj.levelUpgrades) {
+    const baseAct = getBaseActivityForLevel(proj.id, up.level);
+    if (!up.activityName) up.activityName = baseAct.activityName;
+    if (!up.activityKind) up.activityKind = baseAct.activityKind;
+  }
+  const extra = getExtraUpgradesForProject(proj.id);
+  for (const e of extra) {
+    proj.levelUpgrades.push(e);
+  }
+}
 
 export interface VillageProjectsSystem {
   outdoorGroup: THREE.Group;
@@ -1143,11 +1194,17 @@ export function createVillageProjectsSystem(
     outdoorGroup.add(workshop);
   }
 
-  // --- 1. BABY BUNNY PLAYGROUND (-18.0, -36.0) ---
+  const getProjectPos = (id: VillageProjectId): { x: number; z: number } => {
+    const found = VILLAGE_PROJECTS.find((vp) => vp.id === id);
+    return found ? { x: found.x, z: found.z } : { x: 0, z: 0 };
+  };
+
+  // --- 1. BABY BUNNY PLAYGROUND ---
   {
+    const pos = getProjectPos('bunny_playground');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-18.0, -36.0);
-    g.position.set(-18.0, gy, -36.0);
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     // Soft clover-mint ground pad
     const pad = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.4, 4.6, 0.1, 20)), pastelMintMat);
@@ -1278,11 +1335,12 @@ export function createVillageProjectsSystem(
     projectGroups.set('bunny_playground', g);
   }
 
-  // --- 2. HAZEL'S BAKERY CAFÉ PATIO (13.5, -36.5) ---
+  // --- 2. HAZEL'S BAKERY CAFÉ PATIO ---
   {
+    const pos = getProjectPos('bakery_patio');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(13.5, -36.5);
-    g.position.set(13.5, gy, -36.5);
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
     g.rotation.y = -0.35;
 
     // Warm wooden patio deck
@@ -1337,15 +1395,15 @@ export function createVillageProjectsSystem(
 
     g.visible = false;
     outdoorGroup.add(g);
-    projectGroups.set('butterfly_garden', new THREE.Group()); // placeholder overwritten below
     projectGroups.set('bakery_patio', g);
   }
 
-  // --- 3. BUTTERFLY CONSERVATORY GARDEN (-44.0, 24.0) ---
+  // --- 3. BUTTERFLY CONSERVATORY GARDEN ---
   {
+    const pos = getProjectPos('butterfly_garden');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-44.0, 24.0);
-    g.position.set(-44.0, gy, 24.0);
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     // Circular floral garden border
     const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(3.6, 0.28, 8, 24)), materials.stone);
@@ -1723,11 +1781,12 @@ export function createVillageProjectsSystem(
     burrowInteriorGroup.visible = false;
   }
 
-  // --- 7. BUTTERCUP MEADOW BANDSTAND (68, 36) ---
+  // --- 7. BUTTERCUP MEADOW BANDSTAND ---
   {
+    const pos = getProjectPos('meadow_bandstand');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(68, 36);
-    g.position.set(68, gy, 36);
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     const stage = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(3.5, 3.85, 0.52, 8)),
@@ -1768,11 +1827,12 @@ export function createVillageProjectsSystem(
     projectGroups.set('meadow_bandstand', g);
   }
 
-  // --- 8. WESTBANK RIVERSIDE GAZEBO (-108, 18) ---
+  // --- 8. WESTBANK RIVERSIDE GAZEBO ---
   {
+    const pos = getProjectPos('riverside_gazebo');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-108, 18);
-    g.position.set(-108, gy, 18);
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     const deck = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(3.2, 3.55, 0.45, 6)),
@@ -1818,11 +1878,12 @@ export function createVillageProjectsSystem(
     projectGroups.set('riverside_gazebo', g);
   }
 
-  // --- 9. ORCHARD APPLE CIDER PRESS (72, -48) ---
+  // --- 9. ORCHARD APPLE CIDER PRESS ---
   {
+    const pos = getProjectPos('orchard_cider_press');
     const g = new THREE.Group();
-    const gy = getTerrainHeight(72, -48);
-    g.position.set(72, gy, -48);
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     const floor = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(5.2, 0.24, 4.2)),
@@ -2678,6 +2739,34 @@ export function createVillageProjectsSystem(
     registerTier('starlight_pavilion', 5, lv5);
   }
 
+  // --- ESCALATING RIDICULOUS & CUTE UPGRADE TIERS (Lv 6..20) FOR ALL 10 BUILDINGS ---
+  buildLevels6To20Meshes({
+    registerTier,
+    trackGeo,
+    trackMat,
+    materials: {
+      goldMat,
+      creamMat,
+      neonPinkMat,
+      neonCyanMat,
+      carrotOrangeMat,
+      velvetRedMat,
+      chromeMat,
+      duckYellowMat,
+      pastelPinkMat,
+      pastelYellowMat,
+      pastelBlueMat,
+      pastelMintMat,
+      lanternGlowMat,
+      beamGlowMat,
+      rainbowMats,
+    },
+    animatedSpinners,
+    animatedBobbers,
+    animatedOrbiters,
+    lanternBaseOffset: { x: 0, y: getTerrainHeight(0, 14), z: 14 },
+  });
+
   const syncBuilt = (
     builtIds: VillageProjectId[],
     projectLevels: Record<string, number> = {},
@@ -2824,22 +2913,31 @@ export function createVillageProjectsSystem(
       starMobile.rotation.y = time * 0.6;
     }
 
-    // Animate bespoke Lv 2-5 upgrade flourishes only when visible
+    const isHierarchyVisible = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    };
+
+    // Animate bespoke Lv 2-20 upgrade flourishes only when visible
     for (let i = 0; i < animatedSpinners.length; i++) {
       const s = animatedSpinners[i];
-      if (!s.obj.parent?.visible || !s.obj.parent.parent?.visible) continue;
+      if (!isHierarchyVisible(s.obj)) continue;
       if (s.axis === 'z') s.obj.rotation.z = time * s.speed;
       else if (s.axis === 'x') s.obj.rotation.x = time * s.speed;
       else s.obj.rotation.y = time * s.speed;
     }
     for (let i = 0; i < animatedBobbers.length; i++) {
       const b = animatedBobbers[i];
-      if (!b.obj.parent?.visible || !b.obj.parent.parent?.visible) continue;
+      if (!isHierarchyVisible(b.obj)) continue;
       b.obj.position.y = b.baseY + Math.sin(time * b.speed + b.phase) * b.amp;
     }
     for (let i = 0; i < animatedOrbiters.length; i++) {
       const o = animatedOrbiters[i];
-      if (!o.obj.parent?.visible || !o.obj.parent.parent?.visible) continue;
+      if (!isHierarchyVisible(o.obj)) continue;
       const a = time * o.speed + o.phase;
       const nx = o.cx + Math.cos(a) * o.radius;
       const nz = o.cz + Math.sin(a) * o.radius;

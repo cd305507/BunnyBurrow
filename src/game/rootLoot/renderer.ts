@@ -11,6 +11,7 @@ import {
   PlatformDef,
   PowerUpEntity,
   RoomData,
+  StageThemeId,
   SunflowerGoalDef,
 } from './types';
 
@@ -53,6 +54,7 @@ export interface RootLootRenderFrame {
   goalGrabY: number | null;
   irisRadiusPct: number | null; // optional canvas-side tint
   virtualHeight: number;
+  theme?: StageThemeId;
 }
 
 const RAINBOW_COLORS = ['#ff5f7e', '#ffba3b', '#ffe85a', '#4ce087', '#5bc0ff', '#b284ff'];
@@ -96,19 +98,43 @@ export class RootLootRenderer {
     scale: number;
     viewW: number;
     viewH: number;
+    isCompactLandscape: boolean;
+    isPortrait: boolean;
   } {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(1, this.canvas.width / dpr);
     const height = Math.max(1, this.canvas.height / dpr);
-    const scale = height / virtualHeight;
+    const aspect = width / height;
+    const isCompactLandscape = height <= 520 && aspect >= 1.32;
+    const isPortrait = aspect < 1.0;
+
+    let scale: number;
+    if (isCompactLandscape) {
+      // Landscape mobile: keep a crisp, playable handheld Mario zoom (~680..800 virtual px wide)
+      // instead of zooming way out to 1250px wide!
+      const targetViewW = Math.min(800, Math.max(660, width * 0.9));
+      scale = width / targetViewW;
+    } else if (isPortrait) {
+      // Portrait mobile: preserve generous horizontal sightline (~540px wide) so upcoming gaps are clear
+      scale = Math.min(height / 600, width / 540);
+    } else {
+      // Desktop / tablet: crisp classic side-scroller framing (viewW kept within 760..1040)
+      const scaleByH = height / virtualHeight;
+      const minScaleForMaxW = width / 1040;
+      const maxScaleForMinW = width / 760;
+      scale = Math.min(maxScaleForMinW, Math.max(scaleByH, minScaleForMaxW));
+    }
+
     const viewW = width / scale;
-    return { width, height, scale, viewW, viewH: virtualHeight };
+    const viewH = height / scale;
+    return { width, height, scale, viewW, viewH, isCompactLandscape, isPortrait };
   }
 
   public render(frame: RootLootRenderFrame): void {
     const ctx = this.ctx;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const { scale, viewW, viewH } = this.getViewMetrics(frame.virtualHeight);
+    const theme: StageThemeId = frame.theme ?? 'meadow';
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -116,7 +142,7 @@ export class RootLootRenderer {
 
     // 1. Background parallax (surface vs cellar)
     if (frame.room.id === 'surface') {
-      this.drawSurfaceBackground(ctx, viewW, viewH, frame.camX, frame.time);
+      this.drawSurfaceBackground(ctx, viewW, viewH, frame.camX, frame.camY, frame.time, theme);
     } else {
       this.drawCellarBackground(ctx, viewW, viewH, frame.camX, frame.time);
     }
@@ -141,9 +167,9 @@ export class RootLootRenderer {
 
     // Platforms
     for (const p of frame.room.platforms) {
-      if (p.x + p.w < frame.camX - 80 || p.x > frame.camX + viewW + 80) continue;
+      if (p.x + p.w < frame.camX - 100 || p.x > frame.camX + viewW + 100) continue;
       const bounce = frame.toadstoolBounce[p.id] ?? 0;
-      this.drawPlatform(ctx, p, bounce, frame.time);
+      this.drawPlatform(ctx, p, bounce, frame.time, theme);
     }
 
     // Blocks
@@ -192,7 +218,7 @@ export class RootLootRenderer {
 
     // 3. Foreground parallax grass / cellar vignette
     if (frame.room.id === 'surface') {
-      this.drawSurfaceForegroundGrass(ctx, viewW, viewH, frame.camX, frame.time);
+      this.drawSurfaceForegroundGrass(ctx, viewW, viewH, frame.camX, frame.time, theme);
     } else {
       this.drawCellarVignette(ctx, viewW, viewH, frame.time);
     }
@@ -205,33 +231,156 @@ export class RootLootRenderer {
     viewW: number,
     viewH: number,
     camX: number,
+    camY: number,
     time: number,
+    theme: StageThemeId,
   ): void {
-    // Cozy sunlit sky gradient
+    // World-themed sky palettes!
+    const palettes: Record<
+      StageThemeId,
+      {
+        sky: [string, string, string, string];
+        hillFar: string;
+        hillNear: string;
+        shrub: string;
+        fence: string;
+        fenceRail: string;
+        mote: string;
+        sun: string;
+        sunGlow: string;
+        isNight?: boolean;
+      }
+    > = {
+      meadow: {
+        sky: ['#6dc8fb', '#b8ecff', '#e8f9e4', '#fff5cf'],
+        hillFar: '#a8dfa0',
+        hillNear: '#84cb7d',
+        shrub: '#62b35d',
+        fence: '#f5ead6',
+        fenceRail: '#eddcc2',
+        mote: 'rgba(255, 255, 246, 0.8)',
+        sun: '#fff5b8',
+        sunGlow: 'rgba(255, 232, 130, 0.42)',
+      },
+      woods: {
+        sky: ['#2b6b64', '#5aa18e', '#a9d9b4', '#d8efd0'],
+        hillFar: '#4c8e70',
+        hillNear: '#367554',
+        shrub: '#245c3f',
+        fence: '#c7a47e',
+        fenceRail: '#ab855f',
+        mote: 'rgba(220, 255, 165, 0.82)',
+        sun: '#e9ffbe',
+        sunGlow: 'rgba(180, 245, 160, 0.35)',
+      },
+      orchard: {
+        sky: ['#f08ab0', '#f9bdd1', '#fde1c8', '#fff4d8'],
+        hillFar: '#d49ab8',
+        hillNear: '#94be7b',
+        shrub: '#e87fa6',
+        fence: '#fff2e8',
+        fenceRail: '#f0d8cb',
+        mote: 'rgba(255, 198, 224, 0.92)',
+        sun: '#ffe8b8',
+        sunGlow: 'rgba(255, 194, 152, 0.45)',
+      },
+      canyon: {
+        sky: ['#e88346', '#f7b267', '#fde0a6', '#fff2cc'],
+        hillFar: '#d98a55',
+        hillNear: '#c26c3d',
+        shrub: '#9c7838',
+        fence: '#e6c294',
+        fenceRail: '#cfa36e',
+        mote: 'rgba(255, 236, 178, 0.85)',
+        sun: '#fff0b2',
+        sunGlow: 'rgba(255, 190, 92, 0.48)',
+      },
+      frost: {
+        sky: ['#5ea1db', '#9fd0f5', '#dcefff', '#f5fbff'],
+        hillFar: '#c2def5',
+        hillNear: '#9ec4e6',
+        shrub: '#467c72',
+        fence: '#e8f4fc',
+        fenceRail: '#cde2f2',
+        mote: 'rgba(255, 255, 255, 0.94)',
+        sun: '#ffffff',
+        sunGlow: 'rgba(210, 240, 255, 0.46)',
+      },
+      starlight: {
+        sky: ['#14183d', '#242b66', '#3d3982', '#644d9e'],
+        hillFar: '#31326b',
+        hillNear: '#222452',
+        shrub: '#32487a',
+        fence: '#9ca8d6',
+        fenceRail: '#7d8ab8',
+        mote: 'rgba(255, 242, 168, 0.92)',
+        sun: '#fff6cc',
+        sunGlow: 'rgba(176, 196, 255, 0.34)',
+        isNight: true,
+      },
+    };
+
+    const pal = palettes[theme];
+    const horizonShiftY = Math.max(-140, Math.min(180, -camY * 0.45));
+
     const sky = ctx.createLinearGradient(0, 0, 0, viewH);
-    sky.addColorStop(0, '#6dc8fb');
-    sky.addColorStop(0.55, '#b8ecff');
-    sky.addColorStop(0.85, '#e8f9e4');
-    sky.addColorStop(1, '#fff5cf');
+    sky.addColorStop(0, pal.sky[0]);
+    sky.addColorStop(0.55, pal.sky[1]);
+    sky.addColorStop(0.85, pal.sky[2]);
+    sky.addColorStop(1, pal.sky[3]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // Warm sun & gentle rotating rays
-    const sunX = viewW * 0.82 - camX * 0.02;
-    const sunY = 92;
-    const sunGlow = ctx.createRadialGradient(sunX, sunY, 16, sunX, sunY, 155);
-    sunGlow.addColorStop(0, 'rgba(255, 246, 178, 0.95)');
-    sunGlow.addColorStop(0.35, 'rgba(255, 232, 130, 0.42)');
+    // Twinkling stars & aurora ribbons in Starlight Sky-Keep
+    if (pal.isNight) {
+      for (let i = 0; i < 36; i++) {
+        const sx = ((i * 197 - camX * 0.04) % (viewW + 40) + (viewW + 40)) % (viewW + 40) - 20;
+        const sy = 16 + ((i * 89) % Math.max(120, Math.floor(viewH * 0.6)));
+        const twinkle = 0.45 + 0.55 * Math.sin(time * 2.6 + i * 1.9);
+        ctx.fillStyle = `rgba(255, 252, 224, ${twinkle.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.3 + (i % 3) * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Subtle aurora band
+      const auroraGrad = ctx.createLinearGradient(0, 40, viewW, 170);
+      auroraGrad.addColorStop(0, 'rgba(90, 240, 190, 0.0)');
+      auroraGrad.addColorStop(0.35, 'rgba(90, 240, 190, 0.14)');
+      auroraGrad.addColorStop(0.68, 'rgba(167, 139, 250, 0.16)');
+      auroraGrad.addColorStop(1, 'rgba(167, 139, 250, 0.0)');
+      ctx.fillStyle = auroraGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 130);
+      ctx.quadraticCurveTo(viewW * 0.35, 58 + Math.sin(time * 0.8) * 14, viewW * 0.65, 112);
+      ctx.quadraticCurveTo(viewW * 0.85, 145 - Math.cos(time * 0.7) * 12, viewW, 88);
+      ctx.lineTo(viewW, 185);
+      ctx.lineTo(0, 185);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Warm sun or glowing crescent moon
+    const sunX = viewW * 0.82 - camX * 0.015;
+    const sunY = Math.max(54, 86 + horizonShiftY * 0.25);
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 14, sunX, sunY, 145);
+    sunGlow.addColorStop(0, pal.sun);
+    sunGlow.addColorStop(0.35, pal.sunGlow);
     sunGlow.addColorStop(1, 'rgba(255, 232, 130, 0)');
     ctx.fillStyle = sunGlow;
     ctx.beginPath();
-    ctx.arc(sunX, sunY, 155, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, 145, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#fff5b8';
+    ctx.fillStyle = pal.sun;
     ctx.beginPath();
-    ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, 32, 0, Math.PI * 2);
     ctx.fill();
+    if (pal.isNight) {
+      ctx.fillStyle = pal.sky[0];
+      ctx.beginPath();
+      ctx.arc(sunX + 11, sunY - 6, 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Fluffy clouds (0.1x parallax)
     const cloudSpan = 1280;
@@ -250,60 +399,67 @@ export class RootLootRenderer {
       }
     }
 
-    // Far rolling hills (0.2x parallax)
+    // Far rolling hills / peaks (0.2x parallax, anchored to vertical camera)
+    const hillBaseShift = -camY * 0.65;
     const hillOffset = -(camX * 0.2) % 900;
-    ctx.fillStyle = '#a8dfa0';
+    ctx.fillStyle = pal.hillFar;
     ctx.beginPath();
-    ctx.moveTo(-200, viewH);
+    ctx.moveTo(-200, viewH + 220);
     for (let x = -900; x <= viewW + 1000; x += 450) {
       const hx = x + hillOffset;
-      ctx.quadraticCurveTo(hx + 225, 290, hx + 450, 390);
+      if (theme === 'frost' || theme === 'canyon') {
+        ctx.lineTo(hx + 225, 278 + hillBaseShift);
+        ctx.lineTo(hx + 450, 392 + hillBaseShift);
+      } else {
+        ctx.quadraticCurveTo(hx + 225, 290 + hillBaseShift, hx + 450, 390 + hillBaseShift);
+      }
     }
-    ctx.lineTo(viewW + 200, viewH);
+    ctx.lineTo(viewW + 200, viewH + 220);
     ctx.closePath();
     ctx.fill();
 
     // Tiny cozy red barn silhouette on distant hill (0.22x)
     const barnX = 760 - camX * 0.22;
     if (barnX > -140 && barnX < viewW + 140) {
-      this.drawDistantBarn(ctx, barnX, 344);
+      this.drawDistantBarn(ctx, barnX, 344 + hillBaseShift);
     }
 
-    // Closer rolling clover hills (0.36x parallax)
+    // Closer rolling hills (0.36x parallax)
     const hill2Offset = -(camX * 0.36) % 720;
-    ctx.fillStyle = '#84cb7d';
+    ctx.fillStyle = pal.hillNear;
     ctx.beginPath();
-    ctx.moveTo(-200, viewH);
+    ctx.moveTo(-200, viewH + 220);
     for (let x = -720; x <= viewW + 900; x += 360) {
       const hx = x + hill2Offset;
-      ctx.quadraticCurveTo(hx + 180, 355, hx + 360, 438);
+      ctx.quadraticCurveTo(hx + 180, 355 + hillBaseShift, hx + 360, 438 + hillBaseShift);
     }
-    ctx.lineTo(viewW + 200, viewH);
+    ctx.lineTo(viewW + 200, viewH + 220);
     ctx.closePath();
     ctx.fill();
 
-    // Garden shrubs along hills (0.45x)
+    // Garden shrubs / evergreens along hills (0.45x)
     const shrubSpan = 560;
     const shrubScroll = (camX * 0.45) % shrubSpan;
-    ctx.fillStyle = '#62b35d';
+    ctx.fillStyle = pal.shrub;
     for (let rep = -1; rep <= Math.ceil(viewW / shrubSpan) + 1; rep++) {
       const sx = rep * shrubSpan - shrubScroll + 120;
+      const sy = 456 - camY * 0.82;
       ctx.beginPath();
-      ctx.arc(sx, 456, 36, Math.PI, 0);
-      ctx.arc(sx + 34, 460, 26, Math.PI, 0);
-      ctx.arc(sx - 30, 462, 24, Math.PI, 0);
+      ctx.arc(sx, sy, 36, Math.PI, 0);
+      ctx.arc(sx + 34, sy + 4, 26, Math.PI, 0);
+      ctx.arc(sx - 30, sy + 6, 24, Math.PI, 0);
       ctx.fill();
     }
 
-    // Wooden garden picket fence (0.68x parallax)
+    // Wooden garden picket fence (0.68x parallax, anchored to ground horizon!)
     const fenceStep = 56;
     const fenceScroll = ((camX * 0.68) % fenceStep + fenceStep) % fenceStep;
-    const fenceY = 446;
-    ctx.fillStyle = '#eddcc2';
+    const fenceY = 446 - camY;
+    ctx.fillStyle = pal.fenceRail;
     ctx.fillRect(0, fenceY + 14, viewW, 9);
     ctx.fillRect(0, fenceY + 34, viewW, 9);
     for (let fx = -fenceScroll - fenceStep; fx < viewW + fenceStep; fx += fenceStep) {
-      ctx.fillStyle = '#f5ead6';
+      ctx.fillStyle = pal.fence;
       ctx.beginPath();
       ctx.moveTo(fx, fenceY + 56);
       ctx.lineTo(fx, fenceY + 8);
@@ -317,13 +473,26 @@ export class RootLootRenderer {
       ctx.stroke();
     }
 
-    // Fluttering dandelion fluff motes
-    ctx.fillStyle = 'rgba(255, 255, 246, 0.8)';
-    for (let i = 0; i < 14; i++) {
-      const px = ((i * 157 - camX * 0.55 + time * (16 + (i % 4) * 5)) % (viewW + 80) + (viewW + 80)) % (viewW + 80) - 40;
-      const py = 90 + ((i * 73) % 300) + Math.sin(time * 1.4 + i * 2.1) * 16;
+    // Ambient themed particles (dandelion fluff / blossoms / snow / fireflies!)
+    ctx.fillStyle = pal.mote;
+    const moteCount = theme === 'frost' ? 24 : 15;
+    for (let i = 0; i < moteCount; i++) {
+      const fallSpeed = theme === 'frost' ? 38 : theme === 'orchard' ? 22 : 0;
+      const px =
+        ((i * 157 - camX * 0.55 + time * (16 + (i % 4) * 5)) % (viewW + 80) + (viewW + 80)) %
+          (viewW + 80) -
+        40;
+      const py =
+        ((40 + i * 73 + time * fallSpeed + Math.sin(time * 1.4 + i * 2.1) * 16) % (viewH + 30) +
+          (viewH + 30)) %
+          (viewH + 30) -
+        15;
       ctx.beginPath();
-      ctx.arc(px, py, 2.2 + (i % 2), 0, Math.PI * 2);
+      if (theme === 'orchard') {
+        ctx.ellipse(px, py, 4.2, 2.2, time + i, 0, Math.PI * 2);
+      } else {
+        ctx.arc(px, py, 2.1 + (i % 2), 0, Math.PI * 2);
+      }
       ctx.fill();
     }
   }
@@ -383,16 +552,25 @@ export class RootLootRenderer {
     viewH: number,
     camX: number,
     time: number,
+    theme: StageThemeId,
   ): void {
+    const fgColor: Record<StageThemeId, string> = {
+      meadow: 'rgba(42, 128, 56, 0.30)',
+      woods: 'rgba(22, 78, 52, 0.36)',
+      orchard: 'rgba(168, 92, 128, 0.26)',
+      canyon: 'rgba(146, 86, 40, 0.28)',
+      frost: 'rgba(180, 220, 245, 0.34)',
+      starlight: 'rgba(48, 52, 118, 0.36)',
+    };
     const step = 46;
     const scroll = ((camX * 1.12) % step + step) % step;
-    ctx.fillStyle = 'rgba(42, 128, 56, 0.34)';
+    ctx.fillStyle = fgColor[theme];
     for (let x = -scroll - step; x < viewW + step; x += step) {
       const sway = Math.sin(time * 2.2 + x * 0.04) * 5;
       ctx.beginPath();
       ctx.moveTo(x, viewH + 4);
-      ctx.quadraticCurveTo(x + 6 + sway, viewH - 22, x + 12 + sway, viewH - 30);
-      ctx.quadraticCurveTo(x + 14 + sway * 0.5, viewH - 12, x + 22, viewH + 4);
+      ctx.quadraticCurveTo(x + 6 + sway, viewH - 18, x + 12 + sway, viewH - 25);
+      ctx.quadraticCurveTo(x + 14 + sway * 0.5, viewH - 10, x + 22, viewH + 4);
       ctx.closePath();
       ctx.fill();
     }
@@ -520,13 +698,24 @@ export class RootLootRenderer {
     p: PlatformDef,
     bounceAmt: number,
     time: number,
+    theme: StageThemeId = 'meadow',
   ): void {
     if (p.kind === 'ground') {
+      const turfPal: Record<StageThemeId, { top: string; hi: string; soil1: string; soil2: string; soil3: string; flower: string }> = {
+        meadow: { top: '#3cb04f', hi: '#62cf68', soil1: '#8d5b34', soil2: '#734525', soil3: '#522f18', flower: '#ffffff' },
+        woods: { top: '#2b8a57', hi: '#4cb576', soil1: '#6e4a2f', soil2: '#553620', soil3: '#3c2414', flower: '#d9ffb3' },
+        orchard: { top: '#4eb35d', hi: '#78d47a', soil1: '#8a5738', soil2: '#6e4228', soil3: '#4f2d1a', flower: '#ffb8d4' },
+        canyon: { top: '#c98838', hi: '#e6ae57', soil1: '#a85a32', soil2: '#874322', soil3: '#5e2c15', flower: '#ffe47a' },
+        frost: { top: '#dceeff', hi: '#ffffff', soil1: '#6d8aa6', soil2: '#516c87', soil3: '#384e66', flower: '#bae6fd' },
+        starlight: { top: '#4a55a8', hi: '#7c86db', soil1: '#3c3469', soil2: '#2b2452', soil3: '#1b1638', flower: '#fde68a' },
+      };
+      const tp = turfPal[theme];
+
       // Rich layered garden soil
-      const soil = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-      soil.addColorStop(0, '#8d5b34');
-      soil.addColorStop(0.28, '#734525');
-      soil.addColorStop(1, '#522f18');
+      const soil = ctx.createLinearGradient(0, p.y, 0, p.y + Math.min(p.h, 240));
+      soil.addColorStop(0, tp.soil1);
+      soil.addColorStop(0.28, tp.soil2);
+      soil.addColorStop(1, tp.soil3);
       ctx.fillStyle = soil;
       ctx.fillRect(p.x, p.y + 12, p.w, p.h - 12);
 
@@ -539,23 +728,23 @@ export class RootLootRenderer {
         ctx.fill();
       }
 
-      // Lush grass cap
-      ctx.fillStyle = '#3cb04f';
+      // Lush themed turf / snow cap
+      ctx.fillStyle = tp.top;
       roundRect(ctx, p.x - 4, p.y, p.w + 8, 22, 10);
       ctx.fill();
-      ctx.fillStyle = '#62cf68';
+      ctx.fillStyle = tp.hi;
       roundRect(ctx, p.x - 2, p.y, p.w + 4, 10, 6);
       ctx.fill();
       // Hanging scalloped grass tufts
-      ctx.fillStyle = '#3cb04f';
+      ctx.fillStyle = tp.top;
       for (let gx = p.x + 12; gx < p.x + p.w - 14; gx += 32) {
         ctx.beginPath();
         ctx.arc(gx, p.y + 20, 9, 0, Math.PI);
         ctx.fill();
       }
-      // Tiny daisies along turf
+      // Tiny blossoms along turf
       for (let dx = p.x + 48; dx < p.x + p.w - 40; dx += 140) {
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = tp.flower;
         ctx.beginPath();
         ctx.arc(dx, p.y - 2, 4, 0, Math.PI * 2);
         ctx.fill();

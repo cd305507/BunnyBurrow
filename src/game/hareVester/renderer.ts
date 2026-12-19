@@ -1,5 +1,4 @@
 import { BunnyAppearance, FUR_PALETTES } from '../types';
-import { getRibbonPalette } from './persistence';
 import {
   CornCellState,
   CrowAgent,
@@ -16,6 +15,12 @@ import {
   WorldParticle,
 } from './types';
 
+export interface HareVesterCamera {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 export interface TractorRenderState {
   x: number;
   y: number;
@@ -29,7 +34,8 @@ export interface TractorRenderState {
   trailerPct: number;
   turboActive: boolean;
   dewBuffTimer: number;
-  spinOutTimer: number;
+  bumpRecoilTimer: number;
+  cutPulse: number;
   dumping: boolean;
   inMud: boolean;
   bobPhase: number;
@@ -52,6 +58,7 @@ export interface HareVesterRenderFrame {
   time: number;
   cfg: HareVesterConfig;
   grid: FieldGrid;
+  camera: HareVesterCamera;
   tractor: TractorRenderState;
   appearance: BunnyAppearance;
   goldenEvent: GoldenClusterEvent | null;
@@ -60,14 +67,11 @@ export interface HareVesterRenderFrame {
   particles: WorldParticle[];
   hornWaves: HornWave[];
   callouts: FloatingCallout[];
-  shakeX: number;
-  shakeY: number;
-  hitFlash: number;
   siloPourActive: boolean;
   weighIn: WeighInRenderState | null;
 }
 
-const BORDER_PAD = 92;
+const BORDER_PAD = 160;
 
 export class HareVesterRenderer {
   private groundCanvas: HTMLCanvasElement;
@@ -100,7 +104,7 @@ export class HareVesterRenderer {
     ctx.clearRect(0, 0, W, H);
     this.trackCtx.clearRect(0, 0, W, H);
 
-    // 1. Lush sunny meadow border surrounding the farm field
+    // 1. Lush sunny meadow surrounding the fenced farm field
     const meadowGrad = ctx.createLinearGradient(0, 0, 0, H);
     meadowGrad.addColorStop(0, '#78c966');
     meadowGrad.addColorStop(0.5, '#68ba5b');
@@ -108,17 +112,17 @@ export class HareVesterRenderer {
     ctx.fillStyle = meadowGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle meadow grass mottling
+    // Soft meadow grass mottling & sunlit patches
     ctx.fillStyle = 'rgba(255, 250, 200, 0.14)';
-    for (let i = 0; i < 110; i++) {
-      const gx = ((i * 197) % W);
-      const gy = ((i * 113) % H);
+    for (let i = 0; i < 150; i++) {
+      const gx = (i * 211) % W;
+      const gy = (i * 127) % H;
       ctx.beginPath();
-      ctx.ellipse(gx, gy, 34 + (i % 4) * 14, 16 + (i % 3) * 8, (i % 5) * 0.25, 0, Math.PI * 2);
+      ctx.ellipse(gx, gy, 36 + (i % 4) * 14, 17 + (i % 3) * 8, (i % 5) * 0.25, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 2. Rounded warm tilled soil rectangle
+    // 2. Warm tilled soil rectangle
     ctx.save();
     ctx.translate(BORDER_PAD, BORDER_PAD);
     this.roundRectPath(ctx, -6, -6, grid.width + 12, grid.height + 12, 24);
@@ -136,16 +140,17 @@ export class HareVesterRenderer {
 
     // Tilled dirt furrow stripes
     for (let y = 0; y < grid.height; y += 26) {
-      ctx.fillStyle = (Math.floor(y / 26) % 2 === 0)
-        ? 'rgba(58, 34, 14, 0.16)'
-        : 'rgba(218, 173, 118, 0.11)';
+      ctx.fillStyle =
+        Math.floor(y / 26) % 2 === 0
+          ? 'rgba(58, 34, 14, 0.16)'
+          : 'rgba(218, 173, 118, 0.11)';
       ctx.fillRect(0, y, grid.width, 13);
     }
 
-    // Soft soil pebbles for visual texture
+    // Soft soil pebbles for texture
     for (let i = 0; i < 240; i++) {
-      const sx = ((i * 97 + 13) % grid.width);
-      const sy = ((i * 61 + 29) % grid.height);
+      const sx = (i * 97 + 13) % grid.width;
+      const sy = (i * 61 + 29) % grid.height;
       ctx.fillStyle = i % 2 === 0 ? 'rgba(65,38,16,0.22)' : 'rgba(220,180,126,0.18)';
       ctx.beginPath();
       ctx.ellipse(sx, sy, 2.5 + (i % 3), 1.6 + (i % 2), (i % 6) * 0.4, 0, Math.PI * 2);
@@ -193,7 +198,7 @@ export class HareVesterRenderer {
     ctx.textBaseline = 'middle';
     ctx.fillText('SILO DROP-OFF', silo.x + silo.width * 0.5, silo.y + silo.height * 0.58);
 
-    // 4. Stamp subtle wildflower tufts outside the soil
+    // 4. Stamp wildflowers outside the soil
     ctx.restore();
     ctx.save();
     ctx.translate(BORDER_PAD, BORDER_PAD);
@@ -214,7 +219,7 @@ export class HareVesterRenderer {
     }
     ctx.restore();
 
-    // 5. Split-rail wooden fence around the field perimeter
+    // 5. Split-rail wooden fence around field perimeter
     this.drawFencePerimeter(ctx, grid);
   }
 
@@ -224,7 +229,6 @@ export class HareVesterRenderer {
     const wy = BORDER_PAD + (row + 0.5) * grid.cellH;
     ctx.save();
     ctx.translate(wx, wy);
-    // Warm golden stubble row tuft stamped permanently onto ground cache!
     const offsets = [-8, -2, 4, 9];
     for (let i = 0; i < offsets.length; i++) {
       const ox = offsets[i] + ((col * 7 + row * 3 + i) % 3) - 1;
@@ -299,31 +303,33 @@ export class HareVesterRenderer {
       return;
     }
 
-    // Fill outer background with matching sunny farm grass
-    ctx.fillStyle = '#58a84f';
+    // Seamless sunlit outer meadow gradient (zero hard edges on any ultra-wide or tall aspect ratio)
+    const outerGrad = ctx.createLinearGradient(0, 0, 0, viewportH);
+    outerGrad.addColorStop(0, '#78c966');
+    outerGrad.addColorStop(0.5, '#68ba5b');
+    outerGrad.addColorStop(1, '#58a84f');
+    ctx.fillStyle = outerGrad;
     ctx.fillRect(0, 0, viewportW, viewportH);
 
-    // Compute responsive fit so the entire fenced cornfield & spectators are readable with zero scrollbars
-    const scaleX = viewportW / this.worldW;
-    const scaleY = viewportH / this.worldH;
-    const scale = Math.min(scaleX, scaleY) * 1.02;
-    const offsetX = (viewportW - this.worldW * scale) * 0.5 + frame.shakeX;
-    const offsetY = (viewportH - this.worldH * scale) * 0.5 + frame.shakeY;
+    const { camera, grid, time, goldenEvent, tractor, cfg } = frame;
+    const scale = camera.zoom;
+    const viewOriginX = viewportW * 0.5 - camera.x * scale;
+    const viewOriginY = viewportH * 0.5 - camera.y * scale;
+
+    // Visible world rectangle in field-interior coordinates (used for fast frustum culling)
+    const visLeft = camera.x - (viewportW * 0.5) / scale;
+    const visRight = camera.x + (viewportW * 0.5) / scale;
+    const visTop = camera.y - (viewportH * 0.5) / scale;
+    const visBottom = camera.y + (viewportH * 0.5) / scale;
 
     ctx.save();
-    ctx.translate(offsetX, offsetY);
+    ctx.translate(viewOriginX, viewOriginY);
     ctx.scale(scale, scale);
 
     // Cached static terrain + permanent golden stubble
-    ctx.drawImage(this.groundCanvas, 0, 0);
+    ctx.drawImage(this.groundCanvas, -BORDER_PAD, -BORDER_PAD);
     // Cached fading tire tracks layer
-    ctx.drawImage(this.trackCanvas, 0, 0);
-
-    // World origin shifted inside the fence
-    ctx.save();
-    ctx.translate(BORDER_PAD, BORDER_PAD);
-
-    const { grid, time, goldenEvent, tractor, cfg } = frame;
+    ctx.drawImage(this.trackCanvas, -BORDER_PAD, -BORDER_PAD);
 
     // 1. Mud pits (flat ground decals)
     for (let i = 0; i < grid.mudPits.length; i++) {
@@ -339,7 +345,6 @@ export class HareVesterRenderer {
       ctx.beginPath();
       ctx.ellipse(-m.rx * 0.14, m.ry * 0.08, m.rx * 0.72, m.ry * 0.65, 0.15, 0, Math.PI * 2);
       ctx.fill();
-      // Subtle muddy sheen
       ctx.fillStyle = 'rgba(205, 195, 170, 0.22)';
       ctx.beginPath();
       ctx.ellipse(m.rx * 0.18, -m.ry * 0.2, m.rx * 0.26, m.ry * 0.15, -0.25, 0, Math.PI * 2);
@@ -364,7 +369,6 @@ export class HareVesterRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Rotating water spray arcs
       ctx.rotate(sp.angle);
       for (let arm = 0; arm < 2; arm++) {
         ctx.rotate(Math.PI);
@@ -381,7 +385,6 @@ export class HareVesterRenderer {
         ctx.lineTo(sp.radius * 0.92, -6);
         ctx.stroke();
       }
-      // Brass nozzle center
       ctx.fillStyle = '#475569';
       ctx.beginPath();
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
@@ -395,7 +398,7 @@ export class HareVesterRenderer {
 
     // 3. Timed Golden Corn spotlight ring
     if (goldenEvent) {
-      const pulse = 0.7 + Math.sin(time * 7) * 0.25;
+      const pulse = 0.72 + Math.sin(time * 6.5) * 0.22;
       const pct = Math.max(0, goldenEvent.timeLeft / goldenEvent.duration);
       const rad = goldenEvent.radius + 10;
       const spot = ctx.createRadialGradient(
@@ -413,7 +416,6 @@ export class HareVesterRenderer {
       ctx.arc(goldenEvent.x, goldenEvent.y, rad + 14, 0, Math.PI * 2);
       ctx.fill();
 
-      // Shrinking timer ring
       ctx.strokeStyle = '#ffcf38';
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -427,7 +429,7 @@ export class HareVesterRenderer {
       ctx.stroke();
     }
 
-    // 4. Horn soundwave rings
+    // 4. Horn acoustic rings
     for (let i = 0; i < frame.hornWaves.length; i++) {
       const hw = frame.hornWaves[i];
       const alpha = Math.max(0, hw.life / hw.maxLife);
@@ -453,11 +455,16 @@ export class HareVesterRenderer {
     // 6. Cheering spectators behind the top/side fences
     for (let i = 0; i < grid.spectators.length; i++) {
       if (grid.spectators[i].y < grid.height * 0.5) {
-        this.drawSpectator(ctx, grid.spectators[i], time, tractor.turboActive || frame.siloPourActive);
+        this.drawSpectator(
+          ctx,
+          grid.spectators[i],
+          time,
+          tractor.turboActive || frame.siloPourActive,
+        );
       }
     }
 
-    // 7. Y-SORTED WORLD ENTITIES (cornstalk rows, rocks, tractor + trailer, silo tower)
+    // 7. Y-SORTED WORLD ENTITIES (frustum-culled cornstalk rows, rocks, tractor + trailer, silo tower)
     const tractorSortY = tractor.y;
     const trailerSortY = tractor.trailerY;
     const siloSortY = grid.silo.y + 18;
@@ -468,10 +475,9 @@ export class HareVesterRenderer {
 
     const tryDrawActorsUpTo = (maxY: number) => {
       if (!siloDrawn && siloSortY <= maxY) {
-        this.drawBarnSiloTower(ctx, grid, time, frame.siloPourActive);
+        this.drawBarnSiloTower(ctx, grid, time, frame.siloPourActive, tractor.trailerPct);
         siloDrawn = true;
       }
-      // Draw trailer and tractor in correct depth order relative to each other
       if (!tractorDrawn && !trailerDrawn && Math.min(tractorSortY, trailerSortY) <= maxY) {
         if (trailerSortY <= tractorSortY && trailerSortY <= maxY) {
           this.drawTrailer(ctx, tractor, cfg, time);
@@ -479,7 +485,6 @@ export class HareVesterRenderer {
         }
         if (tractorSortY <= maxY) {
           if (!trailerDrawn) {
-            // Keep articulated hitch visible under tractor when tractor is in front
             this.drawHitch(ctx, tractor);
           }
           this.drawTractor(ctx, tractor, cfg, frame.appearance, time);
@@ -499,13 +504,16 @@ export class HareVesterRenderer {
       }
     };
 
-    // Row-by-row cornstalk rendering interleaved with rocks & actors
     const { cols, rows, cellW, cellH, cells, windPhase, tint, rattle } = grid;
-    for (let r = 0; r < rows; r++) {
+    const minVisibleRow = Math.max(0, Math.floor((visTop - 42) / cellH));
+    const maxVisibleRow = Math.min(rows - 1, Math.ceil((visBottom + 42) / cellH));
+    const minVisibleCol = Math.max(0, Math.floor((visLeft - 36) / cellW));
+    const maxVisibleCol = Math.min(cols - 1, Math.ceil((visRight + 36) / cellW));
+
+    for (let r = minVisibleRow; r <= maxVisibleRow; r++) {
       const rowBaseY = (r + 0.5) * cellH;
       tryDrawActorsUpTo(rowBaseY);
 
-      // Draw any rocks whose center lies within this row band
       for (let ri = 0; ri < grid.rocks.length; ri++) {
         const rk = grid.rocks[ri];
         if (!rk.smashed && rk.y >= r * cellH && rk.y < (r + 1) * cellH) {
@@ -514,14 +522,14 @@ export class HareVesterRenderer {
         }
       }
 
-      for (let c = 0; c < cols; c++) {
+      for (let c = minVisibleCol; c <= maxVisibleCol; c++) {
         const idx = r * cols + c;
         const st = cells[idx];
         if (st !== CornCellState.Stalk && st !== CornCellState.Golden) continue;
         const wx = (c + 0.5) * cellW;
         const sway =
-          Math.sin(time * 2.3 + windPhase[idx]) * 3.4 +
-          (rattle[idx] > 0.01 ? Math.sin(time * 42 + idx) * rattle[idx] * 6.5 : 0);
+          Math.sin(time * 2.2 + windPhase[idx]) * 3.2 +
+          (rattle[idx] > 0.01 ? Math.sin(time * 38 + idx) * rattle[idx] * 6.0 : 0);
         this.drawCornStalk(ctx, wx, rowBaseY, sway, st === CornCellState.Golden, tint[idx], time);
       }
     }
@@ -537,22 +545,22 @@ export class HareVesterRenderer {
       this.drawFlyingCob(ctx, frame.flyingCobs[i]);
     }
 
-    // 10. Particles (chaff, exhaust puffs, gold sparks, mud droplets, feathers, dew)
+    // 10. Particles
     for (let i = 0; i < frame.particles.length; i++) {
       this.drawParticle(ctx, frame.particles[i]);
     }
 
-    // 11. Swooping & pecking crows (always flying clearly above corn)
+    // 11. Swooping & pecking crows
     for (let i = 0; i < frame.crows.length; i++) {
       this.drawCrow(ctx, frame.crows[i], time);
     }
 
     // 12. Subtle rotating windmill shadow sweeping diagonally across the farm
     ctx.save();
-    ctx.globalAlpha = 0.08;
+    ctx.globalAlpha = 0.07;
     ctx.fillStyle = '#1b3818';
     ctx.translate(grid.width * 0.86, grid.height * 0.25);
-    ctx.rotate(time * 0.32);
+    ctx.rotate(time * 0.28);
     for (let blade = 0; blade < 4; blade++) {
       ctx.rotate(Math.PI / 2);
       ctx.beginPath();
@@ -568,32 +576,37 @@ export class HareVesterRenderer {
     // 13. Front spectators along bottom edge
     for (let i = 0; i < grid.spectators.length; i++) {
       if (grid.spectators[i].y >= grid.height * 0.5) {
-        this.drawSpectator(ctx, grid.spectators[i], time, tractor.turboActive || frame.siloPourActive);
+        this.drawSpectator(
+          ctx,
+          grid.spectators[i],
+          time,
+          tractor.turboActive || frame.siloPourActive,
+        );
       }
     }
 
-    // 14. Directional Silo Arrow near tractor when trailer >= 70% full!
+    // 14. Near-tractor Silo directional chevron when trailer >= 70% full
     if (tractor.trailerPct >= 0.7 && !tractor.dumping && frame.phase === 'running') {
       const targetX = grid.silo.x + grid.silo.width * 0.5;
       const targetY = grid.silo.y + grid.silo.height * 0.55;
       const dist = Math.hypot(targetX - tractor.x, targetY - tractor.y);
       if (dist > 130) {
         const ang = Math.atan2(targetY - tractor.y, targetX - tractor.x);
-        const ax = tractor.x + Math.cos(ang) * 76;
-        const ay = tractor.y + Math.sin(ang) * 76;
+        const ax = tractor.x + Math.cos(ang) * 74;
+        const ay = tractor.y + Math.sin(ang) * 74;
         ctx.save();
         ctx.translate(ax, ay);
         ctx.rotate(ang);
-        const pulse = 1 + Math.sin(time * 10) * 0.14;
+        const pulse = 1 + Math.sin(time * 9) * 0.12;
         ctx.scale(pulse, pulse);
         ctx.fillStyle = tractor.trailerPct >= 0.995 ? '#ff5b4a' : '#ffcf38';
         ctx.strokeStyle = '#5c3108';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(16, 0);
-        ctx.lineTo(-9, -11);
+        ctx.moveTo(15, 0);
+        ctx.lineTo(-9, -10);
         ctx.lineTo(-4, 0);
-        ctx.lineTo(-9, 11);
+        ctx.lineTo(-9, 10);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -606,16 +619,257 @@ export class HareVesterRenderer {
       this.drawCallout(ctx, frame.callouts[i]);
     }
 
-    ctx.restore(); // end field interior
-    ctx.restore(); // end camera scale/offset
+    ctx.restore(); // end world camera space
 
-    // Subtle rock-hit red edge flash
-    if (frame.hitFlash > 0.01) {
-      ctx.save();
-      ctx.fillStyle = `rgba(235, 68, 52, ${frame.hitFlash * 0.28})`;
-      ctx.fillRect(0, 0, viewportW, viewportH);
-      ctx.restore();
+    // 16. Screen-space diegetic compass edge pointers & compact mini-field radar when zoomed in!
+    if (frame.phase === 'running') {
+      this.drawOffscreenPointers(ctx, viewportW, viewportH, frame, viewOriginX, viewOriginY, scale);
+
+      const visibleFieldAreaRatio =
+        Math.min(1, (visRight - visLeft) / grid.width) *
+        Math.min(1, (visBottom - visTop) / grid.height);
+      if (visibleFieldAreaRatio < 0.84) {
+        this.drawMiniFieldRadar(ctx, viewportW, viewportH, frame);
+      }
     }
+  }
+
+  private drawOffscreenPointers(
+    ctx: CanvasRenderingContext2D,
+    vw: number,
+    vh: number,
+    frame: HareVesterRenderFrame,
+    originX: number,
+    originY: number,
+    scale: number,
+  ): void {
+    const { grid, tractor, goldenEvent, crows, time } = frame;
+    const isShort = vh < 500;
+    const padTop = isShort ? 54 : 68;
+    const padBottom = isShort ? 78 : 96;
+    const padX = 32;
+
+    const project = (wx: number, wy: number) => ({
+      sx: originX + wx * scale,
+      sy: originY + wy * scale,
+    });
+
+    const isOffscreen = (sx: number, sy: number) =>
+      sx < 12 || sx > vw - 12 || sy < padTop - 10 || sy > vh - padBottom + 10;
+
+    const drawEdgeBadge = (
+      wx: number,
+      wy: number,
+      label: string,
+      bg: string,
+      border: string,
+      textCol: string,
+      pulseBoost = false,
+    ) => {
+      const { sx, sy } = project(wx, wy);
+      if (!isOffscreen(sx, sy)) return;
+
+      const cx = vw * 0.5;
+      const cy = vh * 0.5;
+      const ang = Math.atan2(sy - cy, sx - cx);
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+
+      const minX = padX;
+      const maxX = vw - padX;
+      const minY = padTop;
+      const maxY = vh - padBottom;
+
+      // Intersect ray from screen center with padded screen box
+      let tMax = Infinity;
+      if (cos > 0.001) tMax = Math.min(tMax, (maxX - cx) / cos);
+      else if (cos < -0.001) tMax = Math.min(tMax, (minX - cx) / cos);
+      if (sin > 0.001) tMax = Math.min(tMax, (maxY - cy) / sin);
+      else if (sin < -0.001) tMax = Math.min(tMax, (minY - cy) / sin);
+
+      const px = Math.max(minX, Math.min(maxX, cx + cos * tMax));
+      const py = Math.max(minY, Math.min(maxY, cy + sin * tMax));
+
+      ctx.save();
+      ctx.translate(px, py);
+      const s = pulseBoost ? 1 + Math.sin(time * 8) * 0.06 : 1;
+      ctx.scale(s, s);
+
+      // Directional arrow tip pointing outside
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = border;
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(11, -7);
+      ctx.lineTo(11, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = '800 10px "Outfit", system-ui, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const bw = Math.max(46, tw + 16);
+      const bh = 22;
+      this.roundRectPath(ctx, -bw * 0.5, -bh * 0.5, bw, bh, 11);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = textCol;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+      ctx.restore();
+    };
+
+    // 1. Barn Silo beacon whenever player is carrying corn
+    if (tractor.trailerPct >= 0.32 && !tractor.dumping) {
+      const siloCx = grid.silo.x + grid.silo.width * 0.5;
+      const siloCy = grid.silo.y + grid.silo.height * 0.5;
+      const full = tractor.trailerPct >= 0.995;
+      const high = tractor.trailerPct >= 0.7;
+      drawEdgeBadge(
+        siloCx,
+        siloCy,
+        full ? 'SILO x2!' : high ? 'SILO x1.5' : 'SILO',
+        full ? '#fee2e2' : high ? '#fef3c7' : '#fdfaf2',
+        full ? '#dc2626' : high ? '#d97706' : '#85582d',
+        full ? '#991b1b' : high ? '#92400e' : '#5c3412',
+        high,
+      );
+    }
+
+    // 2. Active Golden Corn cluster beacon
+    if (goldenEvent) {
+      drawEdgeBadge(
+        goldenEvent.x,
+        goldenEvent.y,
+        `GOLD ${Math.ceil(goldenEvent.timeLeft)}s`,
+        '#fff7d1',
+        '#e09a0b',
+        '#784300',
+        true,
+      );
+    }
+
+    // 3. Nearest active pecking/incoming crow flock
+    const activeCrow = crows.find((c) => c.state !== 'scattered');
+    if (activeCrow) {
+      drawEdgeBadge(
+        activeCrow.x,
+        activeCrow.y,
+        'CROWS',
+        '#eef2f7',
+        '#475569',
+        '#1e293b',
+        false,
+      );
+    }
+  }
+
+  private drawMiniFieldRadar(
+    ctx: CanvasRenderingContext2D,
+    vw: number,
+    vh: number,
+    frame: HareVesterRenderFrame,
+  ): void {
+    const { grid, tractor, goldenEvent, crows, time } = frame;
+    const isShort = vh < 500;
+    const mapW = isShort ? 78 : 92;
+    const mapH = Math.round(mapW * (grid.height / grid.width));
+    const padRight = 12;
+    const x = vw - mapW - padRight;
+    const y = isShort ? 56 : 66;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Subtle translucent farm radar frame
+    this.roundRectPath(ctx, -4, -4, mapW + 8, mapH + 8, 10);
+    ctx.fillStyle = 'rgba(253, 250, 242, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Soil base
+    this.roundRectPath(ctx, 0, 0, mapW, mapH, 6);
+    ctx.fillStyle = '#8b5f39';
+    ctx.fill();
+
+    // Uncut corn cells sampled every 2x2 for crisp clarity & minimal draw cost
+    const sx = mapW / grid.cols;
+    const sy = mapH / grid.rows;
+    for (let r = 0; r < grid.rows; r += 2) {
+      for (let c = 0; c < grid.cols; c += 2) {
+        const st = grid.cells[r * grid.cols + c];
+        if (st === CornCellState.Stalk) {
+          ctx.fillStyle = '#48b54f';
+          ctx.fillRect(c * sx, r * sy, sx * 2.1, sy * 2.1);
+        } else if (st === CornCellState.Golden) {
+          ctx.fillStyle = '#ffd23f';
+          ctx.fillRect(c * sx, r * sy, sx * 2.3, sy * 2.3);
+        }
+      }
+    }
+
+    // Barn Silo marker at top center
+    const siloRx = ((grid.silo.x + grid.silo.width * 0.5) / grid.width) * mapW;
+    const siloRy = ((grid.silo.y + grid.silo.height * 0.45) / grid.height) * mapH;
+    ctx.fillStyle = '#d9382e';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(siloRx - 6, siloRy - 3.5, 12, 7);
+    ctx.strokeRect(siloRx - 6, siloRy - 3.5, 12, 7);
+
+    // Golden Corn pulse dot
+    if (goldenEvent) {
+      const gx = (goldenEvent.x / grid.width) * mapW;
+      const gy = (goldenEvent.y / grid.height) * mapH;
+      const pulse = 3.5 + Math.sin(time * 8) * 1.2;
+      ctx.fillStyle = '#ffcf38';
+      ctx.strokeStyle = '#7a4b00';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(gx, gy, pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Crows dots
+    ctx.fillStyle = '#1e293b';
+    for (let i = 0; i < crows.length; i++) {
+      if (crows[i].state === 'scattered') continue;
+      const cx = Math.max(2, Math.min(mapW - 2, (crows[i].x / grid.width) * mapW));
+      const cy = Math.max(2, Math.min(mapH - 2, (crows[i].y / grid.height) * mapH));
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Player tractor arrow
+    const tx = (tractor.x / grid.width) * mapW;
+    const ty = (tractor.y / grid.height) * mapH;
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.rotate(tractor.angle);
+    ctx.fillStyle = tractor.turboActive ? '#ffcf38' : '#ffffff';
+    ctx.strokeStyle = '#15542b';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(5.5, 0);
+    ctx.lineTo(-4, -3.6);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 3.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
   }
 
   private drawFencePerimeter(ctx: CanvasRenderingContext2D, grid: FieldGrid): void {
@@ -647,7 +901,6 @@ export class HareVesterRenderer {
       ctx.stroke();
     };
 
-    // Leave open bay at the top center for the Barn Silo!
     const gapL = grid.silo.x - 16;
     const gapR = grid.silo.x + grid.silo.width + 16;
     drawRailSegment(0, -10, gapL, -10);
@@ -656,7 +909,6 @@ export class HareVesterRenderer {
     drawRailSegment(-10, -10, -10, h + 10);
     drawRailSegment(w + 10, -10, w + 10, h + 10);
 
-    // Fence posts
     const drawPost = (px: number, py: number) => {
       ctx.fillStyle = '#6f4219';
       ctx.fillRect(px - 5, py - 18, 10, 24);
@@ -683,15 +935,25 @@ export class HareVesterRenderer {
     tintIdx: number,
     time: number,
   ): void {
-    // Contact shadow
     ctx.fillStyle = 'rgba(34, 22, 10, 0.28)';
     ctx.beginPath();
     ctx.ellipse(x + 2, y + 6, 11, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Stalk stem & curved leaves
-    const stemBase = golden ? '#d19b1e' : tintIdx === 0 ? '#2f8235' : tintIdx === 1 ? '#399640' : '#42a346';
-    const leafCol = golden ? '#f2c33a' : tintIdx === 0 ? '#4fb348' : tintIdx === 1 ? '#5bc44f' : '#65cc58';
+    const stemBase = golden
+      ? '#d19b1e'
+      : tintIdx === 0
+        ? '#2f8235'
+        : tintIdx === 1
+          ? '#399640'
+          : '#42a346';
+    const leafCol = golden
+      ? '#f2c33a'
+      : tintIdx === 0
+        ? '#4fb348'
+        : tintIdx === 1
+          ? '#5bc44f'
+          : '#65cc58';
 
     ctx.strokeStyle = stemBase;
     ctx.lineWidth = 4.2;
@@ -701,7 +963,6 @@ export class HareVesterRenderer {
     ctx.quadraticCurveTo(x + sway * 0.45, y - 10, x + sway, y - 24);
     ctx.stroke();
 
-    // Side arching corn leaves
     ctx.strokeStyle = leafCol;
     ctx.lineWidth = 3.1;
     ctx.beginPath();
@@ -711,7 +972,6 @@ export class HareVesterRenderer {
     ctx.quadraticCurveTo(x + 12 + sway * 0.5, y - 16, x + 14 + sway * 0.65, y - 6);
     ctx.stroke();
 
-    // Plump corn cob peeking out
     const cobX = x + sway * 0.5 + (tintIdx === 1 ? -4 : 4);
     const cobY = y - 11;
     ctx.fillStyle = golden ? '#ffe86e' : '#ffd242';
@@ -722,7 +982,6 @@ export class HareVesterRenderer {
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Golden tassel crown swaying at the top
     ctx.fillStyle = golden ? '#fff6a6' : '#f4cf58';
     ctx.beginPath();
     ctx.ellipse(x + sway, y - 25, golden ? 5.8 : 4.2, golden ? 4.4 : 3.2, 0, 0, Math.PI * 2);
@@ -747,9 +1006,8 @@ export class HareVesterRenderer {
     ctx.save();
     ctx.translate(x, y);
 
-    // Subtle warning glint when tractor gets close
-    if (distToTractor < 125) {
-      const glow = 0.45 + Math.sin(time * 14) * 0.35;
+    if (distToTractor < 135) {
+      const glow = 0.45 + Math.sin(time * 10) * 0.28;
       ctx.strokeStyle = `rgba(255, 110, 90, ${glow})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -757,13 +1015,11 @@ export class HareVesterRenderer {
       ctx.stroke();
     }
 
-    // Shadow
     ctx.fillStyle = 'rgba(30, 20, 10, 0.35)';
     ctx.beginPath();
     ctx.ellipse(2, 6, radius * 1.05, radius * 0.68, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Jagged gray field boulder
     ctx.fillStyle = rk.hitFlash > 0 ? '#ffd0c4' : '#7b8288';
     ctx.beginPath();
     ctx.ellipse(0, 0, radius, radius * 0.78, rk.variant * 0.4, 0, Math.PI * 2);
@@ -812,20 +1068,16 @@ export class HareVesterRenderer {
   ): void {
     const pal = cfg.tractorPalette;
     const wobble =
-      tr.trailerPct >= 0.75
-        ? Math.sin(time * 16) * (tr.trailerPct - 0.7) * 0.14
-        : 0;
+      tr.trailerPct >= 0.75 ? Math.sin(time * 12) * (tr.trailerPct - 0.7) * 0.1 : 0;
 
     ctx.save();
     ctx.translate(tr.trailerX, tr.trailerY);
     ctx.rotate(tr.trailerAngle + wobble);
 
-    // Shadow
     ctx.fillStyle = 'rgba(28, 16, 6, 0.34)';
     this.roundRectPath(ctx, -26, -15, 52, 36, 7);
     ctx.fill();
 
-    // Trailer wheels
     ctx.fillStyle = '#2b2d30';
     ctx.fillRect(-14, -22, 16, 7);
     ctx.fillRect(-14, 15, 16, 7);
@@ -833,7 +1085,6 @@ export class HareVesterRenderer {
     ctx.fillRect(-10, -20, 8, 3);
     ctx.fillRect(-10, 17, 8, 3);
 
-    // Open wooden grain bed
     this.roundRectPath(ctx, -25, -18, 50, 36, 6);
     ctx.fillStyle = pal.trailerTrim;
     ctx.fill();
@@ -841,13 +1092,11 @@ export class HareVesterRenderer {
     ctx.fillStyle = '#4e2c12';
     ctx.fill();
 
-    // Side plank highlights
     ctx.strokeStyle = pal.trailerWood;
     ctx.lineWidth = 4;
     this.roundRectPath(ctx, -23, -16, 46, 32, 5);
     ctx.stroke();
 
-    // Growing physical GOLDEN CORN PILE inside trailer!
     if (tr.trailerPct > 0.02) {
       const p = Math.min(1, tr.trailerPct);
       const pileW = 14 + p * 27;
@@ -862,7 +1111,6 @@ export class HareVesterRenderer {
       ctx.ellipse(0, liftY, pileW * 0.68, pileH * 0.62, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Tiny cob speckles on top of pile
       const cobCount = Math.floor(3 + p * 11);
       for (let i = 0; i < cobCount; i++) {
         const ang = i * 1.9;
@@ -881,12 +1129,11 @@ export class HareVesterRenderer {
         ctx.fill();
       }
 
-      // Overflowing warning sparkle when near/at 100%!
       if (p >= 0.92) {
-        const spAlpha = 0.6 + Math.sin(time * 12) * 0.4;
+        const spAlpha = 0.6 + Math.sin(time * 10) * 0.35;
         ctx.fillStyle = `rgba(255, 255, 220, ${spAlpha})`;
         ctx.beginPath();
-        ctx.arc(Math.sin(time * 6) * 11, liftY - 9, 4.2, 0, Math.PI * 2);
+        ctx.arc(Math.sin(time * 5) * 11, liftY - 9, 4.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#ffcf38';
         ctx.lineWidth = 2.5;
@@ -912,9 +1159,12 @@ export class HareVesterRenderer {
 
     ctx.save();
     ctx.translate(tr.x, tr.y);
-    ctx.rotate(tr.angle + tr.steerTilt * 0.14);
+    ctx.rotate(tr.angle + tr.steerTilt * 0.13);
 
-    // Dew buff shimmering aura
+    // Subtle local tactile scale pulse when cutting thick corn (zero camera shake!)
+    const localScale = 1 + tr.cutPulse * 0.025;
+    ctx.scale(localScale, localScale);
+
     if (tr.dewBuffTimer > 0) {
       ctx.strokeStyle = 'rgba(130, 228, 255, 0.75)';
       ctx.lineWidth = 3.5;
@@ -923,7 +1173,6 @@ export class HareVesterRenderer {
       ctx.stroke();
     }
 
-    // Golden Overdrive aura
     if (tr.turboActive) {
       const glow = ctx.createRadialGradient(0, 0, 12, 0, 0, 56);
       glow.addColorStop(0, 'rgba(255, 220, 75, 0.48)');
@@ -949,7 +1198,6 @@ export class HareVesterRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Spinning reel bars
     const reelCount = tr.turboActive ? 7 : 5;
     for (let i = 0; i < reelCount; i++) {
       const ry = -bladeHW + 7 + (i / (reelCount - 1)) * (bladeHW * 2 - 14);
@@ -974,13 +1222,11 @@ export class HareVesterRenderer {
     this.roundRectPath(ctx, 10, 13, 14, 8, 3);
     ctx.fill();
 
-    // Gold rims
     ctx.fillStyle = pal.rimGold;
     ctx.fillRect(-16, -23, 10, 6);
     ctx.fillRect(-16, 17, 10, 6);
 
-    // Main chunky tractor hood ("JOHN HARE" green & gold!)
-    const bobY = Math.sin(tr.bobPhase) * 1.2;
+    const bobY = Math.sin(tr.bobPhase) * 1.0;
     this.roundRectPath(ctx, -18, -16 + bobY, 44, 32, 8);
     ctx.fillStyle = tr.turboActive ? '#e09d12' : pal.bodyPrimary;
     ctx.fill();
@@ -988,18 +1234,15 @@ export class HareVesterRenderer {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Golden racing stripe along hood
     ctx.fillStyle = pal.stripeGold;
     ctx.fillRect(-10, -4 + bobY, 32, 8);
 
-    // Painted "JOHN HARE" badge on hood
     ctx.fillStyle = '#144726';
     ctx.font = '900 6.5px "Outfit", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('JOHN HARE', 9, bobY);
 
-    // Exhaust chimney stack on front hood
     ctx.fillStyle = '#334155';
     ctx.beginPath();
     ctx.arc(17, -10 + bobY, 4.2, 0, Math.PI * 2);
@@ -1009,13 +1252,11 @@ export class HareVesterRenderer {
     ctx.arc(17, -10 + bobY, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Open cab frame + bobbing bunny driver inside!
     this.roundRectPath(ctx, -17, -12 + bobY, 20, 24, 6);
     ctx.fillStyle = '#1a4227';
     ctx.fill();
 
-    // Bunny driver head & ears peeking out clearly
-    const driverBob = Math.sin(time * 10) * (tr.speed > 20 ? 1.8 : 0.7);
+    const driverBob = Math.sin(time * 9) * (tr.speed > 20 ? 1.5 : 0.6);
     ctx.save();
     ctx.translate(-7, driverBob + bobY);
     ctx.fillStyle = furHex;
@@ -1025,13 +1266,11 @@ export class HareVesterRenderer {
     ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Expressive bunny ears streaming slightly back
     ctx.beginPath();
     ctx.ellipse(-6, -5.5, 5.8, 2.6, -0.35, 0, Math.PI * 2);
     ctx.ellipse(-6, 5.5, 5.8, 2.6, 0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Pink inner ears matching player bunny
     ctx.fillStyle = earHex;
     ctx.beginPath();
     ctx.ellipse(-6.5, -5.5, 3.6, 1.3, -0.35, 0, Math.PI * 2);
@@ -1039,7 +1278,6 @@ export class HareVesterRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Headlights glowing at front
     ctx.fillStyle = '#fff9c4';
     ctx.beginPath();
     ctx.arc(24, -10 + bobY, 3.2, 0, Math.PI * 2);
@@ -1054,19 +1292,26 @@ export class HareVesterRenderer {
     grid: FieldGrid,
     time: number,
     pouring: boolean,
+    trailerPct: number,
   ): void {
     const { silo } = grid;
     const cx = silo.x + silo.width * 0.5;
     const topY = silo.y - 42;
 
     ctx.save();
-    // Tower shadow
     ctx.fillStyle = 'rgba(28, 18, 10, 0.3)';
     ctx.beginPath();
     ctx.ellipse(cx + 6, topY + 50, 48, 24, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Red wooden barn base flanking silo
+    // Inviting pad highlight pulse when trailer >= 70%
+    if (trailerPct >= 0.7 && !pouring) {
+      const pulse = 0.22 + Math.sin(time * 6) * 0.12;
+      ctx.fillStyle = `rgba(255, 207, 56, ${pulse})`;
+      this.roundRectPath(ctx, silo.x + 8, silo.y + 8, silo.width - 16, silo.height - 16, 10);
+      ctx.fill();
+    }
+
     this.roundRectPath(ctx, cx - 86, topY + 12, 172, 42, 8);
     ctx.fillStyle = '#c83e37';
     ctx.fill();
@@ -1074,13 +1319,11 @@ export class HareVesterRenderer {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // White barn trim cross
     ctx.strokeStyle = '#fff8ea';
     ctx.lineWidth = 3;
     ctx.strokeRect(cx - 76, topY + 20, 32, 26);
     ctx.strokeRect(cx + 44, topY + 20, 32, 26);
 
-    // Tall galvanized grain silo dome
     ctx.fillStyle = '#d7dde3';
     ctx.strokeStyle = '#5f6c78';
     ctx.lineWidth = 3;
@@ -1092,8 +1335,7 @@ export class HareVesterRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Wooden chute funnel hanging out toward pad
-    const wobble = pouring ? Math.sin(time * 28) * 2.5 : 0;
+    const wobble = pouring ? Math.sin(time * 24) * 2.2 : 0;
     ctx.fillStyle = '#8b572a';
     ctx.strokeStyle = '#4a2b10';
     ctx.lineWidth = 2.5;
@@ -1106,7 +1348,6 @@ export class HareVesterRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Silo sign banner
     this.roundRectPath(ctx, cx - 44, topY - 4, 88, 22, 6);
     ctx.fillStyle = pouring ? '#ffcf38' : '#fff6de';
     ctx.fill();
@@ -1129,9 +1370,8 @@ export class HareVesterRenderer {
     time: number,
   ): void {
     ctx.save();
-    // Cascading golden corn arc from trailer up into the Barn Silo chute!
     for (let i = 0; i < 8; i++) {
-      const t = ((time * 3.8 + i * 0.125) % 1);
+      const t = (time * 3.8 + i * 0.125) % 1;
       const sx = tr.trailerX;
       const sy = tr.trailerY - 6;
       const ex = silo.chuteX;
@@ -1165,7 +1405,6 @@ export class HareVesterRenderer {
   private drawCrow(ctx: CanvasRenderingContext2D, crow: CrowAgent, time: number): void {
     const wing = Math.sin(crow.flapPhase + time * 18) * (crow.state === 'pecking' ? 3 : 11);
     ctx.save();
-    // Ground shadow
     ctx.fillStyle = 'rgba(20, 15, 10, 0.25)';
     ctx.beginPath();
     ctx.ellipse(crow.x, crow.y + 4, 11, 5.5, 0, 0, Math.PI * 2);
@@ -1175,7 +1414,6 @@ export class HareVesterRenderer {
     const face = crow.vx >= 0 ? 1 : -1;
     ctx.scale(face, 1);
 
-    // Flapping wings
     ctx.strokeStyle = '#1e2028';
     ctx.lineWidth = 4.5;
     ctx.lineCap = 'round';
@@ -1186,13 +1424,11 @@ export class HareVesterRenderer {
     ctx.quadraticCurveTo(10, -10 - wing, 16, -2 - wing * 0.6);
     ctx.stroke();
 
-    // Glossy dark body
     ctx.fillStyle = '#252936';
     ctx.beginPath();
     ctx.ellipse(0, 0, 9.5, 6.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Yellow beak & bright eye
     ctx.fillStyle = '#f5a623';
     ctx.beginPath();
     ctx.moveTo(8, -1);
@@ -1265,17 +1501,14 @@ export class HareVesterRenderer {
     ctx.beginPath();
     ctx.ellipse(0, 12 + hop, 11, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Shirt body
     ctx.fillStyle = sp.shirt;
     ctx.beginPath();
     ctx.ellipse(0, 4, 10, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Head
     ctx.fillStyle = sp.fur;
     ctx.beginPath();
     ctx.arc(0, -6, 9, 0, Math.PI * 2);
     ctx.fill();
-    // Ears
     ctx.beginPath();
     ctx.ellipse(-4.5, -18, 3.3, 8, -0.15, 0, Math.PI * 2);
     ctx.ellipse(4.5, -18, 3.3, 8, 0.15, 0, Math.PI * 2);
@@ -1291,18 +1524,18 @@ export class HareVesterRenderer {
   private drawCallout(ctx: CanvasRenderingContext2D, c: FloatingCallout): void {
     const t = 1 - c.life / c.maxLife;
     const alpha = c.life < 0.3 ? Math.max(0, c.life / 0.3) : 1;
-    const lift = t * 38;
+    const lift = t * 36;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(c.x, c.y - lift);
-    ctx.font = '900 15px "Outfit", system-ui, sans-serif';
+    ctx.font = '800 14px "Outfit", system-ui, sans-serif';
     const textW = ctx.measureText(c.text).width;
-    const pillW = Math.max(70, textW + 22);
-    this.roundRectPath(ctx, -pillW * 0.5, -14, pillW, 28, 14);
+    const pillW = Math.max(66, textW + 20);
+    this.roundRectPath(ctx, -pillW * 0.5, -13, pillW, 26, 13);
     ctx.fillStyle = c.bgColor;
     ctx.fill();
     ctx.strokeStyle = c.color;
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 2.4;
     ctx.stroke();
     ctx.fillStyle = c.color;
     ctx.textAlign = 'center';
@@ -1319,8 +1552,9 @@ export class HareVesterRenderer {
   ): void {
     const wi = frame.weighIn!;
     const time = frame.time;
+    const isCompactLandscape = w > h && h < 520;
 
-    // Warm County Fair barn-stage radial backdrop
+    // Warm County Fair barn-stage backdrop
     const bg = ctx.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, '#5a331a');
     bg.addColorStop(0.58, '#8a5229');
@@ -1340,50 +1574,58 @@ export class HareVesterRenderer {
 
     // Overhead festive pennant bunting
     const colors = ['#e64a55', '#ffd24a', '#39b86c', '#fff6e0', '#3d9de8'];
-    const count = Math.max(10, Math.floor(w / 62));
+    const count = Math.max(8, Math.floor(w / 64));
+    const flagDrop = isCompactLandscape ? 30 : 42;
     for (let i = 0; i < count; i++) {
       const bx = (i / count) * w;
       const bw = w / count;
-      const dip = Math.sin((i / count) * Math.PI) * 18;
+      const dip = Math.sin((i / count) * Math.PI) * (isCompactLandscape ? 10 : 16);
       ctx.fillStyle = colors[i % colors.length];
       ctx.beginPath();
-      ctx.moveTo(bx + 2, 16 + dip);
-      ctx.lineTo(bx + bw - 2, 16 + dip);
-      ctx.lineTo(bx + bw * 0.5, 58 + dip);
+      ctx.moveTo(bx + 2, 10 + dip);
+      ctx.lineTo(bx + bw - 2, 10 + dip);
+      ctx.lineTo(bx + bw * 0.5, 10 + flagDrop + dip);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Centered Harvest Scale stage (kept in upper 58% so bottom HTML action/summary bar fits cleanly!)
-    const scaleCx = w * 0.5;
-    const dialY = Math.min(h * 0.34, 275);
-    const dialR = Math.max(76, Math.min(118, Math.min(w, h) * 0.165));
-    const bounce = wi.scaleBounce * Math.sin(time * 24) * 5;
+    // Responsive Harvest Scale positioning:
+    // - Short landscape phone: sits cleanly on the left 36% of the screen so ribbons/actions sit on the right
+    // - Portrait phone & desktop: sits in the upper visual stage so HTML ribbons & summary sit cleanly below
+    const scaleCx = isCompactLandscape ? w * 0.21 : w * 0.5;
+    const dialR = isCompactLandscape
+      ? Math.max(58, Math.min(92, Math.min(w * 0.14, h * 0.28)))
+      : Math.max(66, Math.min(108, Math.min(w * 0.22, h * 0.155)));
+    const dialY = isCompactLandscape
+      ? Math.max(dialR + 48, h * 0.54)
+      : Math.max(dialR + 58, Math.min(h * 0.25, 200));
 
-    // Animated wooden chute pouring golden corn down onto the scale pan
+    const bounce = wi.scaleBounce * Math.sin(time * 20) * 3.5;
+
+    // Wooden pouring chute above scale
     ctx.fillStyle = '#a86f38';
     ctx.strokeStyle = '#4f2c0d';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(scaleCx - 24, -10);
-    ctx.lineTo(scaleCx + 24, -10);
-    ctx.lineTo(scaleCx + 18, dialY - dialR - 30);
-    ctx.lineTo(scaleCx - 18, dialY - dialR - 30);
+    ctx.moveTo(scaleCx - 20, -10);
+    ctx.lineTo(scaleCx + 20, -10);
+    ctx.lineTo(scaleCx + 15, dialY - dialR - 22);
+    ctx.lineTo(scaleCx - 15, dialY - dialR - 22);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     if (wi.displayWeightLb < wi.targetWeightLb - 5) {
       for (let i = 0; i < 6; i++) {
-        const pt = ((time * 4.5 + i * 0.17) % 1);
-        const py = dialY - dialR - 30 + pt * 36;
+        const pt = (time * 4.5 + i * 0.17) % 1;
+        const py = dialY - dialR - 22 + pt * 26;
         ctx.fillStyle = i % 2 === 0 ? '#ffe05a' : '#f5a623';
         ctx.beginPath();
         ctx.ellipse(
-          scaleCx + Math.sin(time * 12 + i) * 7,
+          scaleCx + Math.sin(time * 12 + i) * 6,
           py,
-          5.5,
-          4,
+          5,
+          3.6,
           pt * 3,
           0,
           Math.PI * 2,
@@ -1392,29 +1634,27 @@ export class HareVesterRenderer {
       }
     }
 
-    // Giant Harvest Scale outer ring
+    // Giant Brass Harvest Scale
     ctx.save();
     ctx.translate(scaleCx, dialY + bounce);
     ctx.fillStyle = '#3b2413';
     ctx.beginPath();
-    ctx.arc(0, 6, dialR + 12, 0, Math.PI * 2);
+    ctx.arc(0, 6, dialR + 11, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#e5a92b';
     ctx.strokeStyle = '#6e4008';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.arc(0, 0, dialR + 9, 0, Math.PI * 2);
+    ctx.arc(0, 0, dialR + 8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Cream analog scale face
     ctx.fillStyle = '#fff9e6';
     ctx.beginPath();
     ctx.arc(0, 0, dialR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tick marks (0 to 2000 lb)
     const maxScaleLb = Math.max(1600, Math.ceil(wi.targetWeightLb / 400) * 400);
     const startAng = Math.PI * 0.78;
     const sweepAng = Math.PI * 1.44;
@@ -1422,20 +1662,23 @@ export class HareVesterRenderer {
       const a = startAng + (i / 16) * sweepAng;
       const major = i % 4 === 0;
       ctx.strokeStyle = major ? '#3b220d' : '#a8967d';
-      ctx.lineWidth = major ? 3.5 : 1.8;
+      ctx.lineWidth = major ? 3 : 1.5;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (dialR - (major ? 18 : 11)), Math.sin(a) * (dialR - (major ? 18 : 11)));
-      ctx.lineTo(Math.cos(a) * (dialR - 5), Math.sin(a) * (dialR - 5));
+      ctx.moveTo(
+        Math.cos(a) * (dialR - (major ? 15 : 9)),
+        Math.sin(a) * (dialR - (major ? 15 : 9)),
+      );
+      ctx.lineTo(Math.cos(a) * (dialR - 4), Math.sin(a) * (dialR - 4));
       ctx.stroke();
     }
 
-    // Rival benchmark notch ("Farmer Barnaby")
+    // Rival benchmark notch
     const rivalFrac = Math.min(1, frame.cfg.rivalBenchmarkLb / maxScaleLb);
     const rivalAng = startAng + rivalFrac * sweepAng;
     ctx.strokeStyle = '#d63f58';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(Math.cos(rivalAng) * (dialR - 22), Math.sin(rivalAng) * (dialR - 22));
+    ctx.moveTo(Math.cos(rivalAng) * (dialR - 19), Math.sin(rivalAng) * (dialR - 19));
     ctx.lineTo(Math.cos(rivalAng) * (dialR + 2), Math.sin(rivalAng) * (dialR + 2));
     ctx.stroke();
 
@@ -1443,77 +1686,34 @@ export class HareVesterRenderer {
     const frac = Math.min(1, wi.displayWeightLb / maxScaleLb);
     const needleAng = startAng + frac * sweepAng;
     ctx.strokeStyle = '#d63f58';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(needleAng) * (dialR - 22), Math.sin(needleAng) * (dialR - 22));
+    ctx.lineTo(Math.cos(needleAng) * (dialR - 18), Math.sin(needleAng) * (dialR - 18));
     ctx.stroke();
 
     ctx.fillStyle = '#3b2413';
     ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Digital readout plaque right inside lower scale face
+    // Digital weight plaque inside lower scale face
     ctx.fillStyle = '#1d3c28';
-    this.roundRectPath(ctx, -dialR * 0.62, dialR * 0.2, dialR * 1.24, dialR * 0.44, 12);
+    this.roundRectPath(ctx, -dialR * 0.64, dialR * 0.2, dialR * 1.28, dialR * 0.44, 10);
     ctx.fill();
     ctx.fillStyle = '#ffd95a';
-    ctx.font = `900 ${Math.round(dialR * 0.25)}px "Outfit", system-ui, sans-serif`;
+    ctx.font = `900 ${Math.max(14, Math.round(dialR * 0.24))}px "Outfit", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${Math.round(wi.displayWeightLb).toLocaleString()} lb`, 0, dialR * 0.42);
 
     ctx.fillStyle = '#5c422a';
-    ctx.font = `800 ${Math.round(dialR * 0.11)}px "Outfit", system-ui, sans-serif`;
-    ctx.fillText('HARVEST WEIGHT', 0, -dialR * 0.42);
-
+    ctx.font = `800 ${Math.max(9, Math.round(dialR * 0.11))}px "Outfit", system-ui, sans-serif`;
+    ctx.fillText('HARVEST WEIGHT', 0, -dialR * 0.4);
     ctx.restore();
 
-    // Stamped County Fair Ribbons drawn crisp right below the scale dial
-    const ribbonY = dialY + dialR + 48;
-    const gap = Math.min(18, w * 0.02);
-    const cardW = Math.min(156, (w - 48 - gap * 3) / 4);
-    const totalW = cardW * 4 + gap * 3;
-    const startX = (w - totalW) * 0.5;
-    for (let i = 0; i < wi.ribbons.length; i++) {
-      const rb = wi.ribbons[i];
-      const shown = i < wi.revealedRibbons;
-      const pal = getRibbonPalette(shown ? rb.tier : 'none');
-      const rx = startX + i * (cardW + gap);
-      const pop = shown ? 1 : 0.92;
-      ctx.save();
-      ctx.translate(rx + cardW * 0.5, ribbonY + 34);
-      ctx.scale(pop, pop);
-      ctx.globalAlpha = shown ? 1 : 0.45;
-      this.roundRectPath(ctx, -cardW * 0.5, -34, cardW, 70, 14);
-      ctx.fillStyle = pal.bg;
-      ctx.fill();
-      ctx.strokeStyle = pal.accent;
-      ctx.lineWidth = shown && rb.unlocked ? 3.5 : 2;
-      ctx.stroke();
-
-      // Rosette badge dot
-      ctx.fillStyle = pal.accent;
-      ctx.beginPath();
-      ctx.arc(0, -18, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 8px "Outfit", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(shown ? pal.label : '?', 0, -17.5);
-
-      ctx.fillStyle = pal.text;
-      ctx.font = '800 11px "Outfit", system-ui, sans-serif';
-      ctx.fillText(rb.title, 0, 4);
-      ctx.font = '900 13px "Outfit", system-ui, sans-serif';
-      ctx.fillText(shown ? rb.valueText : '—', 0, 22);
-      ctx.restore();
-    }
-
-    // Celebratory confetti particles in front of stage
+    // Celebratory confetti
     for (let i = 0; i < frame.particles.length; i++) {
       this.drawParticle(ctx, frame.particles[i]);
     }

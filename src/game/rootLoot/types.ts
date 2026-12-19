@@ -1,37 +1,47 @@
+// ============================================================================
+// Root & Loot — Core TypeScript Types (30-Level Mario-Style Bunny Platformer)
+// ============================================================================
+
 export type RootLootPhase = 'ready' | 'running' | 'paused' | 'finishing' | 'cleared';
 
 export type RootLootRoomId = 'surface' | 'cellar';
 
-export const RL_PHYSICS = {
-  fixedDt: 1 / 60,
-  gravity: 1680,
-  maxFallSpeed: 840,
-  runSpeed: 285,
-  sprintSpeed: 405,
-  groundAccel: 2600,
-  groundDecel: 2400,
-  airAccel: 1750,
-  airDecel: 820,
-  jumpVel: -640, // ~122px peak height; safe comfortable arcs
-  jumpCutMult: 0.48,
-  toadstoolBounceVel: -840, // ~210px joyful mushroom launch!
-  stompBounceVel: -460,
-  stompBounceHoldVel: -610,
-  thumperVel: 880,
-  coyoteTimeSec: 0.115,
-  jumpBufferSec: 0.115,
-  headBonkNudgePx: 14,
-  zoomieDurationSec: 7.0,
-  maxHearts: 3,
-} as const;
+export type StageThemeId = 'meadow' | 'woods' | 'orchard' | 'canyon' | 'frost' | 'starlight';
 
 export type PlatformKind =
   | 'ground'
+  | 'cellar_floor'
   | 'stone_wall'
   | 'trellis'
   | 'toadstool'
-  | 'flower_pot'
-  | 'cellar_floor';
+  | 'flower_pot';
+
+export type BlockKind = 'wicker_crate' | 'cracked_dirt';
+
+export type BlockRewardKind = 'carrots' | 'radish' | 'zoomie' | 'none';
+
+export type EnemyKind = 'beetle' | 'rolypoly';
+
+export type EnemyState = 'walk' | 'shell_idle' | 'shell_roll' | 'squashed' | 'knocked';
+
+export type PowerUpKind = 'radish' | 'zoomie';
+
+export interface LevelMeta {
+  index: number; // 1..30
+  worldNum: number; // 1..6
+  stageNum: number; // 1..5
+  code: string; // e.g. "1-1" .. "6-5"
+  name: string;
+  theme: StageThemeId;
+  subtitle: string;
+}
+
+export interface WorldThemeMeta {
+  worldNum: number;
+  theme: StageThemeId;
+  title: string;
+  accent: string;
+}
 
 export interface PlatformDef {
   id: string;
@@ -41,11 +51,16 @@ export interface PlatformDef {
   h: number;
   kind: PlatformKind;
   oneWay?: boolean;
+  // Optional Mario-style moving platform motion (gliding bridges & vertical lifts)
+  moveAxis?: 'x' | 'y';
+  moveAmp?: number;
+  moveSpeed?: number;
+  movePhase?: number;
+  baseX?: number;
+  baseY?: number;
+  prevX?: number;
+  prevY?: number;
 }
-
-export type BlockKind = 'wicker_crate' | 'cracked_dirt';
-
-export type BlockReward = 'carrots' | 'radish' | 'zoomie' | 'clover_3' | 'none';
 
 export interface BlockDef {
   id: string;
@@ -54,10 +69,10 @@ export interface BlockDef {
   w: number;
   h: number;
   kind: BlockKind;
-  reward: BlockReward;
-  bumpOffset?: number;
+  reward: BlockRewardKind;
   used?: boolean;
   broken?: boolean;
+  bumpOffset?: number;
 }
 
 export interface CarrotSliceDef {
@@ -69,14 +84,12 @@ export interface CarrotSliceDef {
 
 export interface GoldenCloverDef {
   id: string;
-  slotIndex: 0 | 1 | 2;
   x: number;
   y: number;
-  hiddenUntilBlockId?: string;
+  slotIndex: 0 | 1 | 2;
   collected?: boolean;
+  hiddenUntilBlockId?: string;
 }
-
-export type EnemyKind = 'beetle' | 'roly_poly';
 
 export interface EnemyDef {
   id: string;
@@ -85,27 +98,14 @@ export interface EnemyDef {
   y: number;
   w: number;
   h: number;
+  vx: number;
+  vy?: number;
   patrolMinX: number;
   patrolMaxX: number;
-  vx: number;
-  state: 'walk' | 'squashed' | 'shell_idle' | 'shell_roll' | 'knocked';
-  vy?: number;
+  state: EnemyState;
   timer?: number;
   shellCooldown?: number;
   animPhase?: number;
-}
-
-export interface PowerUpEntity {
-  id: number;
-  kind: 'radish' | 'zoomie';
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  w: number;
-  h: number;
-  popTimer: number;
-  collected?: boolean;
 }
 
 export interface BurrowHoleDef {
@@ -123,8 +123,7 @@ export interface BurrowHoleDef {
 export interface CheckpointDef {
   x: number;
   y: number;
-  activated: boolean;
-  animProgress: number;
+  activated?: boolean;
 }
 
 export interface SunflowerGoalDef {
@@ -136,10 +135,9 @@ export interface SunflowerGoalDef {
 export interface RoomData {
   id: RootLootRoomId;
   width: number;
-  height: number;
+  pitKillY: number;
   spawnX: number;
   spawnY: number;
-  pitKillY: number;
   platforms: PlatformDef[];
   blocks: BlockDef[];
   carrots: CarrotSliceDef[];
@@ -151,12 +149,43 @@ export interface RoomData {
 }
 
 export interface StageData {
-  id: string;
-  code: string;
+  levelIndex: number; // 1..30
+  worldNum: number; // 1..6
+  stageNum: number; // 1..5
+  theme: StageThemeId;
+  code: string; // e.g. "WORLD 1-1"
   name: string;
   parTimeSec: number;
   surface: RoomData;
   cellar: RoomData;
+}
+
+export interface PowerUpEntity {
+  id: number;
+  kind: PowerUpKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  w: number;
+  h: number;
+  popTimer: number;
+  collected?: boolean;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  gravity: number;
+  kind: 'dust' | 'sparkle' | 'debris' | 'shock' | 'petal' | 'rainbow';
+  rot: number;
+  vRot: number;
 }
 
 export interface FloatingCallout {
@@ -170,22 +199,25 @@ export interface FloatingCallout {
   maxLife: number;
 }
 
-export interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  color: string;
-  life: number;
-  maxLife: number;
-  gravity: number;
-  kind: 'dust' | 'sparkle' | 'debris' | 'petal' | 'rainbow' | 'shock';
-  rot: number;
-  vRot: number;
+export interface LevelProgressRecord {
+  bestScore: number;
+  bestTimeSec: number | null;
+  bestClovers: number; // 0..3
+  cleared: boolean;
+}
+
+export interface RootLootBestRecord {
+  bestScore: number;
+  bestTimeSec: number | null;
+  collectedCloverIds: string[];
+  clears: number;
+  highestUnlockedLevel: number; // 1..30
+  lastPlayedLevel: number; // 1..30
+  levelRecords: Record<number, LevelProgressRecord>;
 }
 
 export interface RootLootSummary {
+  levelIndex: number;
   courseScore: number;
   timeBonus: number;
   heightBonus: number;
@@ -200,20 +232,12 @@ export interface RootLootSummary {
   isNewBestTime: boolean;
 }
 
-export interface RootLootBestRecord {
-  bestScore: number;
-  bestTimeSec: number | null;
-  bestClovers: number;
-  collectedCloverIds: string[];
-  runsCompleted: number;
-}
-
 export interface RootLootRewardPayload {
+  totalScore: number;
   scoreEarned: number;
   xpEarned: number;
   carrotsEarned: number;
   goldenCarrotsEarned: number;
-  totalScore: number;
   cloversCollected: number;
   secretVaultFound: boolean;
   isNewBest: boolean;
@@ -221,9 +245,16 @@ export interface RootLootRewardPayload {
 
 export interface RootLootHudSnapshot {
   phase: RootLootPhase;
+  levelIndex: number;
+  worldNum: number;
+  stageNum: number;
+  theme: StageThemeId;
+  totalLevels: number;
+  hasNextLevel: boolean;
   stageCode: string;
   stageName: string;
   room: RootLootRoomId;
+  nearBurrow: boolean;
   hearts: number;
   maxHearts: number;
   hasRadish: boolean;
@@ -239,3 +270,26 @@ export interface RootLootHudSnapshot {
   reward: RootLootRewardPayload | null;
   muted: boolean;
 }
+
+export const RL_PHYSICS = {
+  fixedDt: 1 / 60,
+  gravity: 1680,
+  maxFallSpeed: 880,
+  runSpeed: 280,
+  sprintSpeed: 372,
+  groundAccel: 1850,
+  groundDecel: 1650,
+  airAccel: 1180,
+  airDecel: 420,
+  jumpVel: -640,
+  jumpCutMult: 0.48,
+  stompBounceVel: -460,
+  stompBounceHoldVel: -610,
+  toadstoolBounceVel: -835,
+  thumperVel: 790,
+  coyoteTimeSec: 0.11,
+  jumpBufferSec: 0.13,
+  headBonkNudgePx: 12,
+  maxHearts: 3,
+  zoomieDurationSec: 8.5,
+} as const;

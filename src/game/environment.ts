@@ -1125,13 +1125,14 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       [-0.18, 1.8, 1.0],
       [0.14, 0.2, 0.96],
       [-0.1, -1.4, 1.04],
-      // Curved side spur leading directly from the burrow porch to Your Burrow Garden east archway (-14.25, 32.0)
-      [-2.0, 25.8, 0.92],
-      [-4.0, 26.7, 0.94],
-      [-6.0, 27.8, 0.92],
-      [-8.0, 29.0, 0.96],
-      [-10.1, 30.2, 0.94],
-      [-12.1, 31.3, 0.98],
+      // Curved side spur leading directly toward Your Burrow Garden north archway (-18.0, 51.95)
+      [-12.6, 35.4, 0.94],
+      [-13.6, 38.0, 0.96],
+      [-14.7, 40.7, 0.94],
+      [-15.7, 43.4, 0.98],
+      [-16.6, 46.1, 0.96],
+      [-17.4, 48.7, 1.0],
+      [-18.0, 51.1, 1.02],
     ];
     stepCoords.forEach(([sx, sz, sscale], idx) => {
       const stone = new THREE.Mesh(stepStoneGeo, stepStoneMat);
@@ -2145,18 +2146,18 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   }
   let orderParcelFlight: OrderParcelFlight | null = null;
 
-  // Brigade Rally Pavilion & Training Arena live animation handles
+  // Brigade Rally Pavilion & Dual-Location Arcade Booth live animation handles
   const brigadeFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
-  let brigadeEmblemPivot: THREE.Group | null = null;
+  const brigadeEmblemPivots: THREE.Group[] = [];
   const brigadeTrainingBunnies: Array<{ group: THREE.Group; phase: number; baseY: number }> = [];
-  let brigadeRingMat: THREE.MeshBasicMaterial | null = null;
-  let hopRunEmblemPivot: THREE.Group | null = null;
-  let hopRunRingMat: THREE.MeshBasicMaterial | null = null;
+  const brigadeRingMats: THREE.MeshBasicMaterial[] = [];
+  const hopRunEmblemPivots: THREE.Group[] = [];
+  const hopRunRingMats: THREE.MeshBasicMaterial[] = [];
   const hopRunFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
-  let hareVesterEmblemPivot: THREE.Group | null = null;
-  let hareVesterRingMat: THREE.MeshBasicMaterial | null = null;
+  const hareVesterEmblemPivots: THREE.Group[] = [];
+  const hareVesterRingMats: THREE.MeshBasicMaterial[] = [];
   const hareVesterFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
-  let rootLootRingMat: THREE.MeshBasicMaterial | null = null;
+  const rootLootRingMats: THREE.MeshBasicMaterial[] = [];
   const rootLootFireflies: Array<{ mesh: THREE.Mesh; phase: number; radius: number; baseY: number }> = [];
   const rootLootFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
 
@@ -3444,7 +3445,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     medLeaf.position.set(0, 0.36, 0);
     emblemPivot.add(medRing, medBack, medCarrot, medCarrotBack, medLeaf);
     g.add(emblemPivot);
-    brigadeEmblemPivot = emblemPivot;
+    brigadeEmblemPivots.push(emblemPivot);
 
     // --- TWIN 5.6m TALL FLUTTERING PENNANT FLAGPOLES (unmistakable skyline landmark!) ---
     const flagpoleGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.09, 5.55, 10));
@@ -3619,7 +3620,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         side: THREE.DoubleSide,
       }),
     );
-    brigadeRingMat = ringMat;
+    brigadeRingMats.push(ringMat);
     const padRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.98, 3.3, 32)), ringMat);
     padRing.rotation.x = -Math.PI / 2;
     padRing.position.y = 0.07;
@@ -3822,7 +3823,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     carrotLeaf.position.set(0, 0.34, 0);
     emblemPivot.add(outerRing, innerDisc, carrotBody, carrotBack, carrotLeaf);
     g.add(emblemPivot);
-    hopRunEmblemPivot = emblemPivot;
+    hopRunEmblemPivots.push(emblemPivot);
 
     // Pulsing mint-gold ground beacon ring
     const ringMat = trackMat(
@@ -3833,7 +3834,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         side: THREE.DoubleSide,
       }),
     );
-    hopRunRingMat = ringMat;
+    hopRunRingMats.push(ringMat);
     const padRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.55, 2.9, 32)), ringMat);
     padRing.rotation.x = -Math.PI / 2;
     padRing.position.y = 0.06;
@@ -4032,7 +4033,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     huskR.rotation.z = -0.45;
     emblemPivot.add(outerRing, cob, huskL, huskR);
     g.add(emblemPivot);
-    hareVesterEmblemPivot = emblemPivot;
+    hareVesterEmblemPivots.push(emblemPivot);
 
     // Pulsing golden-green ground prompt ring
     const ringMat = trackMat(
@@ -4043,7 +4044,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         side: THREE.DoubleSide,
       }),
     );
-    hareVesterRingMat = ringMat;
+    hareVesterRingMats.push(ringMat);
     const padRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.85, 3.22, 32)), ringMat);
     padRing.rotation.x = -Math.PI / 2;
     padRing.position.y = 0.06;
@@ -4233,7 +4234,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         side: THREE.DoubleSide,
       }),
     );
-    rootLootRingMat = ringMat;
+    rootLootRingMats.push(ringMat);
     const ring = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.75, 3.12, 32)), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.06;
@@ -8829,9 +8830,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       orb.mesh.scale.setScalar(0.85 + Math.sin(u * Math.PI) * 0.55);
     }
 
-    // Brigade Rally Pavilion & Training Arena live animations (fluttering flags, emblem, hopping dummies!)
-    if (brigadeEmblemPivot) {
-      brigadeEmblemPivot.rotation.y = time * 1.15;
+    // Brigade Rally Pavilion & Dual-Location Arcade Booth live animations
+    for (let i = 0; i < brigadeEmblemPivots.length; i++) {
+      brigadeEmblemPivots[i].rotation.y = time * 1.15;
     }
     for (let i = 0; i < brigadeFlags.length; i++) {
       const bf = brigadeFlags[i];
@@ -8844,35 +8845,35 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       tb.group.position.y = tb.baseY + hop * 0.16;
       tb.group.rotation.z = Math.sin(time * 2.4 + tb.phase) * 0.14;
     }
-    if (brigadeRingMat) {
-      brigadeRingMat.opacity = 0.42 + Math.sin(time * 3.2) * 0.16;
+    for (let i = 0; i < brigadeRingMats.length; i++) {
+      brigadeRingMats[i].opacity = 0.42 + Math.sin(time * 3.2 + i) * 0.16;
     }
-    if (hopRunEmblemPivot) {
-      hopRunEmblemPivot.rotation.y = time * 1.45;
-      hopRunEmblemPivot.position.y = 4.88 + Math.sin(time * 2.5) * 0.16;
+    for (let i = 0; i < hopRunEmblemPivots.length; i++) {
+      hopRunEmblemPivots[i].rotation.y = time * 1.45;
+      hopRunEmblemPivots[i].position.y = 4.88 + Math.sin(time * 2.5 + i) * 0.16;
     }
-    if (hopRunRingMat) {
-      hopRunRingMat.opacity = 0.42 + Math.sin(time * 3.6 + 0.8) * 0.2;
+    for (let i = 0; i < hopRunRingMats.length; i++) {
+      hopRunRingMats[i].opacity = 0.42 + Math.sin(time * 3.6 + 0.8 + i) * 0.2;
     }
     for (let i = 0; i < hopRunFlags.length; i++) {
       const f = hopRunFlags[i];
       f.mesh.rotation.y = Math.sin(time * 4.2 + f.phase) * 0.28;
       f.mesh.position.y = f.baseY + Math.sin(time * 2.4 + f.phase) * 0.03;
     }
-    if (hareVesterEmblemPivot) {
-      hareVesterEmblemPivot.rotation.y = time * 1.35;
-      hareVesterEmblemPivot.position.y = 5.02 + Math.sin(time * 2.3) * 0.16;
+    for (let i = 0; i < hareVesterEmblemPivots.length; i++) {
+      hareVesterEmblemPivots[i].rotation.y = time * 1.35;
+      hareVesterEmblemPivots[i].position.y = 5.02 + Math.sin(time * 2.3 + i) * 0.16;
     }
-    if (hareVesterRingMat) {
-      hareVesterRingMat.opacity = 0.42 + Math.sin(time * 3.4 + 1.4) * 0.22;
+    for (let i = 0; i < hareVesterRingMats.length; i++) {
+      hareVesterRingMats[i].opacity = 0.42 + Math.sin(time * 3.4 + 1.4 + i) * 0.22;
     }
     for (let i = 0; i < hareVesterFlags.length; i++) {
       const f = hareVesterFlags[i];
       f.mesh.rotation.y = Math.sin(time * 4.0 + f.phase) * 0.28;
       f.mesh.position.y = f.baseY + Math.sin(time * 2.2 + f.phase) * 0.03;
     }
-    if (rootLootRingMat) {
-      rootLootRingMat.opacity = 0.44 + Math.sin(time * 3.6 + 0.7) * 0.22;
+    for (let i = 0; i < rootLootRingMats.length; i++) {
+      rootLootRingMats[i].opacity = 0.44 + Math.sin(time * 3.6 + 0.7 + i) * 0.22;
     }
     for (let i = 0; i < rootLootFlags.length; i++) {
       const f = rootLootFlags[i];

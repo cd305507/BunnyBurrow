@@ -27,6 +27,7 @@ import {
   TOAD_TACKLE_POS,
   WATERFALL_START_POS,
 } from './riverData';
+import { getMushroomCourseWalkableHeight } from './mushroomCourse';
 
 export const WORLD_PLAYABLE_RADIUS = 236;
 export const WORLD_MESH_SIZE = 576;
@@ -143,15 +144,23 @@ export function getPathFactor(x: number, z: number): number {
     x >= -44 && x <= 84 ? Math.abs(z - meadowSplineZ) : 999;
   const pathEastWest = Math.max(0, 1 - distToEastWestPath / 3.2);
 
-  // Wide organized village avenues to Brigade Arena (-33, 15), Workshop (15.5, 9.5), Hazel's Bakery (4, -48), and Oliver's Den (-46, -38)
-  const dBrigadeSpur = distToSegment(x, z, -8, 2, -33, 15);
-  const pathBrigade = Math.max(0, 1 - dBrigadeSpur / 2.7);
+  // Wide organized village avenues to Downtown Arcade Row, Workshop (15.5, 9.5), Hazel's Bakery (4, -48), and Oliver's Den (-46, -38)
+  const dArcadeSpur = distToSegment(x, z, -12, -2, -35.5, 3.5);
+  const dArcadeRow1 = distToSegment(x, z, -34.0, -24.0, -36.5, -10.5);
+  const dArcadeRow2 = distToSegment(x, z, -36.5, -10.5, -35.5, 3.5);
+  const dArcadeRow3 = distToSegment(x, z, -35.5, 3.5, -32.0, 17.5);
+  const pathBrigade = Math.max(
+    0,
+    1 - Math.min(dArcadeSpur, dArcadeRow1, dArcadeRow2, dArcadeRow3) / 2.9,
+  );
   const dWorkshopSpur = distToSegment(x, z, 2, 1, 15.5, 9.5);
   const pathWorkshop = Math.max(0, 1 - dWorkshopSpur / 2.6);
   const dBakerySpur = distToSegment(x, z, 0, -16, 4, -44);
   const pathBakery = Math.max(0, 1 - dBakerySpur / 2.6);
-  const dGardenSpur = distToSegment(x, z, -2, 26, -19, 30);
-  const pathGarden = Math.max(0, 1 - dGardenSpur / 2.4);
+  const dGarageSpur = distToSegment(x, z, 1.0, -24.5, -5.2, -29.2);
+  const pathGarage = Math.max(0, 1 - dGarageSpur / 2.8);
+  const dGardenSpur = distToSegment(x, z, -12.0, 34.0, -18.0, 51.5);
+  const pathGarden = Math.max(0, 1 - dGardenSpur / 2.6);
 
   const dx = -38;
   const dz = -44;
@@ -193,6 +202,7 @@ export function getPathFactor(x: number, z: number): number {
       pathBrigade,
       pathWorkshop,
       pathBakery,
+      pathGarage,
       pathGarden,
       pathWoods,
       pathOrchard,
@@ -405,22 +415,30 @@ export function getPondWaterY(): number {
 // Smooth level plateaus under hillside houses, windmill, barn, burrow garden, tackle shop, buildable project plots, and Pinecrest town
 export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: number }> = [
   { x: 0, z: 32, innerR: 6.2, outerR: 12.5 }, // Home Burrow
-  { x: -19.0, z: 32.0, innerR: 6.4, outerR: 12.0 }, // Your Burrow Garden
+  { x: -18.0, z: 58.0, innerR: 9.8, outerR: 18.0 }, // Your Burrow Garden (expanded sunny clearing!)
   { x: -50.0, z: -4.0, innerR: 5.8, outerR: 12.0 }, // Poppy's Garden Cottage
   { x: 4.0, z: -48.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
   { x: -46.0, z: -38.0, innerR: 5.8, outerR: 12.0 }, // Oliver's Den
-  { x: -33.0, z: 15.0, innerR: 5.5, outerR: 11.0 }, // Bunny Brigade Rally Arena
-  { x: -25.5, z: 16.5, innerR: 3.4, outerR: 6.5 }, // Hop-Run Registration Booth
-  { x: 164.5, z: 6.5, innerR: 4.0, outerR: 7.5 }, // Hare-vester Tractor Derby Booth
+  // Organized Downtown Cloverfield Arcade Row (4 evenly spaced booths along West Village Promenade)
+  { x: -34.0, z: -24.0, innerR: 4.4, outerR: 8.6 }, // Hare-vester Corn Derby Booth (Downtown)
+  { x: -36.5, z: -10.5, innerR: 4.4, outerR: 8.6 }, // Root & Loot Burrow Arch (Downtown)
+  { x: -35.5, z: 3.5, innerR: 4.8, outerR: 9.2 }, // Bunny Brigade Rally Arena (Downtown)
+  { x: -32.0, z: 17.5, innerR: 4.4, outerR: 8.6 }, // Hop-Run Registration Booth (Downtown)
+  // Companion Map-Side Mini-Game Booths (each mini-game always has 1 Downtown + 1 Map-Side booth!)
+  { x: 164.5, z: 6.5, innerR: 4.4, outerR: 8.5 }, // Hare-vester Booth (Golden Cornfield)
+  { x: 112.0, z: -26.0, innerR: 4.4, outerR: 8.6 }, // Hop-Run Booth (Horse Jumping Arena)
+  { x: 106.0, z: 62.0, innerR: 4.8, outerR: 9.2 }, // Bunny Brigade Post (Buttercup Farm Bunny Hut)
+  { x: -74.0, z: -32.0, innerR: 4.6, outerR: 9.0 }, // Root & Loot Burrow Arch (Whispering Woods)
   { x: 15.5, z: 9.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
   { x: 17.5, z: -14.5, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
-  { x: -21.0, z: -39.0, innerR: 5.8, outerR: 11.0 }, // Baby Bunny Playground Plot
-  { x: 13.5, z: -36.5, innerR: 5.4, outerR: 10.4 }, // Hazel's Bakery Cafe Patio Plot
-  { x: -48.0, z: 28.0, innerR: 5.8, outerR: 11.0 }, // Butterfly Conservatory Plot
-  { x: 62.0, z: 52.0, innerR: 6.2, outerR: 12.0 }, // Buttercup Meadow Bandstand Plot
-  { x: -108.0, z: 18.0, innerR: 6.0, outerR: 12.0 }, // Westbank Riverside Gazebo Plot
-  { x: 86.0, z: -86.0, innerR: 6.2, outerR: 12.5 }, // Orchard Apple Cider Press Plot
-  { x: -88.0, z: 92.0, innerR: 6.4, outerR: 13.0 }, // Starlight Stargazing Pavilion Plot
+  // Generous Lv.1->Lv.20 Expansion Terraces for all 10 Village Projects (exact match to VILLAGE_PROJECTS!)
+  { x: -21.0, z: -39.0, innerR: 7.4, outerR: 14.2 }, // Baby Bunny Playground Plot
+  { x: 14.0, z: -35.5, innerR: 7.2, outerR: 13.8 }, // Hazel's Bakery Cafe Patio Plot
+  { x: -48.0, z: 28.0, innerR: 7.4, outerR: 14.2 }, // Butterfly Conservatory Plot
+  { x: 60.0, z: 26.0, innerR: 7.8, outerR: 15.0 }, // Buttercup Meadow Bandstand Plot
+  { x: -104.0, z: 18.0, innerR: 7.5, outerR: 14.5 }, // Westbank Riverside Gazebo Plot
+  { x: 86.0, z: -86.0, innerR: 7.8, outerR: 15.0 }, // Orchard Apple Cider Press Plot
+  { x: -88.0, z: 92.0, innerR: 8.0, outerR: 15.5 }, // Starlight Stargazing Pavilion Plot
   { x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, innerR: 4.5, outerR: 9.2 }, // Toad's Tackle Shop
   { x: PINECREST_TOWN_POS.x, z: PINECREST_TOWN_POS.z, innerR: 15.0, outerR: 26.0 }, // Pinecrest Mountain Town
   { x: 74, z: -44, innerR: 6.2, outerR: 13.0 }, // Windmill Millhouse
@@ -442,6 +460,8 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: 26, z: 188, innerR: 7.0, outerR: 15.0 }, // Ancient Sun-Circle
   { x: -124, z: 162, innerR: 7.0, outerR: 15.0 }, // Starlight Meteor Crater
   { x: -190, z: 16, innerR: 6.5, outerR: 14.0 }, // Redwood Treehouse Lookout
+  { x: -6.5, z: -29.5, innerR: 6.4, outerR: 12.2 }, // Wrench & Whiskers Mechanic Shop & Driveway
+  { x: -94.0, z: -13.5, innerR: 15.5, outerR: 22.5 }, // Whispering Woods Toadstool Hop Glade
 ];
 
 // Continuous world terrain height function
@@ -624,6 +644,12 @@ export function getWalkableHeight(x: number, z: number, actorY?: number): number
     }
   }
 
+  // Walkable giant bouncy mushroom caps in Whispering Woods Toadstool Hop course
+  const mushroomCapY = getMushroomCourseWalkableHeight(x, z, actorY);
+  if (mushroomCapY !== null) {
+    h = Math.max(h, mushroomCapY);
+  }
+
   return h;
 }
 
@@ -679,9 +705,122 @@ export const MIN_STRUCTURE_SEPARATION = 16.0;
 
 export const ORDER_BOARD_POS = { x: 17.5, z: -14.5 };
 export const REGROW_BELL_POS = { x: -16.0, z: 4.0 };
-export const BRIGADE_POST_POS = { x: -33.0, z: 15.0 };
-export const HOP_RUN_BOOTH_POS = { x: -25.5, z: 16.5 };
-export const ROOT_LOOT_ARCH_POS = { x: -40.5, z: 14.0 };
+
+/**
+ * Dual-Location Arcade Booth Architecture:
+ * Every mini-game ALWAYS has TWO physical booths:
+ *  1) 'downtown' — neatly lined up along the West Cloverfield Arcade Promenade (~14m spacing)
+ *  2) 'map'      — placed out in the valley right beside its related activity/area
+ */
+export interface ArcadeBoothLocation {
+  id: string;
+  game: 'brigade' | 'hop_run' | 'hare_vester' | 'root_loot';
+  buildingKind: 'brigade_post' | 'hop_run_booth' | 'hare_vester_booth' | 'root_loot_arch';
+  placement: 'downtown' | 'map';
+  label: string;
+  areaHint: string;
+  x: number;
+  z: number;
+  rotation: number;
+}
+
+export const ARCADE_BOOTH_LOCATIONS: ArcadeBoothLocation[] = [
+  // --- Organized Downtown Cloverfield Arcade Row (4 evenly spaced booths) ---
+  {
+    id: 'hare_vester_booth_downtown',
+    game: 'hare_vester',
+    buildingKind: 'hare_vester_booth',
+    placement: 'downtown',
+    label: 'Hare-vester Tractor Derby (Downtown)',
+    areaHint: 'Cloverfield Arcade Row',
+    x: -34.0,
+    z: -24.0,
+    rotation: Math.PI * 0.34,
+  },
+  {
+    id: 'root_loot_arch_downtown',
+    game: 'root_loot',
+    buildingKind: 'root_loot_arch',
+    placement: 'downtown',
+    label: 'Root & Loot Burrow Arch (Downtown)',
+    areaHint: 'Cloverfield Arcade Row',
+    x: -36.5,
+    z: -10.5,
+    rotation: Math.PI * 0.44,
+  },
+  {
+    id: 'brigade_post_downtown',
+    game: 'brigade',
+    buildingKind: 'brigade_post',
+    placement: 'downtown',
+    label: 'Bunny Brigade Arena (Downtown)',
+    areaHint: 'Cloverfield Arcade Row',
+    x: -35.5,
+    z: 3.5,
+    rotation: Math.PI * 0.48,
+  },
+  {
+    id: 'hop_run_booth_downtown',
+    game: 'hop_run',
+    buildingKind: 'hop_run_booth',
+    placement: 'downtown',
+    label: 'Hop-Run Registration Booth (Downtown)',
+    areaHint: 'Cloverfield Arcade Row',
+    x: -32.0,
+    z: 17.5,
+    rotation: Math.PI * 0.36,
+  },
+  // --- Map-Side Related Activity Booths ---
+  {
+    id: 'hare_vester_booth_cornfield',
+    game: 'hare_vester',
+    buildingKind: 'hare_vester_booth',
+    placement: 'map',
+    label: 'Hare-vester Cornfield Booth',
+    areaHint: 'Golden Cornfield & Tractor',
+    x: 164.5,
+    z: 6.5,
+    rotation: Math.PI * 0.14,
+  },
+  {
+    id: 'hop_run_booth_arena',
+    game: 'hop_run',
+    buildingKind: 'hop_run_booth',
+    placement: 'map',
+    label: 'Hop-Run Equestrian Booth',
+    areaHint: 'Horse Show-Jumping Arena',
+    x: 112.0,
+    z: -26.0,
+    rotation: Math.PI * 0.42,
+  },
+  {
+    id: 'brigade_post_farm',
+    game: 'brigade',
+    buildingKind: 'brigade_post',
+    placement: 'map',
+    label: 'Bunny Brigade Farm Rally Post',
+    areaHint: 'Buttercup Farm Bunny Hut',
+    x: 106.0,
+    z: 62.0,
+    rotation: -Math.PI * 0.14,
+  },
+  {
+    id: 'root_loot_arch_woods',
+    game: 'root_loot',
+    buildingKind: 'root_loot_arch',
+    placement: 'map',
+    label: 'Root & Loot Woodland Burrow',
+    areaHint: 'Whispering Woods Foraging Glade',
+    x: -74.0,
+    z: -32.0,
+    rotation: Math.PI * 0.36,
+  },
+];
+
+// Primary convenience positions (backward-compatible references)
+export const BRIGADE_POST_POS = { x: -35.5, z: 3.5 };
+export const HOP_RUN_BOOTH_POS = { x: -32.0, z: 17.5 };
+export const ROOT_LOOT_ARCH_POS = { x: -36.5, z: -10.5 };
 export const HARE_VESTER_BOOTH_POS = { x: 164.5, z: 6.5 };
 export const CELEBRATION_CAKE_POS = { x: 0.0, z: -24.0 };
 export const RIDGE_CRYSTAL_ARCH_POS = { x: -62, z: 74 };
@@ -823,9 +962,9 @@ export const MEADOW_HAY_COORDS: Array<[number, number, number]> = [
   [74, 32, 0.3],
   [77, 45, 1.1],
   [92, 30, -0.5],
-  [59, 32, 0.7],
+  [54, 42, 0.7],
   [68, 52, 0.2],
-  [98, 58, -0.8],
+  [109, 53, -0.8],
   [48, 66, 0.45],
   [82, 74, 1.4],
   [108, 28, 0.5],
@@ -834,9 +973,9 @@ export const MEADOW_HAY_COORDS: Array<[number, number, number]> = [
 export const FARM_ANIMALS: FarmAnimalDef[] = [
   { id: 'animal_cow_bella', name: 'Bella the Cow', kind: 'cow', x: 71.0, z: 43.0, rotY: 0.8, soundHint: 'Mooo!' },
   { id: 'animal_cow_clover', name: 'Clover the Calf', kind: 'cow', x: 87.5, z: 14.5, rotY: -1.1, soundHint: 'Mooo!' },
-  { id: 'animal_sheep_cotton', name: 'Cotton the Sheep', kind: 'sheep', x: 63.5, z: 32.0, rotY: 1.4, soundHint: 'Baaa!' },
+  { id: 'animal_sheep_cotton', name: 'Cotton the Sheep', kind: 'sheep', x: 69.5, z: 34.0, rotY: 1.4, soundHint: 'Baaa!' },
   { id: 'animal_sheep_cloud', name: 'Cloud the Lamb', kind: 'sheep', x: 112.5, z: 35.0, rotY: -0.6, soundHint: 'Baaa!' },
-  { id: 'animal_chicken_peep', name: 'Peep the Hen', kind: 'chicken', x: 71.5, z: 35.0, rotY: 0.3, soundHint: 'Cluck cluck!' },
+  { id: 'animal_chicken_peep', name: 'Peep the Hen', kind: 'chicken', x: 73.5, z: 35.5, rotY: 0.3, soundHint: 'Cluck cluck!' },
   { id: 'animal_chicken_sunny', name: 'Sunny the Chick', kind: 'chicken', x: 75.0, z: 56.0, rotY: 2.1, soundHint: 'Cheep!' },
   { id: 'animal_chicken_henny', name: 'Henny Penny', kind: 'chicken', x: 111.5, z: 26.5, rotY: -0.9, soundHint: 'Bawk bawk!' },
   { id: 'animal_pig_rosie', name: 'Rosie the Piglet', kind: 'pig', x: 90.0, z: 50.5, rotY: -2.2, soundHint: 'Oink oink!' },
@@ -850,6 +989,25 @@ export const FARM_ANIMALS: FarmAnimalDef[] = [
   { id: 'animal_duck_quackers', name: 'Quackers the Duckling', kind: 'duck', x: 136.0, z: 39.5, rotY: -1.8, soundHint: 'Quack!' },
   { id: 'animal_pig_truffle', name: 'Truffle the Spotted Pig', kind: 'pig', x: 88.5, z: 25.5, rotY: 1.7, soundHint: 'Snort oink!' },
   { id: 'animal_rooster_barnaby', name: 'Barnaby the Rooster', kind: 'chicken', x: 73.5, z: 48.0, rotY: -0.4, soundHint: 'Cock-a-doodle-doo!' },
+  // Expanded open-farmland herd spread across Northern, Eastern, and Southern Buttercup Meadows pastures
+  { id: 'animal_cow_buttercup', name: 'Buttercup the Dairy Cow', kind: 'cow', x: 64.0, z: -4.0, rotY: 0.65, soundHint: 'Moooo!' },
+  { id: 'animal_sheep_daisy', name: 'Daisy the Merino Sheep', kind: 'sheep', x: 76.0, z: -10.0, rotY: -0.8, soundHint: 'Baaa!' },
+  { id: 'animal_goat_pip', name: 'Pip the Meadow Goat', kind: 'goat', x: 92.0, z: -14.0, rotY: 1.2, soundHint: 'Meeeh!' },
+  { id: 'animal_chicken_nugget', name: 'Nugget the Bantam Hen', kind: 'chicken', x: 56.0, z: 10.0, rotY: -0.45, soundHint: 'Cluck cluck!' },
+  { id: 'animal_cow_moochi', name: 'Moochi the Spotted Cow', kind: 'cow', x: 95.0, z: 6.0, rotY: 2.3, soundHint: 'Mooo!' },
+  { id: 'animal_sheep_woolly', name: 'Woolly the Fluff Ram', kind: 'sheep', x: 144.0, z: 18.0, rotY: -1.6, soundHint: 'Baaa!' },
+  { id: 'animal_pig_waffles', name: 'Waffles the Farm Pig', kind: 'pig', x: 138.0, z: 52.0, rotY: 0.4, soundHint: 'Oink oink!' },
+  { id: 'animal_duck_waddles', name: 'Waddles the Mallard', kind: 'duck', x: 126.0, z: 44.0, rotY: -2.1, soundHint: 'Quack quack!' },
+  { id: 'animal_chicken_cluckers', name: 'Cluckers the Red Rooster', kind: 'chicken', x: 146.0, z: 44.0, rotY: 1.9, soundHint: 'Cock-a-doodle-doo!' },
+  { id: 'animal_cow_marigold', name: 'Marigold the Pasture Cow', kind: 'cow', x: 72.0, z: 114.0, rotY: -0.5, soundHint: 'Mooo!' },
+  { id: 'animal_sheep_marshmallow', name: 'Marshmallow the Lamb', kind: 'sheep', x: 86.0, z: 126.0, rotY: 1.1, soundHint: 'Baaa!' },
+  { id: 'animal_goat_biscuit', name: 'Biscuit the Pygmy Goat', kind: 'goat', x: 58.0, z: 132.0, rotY: 0.3, soundHint: 'Baa-bleat!' },
+  { id: 'animal_pig_snuffles', name: 'Snuffles the Truffle Pig', kind: 'pig', x: 102.0, z: 142.0, rotY: -1.4, soundHint: 'Snort oink!' },
+  { id: 'animal_horse_cloverfield', name: 'Clover the Meadow Pony', kind: 'horse', x: 66.0, z: 148.0, rotY: 0.4, soundHint: 'Neigh!' },
+  { id: 'animal_cow_honeybell', name: 'Honeybell the Jersey Cow', kind: 'cow', x: 168.0, z: 68.0, rotY: -2.4, soundHint: 'Moooo!' },
+  { id: 'animal_sheep_puff', name: 'Puff the Meadow Sheep', kind: 'sheep', x: 180.0, z: 72.0, rotY: 1.6, soundHint: 'Baaa!' },
+  { id: 'animal_chicken_dottie', name: 'Dottie the Speckled Hen', kind: 'chicken', x: 158.0, z: 82.0, rotY: -0.7, soundHint: 'Bawk bawk!' },
+  { id: 'animal_goat_acorn', name: 'Acorn the Sunbeam Goat', kind: 'goat', x: 174.0, z: 104.0, rotY: 2.5, soundHint: 'Meeeh!' },
 ];
 
 export const LANDMARKS: LandmarkDef[] = [
@@ -1246,6 +1404,28 @@ export const LANDMARKS: LandmarkDef[] = [
     description: 'A towering ancient redwood trunk wrapped in a wooden lookout deck, rope pulley, and brass ranger bell.',
     interactHint: 'Ring the Redwood Ranger Bell!',
   },
+  {
+    id: 'mechanic_shop',
+    name: 'Wrench & Whiskers Garage',
+    region: 'village',
+    x: -6.5,
+    z: -29.5,
+    radius: 11,
+    xpReward: 85,
+    description: 'A cheerful downtown bunny mechanic shop with a spinning golden wrench where you can upgrade and summon themed cars!',
+    interactHint: 'Open the Mechanic Shop to upgrade or summon themed cars',
+  },
+  {
+    id: 'mushroom_glade',
+    name: 'Toadstool Hop Glade',
+    region: 'woods',
+    x: -94.0,
+    z: -13.5,
+    radius: 15,
+    xpReward: 95,
+    description: 'A mossy Whispering Woods clearing filled with giant bouncy polka-dot toadstools for a timed mushroom-hopping mini-course!',
+    interactHint: 'Step through the Toadstool Arch to start the Mushroom Hop course',
+  },
 ];
 
 export interface OutdoorActivitySpotDef {
@@ -1569,41 +1749,16 @@ export const BUILDINGS: BuildingPlacement[] = [
     rotation: 0.45,
     scale: 1,
   },
-  {
-    id: 'brigade_post',
-    kind: 'brigade_post',
-    x: BRIGADE_POST_POS.x,
-    z: BRIGADE_POST_POS.z,
-    rotation: Math.PI * 0.34,
+  // All Dual-Location Mini-Game Arcade Booths (1 Downtown Arcade Row + 1 Map-Side Related Activity)
+  ...ARCADE_BOOTH_LOCATIONS.map((booth) => ({
+    id: booth.id,
+    kind: booth.buildingKind,
+    x: booth.x,
+    z: booth.z,
+    rotation: booth.rotation,
     scale: 1,
-  },
-  {
-    id: 'hop_run_booth',
-    kind: 'hop_run_booth',
-    x: HOP_RUN_BOOTH_POS.x,
-    z: HOP_RUN_BOOTH_POS.z,
-    rotation: Math.PI * 0.34,
-    scale: 1,
-    label: 'Hop-Run Registration Booth',
-  },
-  {
-    id: 'hare_vester_booth',
-    kind: 'hare_vester_booth',
-    x: HARE_VESTER_BOOTH_POS.x,
-    z: HARE_VESTER_BOOTH_POS.z,
-    rotation: Math.PI * 0.14,
-    scale: 1,
-    label: 'Hare-vester Tractor Derby Booth',
-  },
-  {
-    id: 'root_loot_arch',
-    kind: 'root_loot_arch',
-    x: ROOT_LOOT_ARCH_POS.x,
-    z: ROOT_LOOT_ARCH_POS.z,
-    rotation: Math.PI * 0.16,
-    scale: 1,
-    label: 'Root & Loot Burrow Arch',
-  },
+    label: booth.label,
+  })),
   {
     id: 'distant_windmill',
     kind: 'windmill',
@@ -2088,8 +2243,8 @@ export const QUESTS: CountrysideQuestDef[] = [
     xpReward: 40,
     scoreReward: 140,
     cost: {},
-    targetX: -19.0,
-    targetZ: 29.0,
+    targetX: -18.0,
+    targetZ: 54.0,
     completionMessage: 'First carrot planted! Earned +1 rare Golden Carrot Seed!',
   },
   {
@@ -2101,8 +2256,8 @@ export const QUESTS: CountrysideQuestDef[] = [
     xpReward: 100,
     scoreReward: 320,
     cost: {},
-    targetX: -19.0,
-    targetZ: 29.0,
+    targetX: -18.0,
+    targetZ: 54.0,
     completionMessage: 'Master grower! Earned +2 rare Golden Carrot Seeds!',
   },
   {
@@ -2114,8 +2269,8 @@ export const QUESTS: CountrysideQuestDef[] = [
     xpReward: 120,
     scoreReward: 380,
     cost: {},
-    targetX: -19.0,
-    targetZ: 29.0,
+    targetX: -18.0,
+    targetZ: 54.0,
     completionMessage: 'Enormous harvest! Earned +2 rare Golden Carrot Seeds!',
   },
   {
@@ -3209,8 +3364,8 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     region: 'village',
     difficulty: 'easy',
     spotHint: 'South Cloverfield meadow edge near your garden',
-    x: -19.0,
-    z: 28.5,
+    x: -18.0,
+    z: 48.8,
     furColor: 'peach',
     scarfColor: 'sunbeam',
   },
@@ -3290,6 +3445,12 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
 
   // Carpenter's Village Workshop Pavilion collider (15.5, 9.5)
   colliders.push({ x: 15.5, z: 9.5, radius: 2.25 });
+
+  // Wrench & Whiskers Downtown Mechanic Shop solid building collider (-6.5, -29.5), leaving front driveway open
+  colliders.push({ x: -7.1, z: -29.9, radius: 3.35 });
+  // Whispering Woods Toadstool Hop start arch posts (wide walk-through center at -79.2, -11.5)
+  colliders.push({ x: -79.2, z: -13.7, radius: 0.55 });
+  colliders.push({ x: -79.2, z: -9.3, radius: 0.55 });
 
   // Toad's Tackle & Boat Shop collider
   colliders.push({ x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, radius: 2.45 });
@@ -3387,18 +3548,32 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (Math.hypot(x - FARM_SHEEP_GAME_POS.x, z - FARM_SHEEP_GAME_POS.z) < minPad + 0.5) return true;
     if (Math.hypot(x - MEADOW_COTTAGE_POS.x, z - MEADOW_COTTAGE_POS.z) < minPad + 2.5) return true;
     if (Math.hypot(x - RIDGE_CHALET_POS.x, z - RIDGE_CHALET_POS.z) < minPad + 2.5) return true;
-    if (Math.hypot(x - -19.0, z - 32.0) < minPad + 2.8) return true;
+    if (Math.hypot(x - -18.0, z - 58.0) < minPad + 6.5) return true;
     if (Math.hypot(x - 15.5, z - 9.5) < minPad + 2.2) return true;
-    // Keep ALL buildable village project plots strictly clear of random trees/rocks/shrubs!
-    if (Math.hypot(x - -21.0, z - -39.0) < minPad + 2.5) return true;
-    if (Math.hypot(x - 22.0, z - -46.0) < minPad + 2.5) return true;
-    if (Math.hypot(x - -48.0, z - 28.0) < minPad + 2.5) return true;
-    if (Math.hypot(x - 62.0, z - 52.0) < minPad + 2.5) return true;
-    if (Math.hypot(x - -108.0, z - 18.0) < minPad + 2.5) return true;
-    if (Math.hypot(x - 86.0, z - -86.0) < minPad + 3.0) return true;
-    if (Math.hypot(x - -88.0, z - 92.0) < minPad + 3.0) return true;
+    // Keep ALL buildable village project plots generously clear of random trees/rocks/shrubs (room for Lv.20 expansions!)
+    if (Math.hypot(x - -21.0, z - -39.0) < minPad + 5.5) return true; // Baby Bunny Playground
+    if (Math.hypot(x - 14.0, z - -35.5) < minPad + 5.2) return true; // Hazel's Bakery Patio
+    if (Math.hypot(x - -48.0, z - 28.0) < minPad + 5.5) return true; // Butterfly Conservatory
+    if (Math.hypot(x - 60.0, z - 26.0) < minPad + 5.8) return true; // Buttercup Meadow Bandstand
+    if (Math.hypot(x - -104.0, z - 18.0) < minPad + 5.6) return true; // Westbank Riverside Gazebo
+    if (Math.hypot(x - 86.0, z - -86.0) < minPad + 5.8) return true; // Orchard Apple Cider Press
+    if (Math.hypot(x - -88.0, z - 92.0) < minPad + 6.0) return true; // Starlight Stargazing Pavilion
     if (Math.hypot(x - TOAD_TACKLE_POS.x, z - TOAD_TACKLE_POS.z) < minPad + 2.2) return true;
     if (Math.hypot(x - PINECREST_TOWN_POS.x, z - PINECREST_TOWN_POS.z) < minPad + 12.0) return true;
+    // Keep Wrench & Whiskers Mechanic Shop & driveway, Whispering Woods Toadstool Hop glade, and all 6 themed car parking pads clear!
+    if (Math.hypot(x - -6.5, z - -29.5) < minPad + 4.5) return true;
+    if (Math.hypot(x - -94.0, z - -13.5) < 18.5) return true;
+    const carSpawnPads: Array<[number, number]> = [
+      [-0.2, -27.0],
+      [-62.0, -16.5],
+      [48.0, -48.0],
+      [-38.0, 48.0],
+      [58.0, 4.0],
+      [-116.0, -92.0],
+    ];
+    for (let i = 0; i < carSpawnPads.length; i++) {
+      if (Math.hypot(x - carSpawnPads[i][0], z - carSpawnPads[i][1]) < 5.8) return true;
+    }
     for (const spot of OUTDOOR_ACTIVITY_SPOTS) {
       if (Math.hypot(x - spot.x, z - spot.z) < minPad + 1.0) return true;
     }
@@ -3426,11 +3601,11 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (Math.hypot(x - 12.5, z - 6.5) < 7.5) return true;
     const bellBld = BUILDINGS.find((b) => b.kind === 'regrow_bell');
     if (bellBld && Math.hypot(x - bellBld.x, z - bellBld.z) < 7.0) return true;
-    // Keep initial player spawn Plaza & Hop-Run Registration Booth completely unobstructed
+    // Keep initial player spawn Plaza & ALL dual-location Arcade Booths completely unobstructed
     if (Math.hypot(x - 0, z - 5.2) < 7.5) return true;
-    if (Math.hypot(x - HOP_RUN_BOOTH_POS.x, z - HOP_RUN_BOOTH_POS.z) < 5.5) return true;
-    if (Math.hypot(x - ROOT_LOOT_ARCH_POS.x, z - ROOT_LOOT_ARCH_POS.z) < 6.0) return true;
-    if (Math.hypot(x - HARE_VESTER_BOOTH_POS.x, z - HARE_VESTER_BOOTH_POS.z) < 6.5) return true;
+    for (const booth of ARCADE_BOOTH_LOCATIONS) {
+      if (Math.hypot(x - booth.x, z - booth.z) < 6.8) return true;
+    }
     for (const lm of LANDMARKS) {
       if (Math.hypot(x - lm.x, z - lm.z) < landmarkPad) return true;
     }

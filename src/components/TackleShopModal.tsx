@@ -293,6 +293,27 @@ function BoatIllustrationSvg({
         </g>
       )}
 
+      {boatId === 'carrot_cruiser' && (
+        <g>
+          <path d="M10 40 L30 50 L12 58 Z" fill="#2fb85d" stroke={INK} strokeWidth="1.5" />
+          <path d="M6 49 L27 53 L10 66 Z" fill="#52d277" stroke={INK} strokeWidth="1.5" />
+          <path
+            d="M26 42 C56 39 102 41 148 53 C122 68 58 69 30 67 C22 66 21 52 26 42 Z"
+            fill={hullColor}
+            stroke={INK}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <line x1="52" y1="44" x2="52" y2="52" stroke={INK} strokeWidth="1.5" opacity="0.45" />
+          <line x1="78" y1="44" x2="78" y2="52" stroke={INK} strokeWidth="1.5" opacity="0.45" />
+          <ellipse cx="110" cy="40" rx="6.5" ry="6.5" fill="#fff" stroke="#d4a024" strokeWidth="2.2" />
+          <circle cx="112" cy="40" r="2.7" fill="#182026" />
+          <ellipse cx="122" cy="42" rx="6" ry="6" fill="#fff" stroke="#d4a024" strokeWidth="2.2" />
+          <circle cx="123" cy="42" r="2.5" fill="#182026" />
+          <rect x="128" y="54" width="6" height="5" rx="1.5" fill="#fff" stroke={INK} strokeWidth="1.2" />
+        </g>
+      )}
+
       {decorId === 'lantern' && (
         <g>
           <circle cx="44" cy="40" r="4" fill="#ffe166" stroke={INK} strokeWidth="1.3" />

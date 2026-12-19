@@ -307,6 +307,7 @@ export interface HareVesterHudSnapshot {
   activeGoldenTimer: number;
   stats: HareVesterStats;
   ribbons: WeighInRibbon[];
+  revealedRibbons: number;
   bestRecord: HareVesterBestRecord;
   isNewBest: boolean;
   reward: HareVesterRewardPayload | null;

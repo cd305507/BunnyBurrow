@@ -225,26 +225,26 @@ export function generateFieldGrid(
     { x: width * 0.5 + 155, y: 26, angle: -0.1 },
   ];
 
-  // Wildflowers dotting the grassy outer edges
+  // Wildflowers dotting the lush grassy outer meadow
   const wildflowers: Array<{ x: number; y: number; color: string; size: number }> = [];
   const flColors = ['#fff5b8', '#ffffff', '#ffd1dc', '#9ee6ff', '#ffc966'];
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 64; i++) {
     const side = i % 4;
     const t = hash01(i * 19.3 + seedOffset);
     let fx = 0;
     let fy = 0;
     if (side === 0) {
-      fx = t * width;
-      fy = -16 - hash01(i * 7) * 44;
+      fx = -80 + t * (width + 160);
+      fy = -18 - hash01(i * 7) * 90;
     } else if (side === 1) {
-      fx = t * width;
-      fy = height + 14 + hash01(i * 9) * 44;
+      fx = -80 + t * (width + 160);
+      fy = height + 16 + hash01(i * 9) * 90;
     } else if (side === 2) {
-      fx = -16 - hash01(i * 11) * 44;
-      fy = t * height;
+      fx = -18 - hash01(i * 11) * 90;
+      fy = -60 + t * (height + 120);
     } else {
-      fx = width + 16 + hash01(i * 13) * 44;
-      fy = t * height;
+      fx = width + 18 + hash01(i * 13) * 90;
+      fy = -60 + t * (height + 120);
     }
     wildflowers.push({
       x: fx,

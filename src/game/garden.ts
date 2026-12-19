@@ -11,28 +11,28 @@ import {
 } from './types';
 import { getTerrainHeight } from './worldData';
 
-export const GARDEN_CENTER = { x: -19.0, z: 32.0 };
+export const GARDEN_CENTER = { x: -18.0, z: 58.0 };
 export const SEED_STALL_POS = { x: -23.0, z: -15.0 };
 
-// 3 columns x 4 rows of raised garden patches arranged cleanly inside the fenced plot
+// 3 columns x 4 rows of larger, spacious raised garden patches inside the expanded fenced plot
 // Front 6 patches (0..5) start unlocked; row 3 (6..8) and row 4 (9..11) unlock for 150 carrots each.
 const PATCH_LOCAL_OFFSETS: Array<{ lx: number; lz: number }> = [
   // Row 0 (front, unlocked)
-  { lx: -2.55, lz: -2.7 },
-  { lx: 0.0, lz: -2.7 },
-  { lx: 2.55, lz: -2.7 },
+  { lx: -3.65, lz: -3.75 },
+  { lx: 0.0, lz: -3.75 },
+  { lx: 3.65, lz: -3.75 },
   // Row 1 (mid-front, unlocked)
-  { lx: -2.55, lz: -0.9 },
-  { lx: 0.0, lz: -0.9 },
-  { lx: 2.55, lz: -0.9 },
+  { lx: -3.65, lz: -1.25 },
+  { lx: 0.0, lz: -1.25 },
+  { lx: 3.65, lz: -1.25 },
   // Row 2 (expansion 1: patches 6..8)
-  { lx: -2.55, lz: 0.9 },
-  { lx: 0.0, lz: 0.9 },
-  { lx: 2.55, lz: 0.9 },
+  { lx: -3.65, lz: 1.25 },
+  { lx: 0.0, lz: 1.25 },
+  { lx: 3.65, lz: 1.25 },
   // Row 3 (expansion 2: patches 9..11)
-  { lx: -2.55, lz: 2.7 },
-  { lx: 0.0, lz: 2.7 },
-  { lx: 2.55, lz: 2.7 },
+  { lx: -3.65, lz: 3.75 },
+  { lx: 0.0, lz: 3.75 },
+  { lx: 3.65, lz: 3.75 },
 ];
 
 export function getPatchWorldPos(patchId: number): { x: number; z: number } {
@@ -249,8 +249,8 @@ export function createBurrowGardenSystem(
     }),
   );
 
-  // Soft warm garden turf pad beneath the fence
-  const padGeo = trackGeo(new THREE.BoxGeometry(9.8, 0.08, 8.8));
+  // Soft warm expanded garden turf pad beneath the fence
+  const padGeo = trackGeo(new THREE.BoxGeometry(14.4, 0.08, 12.6));
   const padMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x6ec263, roughness: 0.95 }),
   );
@@ -259,83 +259,92 @@ export function createBurrowGardenSystem(
   padMesh.receiveShadow = true;
   gardenRoot.add(padMesh);
 
-  // Charming wooden picket fence around the perimeter (open archway on East +X toward Home Burrow)
-  const postGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.095, 1.05, 8));
-  const postCapGeo = trackGeo(new THREE.SphereGeometry(0.11, 8, 8));
-  const railGeoX = trackGeo(new THREE.BoxGeometry(1.66, 0.09, 0.08));
-  const railGeoZ = trackGeo(new THREE.BoxGeometry(0.08, 0.09, 1.72));
+  // Charming wooden picket fence around the expanded perimeter (wide open North -Z archway facing Home Burrow!)
+  const postGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.1, 1.08, 8));
+  const postCapGeo = trackGeo(new THREE.SphereGeometry(0.115, 8, 8));
+  const fenceX = 6.95;
+  const fenceZ = 6.05;
+  const railSegW = (fenceX * 2) / 8;
+  const railSegD = (fenceZ * 2) / 6;
+  const railGeoX = trackGeo(new THREE.BoxGeometry(railSegW + 0.06, 0.095, 0.085));
+  const railGeoZ = trackGeo(new THREE.BoxGeometry(0.085, 0.095, railSegD + 0.06));
 
   const addFencePost = (fx: number, fz: number) => {
     const post = new THREE.Mesh(postGeo, fenceWoodMat);
-    post.position.set(fx, 0.48, fz);
+    post.position.set(fx, 0.5, fz);
     post.castShadow = true;
     const cap = new THREE.Mesh(postCapGeo, fenceWoodMat);
-    cap.position.set(fx, 1.02, fz);
+    cap.position.set(fx, 1.05, fz);
     gardenRoot.add(post, cap);
   };
 
-  const fenceX = 4.75;
-  const fenceZ = 4.2;
-  // North (-Z) and South (+Z) fence lines
-  for (const fz of [-fenceZ, fenceZ]) {
-    for (let i = 0; i <= 6; i++) {
-      const fx = -fenceX + (i / 6) * (fenceX * 2);
-      addFencePost(fx, fz);
-      if (i < 6) {
-        const midX = fx + (fenceX * 2) / 12;
-        [0.36, 0.72].forEach((ry) => {
-          const rail = new THREE.Mesh(railGeoX, fenceWoodMat);
-          rail.position.set(midX, ry, fz);
-          rail.castShadow = true;
-          gardenRoot.add(rail);
-        });
-      }
+  // South (+Z) solid fence line
+  for (let i = 0; i <= 8; i++) {
+    const fx = -fenceX + i * railSegW;
+    addFencePost(fx, fenceZ);
+    if (i < 8) {
+      const midX = fx + railSegW * 0.5;
+      [0.36, 0.74].forEach((ry) => {
+        const rail = new THREE.Mesh(railGeoX, fenceWoodMat);
+        rail.position.set(midX, ry, fenceZ);
+        rail.castShadow = true;
+        gardenRoot.add(rail);
+      });
     }
   }
-  // West (-X) fence line
-  for (let i = 1; i < 5; i++) {
-    const fz = -fenceZ + (i / 5) * (fenceZ * 2);
-    addFencePost(-fenceX, fz);
+
+  // North (-Z) fence line with a welcoming 4.4m open archway in the center facing Home Burrow & Village!
+  for (let i = 0; i <= 8; i++) {
+    const fx = -fenceX + i * railSegW;
+    if (i === 4) continue; // wide open center archway
+    addFencePost(fx, -fenceZ);
+    if (i < 8 && i !== 3 && i !== 4) {
+      const midX = fx + railSegW * 0.5;
+      [0.36, 0.74].forEach((ry) => {
+        const rail = new THREE.Mesh(railGeoX, fenceWoodMat);
+        rail.position.set(midX, ry, -fenceZ);
+        rail.castShadow = true;
+        gardenRoot.add(rail);
+      });
+    }
   }
-  for (let i = 0; i < 5; i++) {
-    const midZ = -fenceZ + ((i + 0.5) / 5) * (fenceZ * 2);
-    [0.36, 0.72].forEach((ry) => {
-      const rail = new THREE.Mesh(railGeoZ, fenceWoodMat);
-      rail.position.set(-fenceX, ry, midZ);
-      rail.castShadow = true;
-      gardenRoot.add(rail);
-    });
-  }
-  // East (+X) fence line with a welcoming 3.4m open gateway in the middle facing Home Burrow!
-  for (const fz of [-2.45, 2.45]) {
-    addFencePost(fenceX, fz);
-  }
-  for (const midZ of [-3.32, 3.32]) {
-    [0.36, 0.72].forEach((ry) => {
-      const rail = new THREE.Mesh(railGeoZ, fenceWoodMat);
-      rail.position.set(fenceX, ry, midZ);
-      rail.castShadow = true;
-      gardenRoot.add(rail);
-    });
+  // Short stub rails bridging from i=2 to gatepost? No, i=3 is left gatepost (-1.74) and i=5 is right gatepost (+1.74) -> 3.48m wide open gate!
+  const gateHalfW = railSegW; // 1.7375m -> 3.475m clear open gateway!
+
+  // West (-X) and East (+X) solid fence lines
+  for (const sideX of [-fenceX, fenceX]) {
+    for (let i = 1; i < 6; i++) {
+      const fz = -fenceZ + i * railSegD;
+      addFencePost(sideX, fz);
+    }
+    for (let i = 0; i < 6; i++) {
+      const midZ = -fenceZ + (i + 0.5) * railSegD;
+      [0.36, 0.74].forEach((ry) => {
+        const rail = new THREE.Mesh(railGeoZ, fenceWoodMat);
+        rail.position.set(sideX, ry, midZ);
+        rail.castShadow = true;
+        gardenRoot.add(rail);
+      });
+    }
   }
 
-  // Tall Garden Archway Sign raised well above camera sightlines over the East gate
-  const archPostGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 3.15, 10));
-  [-1.85, 1.85].forEach((az) => {
+  // Tall Garden Archway Sign raised well above camera sightlines over the North gate
+  const archPostGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 3.3, 10));
+  [-gateHalfW, gateHalfW].forEach((ax) => {
     const ap = new THREE.Mesh(archPostGeo, materials.woodTimber);
-    ap.position.set(fenceX, 1.56, az);
+    ap.position.set(ax, 1.64, -fenceZ);
     ap.castShadow = true;
     gardenRoot.add(ap);
   });
   const archTop = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.2, 0.24, 4.05)),
+    trackGeo(new THREE.BoxGeometry(gateHalfW * 2 + 0.65, 0.25, 0.22)),
     materials.woodTimber,
   );
-  archTop.position.set(fenceX, 3.16, 0);
+  archTop.position.set(0, 3.3, -fenceZ);
   archTop.castShadow = true;
   gardenRoot.add(archTop);
 
-  // Painted "Burrow Garden" sign hanging cleanly under the tall arch
+  // Painted "Burrow Garden" sign hanging cleanly under the tall arch (readable from both sides!)
   const signCanvas = document.createElement('canvas');
   signCanvas.width = 256;
   signCanvas.height = 80;
@@ -355,27 +364,27 @@ export function createBurrowGardenSystem(
   const signTex = trackTex(new THREE.CanvasTexture(signCanvas));
   signTex.colorSpace = THREE.SRGBColorSpace;
   const signMesh = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.12, 0.42, 1.65)),
+    trackGeo(new THREE.BoxGeometry(1.85, 0.46, 0.12)),
     trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.65 })),
   );
-  signMesh.position.set(fenceX + 0.04, 2.86, 0);
+  signMesh.position.set(0, 2.98, -fenceZ - 0.04);
   gardenRoot.add(signMesh);
 
-  // Decorative watering can & wooden seed crate resting by the gate
+  // Decorative watering can resting by the North gatepost
   const canMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x5aa9e6, roughness: 0.35, metalness: 0.3 }),
   );
   const canBody = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.22, 0.25, 0.38, 12)),
+    trackGeo(new THREE.CylinderGeometry(0.24, 0.27, 0.42, 12)),
     canMat,
   );
-  canBody.position.set(3.85, 0.24, -2.85);
+  canBody.position.set(2.55, 0.24, -5.25);
   canBody.castShadow = true;
   const canSpout = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.04, 0.07, 0.36, 8)),
+    trackGeo(new THREE.CylinderGeometry(0.045, 0.075, 0.38, 8)),
     canMat,
   );
-  canSpout.position.set(3.6, 0.32, -2.85);
+  canSpout.position.set(2.28, 0.34, -5.25);
   canSpout.rotation.z = 0.85;
   gardenRoot.add(canBody, canSpout);
 
@@ -383,7 +392,7 @@ export function createBurrowGardenSystem(
   // Garden Level 5 Unlockable Decoration: Cozy Bunny Scarecrow!
   // ---------------------------------------------------------------------------
   const scarecrowGroup = new THREE.Group();
-  scarecrowGroup.position.set(-3.7, 0.05, 0.0);
+  scarecrowGroup.position.set(-5.75, 0.05, 0.0);
   scarecrowGroup.rotation.y = Math.PI * 0.5;
   {
     const scPost = new THREE.Mesh(
@@ -466,11 +475,11 @@ export function createBurrowGardenSystem(
   scarecrowGroup.visible = false;
   gardenRoot.add(scarecrowGroup);
 
-  // Shared crop geometries (smooth & cozy)
-  const bedFrameGeo = trackGeo(new THREE.BoxGeometry(1.78, 0.22, 1.18));
-  const soilBedGeo = trackGeo(new THREE.BoxGeometry(1.56, 0.24, 0.96));
-  const stakeGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 0.56, 8));
-  const ropeBarGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 1.5, 6));
+  // Shared crop geometries (larger raised beds & lush proportional crops!)
+  const bedFrameGeo = trackGeo(new THREE.BoxGeometry(2.38, 0.24, 1.6));
+  const soilBedGeo = trackGeo(new THREE.BoxGeometry(2.14, 0.26, 1.36));
+  const stakeGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 0.62, 8));
+  const ropeBarGeo = trackGeo(new THREE.CylinderGeometry(0.026, 0.026, 2.08, 6));
   ropeBarGeo.rotateZ(Math.PI / 2);
   const sproutLeafGeo = trackGeo(new THREE.SphereGeometry(0.14, 10, 8));
   sproutLeafGeo.scale(1.3, 0.45, 0.75);
@@ -487,7 +496,7 @@ export function createBurrowGardenSystem(
   const sunPetalGeo = trackGeo(new THREE.SphereGeometry(0.12, 8, 6));
   sunPetalGeo.scale(0.65, 1.45, 0.35);
   const sparkleGeo = trackGeo(new THREE.OctahedronGeometry(0.075, 0));
-  const ringGeo = trackGeo(new THREE.RingGeometry(0.76, 0.92, 28));
+  const ringGeo = trackGeo(new THREE.RingGeometry(1.04, 1.24, 32));
 
   const buildCropVisual = (
     holder: THREE.Group,
@@ -717,41 +726,42 @@ export function createBurrowGardenSystem(
     soilMesh.position.y = 0.12;
     soilMesh.receiveShadow = true;
 
-    // Locked stake + rope barrier overlay
+    // Locked stake + rope barrier overlay (fitted to larger raised beds!)
     const lockedOverlay = new THREE.Group();
     [
-      [-0.78, -0.48],
-      [0.78, -0.48],
-      [-0.78, 0.48],
-      [0.78, 0.48],
+      [-1.06, -0.66],
+      [1.06, -0.66],
+      [-1.06, 0.66],
+      [1.06, 0.66],
     ].forEach(([sx, sz]) => {
       const st = new THREE.Mesh(stakeGeo, fenceWoodMat);
-      st.position.set(sx, 0.34, sz);
+      st.position.set(sx, 0.36, sz);
       lockedOverlay.add(st);
     });
     const rope1 = new THREE.Mesh(ropeBarGeo, ropeMat);
-    rope1.position.set(0, 0.44, -0.48);
+    rope1.position.set(0, 0.47, -0.66);
     const rope2 = new THREE.Mesh(ropeBarGeo, ropeMat);
-    rope2.position.set(0, 0.44, 0.48);
+    rope2.position.set(0, 0.47, 0.66);
     lockedOverlay.add(rope1, rope2);
     lockedOverlay.visible = i >= 6;
 
     const cropHolder = new THREE.Group();
+    cropHolder.scale.setScalar(1.16);
 
     // Rotating ready sparkles
     const sparkleGroup = new THREE.Group();
-    sparkleGroup.position.y = 0.85;
+    sparkleGroup.position.y = 0.92;
     for (let s = 0; s < 4; s++) {
       const a = (s / 4) * Math.PI * 2;
       const sp = new THREE.Mesh(sparkleGeo, sparkleMat);
-      sp.position.set(Math.cos(a) * 0.56, (s % 2) * 0.22, Math.sin(a) * 0.42);
+      sp.position.set(Math.cos(a) * 0.72, (s % 2) * 0.24, Math.sin(a) * 0.54);
       sparkleGroup.add(sp);
     }
     sparkleGroup.visible = false;
 
     const highlightRing = new THREE.Mesh(ringGeo, highlightRingMat);
     highlightRing.rotation.x = -Math.PI / 2;
-    highlightRing.position.y = 0.25;
+    highlightRing.position.y = 0.27;
     highlightRing.visible = false;
 
     // Floating compact timer / droplet label sprite
@@ -888,7 +898,7 @@ export function createBurrowGardenSystem(
   const getNearestPatch: BurrowGardenSystem['getNearestPatch'] = (
     px,
     pz,
-    maxDist = 1.65,
+    maxDist = 2.1,
   ) => {
     let best: { patchId: number; dist: number; x: number; z: number } | null = null;
     for (let i = 0; i < GARDEN_MAX_PATCHES; i++) {
@@ -966,11 +976,11 @@ export function createBurrowGardenSystem(
       if (node.sparkleGroup.visible) {
         // Gentle happy ready bounce + rotating golden sparkles
         node.cropHolder.position.y = Math.abs(Math.sin(time * 3.1 + i)) * 0.09;
-        node.cropHolder.scale.setScalar(1 + Math.sin(time * 3.1 + i) * 0.04);
+        node.cropHolder.scale.setScalar(1.16 * (1 + Math.sin(time * 3.1 + i) * 0.04));
         node.sparkleGroup.rotation.y = time * 1.8 + i;
       } else {
         node.cropHolder.position.y = 0;
-        node.cropHolder.scale.setScalar(1);
+        node.cropHolder.scale.setScalar(1.16);
       }
     }
   };

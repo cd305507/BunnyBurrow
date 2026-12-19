@@ -1,9 +1,10 @@
 import { bunnyAudio } from '../audio';
 import { BunnyAppearance, GameSettings } from '../types';
-import { createWorld11Stage } from './levelData';
+import { createStageByIndex, GROUND_Y, TOTAL_ROOT_LOOT_LEVELS } from './levelData';
 import {
   buildRootLootReward,
   loadRootLootBest,
+  saveRootLootBest,
   saveRootLootRun,
 } from './persistence';
 import { RootLootRenderer } from './renderer';
@@ -48,6 +49,7 @@ export class RootLootEngine {
   private readonly callbacks: RootLootEngineCallbacks;
   private muted: boolean;
 
+  private levelIndex = 1;
   private stage: StageData;
   private roomId: RootLootRoomId = 'surface';
   private phase: RootLootPhase = 'ready';
@@ -136,15 +138,20 @@ export class RootLootEngine {
     this.callbacks = callbacks;
     this.muted = !settings.soundEnabled;
     this.bestRecord = loadRootLootBest();
-    this.stage = createWorld11Stage();
+    this.levelIndex = Math.min(
+      this.bestRecord.highestUnlockedLevel,
+      Math.max(1, this.bestRecord.lastPlayedLevel || 1),
+    );
+    this.stage = createStageByIndex(this.levelIndex);
     this.resetStageState('ready');
 
     this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     window.addEventListener('resize', this.handleResize);
-    window.addEventListener('keydown', this.handleKeyDown, { passive: false });
-    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('keydown', this.handleKeyDown, { passive: false, capture: true });
+    window.addEventListener('keyup', this.handleKeyUp, { capture: true });
+    window.addEventListener('blur', this.handleWindowBlur);
 
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
@@ -155,6 +162,10 @@ export class RootLootEngine {
   }
 
   private handleResize = (): void => this.resize();
+
+  private handleWindowBlur = (): void => {
+    this.keys.clear();
+  };
 
   public resize(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -167,18 +178,38 @@ export class RootLootEngine {
     }
   }
 
+  private normalizeKey(e: KeyboardEvent): string {
+    if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') return 'Space';
+    return e.code;
+  }
+
   private handleKeyDown = (e: KeyboardEvent): void => {
-    const code = e.code;
-    if (
+    const code = this.normalizeKey(e);
+    const isGameKey =
       code === 'ArrowUp' ||
       code === 'ArrowDown' ||
       code === 'ArrowLeft' ||
       code === 'ArrowRight' ||
-      code === 'Space'
-    ) {
+      code === 'Space' ||
+      code === 'KeyW' ||
+      code === 'KeyA' ||
+      code === 'KeyS' ||
+      code === 'KeyD' ||
+      code === 'KeyZ' ||
+      code === 'KeyX' ||
+      code === 'ShiftLeft' ||
+      code === 'ShiftRight';
+
+    if (isGameKey) {
       e.preventDefault();
+      // Prevent focused UI buttons (like Pause/Mute) or underlying 3D listeners from hijacking Spacebar!
+      if (this.phase === 'running' || code === 'Space') {
+        e.stopPropagation();
+      }
     }
     if (code === 'Escape' || code === 'KeyP') {
+      e.preventDefault();
+      e.stopPropagation();
       if (this.phase === 'running' || this.phase === 'paused') {
         this.togglePause();
       }
@@ -188,11 +219,23 @@ export class RootLootEngine {
       this.startRun();
       return;
     }
+    if (this.phase === 'cleared' && (code === 'Space' || code === 'Enter')) {
+      if (this.levelIndex < TOTAL_ROOT_LOOT_LEVELS) {
+        this.nextLevel();
+      } else {
+        this.restart();
+      }
+      return;
+    }
     this.keys.add(code);
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
-    this.keys.delete(e.code);
+    const code = this.normalizeKey(e);
+    if (code === 'Space') {
+      e.preventDefault();
+    }
+    this.keys.delete(code);
   };
 
   public setTouchInput(next: Partial<RootLootTouchInput>): void {
@@ -201,6 +244,30 @@ export class RootLootEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    this.emitHud();
+  }
+
+  public selectLevel(nextIndex: number, autoStart = false): void {
+    const clamped = Math.min(
+      this.bestRecord.highestUnlockedLevel,
+      Math.max(1, Math.floor(nextIndex)),
+    );
+    this.levelIndex = clamped;
+    this.bestRecord = { ...this.bestRecord, lastPlayedLevel: clamped };
+    saveRootLootBest(this.bestRecord);
+    this.keys.clear();
+    this.resetStageState(autoStart ? 'running' : 'ready');
+    this.emitHud();
+  }
+
+  public nextLevel(): void {
+    bunnyAudio.unlock();
+    const target = Math.min(TOTAL_ROOT_LOOT_LEVELS, this.levelIndex + 1);
+    this.levelIndex = target;
+    this.bestRecord = { ...this.bestRecord, lastPlayedLevel: target };
+    saveRootLootBest(this.bestRecord);
+    this.keys.clear();
+    this.resetStageState('running');
     this.emitHud();
   }
 
@@ -216,6 +283,7 @@ export class RootLootEngine {
 
   public restart(): void {
     bunnyAudio.unlock();
+    this.keys.clear();
     this.resetStageState('running');
     this.emitHud();
   }
@@ -223,6 +291,7 @@ export class RootLootEngine {
   public togglePause(): void {
     if (this.phase === 'running') {
       this.phase = 'paused';
+      this.keys.clear();
       this.emitHud();
     } else if (this.phase === 'paused') {
       this.phase = 'running';
@@ -232,7 +301,7 @@ export class RootLootEngine {
   }
 
   private resetStageState(targetPhase: RootLootPhase): void {
-    this.stage = createWorld11Stage();
+    this.stage = createStageByIndex(this.levelIndex);
     this.roomId = 'surface';
     this.phase = targetPhase;
     this.px = this.stage.surface.spawnX;
@@ -302,6 +371,7 @@ export class RootLootEngine {
         this.keys.has('Space') ||
         this.keys.has('ArrowUp') ||
         this.keys.has('KeyW') ||
+        this.keys.has('KeyZ') ||
         this.touch.jump,
       down: this.keys.has('ArrowDown') || this.keys.has('KeyS') || this.touch.slam,
       sprint:
@@ -361,6 +431,9 @@ export class RootLootEngine {
         b.bumpOffset = Math.min(0, b.bumpOffset + dt * 95);
       }
     }
+
+    // Animate moving platforms (gliding bridges & vertical elevators) and carry standing bunny!
+    this.updateMovingPlatforms();
 
     if (this.phase === 'finishing') {
       this.stepSunflowerCeremony(dt);
@@ -516,6 +589,35 @@ export class RootLootEngine {
     this.updateParticles(dt);
     this.updateCallouts(dt);
     this.updateCamera(dt);
+  }
+
+  private updateMovingPlatforms(): void {
+    for (const p of this.room.platforms) {
+      if (!p.moveAxis || !p.moveAmp || !p.moveSpeed) continue;
+      const oldX = p.x;
+      const oldY = p.y;
+      const wave = Math.sin(this.worldTime * p.moveSpeed + (p.movePhase ?? 0)) * p.moveAmp;
+      if (p.moveAxis === 'x' && p.baseX !== undefined) {
+        p.x = p.baseX + wave;
+      } else if (p.moveAxis === 'y' && p.baseY !== undefined) {
+        p.y = p.baseY + wave;
+      }
+      const dx = p.x - oldX;
+      const dy = p.y - oldY;
+      p.prevX = oldX;
+      p.prevY = oldY;
+
+      // Carry bunny seamlessly when standing on top of this moving platform!
+      if (
+        this.onGround &&
+        this.px + PLAYER_W > oldX + 2 &&
+        this.px < oldX + p.w - 2 &&
+        Math.abs(this.py + PLAYER_H - oldY) <= 8
+      ) {
+        this.px += dx;
+        this.py += dy;
+      }
+    }
   }
 
   private isNearGap(x: number, probeY: number): boolean {
@@ -1169,10 +1271,16 @@ export class RootLootEngine {
     const totalScore = this.score + timeBonus + effectiveHeightBonus;
     const cloversCount = this.clovers.filter(Boolean).length;
 
-    const saved = saveRootLootRun(totalScore, this.elapsedSec, Array.from(this.cloverIds));
+    const saved = saveRootLootRun(
+      totalScore,
+      this.elapsedSec,
+      Array.from(this.cloverIds),
+      this.levelIndex,
+    );
     this.bestRecord = saved.record;
 
     this.summary = {
+      levelIndex: this.levelIndex,
       courseScore: this.score,
       timeBonus,
       heightBonus: effectiveHeightBonus,
@@ -1318,13 +1426,43 @@ export class RootLootEngine {
   }
 
   private updateCamera(dt: number): void {
-    const { viewW } = this.renderer.getViewMetrics(VIRTUAL_HEIGHT);
-    const lookAhead = this.facing * 92;
-    const targetX = this.px + PLAYER_W * 0.5 + lookAhead - viewW * 0.44;
+    const { viewW, viewH, isCompactLandscape, isPortrait } =
+      this.renderer.getViewMetrics(VIRTUAL_HEIGHT);
+    const lookAhead = this.facing * (isPortrait ? 58 : 88);
+    const focusFrac = isPortrait ? 0.36 : 0.41;
+    const targetX = this.px + PLAYER_W * 0.5 + lookAhead - viewW * focusFrac;
     const maxCamX = Math.max(0, this.room.width - viewW);
-    const clampedTarget = Math.max(0, Math.min(maxCamX, targetX));
-    this.camX += (clampedTarget - this.camX) * Math.min(1, dt * 6.8);
-    this.camY = 0;
+    const clampedTargetX = Math.max(0, Math.min(maxCamX, targetX));
+    this.camX += (clampedTargetX - this.camX) * Math.min(1, dt * 7.2);
+
+    // Smart vertical camera framing so landscape mobile keeps ground cleanly above thumb buttons
+    // AND tracks upward seamlessly when bouncing onto high trellises!
+    let targetCamY = 0;
+    if (isCompactLandscape) {
+      // Reserve bottom ~88 virtual px below GROUND_Y so touch buttons never cover the bunny's feet!
+      const maxCamY = GROUND_Y + 86 - viewH;
+      const minCamY = -115;
+      const followY = this.py - viewH * 0.44;
+      targetCamY = Math.max(minCamY, Math.min(maxCamY, followY));
+    } else if (isPortrait) {
+      // Place the ground cleanly around ~62% down the tall screen so touch controls rest on burrow soil!
+      const baseCamY = GROUND_Y - viewH * 0.62;
+      const highLift = this.py < GROUND_Y - 220 ? this.py - (GROUND_Y - 220) : 0;
+      targetCamY = baseCamY + highLift * 0.65;
+    } else if (viewH < VIRTUAL_HEIGHT - 10) {
+      const maxCamY = GROUND_Y + 72 - viewH;
+      const followY = this.py - viewH * 0.48;
+      targetCamY = Math.max(-100, Math.min(maxCamY, followY));
+    } else {
+      // Standard desktop: gently pan up if bouncing way above sky trellises
+      targetCamY = this.py < 110 ? Math.max(-110, this.py - 110) : 0;
+    }
+
+    if (this.phase === 'ready' && this.worldTime < 0.1) {
+      this.camY = targetCamY;
+    } else {
+      this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6.5);
+    }
   }
 
   private overlaps(
@@ -1362,7 +1500,10 @@ export class RootLootEngine {
         facing: this.facing,
         onGround: this.onGround,
         isSprinting: input.sprint || this.zoomieTimeLeft > 0,
-        isSkidding: this.onGround && Math.abs(this.vx) > 120 && ((input.left && this.vx > 0) || (input.right && this.vx < 0)),
+        isSkidding:
+          this.onGround &&
+          Math.abs(this.vx) > 120 &&
+          ((input.left && this.vx > 0) || (input.right && this.vx < 0)),
         isSlamming: this.isSlamming,
         isHoldingGoal: this.isHoldingGoal,
         hasRadish: this.hasRadish,
@@ -1382,15 +1523,23 @@ export class RootLootEngine {
       goalGrabY: this.goalGrabY,
       irisRadiusPct: null,
       virtualHeight: VIRTUAL_HEIGHT,
+      theme: this.stage.theme,
     });
   }
 
   private emitHud(): void {
     this.callbacks.onHudUpdate({
       phase: this.phase,
+      levelIndex: this.levelIndex,
+      worldNum: this.stage.worldNum,
+      stageNum: this.stage.stageNum,
+      theme: this.stage.theme,
+      totalLevels: TOTAL_ROOT_LOOT_LEVELS,
+      hasNextLevel: this.levelIndex < TOTAL_ROOT_LOOT_LEVELS,
       stageCode: this.stage.code,
       stageName: this.stage.name,
       room: this.roomId,
+      nearBurrow: Boolean(this.findNearbyBurrowHole()),
       hearts: this.hearts,
       maxHearts: RL_PHYSICS.maxHearts,
       hasRadish: this.hasRadish,
@@ -1416,7 +1565,8 @@ export class RootLootEngine {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     window.removeEventListener('resize', this.handleResize);
-    window.removeEventListener('keydown', this.handleKeyDown);
-    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('keydown', this.handleKeyDown, true);
+    window.removeEventListener('keyup', this.handleKeyUp, true);
+    window.removeEventListener('blur', this.handleWindowBlur);
   }
 }

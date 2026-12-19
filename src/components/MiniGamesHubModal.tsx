@@ -15,6 +15,12 @@ import {
   X,
 } from 'lucide-react';
 import { HudSnapshot } from '../game/types';
+import {
+  COURSE_MUSHROOMS,
+  MUSHROOM_COURSE_ID,
+  MUSHROOM_COURSE_NAME,
+  MUSHROOM_COURSE_TIME_LIMIT,
+} from '../game/mushroomCourse';
 import { TRIAL_COURSES } from '../game/worldData';
 
 export type LaunchableMiniGameId =
@@ -29,6 +35,7 @@ export type LaunchableMiniGameId =
   | 'ring_toss'
   | 'river_race'
   | 'hide_and_seek'
+  | 'mushroom_course'
   | `trial:${string}`;
 
 interface MiniGamesHubModalProps {
@@ -484,13 +491,45 @@ export function MiniGamesHubModal({
             </div>
           </div>
 
-          {/* Hop Dash Time Trials */}
+          {/* Hop Dash & Mushroom Bounce Courses */}
           <div>
             <div className="mb-2.5 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#3b6e4e]">
               <Trophy className="h-3.5 w-3.5 text-[#d97706]" />
-              Hop Dash Ring Courses
+              Hop Dash &amp; Mushroom Bounce Courses
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {/* Whispering Woods Toadstool Hop */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#f2b5b5] bg-[#fff9f8] p-3.5 shadow-sm">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#7f1d1d]">
+                      <Sparkles className="h-3.5 w-3.5 text-[#e11d48]" />
+                      {MUSHROOM_COURSE_NAME}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-[#6b4d4d] tabular-nums">
+                    <span>{COURSE_MUSHROOMS.length} mushrooms</span>
+                    <span>·</span>
+                    <span>{MUSHROOM_COURSE_TIME_LIMIT}s limit</span>
+                    {hud.bestTrialTimes[MUSHROOM_COURSE_ID] != null && (
+                      <>
+                        <span>·</span>
+                        <span className="font-mono font-extrabold text-[#1c8a4c]">
+                          Best {hud.bestTrialTimes[MUSHROOM_COURSE_ID].toFixed(1)}s
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('mushroom_course')}
+                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#dc2626] px-3 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#b91c1c] active:scale-[0.98]"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  Hop Mushrooms
+                </button>
+              </div>
               {TRIAL_COURSES.map((course) => {
                 const best = hud.bestTrialTimes[course.id];
                 return (
