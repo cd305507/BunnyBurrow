@@ -9270,6 +9270,8 @@ export function mountBunnyburrowEngine(
     }
     camera.lookAt(_camTarget);
     worldEnv.updateShaderUniforms(camera.position, _camTarget, elapsed);
+    // Shared interior light follows the room you're in (no-op unless it changed).
+    interiors.setActiveInterior(currentInterior?.id ?? null);
 
     renderer.render(scene, camera);
 
@@ -9280,6 +9282,7 @@ export function mountBunnyburrowEngine(
     }
   };
 
+  interiors.setActiveInterior(currentInterior?.id ?? null);
   if (isSoftwareGl) {
     renderer.render(scene, camera);
     afterDraw(tick);
