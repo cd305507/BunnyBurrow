@@ -60,7 +60,7 @@ export function TouchControls({
   const lastVecRef = useRef({ x: 0, y: 0 });
 
   const maxRadius = 48;
-  const deadzone = 0.14;
+  const deadzone = 0.11;
 
   const updateStick = (clientX: number, clientY: number) => {
     const pad = padRef.current;
@@ -84,8 +84,8 @@ export function TouchControls({
       return;
     }
     const rescaled = (rawMag - deadzone) / (1 - deadzone);
-    // Gentle progressive curve so small thumb nudges give fine, steady control
-    const curvedMag = Math.pow(rescaled, 1.55) * 0.92;
+    // Smooth, full-range response so normal thumb pushes hit full walk speed easily
+    const curvedMag = Math.min(1, Math.pow(rescaled, 0.95));
     const nx = dx / (dist || 1);
     const ny = -dy / (dist || 1);
     const normX = nx * curvedMag;

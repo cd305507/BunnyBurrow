@@ -6606,7 +6606,7 @@ export function mountBunnyburrowEngine(
           lastPointerY = t.clientY;
           targetCameraYaw -= dx * sens;
           cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * sens * ySign, 0.06, 1.05);
-          manualLookCooldown = 1.65;
+          manualLookCooldown = 1.1;
           break;
         }
       }
@@ -7086,15 +7086,17 @@ export function mountBunnyburrowEngine(
       if (activeBoat) {
         // Gentle, gradual follow camera behind boat direction while boating
         if (manualLookCooldown <= 0 && !isManualLooking) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 2.6, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 3.6, dt);
           const behindYaw = activeBoat.yaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.18);
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 1.6, -1.65, 1.65) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.12);
+          const normErr = Math.min(1, Math.abs(diff) / 1.9);
+          const spd = 2.1 * (0.42 * normErr + 0.58 * normErr * normErr);
+          desiredChaseVel = Math.sign(diff) * spd * chaseStrength;
         } else {
           chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
         }
       } else if (activeMount && !currentInterior) {
-        // Gentle, gradual follow camera behind Tractor, Car, or Horse while riding
+        // Smooth follow camera behind Tractor, Car, or Horse while riding
         const mountYaw =
           activeMount.kind === 'tractor'
             ? tractorState.yaw
@@ -7102,10 +7104,10 @@ export function mountBunnyburrowEngine(
               ? (themedCars.cars.get(activeMount.carId)?.yaw ?? playerYaw)
               : (horseStates.get(activeMount.horseId)?.yaw ?? playerYaw);
         if (manualLookCooldown <= 0 && !isManualLooking && analogMag > 0.08) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 2.8, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 4.0, dt);
           const behindYaw = mountYaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.16);
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 1.75, -1.75, 1.75) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.08);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 2.1, -2.15, 2.15) * chaseStrength;
         } else {
           chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
         }
@@ -7115,27 +7117,33 @@ export function mountBunnyburrowEngine(
         } else {
           backWalkTimer = 0;
         }
-        const allowChase = !isBackOnly || backWalkTimer > 0.9;
+        const allowChase = !isBackOnly || backWalkTimer > 0.22;
         if (allowChase) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 2.4, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 4.5, dt);
           const behindYaw = playerYaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.28);
-          const sideScale = moveForward > 0.2 ? 1.0 : 0.58;
-          const maxAngVel =
-            (isBackOnly ? 0.65 : isTurboZoomie ? 1.95 : isSprinting ? 1.35 : 1.05) * sideScale;
-          desiredChaseVel =
-            THREE.MathUtils.clamp(diff * 1.35 * sideScale, -maxAngVel, maxAngVel) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.16);
+          const normErr = Math.min(1, Math.abs(diff) / 2.2);
+          const maxAngVel = isBackOnly
+            ? 1.95
+            : isTurboZoomie
+              ? 3.0
+              : isSprinting
+                ? 2.45
+                : 2.15;
+          // Progressive curve: tiny nudges stay calm, full turns & turnarounds smoothly swing around
+          const desiredSpeed = maxAngVel * (0.28 * normErr + 0.72 * normErr * normErr);
+          desiredChaseVel = Math.sign(diff) * desiredSpeed * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 5.5, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
         }
       } else {
-        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 5.5, dt);
+        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
         backWalkTimer = 0;
       }
-      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 4.2, dt);
+      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 6.0, dt);
       targetCameraYaw = normalizeAngle(targetCameraYaw + autoCamVel * dt);
       cameraYaw = normalizeAngle(
-        dampAngle(cameraYaw, targetCameraYaw, isManualLooking ? 12.5 : 8.5, dt),
+        dampAngle(cameraYaw, targetCameraYaw, isManualLooking ? 12.5 : 10.5, dt),
       );
 
       let horizSpeed = 0;
@@ -7421,22 +7429,29 @@ export function mountBunnyburrowEngine(
               if (Math.abs(err) > 2.35 && moveForward < -0.45 && Math.abs(moveRight) < 0.35) {
                 car.steer = THREE.MathUtils.damp(
                   car.steer,
-                  THREE.MathUtils.clamp(-normalizeAngle(err - Math.PI) * 0.7, -0.58, 0.58),
-                  10,
+                  THREE.MathUtils.clamp(-normalizeAngle(err - Math.PI) * 0.55, -0.5, 0.5),
+                  6.5,
                   dt,
                 );
                 car.speed = THREE.MathUtils.damp(car.speed, -stats.maxSpeed * 0.45 * inputMag, 6, dt);
-                car.yaw = normalizeAngle(car.yaw - car.steer * 1.6 * dt);
+                car.yaw = normalizeAngle(car.yaw - car.steer * 1.15 * dt);
               } else {
-                car.steer = THREE.MathUtils.damp(
-                  car.steer,
-                  THREE.MathUtils.clamp(err * 0.9, -0.65, 0.65),
-                  11,
-                  dt,
+                const deadErr = applyAngleDeadzone(err, 0.06);
+                const steerNorm = THREE.MathUtils.clamp(deadErr / 1.35, -1, 1);
+                const curvedSteer = Math.sign(steerNorm) * Math.pow(Math.abs(steerNorm), 1.35);
+                car.steer = THREE.MathUtils.damp(car.steer, curvedSteer * 0.65, 6.2, dt);
+                const maxCarYawRate = THREE.MathUtils.clamp(
+                  1.25 + (stats.turnRate - 3.2) * 0.18,
+                  1.25,
+                  1.95,
                 );
-                const turnRate = (stats.turnRate * 0.7 + Math.min(1.3, Math.abs(car.speed) * 0.07)) * dt;
-                car.yaw = normalizeAngle(car.yaw + THREE.MathUtils.clamp(err, -turnRate, turnRate));
-                const alignFactor = Math.abs(err) < 1.45 ? 1 : 0.45;
+                const speedSteerScale = Math.abs(car.speed) < 2 ? 0.85 : 1.0;
+                let deltaYaw = (car.steer / 0.65) * maxCarYawRate * speedSteerScale * dt;
+                if (Math.sign(deltaYaw) === Math.sign(err) && Math.abs(deltaYaw) > Math.abs(err)) {
+                  deltaYaw = err;
+                }
+                car.yaw = normalizeAngle(car.yaw + deltaYaw);
+                const alignFactor = Math.abs(err) < 1.45 ? 1 : 0.48;
                 car.speed = THREE.MathUtils.damp(
                   car.speed,
                   topSpd * inputMag * alignFactor,
@@ -7445,7 +7460,7 @@ export function mountBunnyburrowEngine(
                 );
               }
             } else {
-              car.steer = THREE.MathUtils.damp(car.steer, 0, 10, dt);
+              car.steer = THREE.MathUtils.damp(car.steer, 0, 7.5, dt);
               car.speed = THREE.MathUtils.damp(car.speed, 0, 7.5, dt);
             }
 
@@ -7668,17 +7683,17 @@ export function mountBunnyburrowEngine(
           const buffMult = (speedBuffTimer > 0 ? 1.24 : 1.0) * (inVillagePromenade ? 1.12 : 1.0);
           const baseMaxSpeed = isSwimming
             ? isSprinting
-              ? 12.8
-              : 8.8
+              ? 13.6
+              : 9.8
             : isTurboZoomie
-              ? 24.5
+              ? 25.5
               : isSprinting
-                ? 14.5
-                : 9.4;
+                ? 16.0
+                : 11.4;
           const maxSpeed = baseMaxSpeed * buffMult;
           const speedScale =
             Math.abs(virtualMoveX) > 0.05 || Math.abs(virtualMoveY) > 0.05
-              ? Math.max(0.38, analogMag)
+              ? Math.min(1, Math.max(0.55, analogMag * 1.18))
               : 1;
           const targetSpeed = maxSpeed * speedScale;
           horizSpeed = targetSpeed;
@@ -7691,7 +7706,7 @@ export function mountBunnyburrowEngine(
           playerYaw = dampAngle(
             playerYaw,
             targetYaw,
-            isTurboZoomie ? 12 : isSwimming ? 10.5 : usingTouchStick ? 6.0 : 9.0,
+            isTurboZoomie ? 12 : isSwimming ? 10.5 : usingTouchStick ? 8.2 : 9.0,
             dt,
           );
 
