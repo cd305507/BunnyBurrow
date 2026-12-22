@@ -159,6 +159,60 @@ function makeTriPrismGeo(width: number, height: number, depth: number): THREE.Bu
   return geo;
 }
 
+function makeSingleSidedTriGeo(width: number, height: number): THREE.BufferGeometry {
+  const hw = width * 0.5;
+  const positions = new Float32Array([-hw, 0, 0, hw, 0, 0, 0, height, 0]);
+  const normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  const uvs = new Float32Array([0, 0, 1, 0, 0.5, 1]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return geo;
+}
+
+/** Keeps ONLY triangles facing inward into the room so when the camera glides outside a single-sided perimeter wall, 100% of wall-mounted doors/windows/portraits backface-cull cleanly with zero stray edges! */
+function keepOnlyInwardFaces(
+  geo: THREE.BufferGeometry,
+  ix: number,
+  iy: number,
+  iz: number,
+  minDot = 0.35,
+): THREE.BufferGeometry {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const norm = geo.attributes.normal as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const outPos: number[] = [];
+  const outNorm: number[] = [];
+  const outUv: number[] = [];
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    const ax = pos.getX(i), ay = pos.getY(i), az = pos.getZ(i);
+    const bx = pos.getX(i + 1), by = pos.getY(i + 1), bz = pos.getZ(i + 1);
+    const cx = pos.getX(i + 2), cy = pos.getY(i + 2), cz = pos.getZ(i + 2);
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-8) continue;
+    const dot = (nx * ix + ny * iy + nz * iz) / len;
+    if (dot < minDot) continue;
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      outPos.push(pos.getX(idx), pos.getY(idx), pos.getZ(idx));
+      outNorm.push(norm.getX(idx), norm.getY(idx), norm.getZ(idx));
+      outUv.push(uv.getX(idx), uv.getY(idx));
+    }
+  }
+  geo.dispose();
+  const res = new THREE.BufferGeometry();
+  res.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+  res.setAttribute('normal', new THREE.Float32BufferAttribute(outNorm, 3));
+  res.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  return res;
+}
+
 class MaterialBucketMerger {
   private buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
@@ -273,13 +327,13 @@ function createLodgeTextureSheets(isMobile: boolean, maxAniso: number): LodgeTex
     }
   }
 
-  // TR (u: 0.5..1.0, v: 0.5..1.0): Deep alpine slate-cedar shingles with snowy frost dust
+  // TR (u: 0.5..1.0, v: 0.5..1.0): Deep alpine slate-cedar scalloped shingles (rich visible roof!)
   {
     g1.save();
     g1.translate(H, 0);
-    g1.fillStyle = '#3c4b59';
+    g1.fillStyle = '#2d3a47';
     g1.fillRect(0, 0, H, H);
-    const rows = 12;
+    const rows = 14;
     const cols = 10;
     const rh = H / rows;
     const cw = H / cols;
@@ -289,16 +343,17 @@ function createLodgeTextureSheets(isMobile: boolean, maxAniso: number): LodgeTex
       for (let c = -1; c <= cols; c++) {
         const x0 = c * cw + offset;
         const shade = Math.floor((r1() - 0.5) * 24);
-        g1.fillStyle = `rgb(${62 + shade}, ${76 + shade}, ${92 + shade})`;
-        g1.fillRect(x0 + 1, y0 + 1, cw - 2, rh - 2);
-        // Bottom shadow lip under each shingle row
-        g1.fillStyle = 'rgba(20, 26, 36, 0.35)';
-        g1.fillRect(x0, y0 + rh - Math.max(2, rh * 0.14), cw, Math.max(2, rh * 0.14));
-        // Subtle sunlit snow frost along upper shingle edges
-        if (r < 5 || r1() > 0.65) {
-          g1.fillStyle = `rgba(235, 246, 255, ${r < 3 ? 0.42 : 0.16})`;
-          g1.fillRect(x0 + 2, y0 + 2, cw - 4, rh * 0.24);
-        }
+        const warmMix = r1() > 0.65 ? 10 : 0;
+        g1.fillStyle = `rgb(${54 + shade + warmMix}, ${66 + shade + Math.floor(warmMix * 0.4)}, ${82 + shade - warmMix})`;
+        g1.beginPath();
+        g1.roundRect(x0 + 1, y0 + 1, cw - 2, rh - 1, [2, 2, cw * 0.28, cw * 0.28]);
+        g1.fill();
+        // Crisp dark overlap shadow under each scalloped shingle
+        g1.fillStyle = 'rgba(14, 19, 28, 0.48)';
+        g1.fillRect(x0, y0 + rh - Math.max(2, rh * 0.16), cw, Math.max(2, rh * 0.16));
+        // Subtle warm timber bevel highlight near top of shingle
+        g1.fillStyle = 'rgba(195, 212, 232, 0.12)';
+        g1.fillRect(x0 + 3, y0 + 2, cw - 6, Math.max(1.5, rh * 0.12));
       }
     }
     g1.restore();
@@ -451,46 +506,79 @@ function createLodgeTextureSheets(isMobile: boolean, maxAniso: number): LodgeTex
     g2.restore();
   }
 
-  // BL (u: 0..0.5, v: 0..0.5): 4 Wing-Door Plaques (top strip) + Carved Oak Wing Door panel (bottom)
+  // BL (u: 0..0.5, v: 0..0.5): 4-Row Carved Wooden Signs (top 44%) + Paneled Oak Lodge Door Leaf (bottom 56%)
   {
     g2.save();
     g2.translate(0, H);
-    // Lower 60% (UV v: 0..0.30): Heavy arched oak door planks & forged iron straps
-    g2.fillStyle = '#63381b';
-    g2.fillRect(0, 0, H, H);
+    // Lower 56% (canvas y: 0.44*H..H => UV v: 0..0.28): Paneled oak door planks, recessed bevels & iron straps
+    const doorTop = H * 0.44;
+    const doorH = H - doorTop;
+    g2.fillStyle = '#5c3216';
+    g2.fillRect(0, doorTop, H, doorH);
     for (let p = 0; p < 6; p++) {
-      g2.fillStyle = p % 2 === 0 ? '#6e3f20' : '#5e3418';
-      g2.fillRect((p / 6) * H, H * 0.4, H / 6 - 2, H * 0.6);
+      const px = (p / 6) * H;
+      const pw = H / 6;
+      g2.fillStyle = p % 2 === 0 ? '#744221' : '#653719';
+      g2.fillRect(px + 2, doorTop + 2, pw - 4, doorH - 4);
+      g2.fillStyle = 'rgba(28, 12, 4, 0.42)';
+      g2.fillRect(px, doorTop, 3, doorH);
     }
-    // Iron hinge bands
-    g2.fillStyle = '#2d3138';
-    g2.fillRect(0, H * 0.52, H, H * 0.055);
-    g2.fillRect(0, H * 0.82, H, H * 0.055);
-    // Upper 40% (UV v: 0.30..0.50): 2x2 carved wooden signs for Kitchen, Library, Guest Rooms, Cellar!
-    const plaques: Array<{ label: string; col: number; row: number; accent: string }> = [
-      { label: 'KITCHEN', col: 0, row: 0, accent: '#e08b3e' },
-      { label: 'LIBRARY', col: 1, row: 0, accent: '#5a94c4' },
-      { label: 'GUEST ROOMS', col: 0, row: 1, accent: '#62b36d' },
-      { label: 'CELLAR', col: 1, row: 1, accent: '#b375d1' },
-    ];
-    const pw = H * 0.5;
-    const ph = H * 0.2;
-    for (const pl of plaques) {
-      const px = pl.col * pw;
-      const py = pl.row * ph;
-      g2.fillStyle = '#4a2912';
-      g2.fillRect(px, py, pw, ph);
-      g2.fillStyle = '#faecd0';
-      g2.fillRect(px + pw * 0.05, py + ph * 0.12, pw * 0.9, ph * 0.76);
-      g2.strokeStyle = pl.accent;
-      g2.lineWidth = Math.max(2, H * 0.008);
-      g2.strokeRect(px + pw * 0.07, py + ph * 0.16, pw * 0.86, ph * 0.68);
-      g2.fillStyle = '#3b210e';
-      g2.font = `900 ${Math.floor(ph * 0.36)}px Georgia, serif`;
+    // Recessed carved upper & lower door panels with warm bevel highlights
+    const drawRecessedPanel = (rx: number, ry: number, rw: number, rh: number) => {
+      g2.fillStyle = '#3e1f0c';
+      g2.fillRect(rx, ry, rw, rh);
+      g2.fillStyle = '#6c3c1d';
+      g2.fillRect(rx + rw * 0.08, ry + rh * 0.08, rw * 0.84, rh * 0.84);
+      g2.strokeStyle = 'rgba(235, 192, 128, 0.32)';
+      g2.lineWidth = Math.max(2, H * 0.006);
+      g2.strokeRect(rx + rw * 0.08, ry + rh * 0.08, rw * 0.84, rh * 0.84);
+    };
+    drawRecessedPanel(H * 0.14, doorTop + doorH * 0.1, H * 0.72, doorH * 0.34);
+    drawRecessedPanel(H * 0.14, doorTop + doorH * 0.56, H * 0.72, doorH * 0.34);
+    // Heavy forged-iron hinge straps with brass rivets
+    g2.fillStyle = '#252930';
+    g2.fillRect(0, doorTop + doorH * 0.22, H * 0.72, doorH * 0.075);
+    g2.fillRect(0, doorTop + doorH * 0.72, H * 0.72, doorH * 0.075);
+    g2.fillStyle = '#d9b15f';
+    for (const rvx of [0.12, 0.34, 0.56]) {
+      g2.beginPath();
+      g2.arc(H * rvx, doorTop + doorH * 0.258, Math.max(2.5, H * 0.011), 0, Math.PI * 2);
+      g2.arc(H * rvx, doorTop + doorH * 0.758, Math.max(2.5, H * 0.011), 0, Math.PI * 2);
+      g2.fill();
+    }
+
+    // Upper 44% (4 crisp rows of carved wooden signs!)
+    const rowH = H * 0.11;
+    const drawPlaque = (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      label: string,
+      accent: string,
+      darkBg = false,
+    ) => {
+      g2.fillStyle = '#3b1f0d';
+      g2.fillRect(x, y, w, h);
+      g2.fillStyle = darkBg ? '#542d14' : '#f2dfc0';
+      g2.fillRect(x + w * 0.03, y + h * 0.1, w * 0.94, h * 0.8);
+      g2.strokeStyle = accent;
+      g2.lineWidth = Math.max(2, H * 0.007);
+      g2.strokeRect(x + w * 0.045, y + h * 0.15, w * 0.91, h * 0.7);
+      g2.fillStyle = darkBg ? '#ffe4a8' : '#331a0a';
+      g2.font = `900 ${Math.floor(h * 0.48)}px Georgia, serif`;
       g2.textAlign = 'center';
       g2.textBaseline = 'middle';
-      g2.fillText(pl.label, px + pw * 0.5, py + ph * 0.52);
-    }
+      g2.fillText(label, x + w * 0.5, y + h * 0.54);
+    };
+    const pw = H * 0.5;
+    drawPlaque(0, 0, pw, rowH, 'KITCHEN', '#e08b3e');
+    drawPlaque(pw, 0, pw, rowH, 'LIBRARY', '#5a94c4');
+    drawPlaque(0, rowH, pw, rowH, 'GUEST ROOMS', '#62b36d');
+    drawPlaque(pw, rowH, pw, rowH, 'CELLAR', '#b375d1');
+    drawPlaque(0, rowH * 2, H, rowH, 'GRAND HARE LODGE', '#e6b84c', true);
+    drawPlaque(0, rowH * 3, pw, rowH, 'EXIT TO PINECREST', '#d97736', true);
+    drawPlaque(pw, rowH * 3, pw, rowH, 'TOWER RAMP', '#e6b84c', true);
     g2.restore();
   }
 
@@ -769,12 +857,15 @@ const UV_TR: [number, number, number, number] = [0.508, 0.508, 0.992, 0.992];
 const UV_BL: [number, number, number, number] = [0.008, 0.008, 0.492, 0.492];
 const UV_BR: [number, number, number, number] = [0.508, 0.008, 0.992, 0.492];
 
-// Wing-door plaque sub-quads inside Sheet 2 BL (top 40% of BL => v in [0.30, 0.50])
-const UV_DOOR_WOOD: [number, number, number, number] = [0.01, 0.01, 0.49, 0.295];
-const UV_PLAQUE_KITCHEN: [number, number, number, number] = [0.01, 0.405, 0.245, 0.495];
-const UV_PLAQUE_LIBRARY: [number, number, number, number] = [0.255, 0.405, 0.49, 0.495];
-const UV_PLAQUE_GUESTS: [number, number, number, number] = [0.01, 0.305, 0.245, 0.395];
-const UV_PLAQUE_CELLAR: [number, number, number, number] = [0.255, 0.305, 0.49, 0.395];
+// Wing-door & lodge plaque sub-quads inside Sheet 2 BL (canvas y: H..2H => UV v in [0, 0.5])
+const UV_DOOR_WOOD: [number, number, number, number] = [0.008, 0.008, 0.492, 0.275];
+const UV_PLAQUE_KITCHEN: [number, number, number, number] = [0.008, 0.448, 0.244, 0.496];
+const UV_PLAQUE_LIBRARY: [number, number, number, number] = [0.256, 0.448, 0.492, 0.496];
+const UV_PLAQUE_GUESTS: [number, number, number, number] = [0.008, 0.393, 0.244, 0.441];
+const UV_PLAQUE_CELLAR: [number, number, number, number] = [0.256, 0.393, 0.492, 0.441];
+const UV_PLAQUE_LODGE_TITLE: [number, number, number, number] = [0.008, 0.338, 0.492, 0.386];
+const UV_PLAQUE_EXIT: [number, number, number, number] = [0.008, 0.283, 0.244, 0.331];
+const UV_PLAQUE_TOWER: [number, number, number, number] = [0.256, 0.283, 0.492, 0.331];
 
 // 4 Bunny Portrait sub-quads inside Sheet 2 BR (u: 0.5..1.0, v: 0..0.5)
 const UV_PORTRAITS: Array<[number, number, number, number]> = [
@@ -807,10 +898,10 @@ interface LinearRamp {
   endY: number;
 }
 
-const TOWER_CX = 22.4;
-const TOWER_CZ = -14.2;
-const TOWER_INNER_R = 1.25;
-const TOWER_OUTER_R = 5.05;
+const TOWER_CX = 22.0;
+const TOWER_CZ = -14.0;
+const TOWER_INNER_R = 1.2;
+const TOWER_OUTER_R = 5.4;
 const LEVEL1_Y = 5.4;
 const LEVEL2_Y = 10.8;
 
@@ -818,102 +909,110 @@ const INTERIOR_DECKS: FlatDeck[] = [
   // Raised walk-in stone hearth pad
   { minX: -4.2, maxX: 4.2, minZ: -18.5, maxZ: -13.6, y: 0.14 },
 
-  // --- LEVEL 1 BALCONIES (y = 5.4) ---
-  // West main gallery walkway (leaves x in [-27.6,-24.0], z in [-6.5,+4.6] open for Hidden Stair Flight A)
-  { minX: -24.1, maxX: -19.0, minZ: -19.4, maxZ: 19.4, y: LEVEL1_Y },
-  { minX: -27.6, maxX: -23.9, minZ: -19.4, maxZ: -6.4, y: LEVEL1_Y },
-  { minX: -27.6, maxX: -23.9, minZ: 4.5, maxZ: 19.4, y: LEVEL1_Y },
-  // South Mezzanine Portrait Gallery Bridge
-  { minX: -19.4, maxX: 19.4, minZ: 12.6, maxZ: 19.4, y: LEVEL1_Y },
-  // East Balcony (stops cleanly at z >= -9.8 around East Tower Spiral Ramp mouth)
-  { minX: 19.0, maxX: 27.6, minZ: -9.8, maxZ: 19.4, y: LEVEL1_Y },
+  // --- LEVEL 1 BALCONIES (y = 5.4) — Generous, wide & gap-free! ---
+  // West Main Gallery (open stairwell at x in [-27.6,-22.6], z in [-6.5,+4.6] for Hidden Stair A)
+  { minX: -22.7, maxX: -18.4, minZ: -19.8, maxZ: 19.8, y: LEVEL1_Y },
+  { minX: -27.8, maxX: -22.4, minZ: -19.8, maxZ: -6.4, y: LEVEL1_Y },
+  { minX: -27.8, maxX: -22.4, minZ: 4.5, maxZ: 19.8, y: LEVEL1_Y },
+  // Wide South Mezzanine Portrait Gallery Bridge (8.0m deep!)
+  { minX: -18.8, maxX: 18.8, minZ: 11.8, maxZ: 19.8, y: LEVEL1_Y },
+  // Wide East Gallery (9.4m wide, seamlessly meeting East Tower South vestibule!)
+  { minX: 18.4, maxX: 27.8, minZ: -8.8, maxZ: 19.8, y: LEVEL1_Y },
+  // East Tower South Vestibule (overlaps South mouth of spiral ramp cleanly with zero gap!)
+  { minX: 18.4, maxX: 25.0, minZ: -10.4, maxZ: -8.2, y: LEVEL1_Y },
   // Entry landing pad for SE Grand Upper Stair (Level 1 -> Level 2)
-  { minX: 15.4, maxX: 19.4, minZ: -1.4, maxZ: 1.6, y: LEVEL1_Y },
-  // North-West & North-East Grand Stair Landings
-  { minX: -19.4, maxX: -9.2, minZ: -19.4, maxZ: -12.4, y: LEVEL1_Y },
-  { minX: 9.2, maxX: 17.8, minZ: -19.4, maxZ: -12.4, y: LEVEL1_Y },
-  // Short East Tower-to-NE-Gallery connector south of tower mouth
-  { minX: 16.5, maxX: 25.0, minZ: -10.2, maxZ: -7.8, y: LEVEL1_Y },
+  { minX: 14.0, maxX: 18.8, minZ: -2.4, maxZ: 0.8, y: LEVEL1_Y },
+  // North-West Grand Stair Landing (meets chimney pier at x = -8.6 with zero gap)
+  { minX: -18.8, maxX: -8.6, minZ: -19.8, maxZ: -12.0, y: LEVEL1_Y },
+  // North-East Grand Stair Landing + Wide Promenade curving cleanly around SW shoulder of Tower (clear of NE Grand Stair!)
+  { minX: 8.6, maxX: 17.4, minZ: -19.8, maxZ: -12.0, y: LEVEL1_Y },
+  { minX: 14.6, maxX: 17.4, minZ: -12.2, maxZ: -8.4, y: LEVEL1_Y },
+  { minX: 14.6, maxX: 19.2, minZ: -8.8, maxZ: -6.2, y: LEVEL1_Y },
 
-  // --- LEVEL 2 SKY BALCONIES (y = 10.8) ---
-  // West Upper Gallery (leaves x in [-27.6,-24.1], z in [-17.8,-7.6] open for Hidden Stair Flight B)
-  { minX: -24.2, maxX: -20.0, minZ: -19.4, maxZ: 19.4, y: LEVEL2_Y },
-  { minX: -27.6, maxX: -24.0, minZ: -7.8, maxZ: 19.4, y: LEVEL2_Y },
-  { minX: -27.6, maxX: -24.0, minZ: -19.4, maxZ: -17.6, y: LEVEL2_Y },
-  // South Sky Overlook (epic view across carrot chandelier & fireplace!)
-  { minX: -20.4, maxX: 20.4, minZ: 13.4, maxZ: 19.4, y: LEVEL2_Y },
-  // East Upper Gallery (stops cleanly at z >= -9.8 at East Tower top exit)
-  { minX: 20.0, maxX: 27.6, minZ: -9.8, maxZ: 19.4, y: LEVEL2_Y },
-  // North-West & North-East Upper Viewing Decks
-  { minX: -20.4, maxX: -9.8, minZ: -19.4, maxZ: -13.4, y: LEVEL2_Y },
-  { minX: 9.8, maxX: 17.6, minZ: -19.4, maxZ: -13.4, y: LEVEL2_Y },
+  // --- LEVEL 2 SKY BALCONIES (y = 10.8) — Airy 360-degree upper overlook! ---
+  // West Upper Gallery (leaves x in [-27.6,-22.6], z in [-18.0,-7.8] open for Hidden Stair B)
+  { minX: -22.7, maxX: -19.0, minZ: -19.8, maxZ: 19.8, y: LEVEL2_Y },
+  { minX: -27.8, maxX: -22.4, minZ: -7.9, maxZ: 19.8, y: LEVEL2_Y },
+  { minX: -27.8, maxX: -22.4, minZ: -19.8, maxZ: -17.9, y: LEVEL2_Y },
+  // Wide South Sky Overlook (7.2m deep, epic panoramic view across carrot chandelier & fireplace!)
+  { minX: -19.4, maxX: 19.4, minZ: 12.6, maxZ: 19.8, y: LEVEL2_Y },
+  // Wide East Upper Gallery (8.8m wide!)
+  { minX: 19.0, maxX: 27.8, minZ: -8.8, maxZ: 19.8, y: LEVEL2_Y },
+  // East Tower Top South Vestibule (overlaps top exit of spiral ramp seamlessly!)
+  { minX: 18.4, maxX: 25.0, minZ: -10.4, maxZ: -8.2, y: LEVEL2_Y },
+  // North-West & North-East Upper Viewing Decks + Full NE Tower Shoulder Connector
+  { minX: -19.4, maxX: -8.6, minZ: -19.8, maxZ: -13.0, y: LEVEL2_Y },
+  { minX: 8.6, maxX: 17.4, minZ: -19.8, maxZ: -13.0, y: LEVEL2_Y },
+  { minX: 14.6, maxX: 17.4, minZ: -13.2, maxZ: -8.4, y: LEVEL2_Y },
+  { minX: 14.6, maxX: 19.4, minZ: -8.8, maxZ: -6.2, y: LEVEL2_Y },
 ];
 
 const INTERIOR_RAMPS: LinearRamp[] = [
-  // Route 1A: Grand NW Ceremonial Staircase (Ground 0 -> Level 1 5.4)
+  // Route 1A: Grand NW Ceremonial Staircase (4.8m wide, Ground 0 -> Level 1 5.4)
   {
-    minX: -15.2,
-    maxX: -10.6,
-    minZ: -12.6,
-    maxZ: -1.0,
+    minX: -14.6,
+    maxX: -9.8,
+    minZ: -12.2,
+    maxZ: -0.6,
     axis: 'z',
-    startCoord: -1.0,
-    endCoord: -12.6,
+    startCoord: -0.6,
+    endCoord: -12.2,
     startY: 0,
     endY: LEVEL1_Y,
   },
-  // Route 1B: Grand NE Ceremonial Staircase (Ground 0 -> Level 1 5.4)
+  // Route 1B: Grand NE Ceremonial Staircase (4.8m wide, Ground 0 -> Level 1 5.4)
   {
-    minX: 10.6,
-    maxX: 15.2,
-    minZ: -12.6,
-    maxZ: -1.0,
+    minX: 9.8,
+    maxX: 14.6,
+    minZ: -12.2,
+    maxZ: -0.6,
     axis: 'z',
-    startCoord: -1.0,
-    endCoord: -12.6,
+    startCoord: -0.6,
+    endCoord: -12.2,
     startY: 0,
     endY: LEVEL1_Y,
   },
-  // Route 1C: Grand SE Upper Staircase (Level 1 5.4 -> Level 2 10.8)
+  // Route 1C: Grand SE Upper Staircase (4.4m wide, Level 1 5.4 -> Level 2 10.8)
   {
-    minX: 15.6,
-    maxX: 19.2,
-    minZ: 1.2,
-    maxZ: 13.6,
+    minX: 14.2,
+    maxX: 18.6,
+    minZ: 0.4,
+    maxZ: 12.8,
     axis: 'z',
-    startCoord: 1.2,
-    endCoord: 13.6,
+    startCoord: 0.4,
+    endCoord: 12.8,
     startY: LEVEL1_Y,
     endY: LEVEL2_Y,
   },
-  // Route 2A: Hidden Stair Behind West Bookshelf — Flight A (Ground 0 -> Level 1 5.4)
+  // Route 2A: Spacious Hidden Stair Behind West Bookshelf — Flight A (4.8m wide, Ground 0 -> Level 1 5.4)
   {
-    minX: -27.5,
-    maxX: -24.0,
+    minX: -27.4,
+    maxX: -22.6,
     minZ: -6.6,
-    maxZ: 4.5,
+    maxZ: 4.6,
     axis: 'z',
-    startCoord: 4.5,
+    startCoord: 4.6,
     endCoord: -6.6,
     startY: 0,
     endY: LEVEL1_Y,
   },
-  // Route 2B: Hidden Stair Behind West Bookshelf — Flight B (Level 1 5.4 -> Level 2 10.8)
+  // Route 2B: Spacious Hidden Stair Behind West Bookshelf — Flight B (4.8m wide, Level 1 5.4 -> Level 2 10.8)
   {
-    minX: -27.5,
-    maxX: -24.1,
-    minZ: -17.8,
-    maxZ: -7.6,
+    minX: -27.4,
+    maxX: -22.6,
+    minZ: -18.2,
+    maxZ: -7.8,
     axis: 'z',
-    startCoord: -7.6,
-    endCoord: -17.8,
+    startCoord: -7.8,
+    endCoord: -18.2,
     startY: LEVEL1_Y,
     endY: LEVEL2_Y,
   },
 ];
 
 function evaluateInteriorFloorLocal(lx: number, lz: number, actorY?: number): number {
-  const maxStep = (actorY ?? 0) + 1.55;
+  const curY = actorY ?? 0;
+  const maxStep = curY + 1.6;
   let bestY = 0;
 
   for (let i = 0; i < INTERIOR_DECKS.length; i++) {
@@ -927,7 +1026,7 @@ function evaluateInteriorFloorLocal(lx: number, lz: number, actorY?: number): nu
 
   for (let i = 0; i < INTERIOR_RAMPS.length; i++) {
     const r = INTERIOR_RAMPS[i];
-    if (lx >= r.minX && lx <= r.maxX && lz >= r.minZ && lz <= r.maxZ) {
+    if (lx >= r.minX - 0.15 && lx <= r.maxX + 0.15 && lz >= r.minZ - 0.15 && lz <= r.maxZ + 0.15) {
       const coord = r.axis === 'z' ? lz : lx;
       const t = THREE.MathUtils.clamp((coord - r.startCoord) / (r.endCoord - r.startCoord), 0, 1);
       const ry = r.startY + (r.endY - r.startY) * t;
@@ -937,11 +1036,11 @@ function evaluateInteriorFloorLocal(lx: number, lz: number, actorY?: number): nu
     }
   }
 
-  // Route 3: East Hare-Ear Tower Continuous 2-Turn Spiral Ramp (0 -> 5.4 -> 10.8)
+  // Route 3: East Hare-Ear Tower Continuous 2-Turn Spiral Ramp (0 -> 5.4 -> 10.8) with seamless South landings!
   const dx = lx - TOWER_CX;
   const dz = lz - TOWER_CZ;
   const rad = Math.hypot(dx, dz);
-  if (rad >= TOWER_INNER_R - 0.15 && rad <= TOWER_OUTER_R + 0.25) {
+  if (rad >= TOWER_INNER_R - 0.25 && rad <= TOWER_OUTER_R + 0.45) {
     // Angle starts at South (+Z, atan2 = +PI/2) and advances clockwise around tower
     const rawAng = Math.atan2(dz, dx) - Math.PI * 0.5;
     const normAng = ((rawAng % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -950,6 +1049,13 @@ function evaluateInteriorFloorLocal(lx: number, lz: number, actorY?: number): nu
     const yTurn1 = LEVEL1_Y + t * (LEVEL2_Y - LEVEL1_Y);
     if (yTurn0 <= maxStep && yTurn0 > bestY) bestY = yTurn0;
     if (yTurn1 <= maxStep && yTurn1 > bestY) bestY = yTurn1;
+    // Seamless wrap-around bridges across the South mouth (t near 0 / 1) so there is NEVER a seam drop!
+    if (curY >= LEVEL1_Y - 1.35 && curY <= LEVEL1_Y + 1.35 && (t < 0.18 || t > 0.86)) {
+      if (LEVEL1_Y <= maxStep && LEVEL1_Y > bestY) bestY = LEVEL1_Y;
+    }
+    if (curY >= LEVEL2_Y - 1.35 && (t < 0.24 || t > 0.86)) {
+      if (LEVEL2_Y <= maxStep && LEVEL2_Y > bestY) bestY = LEVEL2_Y;
+    }
   }
 
   return bestY;
@@ -1068,74 +1174,89 @@ export function createGrandHareLodge(
   const matArchAtlas = trackMat(
     new THREE.MeshLambertMaterial({
       map: texSheets.architecture,
-      color: 0xe8d9c4,
-      emissive: 0x26170c,
-      emissiveIntensity: 0.24,
+      color: 0xe6d6c0,
+      emissive: 0x1c1008,
+      emissiveIntensity: 0.14,
     }),
   );
+  // Dedicated rich warm interior atlas material (prevents interior whiteout!)
+  const matInteriorArch = trackMat(
+    new THREE.MeshLambertMaterial({
+      map: texSheets.architecture,
+      color: 0xd0b08a,
+      emissive: 0x1a0e05,
+      emissiveIntensity: 0.12,
+    }),
+  );
+  // Natural alpine snow with soft shading (never glowing flat white!)
   const matSnow = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0xf4f9ff,
-      emissive: 0xdbeeff,
-      emissiveIntensity: 0.12,
+      color: 0xeaf2fa,
+      emissive: 0xc2d8ee,
+      emissiveIntensity: 0.03,
+    }),
+  );
+  const matWarmPlaster = trackMat(
+    new THREE.MeshLambertMaterial({
+      color: 0xdcc7ab,
     }),
   );
   const matWarmGlow = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0xffe49c,
-      emissive: 0xffa838,
-      emissiveIntensity: 0.92,
+      color: 0xffe092,
+      emissive: 0xffa430,
+      emissiveIntensity: 0.85,
     }),
   );
   const matCarvedGold = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0xe6b84c,
-      emissive: 0x704b0e,
-      emissiveIntensity: 0.25,
+      color: 0xe2b144,
+      emissive: 0x6b450c,
+      emissiveIntensity: 0.22,
     }),
   );
   const matIron = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0x30363f,
+      color: 0x2a3038,
     }),
   );
   const matAccentRed = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0xa63737,
+      color: 0xa23333,
     }),
   );
   const matAccentPine = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0x2f6346,
+      color: 0x2c6142,
     }),
   );
   const matInnerEarBlush = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0xf5d7cc,
-      emissive: 0x5c3e32,
-      emissiveIntensity: 0.14,
+      color: 0xe8c5b8,
+      emissive: 0x4d3025,
+      emissiveIntensity: 0.1,
     }),
   );
   const matDecorAtlas = trackMat(
     new THREE.MeshLambertMaterial({
       map: texSheets.decor,
-      color: 0xffffff,
+      color: 0xf2e6d5,
     }),
   );
   const matWindowVista = trackMat(
     new THREE.MeshLambertMaterial({
       map: texSheets.windowVista,
-      emissive: 0xfff0d4,
+      emissive: 0xffe6bd,
       emissiveMap: texSheets.windowVista,
-      emissiveIntensity: 0.72,
+      emissiveIntensity: 0.42,
     }),
   );
   const matCarrotLantern = trackMat(
     new THREE.MeshLambertMaterial({
       map: texSheets.lightShadow,
-      emissive: 0xffa638,
+      emissive: 0xffa230,
       emissiveMap: texSheets.lightShadow,
-      emissiveIntensity: 1.05,
+      emissiveIntensity: 0.92,
     }),
   );
   const matContactShadowDecal = trackMat(
@@ -1149,15 +1270,16 @@ export function createGrandHareLodge(
   const matWarmLightPool = trackMat(
     new THREE.MeshBasicMaterial({
       map: texSheets.lightShadow,
+      color: 0xffc066,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      opacity: 0.16,
+      opacity: 0.09,
     }),
   );
 
   // ==========================================================================
-  // PART 1: EXTERIOR (Near Detailed LOD <= 15 Draw Calls, Far LOD = 4 Draw Calls)
+  // PART 1: EXTERIOR (Near Detailed LOD <= 16 Draw Calls, Far LOD = 4 Draw Calls)
   // ==========================================================================
   const exteriorGroup = new THREE.Group();
   exteriorGroup.name = 'grand_hare_lodge_exterior';
@@ -1169,85 +1291,164 @@ export function createGrandHareLodge(
   farGroup.visible = false;
   exteriorGroup.add(nearGroup, farGroup);
 
-  // --- Build NEAR Exterior (merged by material => ~11 draw calls total!) ---
+  // --- Build NEAR Exterior (merged by material => ~15 draw calls total!) ---
   {
     const bm = new MaterialBucketMerger();
     const stoneMat = materials.stone;
     const timberMat = materials.woodTimber;
-    const wallMat = materials.cottageWall;
+    const barkMat = materials.woodBark;
 
     // 1. Massive Cyclopean Stone Foundation Base (60m wide x 32m deep, rooted 0.7m into terrace)
     bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(60, 5.2, 31.6), 0, 1.9, 0, 0, 0, 0, 1, 1, 1, UV_BR));
-    // Corner stone buttress piers
-    for (const sx of [-29.6, -15.5, 15.5, 29.6]) {
-      for (const sz of [-15.6, 15.6]) {
-        bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(2.6, 5.8, 2.6), sx, 2.1, sz));
+    // Stepped stone corner buttress piers & water-table stone ledge
+    for (const sx of [-29.8, -15.6, 15.6, 29.8]) {
+      for (const sz of [-15.8, 15.8]) {
+        bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(2.9, 5.6, 2.9), sx, 2.1, sz));
+        bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(3.3, 0.7, 3.3), sx, 4.95, sz));
       }
     }
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(61.2, 0.55, 32.8), 0, 4.6, 0));
 
     // Grand Front Stone Terrace & Wide Splayed Front Steps (walkable!)
-    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(18.5, 1.85, 5.4), 0, 0.85, 17.6));
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(18.8, 1.85, 5.6), 0, 0.85, 17.6));
     // 6 wide ceremonial stone steps descending from z=19.8 down to z=23.6
     for (let s = 0; s < 6; s++) {
-      const stepW = 14.4 + s * 0.55;
+      const stepW = 14.4 + s * 0.58;
       const stepY = 1.5 - s * 0.25;
       const stepZ = 20.1 + s * 0.62;
       bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(stepW, 0.34, 0.72), 0, stepY, stepZ));
     }
-    // Flanking stone step balustrades & glowing iron porch lanterns
+    // Flanking stone step balustrades, carved hare-ear stone finials & glowing wrought-iron lantern posts
     for (const side of [-1, 1]) {
-      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.4, 2.3, 4.4), side * 8.4, 1.15, 21.6));
-      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.75, 2.8, 1.75), side * 8.4, 1.4, 23.6));
-      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.14, 0.18, 2.1, 8), side * 8.4, 3.8, 23.6));
-      bm.add(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.56, 0), side * 8.4, 4.95, 23.6));
-      bm.add(matIron, transformGeo(new THREE.ConeGeometry(0.68, 0.45, 6), side * 8.4, 5.45, 23.6));
+      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.5, 2.35, 4.5), side * 8.4, 1.15, 21.6));
+      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.9, 2.9, 1.9), side * 8.4, 1.45, 23.6));
+      bm.add(matSnow, transformGeo(new THREE.SphereGeometry(1.02, 8, 6), side * 8.4, 2.95, 23.6, 0, 0, 0, 1.0, 0.38, 1.0));
+      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.14, 0.2, 2.3, 8), side * 8.4, 4.0, 23.6));
+      bm.add(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.58, 0), side * 8.4, 5.25, 23.6));
+      bm.add(matIron, transformGeo(new THREE.ConeGeometry(0.75, 0.48, 6), side * 8.4, 5.75, 23.6));
     }
 
-    // 2. Monumental 5-Storey Stacked-Log Main Body & Flanking Wings
-    // Central Hall Core (32m wide x 29m deep, y: 4.4..16.2)
+    // 2. Monumental 5-Storey Stacked-Log Main Body, Notched Lincoln-Log Corners & Flanking Wings
     bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(32.0, 12.0, 29.0), 0, 10.4, 0, 0, 0, 0, 1, 1, 1, UV_TL));
-    // West & East Flanking Wing Halls (each 15m wide x 25m deep, y: 4.4..13.2)
     for (const side of [-1, 1]) {
       bm.add(
         matArchAtlas,
         transformGeo(new THREE.BoxGeometry(15.2, 9.0, 25.0), side * 22.0, 8.9, 0, 0, 0, 0, 1, 1, 1, UV_TL),
       );
-      // Warm cream stucco upper gable triangles on side wings
+      // Warm toasted plaster half-timbered upper gable triangles on side wings
       bm.add(
-        wallMat,
+        matWarmPlaster,
         transformGeo(makeTriPrismGeo(24.6, 10.2, 1.0), side * 29.4, 13.3, 0, 0, side * Math.PI * 0.5),
       );
-      // Projecting 2nd-floor wing balconies with heavy log brackets
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(13.2, 0.55, 2.6), side * 22.0, 9.2, 13.6));
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(13.2, 0.24, 0.24), side * 22.0, 10.45, 14.75));
-      for (let bp = -5; bp <= 5; bp += 2.5) {
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 1.25, 0.24), side * 22.0 + bp, 9.8, 14.75));
+      // Decorative half-timber king post & diagonal struts on wing side gables
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.65, 9.4, 0.65), side * 29.95, 18.0, 0));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.6, 0.55, 16.0), side * 29.95, 17.0, 0));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.55, 5.8, 0.55), side * 29.95, 15.2, -5.0, 0.62, 0, 0));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.55, 5.8, 0.55), side * 29.95, 15.2, 5.0, -0.62, 0, 0));
+
+      // Projecting 2nd-floor wing balconies with knee braces, balusters & festive pine garlands!
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(13.6, 0.55, 3.0), side * 22.0, 9.2, 13.8));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(13.6, 0.26, 0.26), side * 22.0, 10.5, 15.1));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(13.6, 0.2, 0.2), side * 22.0, 9.65, 15.1));
+      for (let bp = -5.5; bp <= 5.5; bp += 1.85) {
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.22, 1.25, 0.22), side * 22.0 + bp, 9.85, 15.1));
       }
+      // Diagonal balcony support brackets
+      for (const bx of [-5.2, 0, 5.2]) {
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.42, 2.6, 0.42), side * 22.0 + bx, 8.1, 13.7, 0.72));
+      }
+      // Festive evergreen garland swags & warm golden bulbs draped on upper wing balcony rail!
+      for (let g = 0; g < 6; g++) {
+        const gx = side * 22.0 - 5.0 + g * 2.0;
+        const gy = 10.15 - Math.abs((g % 2) - 0.5) * 0.28;
+        bm.add(matAccentPine, transformGeo(new THREE.SphereGeometry(0.52, 7, 6), gx, gy, 15.32, 0, 0, 0, 1.4, 0.65, 0.65));
+        if (g % 2 === 0) {
+          bm.add(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.22, 6, 5), gx, gy - 0.12, 15.62));
+        }
+      }
+
+      // Wraparound Ground-Level Timber Side Verandahs (left & right of grand portico!)
+      const vx = side * 19.6;
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(19.6, 0.55, 4.4), vx, 1.65, 15.2));
+      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(19.4, 1.45, 4.2), vx, 0.7, 15.2));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(19.6, 0.24, 0.24), vx, 3.05, 17.2));
+      for (let vp = -8.4; vp <= 8.4; vp += 2.8) {
+        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.26, 0.3, 6.2, 8), vx + vp, 4.7, 17.2));
+        // Diagonal timber knee braces at verandah eave
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.22, 1.45, 0.22), vx + vp, 6.9, 16.4, 0.65));
+      }
+      // Sloped shingled verandah awning roof + soft snow lip along outer gutter
+      bm.add(
+        matArchAtlas,
+        transformGeo(new THREE.BoxGeometry(20.4, 0.45, 5.4), vx, 8.1, 15.4, 0.34, 0, 0, 1, 1, 1, UV_TR),
+      );
+      for (let sp = -8.5; sp <= 8.5; sp += 2.8) {
+        bm.add(
+          matSnow,
+          transformGeo(new THREE.SphereGeometry(1.15, 8, 6), vx + sp, 7.55, 17.6, 0, 0, 0, 1.45, 0.42, 0.72),
+        );
+      }
+      // Cozy verandah storytelling props: rustic bench, stacked firewood rack, oak barrel & evergreen planter!
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(3.2, 0.24, 0.95), vx - side * 2.0, 2.45, 14.3));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(3.2, 0.85, 0.18), vx - side * 2.0, 2.95, 13.9));
+      bm.add(barkMat, transformGeo(new THREE.CylinderGeometry(0.55, 0.62, 1.35, 9), vx + side * 4.5, 2.55, 14.5));
+      bm.add(matIron, transformGeo(new THREE.TorusGeometry(0.58, 0.05, 6, 12), vx + side * 4.5, 2.25, 14.5, Math.PI * 0.5));
+      bm.add(matIron, transformGeo(new THREE.TorusGeometry(0.58, 0.05, 6, 12), vx + side * 4.5, 2.85, 14.5, Math.PI * 0.5));
+      // Firewood log rack tucked under verandah
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          bm.add(
+            barkMat,
+            transformGeo(new THREE.CylinderGeometry(0.18, 0.2, 1.4, 6), vx + side * (1.2 + c * 0.4), 2.12 + r * 0.32, 14.4, Math.PI * 0.5),
+          );
+        }
+      }
+      // Evergreen planter box with red winter berries & snow puff on verandah corner
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.6, 0.95, 1.6), vx + side * 7.8, 2.35, 16.0));
+      bm.add(matAccentPine, transformGeo(new THREE.ConeGeometry(0.95, 2.1, 8), vx + side * 7.8, 3.65, 16.0));
+      bm.add(matAccentRed, transformGeo(new THREE.SphereGeometry(0.18, 6, 5), vx + side * 7.45, 3.3, 16.55));
+      bm.add(matAccentRed, transformGeo(new THREE.SphereGeometry(0.18, 6, 5), vx + side * 8.15, 3.7, 16.4));
     }
 
-    // Colossal Vertical Corner Log Columns & Horizontal Timber Belt Beams
-    for (const cx of [-29.4, -15.8, 15.8, 29.4]) {
-      for (const cz of [-14.2, 14.2]) {
+    // Protruding Notched Lincoln-Log Ends at Every Outer Corner (unmistakable mountain log cabin craft!)
+    for (const cx of [-29.6, -16.0, 16.0, 29.6]) {
+      for (const cz of [-14.4, 14.4]) {
         const colH = Math.abs(cx) < 20 ? 12.8 : 9.6;
-        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.78, 0.86, colH, 10), cx, 4.4 + colH * 0.5, cz));
+        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.72, 0.82, colH, 10), cx, 4.4 + colH * 0.5, cz));
+        const maxLogY = Math.abs(cx) < 20 ? 15.2 : 12.6;
+        const xSign = cx < 0 ? -1 : 1;
+        const zSign = cz < 0 ? -1 : 1;
+        for (let ly = 5.4; ly <= maxLogY; ly += 1.45) {
+          bm.add(barkMat, transformGeo(new THREE.CylinderGeometry(0.42, 0.44, 1.6, 7), cx + xSign * 0.55, ly, cz, 0, 0, Math.PI * 0.5));
+          bm.add(barkMat, transformGeo(new THREE.CylinderGeometry(0.42, 0.44, 1.6, 7), cx, ly + 0.65, cz + zSign * 0.55, Math.PI * 0.5));
+        }
       }
     }
-    // Exposed front & rear timber cross-beams & A-frame gable struts
-    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(60.6, 0.85, 0.9), 0, 9.1, 14.6));
-    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(33.4, 0.95, 1.0), 0, 16.0, 14.8));
-    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(60.6, 0.85, 0.9), 0, 9.1, -14.6));
+    // Exposed front & rear timber belt beams & decorative corbel brackets
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(61.2, 0.85, 0.95), 0, 9.1, 14.6));
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(33.8, 0.98, 1.05), 0, 16.0, 14.8));
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(61.2, 0.85, 0.95), 0, 9.1, -14.6));
 
-    // Front & Rear Cathedral Stucco Gables (y: 16.0..29.6)
+    // Front & Rear Half-Timbered Cathedral Gables (warm toasted plaster + rich walnut timber X-framing!)
     for (const gz of [14.3, -14.3]) {
-      bm.add(wallMat, transformGeo(makeTriPrismGeo(31.6, 13.6, 0.85), 0, 16.0, gz));
+      const sign = gz > 0 ? 1 : -1;
+      bm.add(matWarmPlaster, transformGeo(makeTriPrismGeo(31.6, 13.6, 0.85), 0, 16.0, gz));
       // Heavy diagonal A-frame bargeboard beams framing the steep cathedral gable
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(22.2, 1.15, 1.4), -8.2, 22.8, gz + (gz > 0 ? 0.65 : -0.65), 0, 0, 0.72));
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(22.2, 1.15, 1.4), 8.2, 22.8, gz + (gz > 0 ? 0.65 : -0.65), 0, 0, -0.72));
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(19.5, 0.75, 1.1), 0, 21.8, gz + (gz > 0 ? 0.55 : -0.55)));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(22.4, 1.25, 1.5), -8.2, 22.8, gz + sign * 0.7, 0, 0, 0.72));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(22.4, 1.25, 1.5), 8.2, 22.8, gz + sign * 0.7, 0, 0, -0.72));
+      // Collar tie beam, king post & half-timber side braces
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(20.4, 0.82, 1.1), 0, 21.8, gz + sign * 0.55));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.75, 7.6, 0.9), 0, 25.6, gz + sign * 0.55));
+      for (const s of [-1, 1]) {
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.6, 6.2, 0.75), s * 10.2, 18.6, gz + sign * 0.5, 0, 0, s * 0.35));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.55, 5.2, 0.75), s * 4.4, 24.4, gz + sign * 0.5, 0, 0, -s * 0.58));
+      }
+      // Carved golden finial drop under gable apex
+      bm.add(matCarvedGold, transformGeo(new THREE.ConeGeometry(0.55, 2.2, 8), 0, 28.8, gz + sign * 1.15, Math.PI));
     }
 
-    // 3. Steep Layered Snowy Alpine Roofs (5 Storeys High!)
-    const addRoofSlope = (
+    // 3. Steep Layered Alpine Shingle Roofs with ORGANIC SCULPTED SNOW DRIFTS (70% Rich Shingles Visible!)
+    const addShingleRoofSlope = (
       x: number,
       y: number,
       z: number,
@@ -1255,66 +1456,183 @@ export function createGrandHareLodge(
       depth: number,
       tiltZ: number,
       rotY = 0,
-      snowThick = 0.68,
+      eaveSnowCount = 7,
+      includeUpperPatch = true,
     ) => {
-      // Shingle roof slab (Sheet 1 TR)
+      // Rich dark alpine scalloped shingle roof slab (Sheet 1 TR — proudly exposed!)
       bm.add(
         matArchAtlas,
-        transformGeo(new THREE.BoxGeometry(lenAlongSlope, 0.72, depth), x, y, z, 0, rotY, tiltZ, 1, 1, 1, UV_TR),
+        transformGeo(new THREE.BoxGeometry(lenAlongSlope, 0.74, depth), x, y, z, 0, rotY, tiltZ, 1, 1, 1, UV_TR),
       );
-      // Thick pillowy snow blanket resting on top of the slope
+      // Exposed timber fascia bargeboard along the lower eave edge
       const nx = -Math.sin(tiltZ);
       const ny = Math.cos(tiltZ);
-      const wx = nx * Math.cos(rotY);
-      const wz = -nx * Math.sin(rotY);
+      const tx = Math.cos(tiltZ);
+      const ty = Math.sin(tiltZ);
+      // Lower eave lies toward outer edge (dirSign = -1 for tiltZ > 0, +1 for tiltZ < 0)
+      const eaveDir = tiltZ > 0 ? -1 : 1;
+      const halfL = lenAlongSlope * 0.5;
+      const toWorld = (along: number, normalOff: number, depthOff: number): [number, number, number] => {
+        const lx = along * tx + normalOff * nx;
+        const ly = along * ty + normalOff * ny;
+        const lz = depthOff;
+        const c = Math.cos(rotY);
+        const s = Math.sin(rotY);
+        return [x + lx * c + lz * s, y + ly, z - lx * s + lz * c];
+      };
+      // Chunky dark timber eave trim
       bm.add(
-        matSnow,
-        transformGeo(
-          new THREE.BoxGeometry(lenAlongSlope + 0.5, snowThick, depth + 0.45),
-          x + wx * 0.56,
-          y + ny * 0.56,
-          z + wz * 0.56,
-          0,
-          rotY,
-          tiltZ,
-        ),
+        timberMat,
+        transformGeo(new THREE.BoxGeometry(0.45, 0.85, depth + 0.4), ...toWorld(eaveDir * (halfL - 0.1), -0.05, 0), 0, rotY, tiltZ),
       );
+
+      // Organic scalloped pillowy snow drifts along the LOWER EAVE (varied lobes, leaving dark shingles visible above!)
+      for (let i = 0; i < eaveSnowCount; i++) {
+        const frac = eaveSnowCount > 1 ? i / (eaveSnowCount - 1) - 0.5 : 0;
+        const dOff = frac * (depth - 2.6);
+        const wave = Math.sin(i * 2.15 + x * 0.3) * 0.35;
+        const lobeDepth = (depth / Math.max(2, eaveSnowCount)) * (0.76 + (i % 2) * 0.14);
+        const reachUp = 2.6 + (i % 3) * 0.85 + wave;
+        bm.add(
+          matSnow,
+          transformGeo(
+            new THREE.SphereGeometry(1.0, 9, 7),
+            ...toWorld(eaveDir * (halfL - reachUp * 0.36), 0.42, dOff),
+            0,
+            rotY,
+            tiltZ,
+            reachUp * 0.56,
+            0.52 + (i % 2) * 0.12,
+            lobeDepth * 0.72,
+          ),
+        );
+        // Cute soft hanging snow cornice/icicle drip at eave lip
+        if (i % 2 === 0) {
+          bm.add(
+            matSnow,
+            transformGeo(
+              new THREE.ConeGeometry(0.32, 1.05 + (i % 3) * 0.25, 6),
+              ...toWorld(eaveDir * (halfL + 0.08), -0.2, dOff + 0.5),
+              Math.PI,
+              rotY,
+              0,
+            ),
+          );
+        }
+      }
+
+      // Soft pillowy snow cap hugging ONLY the top ridge edge (narrow strip ~18% of slope)
+      const ridgeCount = Math.max(4, Math.floor(eaveSnowCount * 0.8));
+      for (let i = 0; i < ridgeCount; i++) {
+        const frac = ridgeCount > 1 ? i / (ridgeCount - 1) - 0.5 : 0;
+        const dOff = frac * (depth - 2.4);
+        const reachDown = 2.2 + ((i + 1) % 3) * 0.65;
+        bm.add(
+          matSnow,
+          transformGeo(
+            new THREE.SphereGeometry(1.0, 8, 6),
+            ...toWorld(-eaveDir * (halfL - reachDown * 0.38), 0.42, dOff),
+            0,
+            rotY,
+            tiltZ,
+            reachDown * 0.52,
+            0.48,
+            (depth / ridgeCount) * 0.68,
+          ),
+        );
+      }
+
+      // Occasional soft mid-slope drifted snow pocket (still leaving ~70% dark shingles cleanly visible!)
+      if (includeUpperPatch) {
+        bm.add(
+          matSnow,
+          transformGeo(
+            new THREE.SphereGeometry(1.0, 8, 6),
+            ...toWorld(eaveDir * 0.8, 0.36, -depth * 0.22),
+            0,
+            rotY,
+            tiltZ,
+            2.1,
+            0.34,
+            3.2,
+          ),
+        );
+        bm.add(
+          matSnow,
+          transformGeo(
+            new THREE.SphereGeometry(1.0, 8, 6),
+            ...toWorld(-eaveDir * 1.1, 0.36, depth * 0.24),
+            0,
+            rotY,
+            tiltZ,
+            1.8,
+            0.32,
+            2.8,
+          ),
+        );
+      }
     };
 
-    // Main Steep Cathedral Roof (pitch ~44°, soaring to y = 30.2!)
-    addRoofSlope(-9.6, 22.6, 0, 24.4, 34.8, 0.71, 0, 0.85);
-    addRoofSlope(9.6, 22.6, 0, 24.4, 34.8, -0.71, 0, 0.85);
-    // Heavy carved ridge log beam crowning main roof
-    bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.75, 0.75, 36.2, 10), 0, 30.2, 0, Math.PI * 0.5));
-    bm.add(matSnow, transformGeo(new THREE.CylinderGeometry(0.82, 0.9, 35.6, 10), 0, 30.75, 0, Math.PI * 0.5));
+    // Main Steep Cathedral Shingled Roof (soaring to y = 30.2!)
+    addShingleRoofSlope(-9.6, 22.6, 0, 24.4, 35.0, 0.71, 0, 9, true);
+    addShingleRoofSlope(9.6, 22.6, 0, 24.4, 35.0, -0.71, 0, 9, true);
+    // Heavy carved ridge log beam + soft scalloped snow crest along peak
+    bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.78, 0.78, 36.8, 10), 0, 30.2, 0, Math.PI * 0.5));
+    for (let r = -15.5; r <= 15.5; r += 3.85) {
+      bm.add(matSnow, transformGeo(new THREE.SphereGeometry(1.15, 8, 6), 0, 30.85, r, 0, 0, 0, 1.35, 0.58, 2.3));
+    }
 
-    // Left & Right Layered Cross-Gable Wing Roofs (stepping out to x = ±32.4!)
+    // Left & Right Layered Cross-Gable Wing Shingle Roofs
     for (const side of [-1, 1]) {
       const wx = side * 22.4;
-      addRoofSlope(wx, 18.2, 7.6, 18.2, 20.6, 0.68, Math.PI * 0.5, 0.75);
-      addRoofSlope(wx, 18.2, -7.6, 18.2, 20.6, -0.68, Math.PI * 0.5, 0.75);
-      bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.58, 0.58, 21.4, 8), wx, 23.8, 0, 0, 0, Math.PI * 0.5));
-      bm.add(matSnow, transformGeo(new THREE.CylinderGeometry(0.65, 0.72, 21.0, 8), wx, 24.25, 0, 0, 0, Math.PI * 0.5));
+      addShingleRoofSlope(wx, 18.2, 7.6, 18.2, 20.6, 0.68, Math.PI * 0.5, 6, false);
+      addShingleRoofSlope(wx, 18.2, -7.6, 18.2, 20.6, -0.68, Math.PI * 0.5, 6, false);
+      bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.6, 0.6, 21.8, 8), wx, 23.8, 0, 0, 0, Math.PI * 0.5));
+      for (let rx = -7.5; rx <= 7.5; rx += 3.75) {
+        bm.add(matSnow, transformGeo(new THREE.SphereGeometry(0.95, 7, 6), wx + rx, 24.3, 0, 0, 0, 0, 2.1, 0.52, 1.25));
+      }
     }
 
-    // Grand Front Entry Portico Roof & 4 Massive Timber Porch Columns
+    // Grand Front Entry Portico Roof, Carved Timber Trusses & 4 Massive Timber Porch Columns
     for (const px of [-6.8, -3.2, 3.2, 6.8]) {
-      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.5, 2.2, 1.5), px, 2.6, 19.3));
-      bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.52, 0.58, 6.4, 10), px, 6.5, 19.3));
+      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.65, 2.35, 1.65), px, 2.6, 19.3));
+      bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.54, 0.6, 6.4, 10), px, 6.5, 19.3));
+      // Decorative diagonal arched knee braces under portico header
+      const inward = px < 0 ? 1 : -1;
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.32, 1.9, 0.32), px + inward * 0.65, 8.85, 19.3, 0, 0, inward * 0.72));
     }
-    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(15.6, 0.9, 1.0), 0, 9.6, 19.3));
-    bm.add(wallMat, transformGeo(makeTriPrismGeo(15.2, 5.4, 0.7), 0, 9.7, 19.2));
-    addRoofSlope(-4.5, 12.3, 17.6, 10.8, 6.8, 0.62, 0, 0.58);
-    addRoofSlope(4.5, 12.3, 17.6, 10.8, 6.8, -0.62, 0, 0.58);
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(16.0, 0.98, 1.15), 0, 9.6, 19.3));
+    bm.add(matWarmPlaster, transformGeo(makeTriPrismGeo(15.2, 5.4, 0.7), 0, 9.7, 19.2));
+    // Half-timber diagonal trusses & scalloped fascia on portico gable
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(9.6, 0.65, 1.05), -3.8, 12.4, 19.55, 0, 0, 0.62));
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(9.6, 0.65, 1.05), 3.8, 12.4, 19.55, 0, 0, -0.62));
+    addShingleRoofSlope(-4.5, 12.3, 17.6, 10.8, 6.8, 0.62, 0, 4, false);
+    addShingleRoofSlope(4.5, 12.3, 17.6, 10.8, 6.8, -0.62, 0, 4, false);
+    bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.45, 0.45, 7.6, 8), 0, 15.25, 17.6, Math.PI * 0.5));
+    bm.add(matSnow, transformGeo(new THREE.SphereGeometry(0.85, 7, 6), 0, 15.65, 18.8, 0, 0, 0, 1.15, 0.5, 2.2));
+    // Festive evergreen garland draped across the grand portico arch!
+    for (let g = -6; g <= 6; g += 1.5) {
+      const dip = Math.cos((g / 6) * Math.PI * 0.5) * 0.55;
+      bm.add(matAccentPine, transformGeo(new THREE.SphereGeometry(0.48, 7, 6), g, 9.05 - dip * 0.4, 19.88, 0, 0, 0, 1.35, 0.65, 0.65));
+      if (Math.abs(g) % 3 === 0) {
+        bm.add(matAccentRed, transformGeo(new THREE.SphereGeometry(0.24, 6, 5), g, 8.92 - dip * 0.4, 20.18));
+      } else {
+        bm.add(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.2, 6, 5), g, 8.85 - dip * 0.4, 20.15));
+      }
+    }
 
-    // 4 Steep Snowy Dormer Gables breaking the main roof slopes
+    // 4 Steep Shingled Dormer Gables with Snow Caps breaking the main roof slopes
     for (const side of [-1, 1]) {
       for (const dz of [-7.5, 7.5]) {
         const dx = side * 11.2;
-        bm.add(wallMat, transformGeo(new THREE.BoxGeometry(3.8, 3.4, 4.0), dx, 20.4, dz));
-        bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(0.35, 2.2, 2.1), dx + side * 1.92, 20.5, dz));
-        bm.add(matArchAtlas, transformGeo(new THREE.ConeGeometry(3.2, 3.2, 4), dx, 23.6, dz, 0, Math.PI * 0.25, 0, 1, 1, 1, UV_TR));
-        bm.add(matSnow, transformGeo(new THREE.ConeGeometry(3.35, 2.2, 4), dx, 24.4, dz, 0, Math.PI * 0.25));
+        bm.add(matWarmPlaster, transformGeo(new THREE.BoxGeometry(3.8, 3.6, 4.2), dx, 20.4, dz));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(4.0, 0.35, 4.4), dx, 18.7, dz));
+        bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(0.35, 2.3, 2.2), dx + side * 1.92, 20.5, dz));
+        bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.42, 2.3, 0.14), dx + side * 1.96, 20.5, dz));
+        bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.42, 0.14, 2.2), dx + side * 1.96, 20.5, dz));
+        bm.add(matArchAtlas, transformGeo(new THREE.ConeGeometry(3.35, 3.5, 4), dx, 23.7, dz, 0, Math.PI * 0.25, 0, 1, 1, 1, UV_TR));
+        // Soft snow cap only on upper half of dormer spire (shingles visible below!)
+        bm.add(matSnow, transformGeo(new THREE.ConeGeometry(2.15, 1.7, 4), dx, 24.85, dz, 0, Math.PI * 0.25));
       }
     }
 
@@ -1322,25 +1640,32 @@ export function createGrandHareLodge(
     for (const side of [-1, 1]) {
       const tx = side * 21.2;
       const tz = -3.8;
-      // Round stone base & banded timber tower shaft
-      bm.add(stoneMat, transformGeo(new THREE.CylinderGeometry(4.45, 4.9, 6.2, 16), tx, 3.1, tz));
-      bm.add(matArchAtlas, transformGeo(new THREE.CylinderGeometry(4.15, 4.4, 15.8, 16), tx, 14.0, tz, 0, 0, 0, 1, 1, 1, UV_TL));
-      // Decorative timber belt rings around tower
+      // Sculpted stone base with buttress ribs & banded stacked-log shaft
+      bm.add(stoneMat, transformGeo(new THREE.CylinderGeometry(4.55, 5.1, 6.2, 16), tx, 3.1, tz));
+      bm.add(matArchAtlas, transformGeo(new THREE.CylinderGeometry(4.15, 4.45, 15.8, 16), tx, 14.0, tz, 0, 0, 0, 1, 1, 1, UV_TL));
       for (const by of [6.4, 12.0, 17.6, 21.6]) {
-        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(4.55, 4.55, 0.72, 16), tx, by, tz));
+        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(4.65, 4.65, 0.72, 16), tx, by, tz));
       }
-      // Stacked glowing lancet tower windows
+      // Cute timber lookout gallery ring wrapping the upper tower neck (y = 21.2)
+      bm.add(timberMat, transformGeo(new THREE.TorusGeometry(4.95, 0.24, 7, 18), tx, 22.4, tz, Math.PI * 0.5));
+      for (let p = 0; p < 12; p++) {
+        const pa = (p / 12) * Math.PI * 2;
+        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.14, 0.14, 1.25, 6), tx + Math.cos(pa) * 4.95, 21.8, tz + Math.sin(pa) * 4.95));
+      }
+      // Stacked glowing lancet tower windows with dark muntins & tiny snow-dusted window hoods
       for (const wy of [9.2, 14.8, 19.6]) {
-        for (const wa of [-0.55, 0, 0.55, Math.PI]) {
-          const wx = tx + Math.sin(wa) * 4.18;
-          const wz = tz + Math.cos(wa) * 4.18;
-          bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(1.1, 2.6, 0.35), wx, wy, wz, 0, wa));
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.45, 0.28, 0.45), wx, wy + 1.38, wz, 0, wa));
+        for (const wa of [-0.62, 0, 0.62, Math.PI]) {
+          const wx = tx + Math.sin(wa) * 4.2;
+          const wz = tz + Math.cos(wa) * 4.2;
+          bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(1.15, 2.7, 0.35), wx, wy, wz, 0, wa));
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 2.7, 0.44), wx, wy, wz, 0, wa));
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(1.15, 0.14, 0.44), wx, wy, wz, 0, wa));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.65, 0.34, 0.62), wx, wy + 1.48, wz, 0, wa));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.55, 0.26, 0.55), wx, wy - 1.45, wz, 0, wa));
         }
       }
-      // Sculpted Upright Hare-Ear Spire Crown (y = 21.5..38.8, slight proud outward ear cant!)
+      // Sculpted Upright Hare-Ear Spire Crown (exposed dark shingles + cute snow-tipped peak!)
       const earCant = -side * 0.085;
-      // Outer sculpted ear shell (dark cedar shingle / snow-dusted crest)
       bm.add(
         matArchAtlas,
         transformGeo(
@@ -1357,13 +1682,13 @@ export function createGrandHareLodge(
           UV_TR,
         ),
       );
-      // Thick smooth snow cap hugging the crown of each hare ear cleanly
+      // Soft snow cap ONLY on the top ~26% tip of each hare ear (dark shingles proudly visible!)
       bm.add(
         matSnow,
         transformGeo(
-          new THREE.SphereGeometry(4.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.44),
+          new THREE.SphereGeometry(4.26, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.28),
           tx + side * 0.48,
-          29.05,
+          29.15,
           tz - 0.04,
           0,
           0,
@@ -1373,7 +1698,7 @@ export function createGrandHareLodge(
           0.66,
         ),
       );
-      // Warm sunlit cream-blush inner hare-ear alcove on front face (unmistakable bunny-ear read!)
+      // Warm blush-cream inner hare-ear alcove on front face framed with timber molding
       bm.add(
         matInnerEarBlush,
         transformGeo(
@@ -1389,7 +1714,6 @@ export function createGrandHareLodge(
           0.36,
         ),
       );
-      // Glowing vertical ear-lantern strip inside each ear tower
       bm.add(
         matWarmGlow,
         transformGeo(
@@ -1402,35 +1726,67 @@ export function createGrandHareLodge(
           earCant,
         ),
       );
-      // Golden finial tip at the very top of each hare ear!
-      bm.add(
-        matCarvedGold,
-        transformGeo(new THREE.SphereGeometry(0.55, 10, 8), tx + side * 1.25, 38.6, tz),
-      );
+      // Golden finial & weathervane spire at the tip of each hare ear
+      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.08, 0.14, 2.2, 7), tx + side * 1.28, 39.2, tz));
+      bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.55, 10, 8), tx + side * 1.25, 38.5, tz));
     }
 
-    // 5. Twin Towering Stone Hearth Chimneys on North Rear Roof (y: 16..34m)
+    // 5. Twin Towering Stepped Stone Hearth Chimneys + Cozy Smoke Puffs (y: 16..35m)
     for (const cx of [-6.4, 6.4]) {
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(3.8, 19.5, 3.8), cx, 23.5, -12.6, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(4.5, 1.0, 4.5), cx, 33.4, -12.6));
-      bm.add(matSnow, transformGeo(new THREE.BoxGeometry(4.3, 0.55, 4.3), cx, 34.05, -12.6));
-      bm.add(matIron, transformGeo(new THREE.BoxGeometry(3.2, 0.6, 3.2), cx, 34.4, -12.6));
+      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(4.2, 13.0, 4.2), cx, 20.5, -12.6, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(3.5, 7.5, 3.5), cx, 30.2, -12.6, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(4.5, 1.0, 4.5), cx, 34.1, -12.6));
+      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.45, 0.55, 1.3, 8), cx - 0.8, 35.1, -12.6));
+      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.45, 0.55, 1.3, 8), cx + 0.8, 35.1, -12.6));
+      // Soft pillowy snow collar on chimney shoulder
+      bm.add(matSnow, transformGeo(new THREE.SphereGeometry(1.15, 7, 6), cx, 34.7, -11.3, 0, 0, 0, 1.6, 0.42, 0.85));
+      // Whimsical storybook chimney smoke puffs
+      bm.add(matSnow, transformGeo(new THREE.SphereGeometry(1.05, 8, 6), cx + 0.4, 37.2, -12.6));
+      bm.add(matSnow, transformGeo(new THREE.SphereGeometry(1.38, 8, 6), cx + 1.2, 39.4, -12.2));
     }
 
-    // 6. Tall Glowing Cathedral Windows, Grand Double Doors & Carved Golden Hare Crest!
-    // Front monumental double doors (at z = 14.8, y = 1.7..7.4)
-    bm.add(matIron, transformGeo(new THREE.BoxGeometry(5.6, 5.8, 0.45), 0, 4.6, 14.7));
-    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(4.9, 5.3, 0.55), 0, 4.45, 14.82));
-    bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(0.18, 5.1, 0.62), 0, 4.45, 14.88));
-    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.26, 8, 6), -0.55, 4.1, 15.18));
-    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.26, 8, 6), 0.55, 4.1, 15.18));
+    // 6. MONUMENTAL ARCHED GRAND FRONT DOUBLE DOORS (Unmistakably a real, rich Lodge Door!)
+    // Deep riverstone & heavy-timber arched entrance surround (z = 14.8, y = 1.7..8.8)
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(6.8, 6.2, 1.05), 0, 4.8, 14.55));
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(5.9, 5.7, 0.72), 0, 4.6, 14.78));
+    // Glowing upward-arching sunburst transom window crowning the double doors!
+    bm.add(timberMat, transformGeo(new THREE.RingGeometry(2.42, 3.05, 18, 1, 0, Math.PI), 0, 7.1, 15.16));
+    bm.add(matWarmGlow, transformGeo(new THREE.CircleGeometry(2.45, 18, 0, Math.PI), 0, 7.1, 15.12));
+    // Radial iron sunburst muntins inside arched transom
+    for (const ang of [-0.95, -0.45, 0, 0.45, 0.95]) {
+      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 2.42, 0.16), Math.sin(ang) * 1.2, 7.1 + Math.cos(ang) * 1.2, 15.18, 0, 0, -ang));
+    }
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(0.85, 1.15, 0.72), 0, 9.95, 15.02)); // carved keystone
+    // Distinct LEFT & RIGHT paneled oak door leaves (Sheet 2 BL UV_DOOR_WOOD!)
+    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.48, 5.15, 0.36), -1.3, 4.42, 14.96, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
+    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.48, 5.15, 0.36), 1.3, 4.42, 14.96, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
+    // Crisp dark center meeting stile & carved stone threshold step
+    bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.16, 5.2, 0.46), 0, 4.42, 15.0));
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(6.2, 0.38, 1.35), 0, 1.82, 15.15));
+    // Glowing diamond peep-window panes framed in iron on each door leaf
+    for (const side of [-1, 1]) {
+      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.92, 0.92, 0.16), side * 1.28, 5.55, 15.18, 0, 0, Math.PI * 0.25));
+      bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(0.68, 0.68, 0.18), side * 1.28, 5.55, 15.2, 0, 0, Math.PI * 0.25));
+      // Large gleaming golden door-knocker ring handles & backplates!
+      bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(0.32, 0.95, 0.14), side * 0.48, 4.05, 15.18));
+      bm.add(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.28, 0.075, 7, 14), side * 0.48, 3.92, 15.28));
+      // Flanking warm brass carriage lanterns right beside the front door!
+      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.24, 0.24, 0.72), side * 3.55, 5.45, 15.15));
+      bm.add(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.38, 0), side * 3.55, 5.05, 15.48));
+      bm.add(matIron, transformGeo(new THREE.ConeGeometry(0.48, 0.35, 6), side * 3.55, 5.42, 15.48));
+    }
+    // Bold Carved Wooden "GRAND HARE LODGE" Signboard spanning the front portico header!
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(10.6, 1.65, 0.32), 0, 9.65, 19.86));
+    bm.add(
+      matDecorAtlas,
+      transformGeo(new THREE.BoxGeometry(10.0, 1.32, 0.16), 0, 9.65, 20.04, 0, 0, 0, 1, 1, 1, UV_PLAQUE_LODGE_TITLE),
+    );
 
-    // Soaring 3-Storey Front & Rear Cathedral Glass Wall (glowing warm hearthlight!)
+    // Soaring 3-Storey Front & Rear Cathedral Glass Wall (glowing warm hearthlight + crisp dark iron mullions!)
     for (const gz of [14.78, -14.78]) {
       const sign = gz > 0 ? 1 : -1;
       bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(12.2, 10.6, 0.32), 0, 16.4, gz));
       bm.add(matWarmGlow, transformGeo(makeTriPrismGeo(12.2, 5.4, 0.32), 0, 21.7, gz));
-      // Crisp forged-iron & timber mullions across cathedral window
       for (const mx of [-6.1, -3.05, 0, 3.05, 6.1]) {
         bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.28, 15.6, 0.48), mx, 18.4, gz + sign * 0.08));
       }
@@ -1439,69 +1795,97 @@ export function createGrandHareLodge(
       }
     }
 
-    // Tall Arched Glowing Wing Windows (front & back wings, 2 storeys!)
+    // Tall Multi-Paned Shuttered Wing Windows with Flowerboxes & Winter Berries!
     for (const side of [-1, 1]) {
       for (const wz of [12.65, -12.65]) {
-        for (const ox of [-3.6, 0, 3.6]) {
+        const zSign = wz > 0 ? 1 : -1;
+        for (const ox of [-3.8, 0, 3.8]) {
           const wx = side * 22.0 + ox;
-          bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(2.1, 6.2, 0.35), wx, 8.6, wz));
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(2.45, 0.32, 0.48), wx, 11.8, wz));
-          bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(0.45, 6.2, 0.32), wx - 1.25, 8.6, wz));
-          bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(0.45, 6.2, 0.32), wx + 1.25, 8.6, wz));
+          bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(2.1, 6.0, 0.35), wx, 8.6, wz));
+          // Crisp dark cross muntins
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 6.0, 0.44), wx, 8.6, wz + zSign * 0.06));
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(2.1, 0.14, 0.44), wx, 8.6, wz + zSign * 0.06));
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(2.1, 0.14, 0.44), wx, 10.3, wz + zSign * 0.06));
+          // Timber header, sill & berry-red hinged shutters
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(2.8, 0.38, 0.56), wx, 11.78, wz + zSign * 0.08));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(2.6, 0.32, 0.65), wx, 5.5, wz + zSign * 0.15));
+          bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(0.55, 6.0, 0.32), wx - 1.35, 8.6, wz + zSign * 0.04));
+          bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(0.55, 6.0, 0.32), wx + 1.35, 8.6, wz + zSign * 0.04));
+          // Evergreen window box with snow & red berries
+          bm.add(matAccentPine, transformGeo(new THREE.SphereGeometry(0.62, 7, 5), wx, 5.85, wz + zSign * 0.42, 0, 0, 0, 1.85, 0.58, 0.72));
+          bm.add(matAccentRed, transformGeo(new THREE.SphereGeometry(0.14, 6, 5), wx - 0.5, 6.0, wz + zSign * 0.65));
+          bm.add(matAccentRed, transformGeo(new THREE.SphereGeometry(0.14, 6, 5), wx + 0.5, 6.0, wz + zSign * 0.65));
         }
       }
     }
 
     // Carved Golden Hare Medallion & Twin Ears Crest crowning the Grand Portico Gable!
-    bm.add(matAccentPine, transformGeo(new THREE.CylinderGeometry(2.35, 2.35, 0.38, 18), 0, 12.1, 19.72, Math.PI * 0.5));
-    bm.add(matCarvedGold, transformGeo(new THREE.TorusGeometry(2.32, 0.24, 8, 20), 0, 12.1, 19.9));
-    // Sculpted Hare Head + Upright Ears + Crossed Carrots in relief
-    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.95, 10, 8), 0, 11.75, 20.02, 0, 0, 0, 1.0, 0.92, 0.45));
-    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.42, 8, 6), -0.48, 13.05, 20.02, 0, 0, 0.16, 0.85, 2.1, 0.4));
-    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.42, 8, 6), 0.48, 13.05, 20.02, 0, 0, -0.16, 0.85, 2.1, 0.4));
-    bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(3.2, 0.34, 0.24), 0, 10.35, 19.95));
+    bm.add(matAccentPine, transformGeo(new THREE.CylinderGeometry(2.35, 2.35, 0.38, 18), 0, 12.25, 19.72, Math.PI * 0.5));
+    bm.add(matCarvedGold, transformGeo(new THREE.TorusGeometry(2.32, 0.24, 8, 20), 0, 12.25, 19.9));
+    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.95, 10, 8), 0, 11.9, 20.02, 0, 0, 0, 1.0, 0.92, 0.45));
+    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.42, 8, 6), -0.48, 13.2, 20.02, 0, 0, 0.16, 0.85, 2.1, 0.4));
+    bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.42, 8, 6), 0.48, 13.2, 20.02, 0, 0, -0.16, 0.85, 2.1, 0.4));
+
+    // 4 Sculpted Snow-Dusted Alpine Pines flanking the lodge front corners (merged right in, 0 extra draw calls!)
+    for (const [px, pz, sc] of [
+      [-32.5, 16.5, 1.15],
+      [-28.5, 21.0, 0.9],
+      [32.5, 16.5, 1.18],
+      [28.5, 21.0, 0.92],
+    ]) {
+      bm.add(barkMat, transformGeo(new THREE.CylinderGeometry(0.45 * sc, 0.6 * sc, 2.4 * sc, 7), px, 1.2 * sc, pz));
+      bm.add(matAccentPine, transformGeo(new THREE.ConeGeometry(2.6 * sc, 4.2 * sc, 8), px, 3.8 * sc, pz));
+      bm.add(matAccentPine, transformGeo(new THREE.ConeGeometry(2.0 * sc, 3.6 * sc, 8), px, 6.2 * sc, pz));
+      bm.add(matAccentPine, transformGeo(new THREE.ConeGeometry(1.35 * sc, 2.9 * sc, 8), px, 8.2 * sc, pz));
+      bm.add(matSnow, transformGeo(new THREE.ConeGeometry(0.95 * sc, 1.6 * sc, 7), px, 9.05 * sc, pz));
+    }
 
     // Painted soft ground contact shadow apron underneath the lodge
     bm.add(
       matContactShadowDecal,
-      transformGeo(new THREE.PlaneGeometry(72, 46), 0, 0.06, 2.0, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL),
+      transformGeo(new THREE.PlaneGeometry(74, 48), 0, 0.06, 2.2, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL),
     );
 
     bm.flush(nearGroup, trackGeo, { castShadow: false, receiveShadow: true });
   }
 
-  // --- Build FAR Exterior LOD (Exact Same Iconic Silhouette, ONLY 4 Draw Calls!) ---
+  // --- Build FAR Exterior LOD (Exact Same Iconic Shingled Roof + Snow Trim Silhouette, ONLY 4 Draw Calls!) ---
   {
     const bm = new MaterialBucketMerger();
 
-    // 1. Stone + Log Body Silhouette (1 draw call: matArchAtlas)
+    // 1. Stone + Log Body + Exposed Dark Shingle Roofs (1 draw call: matArchAtlas)
     bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(60, 4.6, 31.6), 0, 2.2, 0, 0, 0, 0, 1, 1, 1, UV_BR));
     bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(32, 12.0, 29.0), 0, 10.4, 0, 0, 0, 0, 1, 1, 1, UV_TL));
     bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(15.2, 9.0, 25.0), -22, 8.9, 0, 0, 0, 0, 1, 1, 1, UV_TL));
     bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(15.2, 9.0, 25.0), 22, 8.9, 0, 0, 0, 0, 1, 1, 1, UV_TL));
+    // Exposed dark alpine shingle roof slopes (Sheet 1 TR!)
+    bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(24.4, 0.9, 35.0), -9.6, 22.6, 0, 0, 0, 0.71, 1, 1, 1, UV_TR));
+    bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(24.4, 0.9, 35.0), 9.6, 22.6, 0, 0, 0, -0.71, 1, 1, 1, UV_TR));
+    bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(10.8, 0.7, 6.8), -4.5, 12.3, 17.6, 0, 0, 0.62, 1, 1, 1, UV_TR));
+    bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(10.8, 0.7, 6.8), 4.5, 12.3, 17.6, 0, 0, -0.62, 1, 1, 1, UV_TR));
     for (const side of [-1, 1]) {
+      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(18.2, 0.8, 20.6), side * 22.4, 18.2, 7.6, 0, Math.PI * 0.5, 0.68, 1, 1, 1, UV_TR));
+      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(18.2, 0.8, 20.6), side * 22.4, 18.2, -7.6, 0, Math.PI * 0.5, -0.68, 1, 1, 1, UV_TR));
       bm.add(matArchAtlas, transformGeo(new THREE.CylinderGeometry(4.2, 4.7, 21.6, 10), side * 21.2, 10.8, -3.8, 0, 0, 0, 1, 1, 1, UV_TL));
       bm.add(matArchAtlas, transformGeo(new THREE.SphereGeometry(4.1, 10, 8), side * 21.65, 28.8, -3.8, 0, 0, -side * 0.085, 0.95, 2.35, 0.62, UV_TR));
       bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(3.8, 19.0, 3.8), side * 6.4, 23.5, -12.6, 0, 0, 0, 1, 1, 1, UV_BR));
     }
 
-    // 2. Layered Steep Snowy Roofs & Hare-Ear Snow Caps (1 draw call: matSnow)
-    bm.add(matSnow, transformGeo(new THREE.BoxGeometry(24.6, 1.4, 35.0), -9.6, 22.9, 0, 0, 0, 0.71));
-    bm.add(matSnow, transformGeo(new THREE.BoxGeometry(24.6, 1.4, 35.0), 9.6, 22.9, 0, 0, 0, -0.71));
+    // 2. Sculpted Snow Ridge Caps, Eave Drifts & Hare-Ear Snow Tips (1 draw call: matSnow — NOT a white roof!)
+    bm.add(matSnow, transformGeo(new THREE.CylinderGeometry(1.15, 1.35, 35.2, 8), 0, 30.6, 0, Math.PI * 0.5));
+    bm.add(matSnow, transformGeo(new THREE.BoxGeometry(4.2, 0.9, 35.0), -17.2, 15.8, 0, 0, 0, 0.71));
+    bm.add(matSnow, transformGeo(new THREE.BoxGeometry(4.2, 0.9, 35.0), 17.2, 15.8, 0, 0, 0, -0.71));
     for (const side of [-1, 1]) {
-      bm.add(matSnow, transformGeo(new THREE.BoxGeometry(18.4, 1.2, 20.8), side * 22.4, 18.5, 7.6, 0, Math.PI * 0.5, 0.68));
-      bm.add(matSnow, transformGeo(new THREE.BoxGeometry(18.4, 1.2, 20.8), side * 22.4, 18.5, -7.6, 0, Math.PI * 0.5, -0.68));
-      bm.add(matSnow, transformGeo(new THREE.SphereGeometry(4.3, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.44), side * 21.68, 29.05, -3.84, 0, 0, -side * 0.085, 0.98, 2.38, 0.66));
+      bm.add(matSnow, transformGeo(new THREE.CylinderGeometry(0.95, 1.1, 20.8, 7), side * 22.4, 24.1, 0, 0, 0, Math.PI * 0.5));
+      bm.add(matSnow, transformGeo(new THREE.SphereGeometry(4.26, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.28), side * 21.68, 29.15, -3.84, 0, 0, -side * 0.085, 0.98, 2.38, 0.66));
     }
-    bm.add(matSnow, transformGeo(new THREE.BoxGeometry(11.0, 1.0, 6.8), -4.5, 12.6, 17.6, 0, 0, 0.62));
-    bm.add(matSnow, transformGeo(new THREE.BoxGeometry(11.0, 1.0, 6.8), 4.5, 12.6, 17.6, 0, 0, -0.62));
 
-    // 3. Stucco Gable Triangles & Inner Hare Ears (1 draw call: materials.cottageWall)
-    bm.add(materials.cottageWall, transformGeo(makeTriPrismGeo(31.6, 13.6, 0.8), 0, 16.0, 14.3));
-    bm.add(materials.cottageWall, transformGeo(makeTriPrismGeo(31.6, 13.6, 0.8), 0, 16.0, -14.3));
-    bm.add(materials.cottageWall, transformGeo(makeTriPrismGeo(15.2, 5.4, 0.7), 0, 9.7, 19.2));
+    // 3. Warm Toasted Plaster Gables & Inner Hare Ears (1 draw call: matWarmPlaster)
+    bm.add(matWarmPlaster, transformGeo(makeTriPrismGeo(31.6, 13.6, 0.8), 0, 16.0, 14.3));
+    bm.add(matWarmPlaster, transformGeo(makeTriPrismGeo(31.6, 13.6, 0.8), 0, 16.0, -14.3));
+    bm.add(matWarmPlaster, transformGeo(makeTriPrismGeo(15.2, 5.4, 0.7), 0, 9.7, 19.2));
     for (const side of [-1, 1]) {
-      bm.add(materials.cottageWall, transformGeo(new THREE.SphereGeometry(2.5, 8, 6), side * 21.58, 28.2, -2.3, 0, 0, -side * 0.085, 0.74, 2.18, 0.36));
+      bm.add(matWarmPlaster, transformGeo(new THREE.SphereGeometry(2.5, 8, 6), side * 21.58, 28.2, -2.3, 0, 0, -side * 0.085, 0.74, 2.18, 0.36));
     }
 
     // 4. Warm Glowing Cathedral Windows & Ear Beacons (1 draw call: matWarmGlow)
@@ -1519,6 +1903,9 @@ export function createGrandHareLodge(
   const exteriorLocalBoxes: LodgeBoxCollider[] = [
     // Main lodge core (stops at z = +15.0 so front porch z=15..20 is completely walkable!)
     { minX: -30.2, maxX: 30.2, minY: -2, maxY: 36, minZ: -16.2, maxZ: 15.0 },
+    // Wraparound covered side verandah porches (outside central steps)
+    { minX: -30.2, maxX: -9.4, minY: -1, maxY: 8, minZ: 14.5, maxZ: 17.6 },
+    { minX: 9.4, maxX: 30.2, minY: -1, maxY: 8, minZ: 14.5, maxZ: 17.6 },
     // Front step side balustrades (open center staircase x in [-7.6, +7.6])
     { minX: -9.4, maxX: -7.5, minY: -1, maxY: 6, minZ: 15.0, maxZ: 24.6 },
     { minX: 7.5, maxX: 9.4, minY: -1, maxY: 6, minZ: 15.0, maxZ: 24.6 },
@@ -1619,37 +2006,81 @@ export function createGrandHareLodge(
       }
     }
 
-    // 3. Level 1 & Level 2 Balcony Railings (player keeps safely on galleries, open at stair/ramp mouths!)
-    const railH = 1.25;
-    // Level 1 West railing (z: -12.4..12.6)
-    addInteriorBox(-19.4, -18.9, LEVEL1_Y, LEVEL1_Y + railH, -12.4, 12.6, false);
-    // Level 1 South bridge inner railing
-    addInteriorBox(-19.2, 15.6, LEVEL1_Y, LEVEL1_Y + railH, 12.4, 12.9, false);
-    // Level 1 East railing (leaves z in [-1.4,+1.6] open for SE Upper Stair & z in [-10.2,-7.6] open for East Tower!)
-    addInteriorBox(18.9, 19.4, LEVEL1_Y, LEVEL1_Y + railH, 1.8, 12.6, false);
-    addInteriorBox(18.9, 19.4, LEVEL1_Y, LEVEL1_Y + railH, -7.8, -1.5, false);
-    // Level 1 North galleries inner railings (leaving grand stair mouths x in [-15.2,-10.6] & [+10.6,+15.2] open!)
-    addInteriorBox(-19.2, -15.3, LEVEL1_Y, LEVEL1_Y + railH, -12.8, -12.3, false);
-    addInteriorBox(-10.5, -8.8, LEVEL1_Y, LEVEL1_Y + railH, -12.8, -12.3, false);
-    addInteriorBox(8.8, 10.5, LEVEL1_Y, LEVEL1_Y + railH, -12.8, -12.3, false);
-    addInteriorBox(15.3, 17.6, LEVEL1_Y, LEVEL1_Y + railH, -12.8, -12.3, false);
+    // 3. SOLID STEPPED SIDE-RAILING COLLIDERS ON ALL 5 STAIRCASES (Zero falling off stairs!)
+    const STAIR_RAIL_H = 2.6;
+    const STAIR_STEPS = 10;
+    for (const r of INTERIOR_RAMPS) {
+      for (let s = 0; s < STAIR_STEPS; s++) {
+        const t0 = s / STAIR_STEPS;
+        const t1 = (s + 1) / STAIR_STEPS;
+        const c0 = r.startCoord + (r.endCoord - r.startCoord) * t0;
+        const c1 = r.startCoord + (r.endCoord - r.startCoord) * t1;
+        const y0 = r.startY + (r.endY - r.startY) * t0;
+        const y1 = r.startY + (r.endY - r.startY) * t1;
+        const zLo = Math.min(c0, c1) - 0.14;
+        const zHi = Math.max(c0, c1) + 0.14;
+        const yLo = Math.min(y0, y1) - 0.12;
+        const yHi = Math.max(y0, y1) + STAIR_RAIL_H;
+        // Left & Right solid handrails flanking every step (never blocks camera!)
+        addInteriorBox(r.minX - 0.34, r.minX + 0.14, yLo, yHi, zLo, zHi, false);
+        addInteriorBox(r.maxX - 0.14, r.maxX + 0.34, yLo, yHi, zLo, zHi, false);
+      }
+    }
 
-    // Level 2 railings
-    addInteriorBox(-20.4, -19.9, LEVEL2_Y, LEVEL2_Y + railH, -13.4, 13.4, false);
-    addInteriorBox(-20.2, 15.5, LEVEL2_Y, LEVEL2_Y + railH, 13.2, 13.7, false);
-    addInteriorBox(19.9, 20.4, LEVEL2_Y, LEVEL2_Y + railH, -9.6, 13.4, false);
-    addInteriorBox(-20.2, -9.8, LEVEL2_Y, LEVEL2_Y + railH, -13.7, -13.2, false);
-    addInteriorBox(9.8, 17.6, LEVEL2_Y, LEVEL2_Y + railH, -13.7, -13.2, false);
+    // 4. GAP-FREE 2.6m-TALL LEVEL 1 & LEVEL 2 BALCONY GUARDRAILS (Never fall off any balcony or into any stairwell!)
+    const railH = 2.6;
+    // --- LEVEL 1 (y = 5.4..8.0) ---
+    // West Gallery inner railing (x = -18.4, z: -12.0..12.0)
+    addInteriorBox(-18.75, -18.2, LEVEL1_Y, LEVEL1_Y + railH, -12.1, 12.1, false);
+    // West Hidden Stair A stairwell shaft guardrails (east & south edges of stairwell opening!)
+    addInteriorBox(-22.85, -22.35, LEVEL1_Y, LEVEL1_Y + railH, -6.0, 4.7, false);
+    addInteriorBox(-27.9, -22.35, LEVEL1_Y, LEVEL1_Y + railH, 4.35, 4.85, false);
+    // South Bridge full inner railing (x: -18.6..18.6; SE Upper Stair passes overhead at y=10.35!)
+    addInteriorBox(-18.7, 18.7, LEVEL1_Y, LEVEL1_Y + railH, 11.6, 12.15, false);
+    // East Gallery inner railing (south of SE stair pad: z: 0.4..12.1)
+    addInteriorBox(18.2, 18.75, LEVEL1_Y, LEVEL1_Y + railH, 0.4, 12.1, false);
+    // SE Upper Stair Entry Landing Pad guardrails (west & north edges; south z=0.4 opens onto stair!)
+    addInteriorBox(13.8, 14.3, LEVEL1_Y, LEVEL1_Y + railH, -2.5, 0.65, false);
+    addInteriorBox(13.8, 18.7, LEVEL1_Y, LEVEL1_Y + railH, -2.6, -2.1, false);
+    // East Gallery inner railing (between SE pad and NE tower shoulder: z: -6.3..-2.2)
+    addInteriorBox(18.2, 18.75, LEVEL1_Y, LEVEL1_Y + railH, -6.35, -2.2, false);
+    // North-West Grand Stair Landing inner railings (open mouth x in [-14.6, -9.8]!)
+    addInteriorBox(-18.7, -14.5, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -11.8, false);
+    addInteriorBox(-9.9, -8.5, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -11.8, false);
+    // North-East Grand Stair Landing inner railings (open mouth x in [9.8, 14.6]!)
+    addInteriorBox(8.5, 9.9, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -11.8, false);
+    // NE Tower Shoulder Connector west & south guardrails
+    addInteriorBox(14.35, 14.85, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -6.05, false);
+    addInteriorBox(14.4, 18.7, LEVEL1_Y, LEVEL1_Y + railH, -6.45, -5.95, false);
 
-    // 4. Two-Storey West Bookshelf Wall (leaves secret entry gap at z > +4.5 and north pass at z < -6.6!)
-    addInteriorBox(-24.0, -22.8, 0, 10.4, -6.5, 4.3, true);
-    // Second library bookshelf along SW wall
-    addInteriorBox(-27.6, -25.6, 0, 10.4, 7.5, 16.5, true);
+    // --- LEVEL 2 (y = 10.8..13.4) ---
+    // West Upper Gallery inner railing (x = -19.0, z: -13.1..12.8)
+    addInteriorBox(-19.35, -18.8, LEVEL2_Y, LEVEL2_Y + railH, -13.2, 12.9, false);
+    // West Hidden Stair B stairwell shaft guardrails (east & south edges; north z=-18.2 opens onto stair!)
+    addInteriorBox(-22.85, -22.35, LEVEL2_Y, LEVEL2_Y + railH, -17.5, -7.7, false);
+    addInteriorBox(-27.9, -22.35, LEVEL2_Y, LEVEL2_Y + railH, -8.05, -7.55, false);
+    // South Sky Overlook inner railing (open mouth x in [14.2, 18.6] for SE Upper Stair top!)
+    addInteriorBox(-19.3, 14.3, LEVEL2_Y, LEVEL2_Y + railH, 12.4, 12.95, false);
+    addInteriorBox(18.5, 19.3, LEVEL2_Y, LEVEL2_Y + railH, 12.4, 12.95, false);
+    // East Upper Gallery inner railing (x = 19.0, z: -6.3..12.9)
+    addInteriorBox(18.8, 19.35, LEVEL2_Y, LEVEL2_Y + railH, -6.35, 12.9, false);
+    // North-West Upper Viewing Deck inner railing (z = -13.0, x: -19.3..-8.5)
+    addInteriorBox(-19.3, -8.5, LEVEL2_Y, LEVEL2_Y + railH, -13.3, -12.75, false);
+    // North-East Upper Viewing Deck & Tower Shoulder Connector inner railings
+    addInteriorBox(8.5, 14.8, LEVEL2_Y, LEVEL2_Y + railH, -13.3, -12.75, false);
+    addInteriorBox(14.35, 14.85, LEVEL2_Y, LEVEL2_Y + railH, -13.3, -6.05, false);
+    addInteriorBox(14.4, 19.3, LEVEL2_Y, LEVEL2_Y + railH, -6.45, -5.95, false);
 
-    // 5. East Hare-Ear Tower Central Carved Column
-    addInteriorBox(TOWER_CX - 1.25, TOWER_CX + 1.25, 0, 18.0, TOWER_CZ - 1.25, TOWER_CZ + 1.25, true);
+    // 5. East Tower SE Corner Seal Buttress (seals tiny dead pocket east of South Tower Archway on all floors!)
+    addInteriorBox(24.3, 28.0, 0, 18.0, -11.5, -8.4, false);
 
-    // 6. Long Furniture & Vignettes (Box-shaped colliders with wide clear walking aisles!)
+    // 6. Two-Storey West Bookshelf Wall (moved to x = -21.6 for spacious 5.8m secret stair gallery behind it!)
+    // blocksCamera = false so the hidden stairway behind the shelves NEVER feels claustrophobic!
+    addInteriorBox(-22.2, -21.0, 0, 10.4, -6.5, 4.3, false);
+    // Companion SW library bookshelf flush against west wall
+    addInteriorBox(-27.8, -25.8, 0, 10.4, 7.5, 16.5, false);
+
+    // 7. Long Furniture & Vignettes (Box-shaped colliders with wide clear walking aisles!)
     // Deep Hearthside Sofas (3 sofas framing the central hearth rug at x=0, z=-5.5)
     addInteriorBox(-7.8, -5.8, 0, 1.6, -8.2, -2.4, false); // West sofa
     addInteriorBox(5.8, 7.8, 0, 1.6, -8.2, -2.4, false); // East sofa
@@ -1661,9 +2092,9 @@ export function createGrandHareLodge(
     // Lodge Reception & Trail-Map Counter (SW Entry, x=-12.0, z=+12.5)
     addInteriorBox(-15.5, -8.5, 0, 1.45, 11.4, 13.4, false);
     // Firewood & Kindling Stack beside Hearth (NW Hearth shoulder)
-    addInteriorBox(-10.2, -8.2, 0, 1.8, -16.8, -13.4, false);
-    // Secret Library Reading Armchair & Side Table (West Alcove)
-    addInteriorBox(-19.5, -16.5, 0, 1.5, 1.4, 4.2, false);
+    addInteriorBox(-10.0, -8.4, 0, 1.8, -16.8, -13.4, false);
+    // Secret Library Reading Armchair & Side Table (West Alcove, shifted slightly inward for wide aisle)
+    addInteriorBox(-19.2, -16.2, 0, 1.5, 1.4, 4.2, false);
     // Upper Mezzanine Portrait Gallery Velvet Bench (Level 1 South)
     addInteriorBox(-2.8, 2.8, LEVEL1_Y, LEVEL1_Y + 1.1, 15.2, 16.6, false);
     // Level 2 Sky-Balcony Spyglass & Trunk Cluster (Left & Right flanks, keeping center view open!)
@@ -1684,34 +2115,35 @@ export function createGrandHareLodge(
   ) => {
     const stoneMat = materials.stone;
     const timberMat = materials.woodTimber;
-    const wallMat = materials.cottageWall;
 
     if (step === 0) {
-      // STEP 0: Great Hall Floor, 56x40x22 Walls, Exposed Cathedral Roof Trusses & 2 Balcony Levels
+      // STEP 0: Great Hall Floor, Single-Sided Inward-Facing 56x40x22 Walls, Warm Cedar Gables & Widened Balconies
+      // Perimeter walls & cathedral roof are single-sided inward-facing so the camera can glide cleanly outside them!
       const bm = new MaterialBucketMerger();
 
-      // Honey-oak timber floor (56 x 40)
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(56.8, 0.5, 40.8), 0, -0.25, 0, 0, 0, 0, 1, 1, 1, UV_BL));
+      // Rich Honey-Oak Timber Floor (56 x 40)
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(56.6, 0.5, 40.6), 0, -0.25, 0, 0, 0, 0, 1, 1, 1, UV_BL));
 
-      // Lower stone wainscot (0..3.6m) & warm stacked-log walls (3.6..15.5m) around 56x40 perimeter
-      // North wall (z = -20.0)
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(56.6, 4.0, 0.8), 0, 2.0, -20.0, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(56.6, 11.8, 0.8), 0, 9.9, -20.0, 0, 0, 0, 1, 1, 1, UV_TL));
-      bm.add(wallMat, transformGeo(makeTriPrismGeo(56.6, 7.2, 0.8), 0, 15.6, -20.0));
-      // South wall (z = +20.0)
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(56.6, 4.0, 0.8), 0, 2.0, 20.0, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(56.6, 11.8, 0.8), 0, 9.9, 20.0, 0, 0, 0, 1, 1, 1, UV_TL));
-      bm.add(wallMat, transformGeo(makeTriPrismGeo(56.6, 7.2, 0.8), 0, 15.6, 20.0));
-      // West & East walls (x = ±28.0)
-      for (const sx of [-28.0, 28.0]) {
-        bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(0.8, 4.0, 40.6), sx, 2.0, 0, 0, 0, 0, 1, 1, 1, UV_BR));
-        bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(0.8, 12.2, 40.6), sx, 10.0, 0, 0, 0, 0, 1, 1, 1, UV_TL));
-      }
+      // Single-sided inward-facing perimeter walls (backface-culled automatically from outside!)
+      // North wall (z = -20.0, facing +Z)
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 4.0), 0, 2.0, -20.0, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 11.8), 0, 9.9, -20.0, 0, 0, 0, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(makeSingleSidedTriGeo(56.4, 7.2), 0, 15.6, -20.0, 0, 0, 0, 1, 1, 1, UV_TL));
+      // South wall (z = +20.0, facing -Z)
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 4.0), 0, 2.0, 20.0, 0, Math.PI, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 11.8), 0, 9.9, 20.0, 0, Math.PI, 0, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(makeSingleSidedTriGeo(56.4, 7.2), 0, 15.6, 20.0, 0, Math.PI, 0, 1, 1, 1, UV_TL));
+      // West wall (x = -28.0, facing +X)
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 4.0), -28.0, 2.0, 0, 0, Math.PI * 0.5, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 12.2), -28.0, 10.0, 0, 0, Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
+      // East wall (x = +28.0, facing -X)
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 4.0), 28.0, 2.0, 0, 0, -Math.PI * 0.5, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 12.2), 28.0, 10.0, 0, 0, -Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
 
-      // Soaring Cathedral Timber Roof Ceiling (peaking at y = 22.4!)
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(30.4, 0.7, 41.2), -14.2, 18.8, 0, 0, 0, 0.24, 1, 1, 1, UV_TL));
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(30.4, 0.7, 41.2), 14.2, 18.8, 0, 0, 0, -0.24, 1, 1, 1, UV_TL));
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.1, 1.3, 40.6), 0, 22.0, 0));
+      // Single-sided downward-facing Cathedral Timber Roof Ceiling (peaking at y = 22.4!)
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(30.4, 40.8), -14.2, 18.9, 0, Math.PI * 0.5, 0, 0.24, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(30.4, 40.8), 14.2, 18.9, 0, Math.PI * 0.5, 0, -0.24, 1, 1, 1, UV_TL));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.0, 1.1, 40.2), 0, 22.0, 0));
 
       // Heavy Exposed Alpine Hammer-Beam Trusses spanning the Great Hall
       for (const tz of [-14, -7, 0, 7, 14]) {
@@ -1728,67 +2160,73 @@ export function createGrandHareLodge(
         const dep = d.maxZ - d.minZ;
         const cx = (d.minX + d.maxX) * 0.5;
         const cz = (d.minZ + d.maxZ) * 0.5;
-        bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(w, 0.54, dep), cx, d.y - 0.27, cz, 0, 0, 0, 1, 1, 1, UV_BL));
-        // Slim decorative timber fascia rails along exposed edges only (keeps underside warm honey-cedar!)
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w + 0.16, 0.32, 0.28), cx, d.y - 0.18, d.minZ));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w + 0.16, 0.32, 0.28), cx, d.y - 0.18, d.maxZ));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.28, 0.32, dep + 0.16), d.minX, d.y - 0.18, cz));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.28, 0.32, dep + 0.16), d.maxX, d.y - 0.18, cz));
+        bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(w, 0.52, dep), cx, d.y - 0.26, cz, 0, 0, 0, 1, 1, 1, UV_BL));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w + 0.14, 0.3, 0.24), cx, d.y - 0.16, d.minZ));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w + 0.14, 0.3, 0.24), cx, d.y - 0.16, d.maxZ));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.3, dep + 0.14), d.minX, d.y - 0.16, cz));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.3, dep + 0.14), d.maxX, d.y - 0.16, cz));
       }
 
-      // Supporting Balcony Log Columns (ground -> Level 2)
+      // Supporting Balcony Log Columns (ground -> Level 2, aligned with widened balconies!)
       const cols: Array<[number, number]> = [
-        [-19.2, -12.6], [-19.2, -4.0], [-19.2, 4.5], [-19.2, 12.8],
-        [-9.4, 12.8], [9.4, 12.8],
-        [19.2, 12.8], [19.2, 4.5], [19.2, -4.0],
+        [-18.6, -12.0], [-18.6, -4.0], [-18.6, 4.5], [-18.6, 12.0],
+        [-9.2, 12.0], [9.2, 12.0],
+        [18.6, 12.0], [18.6, 4.5], [18.6, -6.0],
       ];
       for (const [cx, cz] of cols) {
-        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.42, 0.48, 15.6, 10), cx, 7.8, cz));
-        bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.15, 0.9, 1.15), cx, 0.45, cz));
+        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.4, 0.46, 15.6, 10), cx, 7.8, cz));
+        bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.12, 0.88, 1.12), cx, 0.44, cz));
       }
 
-      // Balcony Top Railings & Horizontal Lower Rails
+      // Balcony Top Railings & Horizontal Lower Rails (exact 1:1 visual match with every guardrail collider!)
       const addRailSpan = (x0: number, z0: number, x1: number, z1: number, baseY: number) => {
         const len = Math.hypot(x1 - x0, z1 - z0);
         const mx = (x0 + x1) * 0.5;
         const mz = (z0 + z1) * 0.5;
         const ry = Math.atan2(x1 - x0, z1 - z0);
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.18, len), mx, baseY + 1.08, mz, 0, ry));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.16, 0.12, len), mx, baseY + 0.22, mz, 0, ry));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.18, len), mx, baseY + 1.12, mz, 0, ry));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.16, 0.12, len), mx, baseY + 0.24, mz, 0, ry));
       };
-      // Level 1 rails
-      addRailSpan(-19.1, -12.4, -19.1, 12.6, LEVEL1_Y);
-      addRailSpan(-19.1, 12.6, 15.6, 12.6, LEVEL1_Y);
-      addRailSpan(19.1, 1.8, 19.1, 12.6, LEVEL1_Y);
-      addRailSpan(19.1, -7.8, 19.1, -1.5, LEVEL1_Y);
-      addRailSpan(-19.1, -12.6, -15.3, -12.6, LEVEL1_Y);
-      addRailSpan(-10.5, -12.6, -8.8, -12.6, LEVEL1_Y);
-      addRailSpan(8.8, -12.6, 10.5, -12.6, LEVEL1_Y);
-      addRailSpan(15.3, -12.6, 17.6, -12.6, LEVEL1_Y);
-      // Level 2 rails
-      addRailSpan(-20.1, -13.4, -20.1, 13.4, LEVEL2_Y);
-      addRailSpan(-20.1, 13.4, 15.5, 13.4, LEVEL2_Y);
-      addRailSpan(20.1, -9.6, 20.1, 13.4, LEVEL2_Y);
-      addRailSpan(-20.1, -13.5, -9.8, -13.5, LEVEL2_Y);
-      addRailSpan(9.8, -13.5, 17.6, -13.5, LEVEL2_Y);
+      // Level 1 visual rails
+      addRailSpan(-18.48, -12.0, -18.48, 11.9, LEVEL1_Y);
+      addRailSpan(-22.6, -6.0, -22.6, 4.6, LEVEL1_Y); // Hidden Stair A shaft East rail
+      addRailSpan(-27.8, 4.6, -22.6, 4.6, LEVEL1_Y); // Hidden Stair A shaft South rail
+      addRailSpan(-18.5, 11.88, 18.5, 11.88, LEVEL1_Y);
+      addRailSpan(18.48, 0.4, 18.48, 11.9, LEVEL1_Y);
+      addRailSpan(14.05, -2.35, 14.05, 0.55, LEVEL1_Y); // SE pad West rail
+      addRailSpan(14.05, -2.35, 18.5, -2.35, LEVEL1_Y); // SE pad North rail
+      addRailSpan(18.48, -6.2, 18.48, -2.35, LEVEL1_Y);
+      addRailSpan(-18.5, -12.05, -14.6, -12.05, LEVEL1_Y);
+      addRailSpan(-9.8, -12.05, -8.6, -12.05, LEVEL1_Y);
+      addRailSpan(8.6, -12.05, 9.8, -12.05, LEVEL1_Y);
+      addRailSpan(14.6, -12.05, 14.6, -6.2, LEVEL1_Y); // NE Tower shoulder West rail
+      addRailSpan(14.6, -6.2, 18.5, -6.2, LEVEL1_Y); // NE Tower shoulder South rail
+
+      // Level 2 visual rails
+      addRailSpan(-19.08, -13.0, -19.08, 12.7, LEVEL2_Y);
+      addRailSpan(-22.6, -17.5, -22.6, -7.8, LEVEL2_Y); // Hidden Stair B shaft East rail
+      addRailSpan(-27.8, -7.8, -22.6, -7.8, LEVEL2_Y); // Hidden Stair B shaft South rail
+      addRailSpan(-19.1, 12.68, 14.2, 12.68, LEVEL2_Y);
+      addRailSpan(18.6, 12.68, 19.1, 12.68, LEVEL2_Y);
+      addRailSpan(19.08, -6.2, 19.08, 12.7, LEVEL2_Y);
+      addRailSpan(-19.1, -13.02, -8.6, -13.02, LEVEL2_Y);
+      addRailSpan(8.6, -13.02, 14.6, -13.02, LEVEL2_Y);
+      addRailSpan(14.6, -13.02, 14.6, -6.2, LEVEL2_Y);
+      addRailSpan(14.6, -6.2, 19.1, -6.2, LEVEL2_Y);
 
       bm.flush(interiorGroup, trackGeo);
     } else if (step === 1) {
-      // STEP 1: Walk-In Stone Fireplace, 3 Stair/Ramp Routes, Exit Door & 4 Closed Future Wing Doors
+      // STEP 1: Walk-In Stone Fireplace, 3 Stair/Ramp Routes, Monumental Arched Exit Door & 4 Arched Wing Doors
       const bm = new MaterialBucketMerger();
 
-      // --- Walk-In Colossal Stone Fireplace (North Center, soaring 22m!) ---
-      // Raised hearth stone pad
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(9.6, 0.28, 5.4), 0, 0.14, -16.1, 0, 0, 0, 1, 1, 1, UV_BR));
-      // Massive West & East stone piers flanking the 6.8m-wide walk-in hearth opening
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(5.1, 6.2, 6.2), -6.05, 3.1, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(5.1, 6.2, 6.2), 6.05, 3.1, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
-      // Back soot-warmed hearth stone wall
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(7.2, 6.2, 1.4), 0, 3.1, -19.1, 0, 0, 0, 1, 1, 1, UV_BR));
-      // Stone lintel & towering tapering chimney breast (y: 4.9..22.2)
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(17.2, 1.5, 6.3), 0, 5.65, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(13.8, 7.6, 5.4), 0, 10.1, -17.0, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(10.2, 8.6, 4.6), 0, 18.1, -17.4, 0, 0, 0, 1, 1, 1, UV_BR));
+      // --- Walk-In Colossal Stone Fireplace (North Center, soaring 22m, rich warm stone!) ---
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(9.6, 0.28, 5.4), 0, 0.14, -16.1, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(5.1, 6.2, 6.2), -6.05, 3.1, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(5.1, 6.2, 6.2), 6.05, 3.1, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(7.2, 6.2, 1.4), 0, 3.1, -19.1, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(17.2, 1.5, 6.3), 0, 5.65, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(13.8, 7.6, 5.4), 0, 10.1, -17.0, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(10.2, 8.6, 4.6), 0, 18.1, -17.4, 0, 0, 0, 1, 1, 1, UV_BR));
       // Massive Carved Timber Mantel Beam & Golden Hare Trophy Crest above Fireplace!
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(17.8, 0.75, 1.4), 0, 6.45, -13.3));
       bm.add(matAccentPine, transformGeo(new THREE.CylinderGeometry(2.3, 2.3, 0.34, 18), 0, 9.8, -14.2, Math.PI * 0.5));
@@ -1796,13 +2234,13 @@ export function createGrandHareLodge(
       bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.95, 10, 8), 0, 9.45, -13.92, 0, 0, 0, 1, 0.9, 0.45));
       bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.4, 8, 6), -0.48, 10.75, -13.92, 0, 0, 0.16, 0.85, 2.1, 0.4));
       bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.4, 8, 6), 0.48, 10.75, -13.92, 0, 0, -0.16, 0.85, 2.1, 0.4));
-      // Glowing hearth logs & ember bed inside walk-in fireplace (back center, plenty of walk-in room around it!)
+      // Glowing hearth logs & ember bed inside walk-in fireplace
       bm.add(matIron, transformGeo(new THREE.BoxGeometry(3.2, 0.25, 1.4), 0, 0.34, -17.3));
       bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.28, 0.32, 2.8, 8), 0, 0.65, -17.3, 0, 0.18, Math.PI * 0.5));
       bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.24, 0.28, 2.4, 8), 0, 0.92, -17.35, 0, -0.24, Math.PI * 0.5));
       bm.add(matCarrotLantern, transformGeo(new THREE.SphereGeometry(1.15, 10, 8), 0, 0.72, -17.3, 0, 0, 0, 1.4, 0.55, 0.9, UV_BR));
 
-      // Animated stylized flames inside fireplace (3 small meshes = 1 shared material!)
+      // Animated stylized flames inside fireplace
       for (let f = 0; f < 3; f++) {
         const fGeo = trackGeo(remapUvQuad(prepGeoForMerge(new THREE.ConeGeometry(0.55 - f * 0.1, 1.8 + f * 0.25, 7)), ...UV_BR));
         const fm = new THREE.Mesh(fGeo, matCarrotLantern);
@@ -1811,7 +2249,7 @@ export function createGrandHareLodge(
         animatedFlames.push(fm);
       }
 
-      // --- ROUTE 1: Grand Staircases (NW, NE Ground->L1, and SE Upper L1->L2) ---
+      // --- ROUTE 1 & 2: Wide Grand Staircases & Spacious Hidden Stairway (with solid side balustrades!) ---
       const buildStairVisual = (r: LinearRamp, carpet: boolean) => {
         const w = r.maxX - r.minX;
         const cx = (r.minX + r.maxX) * 0.5;
@@ -1825,8 +2263,14 @@ export function createGrandHareLodge(
           if (carpet) {
             bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(w * 0.62, 0.06, Math.abs(dz) + 0.08), cx, sy + dy * 0.5 + 0.05, sz));
           }
+          // Vertical stair balusters along both handrails every 2 steps
+          if (s % 2 === 0) {
+            for (const side of [-1, 1]) {
+              bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.07, 0.08, 1.05, 6), cx + side * (w * 0.48), sy + 0.62, sz));
+            }
+          }
         }
-        // Sloped stringer beams & handrails on both sides
+        // Sloped stringer beams, handrails & carved newel posts on both sides
         const spanZ = r.endCoord - r.startCoord;
         const spanY = r.endY - r.startY;
         const hyp = Math.hypot(spanZ, spanY);
@@ -1834,37 +2278,43 @@ export function createGrandHareLodge(
         const midZ = (r.startCoord + r.endCoord) * 0.5;
         const midY = (r.startY + r.endY) * 0.5;
         for (const side of [-1, 1]) {
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.28, 0.42, hyp), cx + side * (w * 0.48), midY, midZ, pitch));
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.2, 0.18, hyp), cx + side * (w * 0.48), midY + 1.05, midZ, pitch));
+          const sx = cx + side * (w * 0.48);
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.28, 0.44, hyp), sx, midY, midZ, pitch));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.22, 0.2, hyp), sx, midY + 1.12, midZ, pitch));
+          // Bottom & top carved newel posts with golden caps
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.36, 1.38, 0.36), sx, r.startY + 0.69, r.startCoord));
+          bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.2, 7, 6), sx, r.startY + 1.48, r.startCoord));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.36, 1.38, 0.36), sx, r.endY + 0.69, r.endCoord));
+          bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.2, 7, 6), sx, r.endY + 1.48, r.endCoord));
         }
       };
       buildStairVisual(INTERIOR_RAMPS[0], true); // NW Grand Stair
       buildStairVisual(INTERIOR_RAMPS[1], true); // NE Grand Stair
       buildStairVisual(INTERIOR_RAMPS[2], true); // SE Upper Grand Stair
+      buildStairVisual(INTERIOR_RAMPS[3], false); // Hidden Stair A
+      buildStairVisual(INTERIOR_RAMPS[4], false); // Hidden Stair B
 
-      // --- ROUTE 2: Hidden Stair Behind West Bookshelf (Flights A & B) ---
-      buildStairVisual(INTERIOR_RAMPS[3], false);
-      buildStairVisual(INTERIOR_RAMPS[4], false);
+      // --- ROUTE 3: CRYSTAL-CLEAR EAST HARE-EAR TOWER SPIRAL RAMP (Wide, Safe, Unmistakable Archway!) ---
+      // Central carved oak tower mast & stone plinth
+      bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(1.12, 1.22, 17.5, 12), TOWER_CX, 8.75, TOWER_CZ));
+      bm.add(stoneMat, transformGeo(new THREE.CylinderGeometry(1.42, 1.52, 1.4, 12), TOWER_CX, 0.7, TOWER_CZ));
 
-      // --- ROUTE 3: East Hare-Ear Tower Cylindrical Shell + Continuous 2-Turn Spiral Ramp ---
-      // Central carved oak tower mast & decorative tower rib arches
-      bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(1.15, 1.25, 17.5, 12), TOWER_CX, 8.75, TOWER_CZ));
-      bm.add(stoneMat, transformGeo(new THREE.CylinderGeometry(1.45, 1.55, 1.4, 12), TOWER_CX, 0.7, TOWER_CZ));
-      // 36 smooth ramp planks spiraling cleanly from Ground (0) -> Level 1 (5.4) -> Level 2 (10.8)
-      const totalSegs = 40;
+      // 48 wide overlapping ramp planks spiraling smoothly Ground (0) -> Level 1 (5.4) -> Level 2 (10.8)
+      const totalSegs = 48;
+      const rampWidth = TOWER_OUTER_R - TOWER_INNER_R + 0.35;
+      const rMid = (TOWER_INNER_R + TOWER_OUTER_R) * 0.5;
       for (let i = 0; i < totalSegs; i++) {
-        const u0 = i / totalSegs; // 0..1 across 2 full turns
+        const u0 = i / totalSegs;
         const turnAngle = Math.PI * 0.5 + u0 * Math.PI * 4;
         const ySeg = u0 * LEVEL2_Y;
-        const rMid = (TOWER_INNER_R + TOWER_OUTER_R) * 0.5;
         const px = TOWER_CX + Math.cos(turnAngle) * rMid;
         const pz = TOWER_CZ + Math.sin(turnAngle) * rMid;
         bm.add(
-          matArchAtlas,
+          matInteriorArch,
           transformGeo(
-            new THREE.BoxGeometry(TOWER_OUTER_R - TOWER_INNER_R + 0.15, 0.34, 1.42),
+            new THREE.BoxGeometry(rampWidth, 0.36, 1.65),
             px,
-            ySeg - 0.14,
+            ySeg - 0.16,
             pz,
             0,
             -turnAngle,
@@ -1875,20 +2325,95 @@ export function createGrandHareLodge(
             UV_BL,
           ),
         );
-        // Glowing brass lantern post every 5 segments so the tower ramp is cozy & brightly lit!
-        if (i % 5 === 2) {
-          const lx = TOWER_CX + Math.cos(turnAngle) * (TOWER_OUTER_R - 0.35);
-          const lz = TOWER_CZ + Math.sin(turnAngle) * (TOWER_OUTER_R - 0.35);
-          bm.add(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.28, 7, 6), lx, ySeg + 1.5, lz));
+        // Crimson trail runner hugging the middle of the spiral ramp so the path is unmistakable!
+        bm.add(
+          matAccentRed,
+          transformGeo(
+            new THREE.BoxGeometry(rampWidth * 0.42, 0.05, 1.55),
+            px,
+            ySeg + 0.04,
+            pz,
+            0,
+            -turnAngle,
+          ),
+        );
+        // Continuous curved outer timber parapet handrail & vertical safety posts around the ramp!
+        const ox = TOWER_CX + Math.cos(turnAngle) * (TOWER_OUTER_R - 0.06);
+        const oz = TOWER_CZ + Math.sin(turnAngle) * (TOWER_OUTER_R - 0.06);
+        const isSouthMouth = Math.sin(turnAngle) > 0.88 && Math.abs(Math.cos(turnAngle)) < 0.44;
+        if (!isSouthMouth) {
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.24, 1.55), ox, ySeg + 1.1, oz, 0, -turnAngle));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.18, 0.65, 1.52), ox, ySeg + 0.36, oz, 0, -turnAngle));
+          if (i % 2 === 0) {
+            bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.08, 0.09, 1.15, 6), ox, ySeg + 0.58, oz));
+          }
+        }
+        // Warm brass lantern beacons guiding every quarter-turn!
+        if (i % 6 === 2) {
+          const lx = TOWER_CX + Math.cos(turnAngle) * (TOWER_OUTER_R - 0.22);
+          const lz = TOWER_CZ + Math.sin(turnAngle) * (TOWER_OUTER_R - 0.22);
+          bm.add(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.28, 7, 6), lx, ySeg + 1.48, lz));
         }
       }
 
-      // --- Interior South Exit Door & Warm Glowing Welcome Mat ---
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(5.6, 5.4, 0.55), 0, 2.7, 19.45));
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(4.6, 4.9, 0.4), 0, 2.5, 19.35, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
-      bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(4.2, 0.08, 1.9), 0, 0.04, 18.2));
+      // Grand Stone & Timber South Entrance Archway framing the East Tower Mouth (z = -8.6, x = 22.0) on ALL 3 floors!
+      for (const side of [-1, 1]) {
+        bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(0.95, 16.2, 0.95), TOWER_CX + side * 2.45, 8.1, -8.65));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.45, 16.2, 1.08), TOWER_CX + side * 2.25, 8.1, -8.65));
+        // Warm flanking brass lanterns at Ground, Level 1 & Level 2 tower archways
+        for (const ly of [3.2, LEVEL1_Y + 3.0, LEVEL2_Y + 3.0]) {
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.2, 0.2, 0.55), TOWER_CX + side * 2.75, ly + 0.2, -8.2));
+          bm.add(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.32, 0), TOWER_CX + side * 2.75, ly - 0.12, -8.0));
+        }
+      }
+      // Archway lintel beams + bold carved wooden "TOWER RAMP" plaques on Ground & Level 1!
+      for (const ly of [4.4, LEVEL1_Y + 4.3, LEVEL2_Y + 4.3]) {
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(5.6, 0.58, 0.9), TOWER_CX, ly, -8.65));
+      }
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(3.8, 0.92, 0.16), TOWER_CX, 4.42, -8.12, 0, 0, 0, 1, 1, 1, UV_PLAQUE_TOWER));
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(3.8, 0.92, 0.16), TOWER_CX, LEVEL1_Y + 4.32, -8.12, 0, 0, 0, 1, 1, 1, UV_PLAQUE_TOWER));
+      // Stone corner seal buttress closing dead pocket east of South Tower Archway (x: 24.5..28.0, z = -8.8)
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(3.6, 16.0, 2.2), 26.2, 8.0, -9.8, 0, 0, 0, 1, 1, 1, UV_BR));
+      // Ground-floor red entry carpet & subtle right-side timber guide rail funneling cleanly onto ascending Turn 0!
+      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(2.1, 0.05, 4.4), TOWER_CX - 1.1, 0.03, -7.2));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.22, 1.1, 3.6), TOWER_CX + 1.05, 0.55, -10.7));
+      bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.18, 7, 6), TOWER_CX + 1.05, 1.2, -8.95));
 
-      // --- 4 CLOSED DOORS FOR FUTURE WINGS (Kitchen, Library, Guest Rooms, Cellar) ---
+      // --- MONUMENTAL ARCHED INTERIOR SOUTH EXIT DOUBLE DOOR (Inward-facing: 100% backface-culled from outside!) ---
+      const addSouthDoorPart = (mat: THREE.Material, geo: THREE.BufferGeometry) => {
+        bm.add(mat, keepOnlyInwardFaces(geo, 0, 0, -1));
+      };
+      addSouthDoorPart(stoneMat, transformGeo(new THREE.BoxGeometry(6.8, 6.0, 0.52), 0, 3.0, 19.72));
+      addSouthDoorPart(timberMat, transformGeo(new THREE.BoxGeometry(5.9, 5.55, 0.44), 0, 2.78, 19.62));
+      // Glowing upward-arching sunburst transom window crowning the exit double doors!
+      bm.add(timberMat, transformGeo(new THREE.RingGeometry(2.42, 3.05, 18, 1, 0, Math.PI), 0, 5.35, 19.44, 0, Math.PI));
+      bm.add(matWarmGlow, transformGeo(new THREE.CircleGeometry(2.45, 18, 0, Math.PI), 0, 5.35, 19.48, 0, Math.PI));
+      for (const ang of [-0.95, -0.45, 0, 0.45, 0.95]) {
+        addSouthDoorPart(matIron, transformGeo(new THREE.BoxGeometry(0.14, 2.42, 0.14), Math.sin(ang) * 1.2, 5.35 + Math.cos(ang) * 1.2, 19.38, 0, 0, -ang));
+      }
+      addSouthDoorPart(stoneMat, transformGeo(new THREE.BoxGeometry(0.85, 1.1, 0.52), 0, 8.2, 19.58));
+      // Left & Right paneled oak exit door leaves (UV_DOOR_WOOD) + iron center stile + diamond peep panes + gold rings!
+      addSouthDoorPart(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.46, 5.05, 0.28), -1.28, 2.55, 19.48, 0, Math.PI, 0, 1, 1, 1, UV_DOOR_WOOD));
+      addSouthDoorPart(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.46, 5.05, 0.28), 1.28, 2.55, 19.48, 0, Math.PI, 0, 1, 1, 1, UV_DOOR_WOOD));
+      addSouthDoorPart(matIron, transformGeo(new THREE.BoxGeometry(0.16, 5.1, 0.36), 0, 2.55, 19.44));
+      for (const side of [-1, 1]) {
+        addSouthDoorPart(matIron, transformGeo(new THREE.BoxGeometry(0.88, 0.88, 0.12), side * 1.28, 3.72, 19.32, 0, 0, Math.PI * 0.25));
+        addSouthDoorPart(matWarmGlow, transformGeo(new THREE.BoxGeometry(0.66, 0.66, 0.14), side * 1.28, 3.72, 19.3, 0, 0, Math.PI * 0.25));
+        addSouthDoorPart(matCarvedGold, transformGeo(new THREE.BoxGeometry(0.3, 0.9, 0.12), side * 0.46, 2.25, 19.32));
+        addSouthDoorPart(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.26, 0.07, 7, 14), side * 0.46, 2.12, 19.24));
+        // Flanking warm brass carriage lanterns inside the exit doorway!
+        addSouthDoorPart(matIron, transformGeo(new THREE.BoxGeometry(0.22, 0.22, 0.6), side * 3.55, 3.65, 19.45));
+        addSouthDoorPart(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.35, 0), side * 3.55, 3.28, 19.18));
+        addSouthDoorPart(matIron, transformGeo(new THREE.ConeGeometry(0.44, 0.32, 6), side * 3.55, 3.62, 19.18));
+      }
+      // Carved Wooden "EXIT TO PINECREST" Plaque crowning the door arch!
+      addSouthDoorPart(timberMat, transformGeo(new THREE.BoxGeometry(5.2, 1.18, 0.22), 0, 9.25, 19.65));
+      addSouthDoorPart(matDecorAtlas, transformGeo(new THREE.BoxGeometry(4.8, 0.96, 0.14), 0, 9.25, 19.5, 0, Math.PI, 0, 1, 1, 1, UV_PLAQUE_EXIT));
+      // Rich woven crimson-and-gold lodge welcome mat
+      bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(5.0, 0.05, 2.3), 0, 0.025, 18.2));
+      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(4.4, 0.06, 1.85), 0, 0.04, 18.2));
+
+      // --- 4 ARCHED CLOSED DOORS FOR FUTURE WINGS (Kitchen, Library, Guest Rooms, Cellar — backface-culled from outside!) ---
       const addWingDoor = (
         x: number,
         y: number,
@@ -1898,82 +2423,96 @@ export function createGrandHareLodge(
       ) => {
         const cos = Math.cos(rotY);
         const sin = Math.sin(rotY);
+        const addP = (mat: THREE.Material, geo: THREE.BufferGeometry) => {
+          bm.add(mat, keepOnlyInwardFaces(geo, sin, 0, cos));
+        };
         const push = (lx: number, ly: number, lz: number): [number, number, number] => [
           x + lx * cos + lz * sin,
           y + ly,
           z - lx * sin + lz * cos,
         ];
-        // Heavy timber casing + arched iron-strapped closed oak door + brass handles + carved plaque + sconce
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(3.4, 4.3, 0.55), ...push(0, 2.15, 0), 0, rotY));
-        bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.7, 3.85, 0.42), ...push(0, 1.95, 0.12), 0, rotY, 0, 1, 1, 1, UV_DOOR_WOOD));
-        bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.16, 7, 6), ...push(-0.26, 1.85, 0.38)));
-        bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.16, 7, 6), ...push(0.26, 1.85, 0.38)));
-        // Labeled wooden wing plaque right above lintel
-        bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.5, 0.78, 0.16), ...push(0, 4.65, 0.25), 0, rotY, 0, 1, 1, 1, plaqueUv));
-        // Warm lantern above plaque
-        bm.add(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.24, 7, 6), ...push(0, 5.28, 0.42)));
+        addP(timberMat, transformGeo(new THREE.BoxGeometry(3.6, 4.4, 0.42), ...push(0, 2.2, 0), 0, rotY));
+        bm.add(timberMat, transformGeo(new THREE.RingGeometry(1.36, 1.8, 14, 1, 0, Math.PI), ...push(0, 4.05, 0.26), 0, rotY));
+        bm.add(matWarmGlow, transformGeo(new THREE.CircleGeometry(1.38, 14, 0, Math.PI), ...push(0, 4.05, 0.22), 0, rotY));
+        addP(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.8, 3.95, 0.28), ...push(0, 1.98, 0.14), 0, rotY, 0, 1, 1, 1, UV_DOOR_WOOD));
+        addP(matIron, transformGeo(new THREE.BoxGeometry(0.12, 3.95, 0.32), ...push(0, 1.98, 0.16), 0, rotY));
+        for (const hy of [1.1, 2.95]) {
+          addP(matIron, transformGeo(new THREE.BoxGeometry(0.9, 0.16, 0.08), ...push(-0.92, hy, 0.29), 0, rotY));
+          addP(matIron, transformGeo(new THREE.BoxGeometry(0.9, 0.16, 0.08), ...push(0.92, hy, 0.29), 0, rotY));
+        }
+        addP(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.18, 0.055, 7, 12), ...push(-0.34, 1.85, 0.32), 0, rotY));
+        addP(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.18, 0.055, 7, 12), ...push(0.34, 1.85, 0.32), 0, rotY));
+        addP(timberMat, transformGeo(new THREE.BoxGeometry(2.85, 0.94, 0.18), ...push(0, 5.95, 0.18), 0, rotY));
+        addP(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.6, 0.78, 0.12), ...push(0, 5.95, 0.28), 0, rotY, 0, 1, 1, 1, plaqueUv));
+        addP(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.24, 7, 6), ...push(0, 6.62, 0.42)));
       };
 
       // 1. Kitchen (Ground Floor East Wall)
-      addWingDoor(27.4, 0, 5.0, -Math.PI * 0.5, UV_PLAQUE_KITCHEN);
+      addWingDoor(27.72, 0, 5.0, -Math.PI * 0.5, UV_PLAQUE_KITCHEN);
       // 2. Library (Ground Floor West Wall, north of bookshelf)
-      addWingDoor(-27.4, 0, -13.5, Math.PI * 0.5, UV_PLAQUE_LIBRARY);
+      addWingDoor(-27.72, 0, -13.5, Math.PI * 0.5, UV_PLAQUE_LIBRARY);
       // 3. Guest Rooms (Level 1 West Balcony)
-      addWingDoor(-27.4, LEVEL1_Y, 8.5, Math.PI * 0.5, UV_PLAQUE_GUESTS);
-      // 4. Cellar (Ground Floor North-East Wall beneath tower/gallery)
-      addWingDoor(15.2, 0, -19.4, 0, UV_PLAQUE_CELLAR);
+      addWingDoor(-27.72, LEVEL1_Y, 8.5, Math.PI * 0.5, UV_PLAQUE_GUESTS);
+      // 4. Cellar (Ground Floor North-East Wall)
+      addWingDoor(15.2, 0, -19.72, 0, UV_PLAQUE_CELLAR);
 
       bm.flush(interiorGroup, trackGeo);
     } else if (step === 2) {
-      // STEP 2: Giant Carrot-Shaped Lantern Chandelier, Tall Painted Mountain Windows & Two-Storey Bookshelves
+      // STEP 2: Giant Carrot-Shaped Lantern Chandelier, Flush Inward-Facing Mountain Windows & Spacious West Bookshelf
       const bm = new MaterialBucketMerger();
 
-      // --- Tall Cathedral Windows with Painted Mountain View (South, North Clerestory, West & East!) ---
+      // --- Tall Cathedral Windows with Painted Mountain View (Backface-culled from outside walls!) ---
       const addPaintedWindow = (x: number, y: number, z: number, w: number, h: number, rotY: number) => {
         const cos = Math.cos(rotY);
         const sin = Math.sin(rotY);
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w + 0.75, h + 0.75, 0.42), x, y, z, 0, rotY));
+        const addW = (mat: THREE.Material, geo: THREE.BufferGeometry) => {
+          bm.add(mat, keepOnlyInwardFaces(geo, sin, 0, cos));
+        };
+        const frameD = 0.22;
+        const barW = 0.34;
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(w + barW * 2, barW, frameD), x, y + h * 0.5 + barW * 0.4, z, 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(w + barW * 2, barW, frameD), x, y - h * 0.5 - barW * 0.4, z, 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(barW, h, frameD), x - cos * (w * 0.5 + barW * 0.4), y, z + sin * (w * 0.5 + barW * 0.4), 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(barW, h, frameD), x + cos * (w * 0.5 + barW * 0.4), y, z - sin * (w * 0.5 + barW * 0.4), 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(0.14, h, 0.14), x + sin * 0.08, y, z + cos * 0.08, 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(w, 0.14, 0.14), x + sin * 0.08, y, z + cos * 0.08, 0, rotY));
         bm.add(
           matWindowVista,
-          transformGeo(new THREE.PlaneGeometry(w, h), x + sin * 0.25, y, z + cos * 0.25, 0, rotY),
+          transformGeo(new THREE.PlaneGeometry(w, h), x + sin * 0.05, y, z + cos * 0.05, 0, rotY),
         );
       };
       // Towering South windows flanking the entrance (2 storeys tall!)
-      addPaintedWindow(-11.5, 9.8, 19.48, 8.2, 11.4, Math.PI);
-      addPaintedWindow(11.5, 9.8, 19.48, 8.2, 11.4, Math.PI);
-      addPaintedWindow(0, 14.5, 19.48, 8.8, 6.2, Math.PI);
+      addPaintedWindow(-11.5, 9.8, 19.84, 8.2, 11.4, Math.PI);
+      addPaintedWindow(11.5, 9.8, 19.84, 8.2, 11.4, Math.PI);
+      addPaintedWindow(0, 14.5, 19.84, 8.8, 6.2, Math.PI);
       // North Clerestory mountain windows flanking the giant chimney
-      addPaintedWindow(-16.5, 12.6, -19.48, 7.6, 8.4, 0);
-      addPaintedWindow(16.5, 12.6, -19.48, 7.6, 8.4, 0);
-      // West & East Balcony Alpine Vista Windows (especially framing the Upper Tea Nook!)
-      addPaintedWindow(-27.48, 9.2, -3.0, 5.4, 6.4, Math.PI * 0.5);
-      addPaintedWindow(27.48, 9.2, 4.5, 5.4, 6.4, -Math.PI * 0.5);
-      addPaintedWindow(27.48, 13.8, -3.0, 4.8, 4.6, -Math.PI * 0.5);
+      addPaintedWindow(-16.5, 12.6, -19.84, 7.6, 8.4, 0);
+      addPaintedWindow(16.5, 12.6, -19.84, 7.6, 8.4, 0);
+      // West & East Balcony Alpine Vista Windows
+      addPaintedWindow(-27.84, 9.2, -3.0, 5.4, 6.4, Math.PI * 0.5);
+      addPaintedWindow(27.84, 9.2, 4.5, 5.4, 6.4, -Math.PI * 0.5);
+      addPaintedWindow(27.84, 13.8, -3.0, 4.8, 4.6, -Math.PI * 0.5);
 
-      // --- Two-Storey Carved Oak Bookshelves (West Wall + Ajar Secret-Stair Case + SW Library Wall) ---
+      // --- Two-Storey Carved Oak Bookshelves (Moved to x = -21.6 for spacious 5.8m secret stair gallery!) ---
       const addTwoStoreyBookshelf = (x: number, z: number, lenZ: number, rotY: number) => {
         const cos = Math.cos(rotY);
         const sin = Math.sin(rotY);
         const px = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
-        // Heavy oak back & frame (10.2m tall — full two storeys!)
         bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.15, 10.3, lenZ), x, 5.15, z, 0, rotY));
-        // Painted colorful bookshelf spines panel facing into the Great Hall (Sheet 2 TL)
         const [fx, fz] = px(0.61, 0);
         bm.add(matDecorAtlas, transformGeo(new THREE.PlaneGeometry(lenZ - 0.5, 9.6), fx, 5.1, fz, 0, rotY + Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
-        // Decorative crown molding & brass library ladder rail
         bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.45, 0.45, lenZ + 0.35), x, 10.35, z, 0, rotY));
-        const [rx, rz] = px(0.88, 0);
-        bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, lenZ - 0.4, 6), rx, 8.4, rz, Math.PI * 0.5, rotY));
-        // Rolling wooden library ladder leaning against the two-storey shelves
-        const [lx1, lz1] = px(1.05, 1.6);
-        const [lx2, lz2] = px(1.05, 2.3);
-        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, 8.4, 6), lx1, 4.2, lz1, 0, rotY, -0.08));
-        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, 8.4, 6), lx2, 4.2, lz2, 0, rotY, -0.08));
+        const [rx, rz] = px(0.76, 0);
+        bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, lenZ - 0.4, 6), rx, 4.75, rz, Math.PI * 0.5, rotY));
+        const [lx1, lz1] = px(0.82, 1.6);
+        const [lx2, lz2] = px(0.82, 2.25);
+        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, 4.85, 6), lx1, 2.42, lz1, 0, rotY, -0.05));
+        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, 4.85, 6), lx2, 2.42, lz2, 0, rotY, -0.05));
       };
-      // Main two-storey bookshelf concealing the Secret Stairway (open walk-behind passage at z > +4.5!)
-      addTwoStoreyBookshelf(-23.4, -1.1, 10.8, 0);
-      // Companion SW two-storey bookshelf
-      addTwoStoreyBookshelf(-26.5, 12.0, 8.8, 0);
+      // Main two-storey bookshelf concealing the wide Secret Stairway (x = -21.6!)
+      addTwoStoreyBookshelf(-21.6, -1.1, 10.8, 0);
+      // Companion SW two-storey bookshelf flush along west wall
+      addTwoStoreyBookshelf(-26.8, 12.0, 8.8, 0);
 
       bm.flush(interiorGroup, trackGeo);
 
@@ -2131,37 +2670,33 @@ export function createGrandHareLodge(
       bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.08, 0.14, 0.45, 8), -16.4, 1.05, 1.2));
 
       // --- VIGNETTE 5: Lodge Reception & Trail-Map Counter (SW Entry) ---
-      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(6.8, 1.35, 1.6), -12.0, 0.68, 12.4, 0, 0, 0, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(6.8, 1.35, 1.6), -12.0, 0.68, 12.4, 0, 0, 0, 1, 1, 1, UV_TL));
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(7.2, 0.18, 1.95), -12.0, 1.42, 12.4));
       bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.22, 8, 6), -10.2, 1.62, 12.7)); // brass bell
-      bm.add(wallMat, transformGeo(new THREE.BoxGeometry(1.8, 0.06, 1.15), -13.0, 1.54, 12.3, 0, 0.12)); // guest trail map
+      bm.add(matWarmPlaster, transformGeo(new THREE.BoxGeometry(1.8, 0.06, 1.15), -13.0, 1.54, 12.3, 0, 0.12)); // guest trail map
       bm.add(matWarmGlow, transformGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.48, 8), -9.2, 1.74, 12.2));
       bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(8.0, 3.0), -12.0, 0.06, 12.4, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
 
-      // --- VIGNETTE 6: Royal Bunny Portrait Gallery (Level 1 South Mezzanine!) ---
-      // 4 Ornate Framed Hand-Painted Bunny Portraits hanging along the South Wall & Bridge!
+      // --- VIGNETTE 6: Royal Bunny Portrait Gallery (Level 1 South Mezzanine — backface-culled from outside!) ---
       const portraitXs = [-6.6, -2.2, 2.2, 6.6];
       portraitXs.forEach((px, idx) => {
-        // Hanging on upper south wall facing north into the gallery
-        bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(3.2, 3.4, 0.24), px, LEVEL1_Y + 2.65, 19.35));
+        bm.add(matCarvedGold, keepOnlyInwardFaces(transformGeo(new THREE.BoxGeometry(3.2, 3.4, 0.2), px, LEVEL1_Y + 2.65, 19.72), 0, 0, -1));
         bm.add(
           matDecorAtlas,
-          transformGeo(new THREE.PlaneGeometry(2.65, 2.85), px, LEVEL1_Y + 2.65, 19.2, 0, Math.PI, 0, 1, 1, 1, UV_PORTRAITS[idx]),
+          transformGeo(new THREE.PlaneGeometry(2.65, 2.85), px, LEVEL1_Y + 2.65, 19.58, 0, Math.PI, 0, 1, 1, 1, UV_PORTRAITS[idx]),
         );
-        // Brass picture sconce glow above each portrait
-        bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(1.1, 0.18, 0.25), px, LEVEL1_Y + 4.5, 19.15));
+        bm.add(matWarmGlow, keepOnlyInwardFaces(transformGeo(new THREE.BoxGeometry(1.1, 0.18, 0.22), px, LEVEL1_Y + 4.5, 19.55), 0, 0, -1));
       });
       // Velvet gallery bench overlooking the Great Hall
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(5.2, 0.35, 1.3), 0, LEVEL1_Y + 0.24, 15.9));
       bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(4.9, 0.32, 1.15), 0, LEVEL1_Y + 0.55, 15.9));
 
-      // --- VIGNETTE 7: Upper Tea & Blanket Mezzanine Alcove (Level 1 West Balcony!) ---
-      addDeepSofa(-25.8, LEVEL1_Y, -3.0, 4.2, Math.PI * 0.5, matAccentRed);
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.3, 0.72, 2.0), -23.4, LEVEL1_Y + 0.36, -3.0));
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(1.1, 0.45, 1.1), -25.8, LEVEL1_Y + 0.24, 0.4, 0, 0.3, 0, 1, 1, 1, UV_TR)); // stacked quilts
+      // --- VIGNETTE 7: Upper Tea & Blanket Mezzanine Alcove (Level 1 SW Balcony, clear of Hidden Stair A!) ---
+      addDeepSofa(-25.4, LEVEL1_Y, 12.2, 4.2, Math.PI * 0.5, matAccentRed);
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.3, 0.72, 2.0), -23.1, LEVEL1_Y + 0.36, 12.2));
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(1.1, 0.45, 1.1), -25.4, LEVEL1_Y + 0.24, 15.2, 0, 0.3, 0, 1, 1, 1, UV_TR)); // stacked quilts
 
       // --- VIGNETTE 8: Sky-Balcony Stargazer & Trophy Overlook (Level 2 South Top Balcony!) ---
-      // Stacked vintage adventure trunks + folded wool blankets + brass spyglass on tripod!
       bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(2.1, 0.95, 1.35), -6.2, LEVEL2_Y + 0.48, 16.4, 0, 0.2));
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.6, 0.72, 1.05), -6.1, LEVEL2_Y + 1.3, 16.3, 0, -0.15));
       bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(1.2, 0.35, 0.9), 6.2, LEVEL2_Y + 0.95, 16.2, 0, -0.25, 0, 1, 1, 1, UV_TR));
@@ -2171,16 +2706,16 @@ export function createGrandHareLodge(
       bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), 3.4, LEVEL2_Y + 0.7, 14.3, 0.2, 0, -0.15));
       bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.14, 0.22, 1.85, 10), 3.1, LEVEL2_Y + 1.48, 14.1, 1.38, -0.22));
 
-      // --- Painted Warm Golden Light Pools (No dark corners anywhere! Zero extra PointLights!) ---
-      // Hearth floor glow, central chandelier pool, balcony glow pools & dining hall glow
+      // --- Subtle Painted Warm Golden Light Pools (No dark corners, no whiteout!) ---
       const lightPools: Array<[number, number, number, number]> = [
         [0, 0.07, -11.5, 14.5], // Warm hearth glow spilling out of walk-in fireplace
         [0, 0.07, -1.2, 18.0], // Giant chandelier warm downward pool
         [11.0, 0.07, 5.0, 12.0], // Banquet hall candlelight pool
         [-16.5, 0.07, 2.5, 10.5], // Library nook warm pool
         [-12.0, 0.07, 12.5, 10.5], // Reception counter pool
+        [TOWER_CX, 0.07, -7.8, 9.5], // East Tower Ramp archway welcome glow
         [0, LEVEL1_Y + 0.07, 15.8, 13.0], // Level 1 portrait gallery pool
-        [-22.5, LEVEL1_Y + 0.07, -3.0, 10.0], // Level 1 tea nook pool
+        [-24.2, LEVEL1_Y + 0.07, 12.2, 10.0], // Level 1 tea nook pool
         [0, LEVEL2_Y + 0.07, 16.2, 13.5], // Level 2 sky overlook pool
       ];
       for (const [lx, ly, lz, ls] of lightPools) {
@@ -2206,12 +2741,22 @@ export function createGrandHareLodge(
           balusterPositions.push([x0 + (x1 - x0) * t, y + 0.58, z0 + (z1 - z0) * t]);
         }
       };
-      pushSpan(-19.1, -12.2, -19.1, 12.4, LEVEL1_Y, 2.2);
-      pushSpan(-18.5, 12.6, 15.2, 12.6, LEVEL1_Y, 2.4);
-      pushSpan(19.1, 2.0, 19.1, 12.4, LEVEL1_Y, 2.2);
-      pushSpan(-20.1, -13.0, -20.1, 13.0, LEVEL2_Y, 2.4);
-      pushSpan(-19.5, 13.4, 15.0, 13.4, LEVEL2_Y, 2.4);
-      pushSpan(20.1, -9.2, 20.1, 13.0, LEVEL2_Y, 2.4);
+      pushSpan(-18.48, -11.8, -18.48, 11.7, LEVEL1_Y, 2.1);
+      pushSpan(-22.6, -5.8, -22.6, 4.4, LEVEL1_Y, 2.0);
+      pushSpan(-27.4, 4.6, -22.8, 4.6, LEVEL1_Y, 1.8);
+      pushSpan(-18.2, 11.88, 18.2, 11.88, LEVEL1_Y, 2.2);
+      pushSpan(18.48, 0.6, 18.48, 11.7, LEVEL1_Y, 2.1);
+      pushSpan(14.05, -2.2, 14.05, 0.4, LEVEL1_Y, 1.4);
+      pushSpan(14.2, -2.35, 18.3, -2.35, LEVEL1_Y, 1.6);
+      pushSpan(14.6, -11.8, 14.6, -6.4, LEVEL1_Y, 1.8);
+      pushSpan(14.8, -6.2, 18.3, -6.2, LEVEL1_Y, 1.6);
+      pushSpan(-19.08, -12.8, -19.08, 12.5, LEVEL2_Y, 2.2);
+      pushSpan(-22.6, -17.2, -22.6, -8.0, LEVEL2_Y, 2.0);
+      pushSpan(-27.4, -7.8, -22.8, -7.8, LEVEL2_Y, 1.8);
+      pushSpan(-18.8, 12.68, 14.0, 12.68, LEVEL2_Y, 2.2);
+      pushSpan(19.08, -6.0, 19.08, 12.5, LEVEL2_Y, 2.2);
+      pushSpan(14.6, -12.8, 14.6, -6.4, LEVEL2_Y, 1.8);
+      pushSpan(14.8, -6.2, 18.8, -6.2, LEVEL2_Y, 1.6);
 
       const balusterGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.05, 6));
       const balusterInst = new THREE.InstancedMesh(balusterGeo, timberMat, balusterPositions.length);
@@ -2280,13 +2825,13 @@ export function createGrandHareLodge(
         [-16.1, 0.98, 1.3],
         // Reception desk
         [-11.2, 1.64, 12.6],
-        // Level 1 Upper Tea Nook
-        [-23.2, LEVEL1_Y + 0.84, -3.4], [-23.5, LEVEL1_Y + 0.84, -2.5],
+        // Level 1 Upper Tea Nook (SW balcony)
+        [-22.9, LEVEL1_Y + 0.84, 11.8], [-23.2, LEVEL1_Y + 0.84, 12.6],
         // Level 2 Sky Overlook trunk
         [-6.3, LEVEL2_Y + 1.8, 16.4],
       ];
       const mugGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.12, 0.26, 8));
-      const mugInst = new THREE.InstancedMesh(mugGeo, wallMat, mugCoords.length);
+      const mugInst = new THREE.InstancedMesh(mugGeo, matWarmPlaster, mugCoords.length);
       mugCoords.forEach(([mx, my, mz], idx) => {
         dummy.position.set(mx, my, mz);
         dummy.rotation.set(0, idx * 0.7, 0);
@@ -2385,27 +2930,117 @@ export function createGrandHareLodge(
         if (box.cameraOnly) continue;
         resolveCircleVsBox3D(pos, radius, box);
       }
+
+      // East Hare-Ear Tower Circular Radial Containment (inner mast + outer curved parapet + South archway + guide rail!)
+      const lx = pos.x - GRAND_LODGE_INTERIOR_CENTER.x;
+      const lz = pos.z - GRAND_LODGE_INTERIOR_CENTER.z;
+      const dx = lx - TOWER_CX;
+      const dz = lz - TOWER_CZ;
+      const rad = Math.hypot(dx, dz);
+
+      // 1. Central carved oak tower mast push-out (always solid!)
+      const minRad = TOWER_INNER_R + radius + 0.08;
+      if (rad < minRad) {
+        if (rad > 1e-5) {
+          const s = minRad / rad;
+          pos.x = GRAND_LODGE_INTERIOR_CENTER.x + TOWER_CX + dx * s;
+          pos.z = GRAND_LODGE_INTERIOR_CENTER.z + TOWER_CZ + dz * s;
+        } else {
+          pos.z = GRAND_LODGE_INTERIOR_CENTER.z + TOWER_CZ + minRad;
+        }
+      } else {
+        // Check if player is aligned with the wide South Archway opening at Ground, Level 1, or Level 2
+        const atLandingHeight =
+          pos.y < 1.35 ||
+          Math.abs(pos.y - LEVEL1_Y) < 1.25 ||
+          Math.abs(pos.y - LEVEL2_Y) < 1.25;
+        const inSouthArchway = atLandingHeight && dz > 2.2 && Math.abs(dx) < 2.1;
+
+        const maxInnerRad = TOWER_OUTER_R - radius - 0.14;
+        const outerWallRad = TOWER_OUTER_R + radius + 0.18;
+
+        // 2. Inside tower: keep player safely inside curved outer timber parapet (cannot fall off spiral ramp!)
+        if (!inSouthArchway && rad <= TOWER_OUTER_R + 0.25 && rad > maxInnerRad) {
+          const s = maxInnerRad / rad;
+          pos.x = GRAND_LODGE_INTERIOR_CENTER.x + TOWER_CX + dx * s;
+          pos.z = GRAND_LODGE_INTERIOR_CENTER.z + TOWER_CZ + dz * s;
+        } else if (!inSouthArchway && rad > TOWER_OUTER_R + 0.25 && rad < outerWallRad) {
+          // 3. Outside tower: push away from curved outer tower shell so nobody clips in sideways!
+          const s = outerWallRad / rad;
+          pos.x = GRAND_LODGE_INTERIOR_CENTER.x + TOWER_CX + dx * s;
+          pos.z = GRAND_LODGE_INTERIOR_CENTER.z + TOWER_CZ + dz * s;
+        }
+      }
+
+      // 4. Ground-floor right-side guide rail inside South Archway (funnels player smoothly onto ascending left/clockwise Turn 0!)
+      resolveCircleVsBox3D(pos, radius, {
+        minX: GRAND_LODGE_INTERIOR_CENTER.x + TOWER_CX + 0.88,
+        maxX: GRAND_LODGE_INTERIOR_CENTER.x + TOWER_CX + 1.24,
+        minY: 0,
+        maxY: 1.4,
+        minZ: GRAND_LODGE_INTERIOR_CENTER.z - 12.6,
+        maxZ: GRAND_LODGE_INTERIOR_CENTER.z - 8.7,
+        blocksCamera: false,
+      });
+
+      // 5. South Tower Archway flanking stone jamb pillars
+      for (const side of [-1, 1]) {
+        resolveCircleVsBox3D(pos, radius, {
+          minX: GRAND_LODGE_INTERIOR_CENTER.x + TOWER_CX + side * 2.45 - 0.48,
+          maxX: GRAND_LODGE_INTERIOR_CENTER.x + TOWER_CX + side * 2.45 + 0.48,
+          minY: 0,
+          maxY: 16.5,
+          minZ: GRAND_LODGE_INTERIOR_CENTER.z - 9.15,
+          maxZ: GRAND_LODGE_INTERIOR_CENTER.z - 8.15,
+          blocksCamera: false,
+        });
+      }
     },
 
     clampInteriorCamera: (target, desiredPos) => {
-      // 1. Keep camera strictly inside the 56x40x22 Great Hall walls
+      // 1. Perimeter walls & cathedral roof are single-sided inward-facing (backface-culled from outside!),
+      //    so allow the camera to glide cleanly outside them for an open, airy, non-claustrophobic view!
       desiredPos.x = THREE.MathUtils.clamp(
         desiredPos.x,
-        GRAND_LODGE_INTERIOR_CENTER.x - (GRAND_LODGE_INTERIOR_HALF_W - 0.85),
-        GRAND_LODGE_INTERIOR_CENTER.x + (GRAND_LODGE_INTERIOR_HALF_W - 0.85),
+        GRAND_LODGE_INTERIOR_CENTER.x - (GRAND_LODGE_INTERIOR_HALF_W + 4.8),
+        GRAND_LODGE_INTERIOR_CENTER.x + (GRAND_LODGE_INTERIOR_HALF_W + 4.8),
       );
       desiredPos.z = THREE.MathUtils.clamp(
         desiredPos.z,
-        GRAND_LODGE_INTERIOR_CENTER.z - (GRAND_LODGE_INTERIOR_HALF_D - 0.85),
-        GRAND_LODGE_INTERIOR_CENTER.z + (GRAND_LODGE_INTERIOR_HALF_D - 0.85),
+        GRAND_LODGE_INTERIOR_CENTER.z - (GRAND_LODGE_INTERIOR_HALF_D + 4.8),
+        GRAND_LODGE_INTERIOR_CENTER.z + (GRAND_LODGE_INTERIOR_HALF_D + 4.8),
       );
-      desiredPos.y = THREE.MathUtils.clamp(desiredPos.y, 1.15, GRAND_LODGE_INTERIOR_HEIGHT - 1.4);
+      desiredPos.y = THREE.MathUtils.clamp(desiredPos.y, 1.15, GRAND_LODGE_INTERIOR_HEIGHT + 2.0);
 
-      // 2. Pull camera forward if its sightline passes through any solid chimney, bookshelf, pillar, or balcony slab
+      // 2. For horizontal balcony slabs (cameraOnly), gently lift/dip camera Y instead of slamming zoom distance!
+      for (let i = 0; i < interiorBoxes.length; i++) {
+        const box = interiorBoxes[i];
+        if (!box.blocksCamera || !box.cameraOnly) continue;
+        const hitT = intersectSegmentAABB(
+          target.x,
+          target.y,
+          target.z,
+          desiredPos.x,
+          desiredPos.y,
+          desiredPos.z,
+          box,
+        );
+        if (hitT !== null) {
+          if (target.y < box.minY) {
+            // Player is underneath the balcony: keep camera smoothly beneath slab so balcony doesn't slice screen
+            desiredPos.y = Math.min(desiredPos.y, Math.max(1.25, box.minY - 0.35));
+          } else {
+            // Player is on or above the balcony: gently raise camera over the deck
+            desiredPos.y = Math.max(desiredPos.y, box.maxY + 0.9);
+          }
+        }
+      }
+
+      // 3. Only pull forward for solid chimney piers, keeping a generous >= 4.2m distance (never face-zoomed!)
       let closestT = 1.0;
       for (let i = 0; i < interiorBoxes.length; i++) {
         const box = interiorBoxes[i];
-        if (!box.blocksCamera) continue;
+        if (!box.blocksCamera || box.cameraOnly) continue;
         const hitT = intersectSegmentAABB(
           target.x,
           target.y,
@@ -2420,7 +3055,9 @@ export function createGrandHareLodge(
         }
       }
       if (closestT < 1.0) {
-        const pullT = Math.max(0.24, closestT - 0.08);
+        const fullDist = Math.max(0.01, target.distanceTo(desiredPos));
+        const minPullT = Math.min(1.0, Math.max(0.52, 4.2 / fullDist));
+        const pullT = Math.max(minPullT, closestT - 0.08);
         desiredPos.x = THREE.MathUtils.lerp(target.x, desiredPos.x, pullT);
         desiredPos.y = THREE.MathUtils.lerp(target.y, desiredPos.y, pullT);
         desiredPos.z = THREE.MathUtils.lerp(target.z, desiredPos.z, pullT);

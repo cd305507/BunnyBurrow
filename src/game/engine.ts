@@ -448,7 +448,8 @@ export function mountBunnyburrowEngine(
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.14;
+  // LOCKED: do not change unless Carolyn asks for this by name.
+  renderer.toneMappingExposure = 0.96;
   renderer.setPixelRatio(
     isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchPlayer ? 1.35 : 1.5),
   );
@@ -476,17 +477,20 @@ export function mountBunnyburrowEngine(
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.62;
+  // LOCKED: do not change unless Carolyn asks for this by name.
+  scene.environmentIntensity = 0.42;
   pmremGenerator.dispose();
 
   // ---------------------------------------------------------------------------
   // 2. Crisp Three-Point Countryside Daylight Rig
   // ---------------------------------------------------------------------------
-  const hemiLight = new THREE.HemisphereLight(0xeef8ff, 0x7cb063, 1.15);
+  // LOCKED: do not change unless Carolyn asks for this by name.
+  const hemiLight = new THREE.HemisphereLight(0xdff3ff, 0x5c7d48, 0.72);
   hemiLight.position.set(0, 60, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff7e4, 1.85);
+  // LOCKED: do not change unless Carolyn asks for this by name.
+  const sunLight = new THREE.DirectionalLight(0xfff0d4, 1.38);
   sunLight.position.set(35, 52, 28);
   sunLight.castShadow = !isSoftwareGl;
   const shadowRes = isTouchPlayer ? 1024 : 1536;
@@ -505,7 +509,8 @@ export function mountBunnyburrowEngine(
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const rimLight = new THREE.DirectionalLight(0xd4efff, 0.52);
+  // LOCKED: do not change unless Carolyn asks for this by name.
+  const rimLight = new THREE.DirectionalLight(0xbbe3ff, 0.34);
   rimLight.position.set(-40, 24, -36);
   scene.add(rimLight);
 
@@ -863,9 +868,15 @@ export function mountBunnyburrowEngine(
     });
   };
 
+  let preFishingCameraPitch: number | null = null;
+
   const exitFishingMode = () => {
     if (!fishingRuntime.active) return;
     fishingRuntime.active = false;
+    if (preFishingCameraPitch !== null) {
+      cameraPitch = preFishingCameraPitch;
+      preFishingCameraPitch = null;
+    }
     resetFishingToReady();
     fishingVisuals.clearCaughtShowcase();
     fishingVisuals.setRodVisible(false);
@@ -945,6 +956,7 @@ export function mountBunnyburrowEngine(
     // leaves the line, bobber, ripples, and splashes completely unobstructed on every screen!
     const shoulderOffset = getFishingShoulderOffset();
     targetCameraYaw = normalizeAngle(shore.aimYaw + Math.PI + shoulderOffset);
+    preFishingCameraPitch = cameraPitch;
     cameraPitch = Math.max(cameraPitch, camera.aspect < 0.85 ? 0.50 : 0.44);
     manualLookCooldown = 0.25;
     fishingVisuals.setRodStyle(saveState.fishing.equippedRod);
@@ -1488,7 +1500,8 @@ export function mountBunnyburrowEngine(
   let chaseStrength = 0;
   let autoCamVel = 0;
   let backWalkTimer = 0;
-  let cameraPitch = currentInterior ? 0.32 : 0.33;
+  // LOCKED: do not change unless Carolyn asks for this by name.
+  let cameraPitch = currentInterior ? 0.32 : 0.12;
   let cameraDistance = 7.4;
   let currentSpringDist = 7.4;
   let bridgeCamBlend = 0;
@@ -3010,7 +3023,8 @@ export function mountBunnyburrowEngine(
     chaseStrength = 0;
     autoCamVel = 0;
     backWalkTimer = 0;
-    cameraPitch = 0.33;
+    // LOCKED: do not change unless Carolyn asks for this by name.
+    cameraPitch = 0.12;
     verticalVel = 0;
     isGrounded = true;
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
@@ -7833,6 +7847,7 @@ export function mountBunnyburrowEngine(
             saveState.builtProjects.includes('lantern_promenade') &&
             getRegionAt(playerPos.x, playerPos.z).id === 'village';
           const buffMult = (speedBuffTimer > 0 ? 1.24 : 1.0) * (inVillagePromenade ? 1.12 : 1.0);
+          // LOCKED: do not change unless Carolyn asks for this by name.
           const baseMaxSpeed = isSwimming
             ? isSprinting
               ? 13.6
@@ -7842,12 +7857,13 @@ export function mountBunnyburrowEngine(
               : isSprinting
                 ? 16.0
                 : isTouchPlayer
-                  ? 9.6
-                  : 10.2;
+                  ? 10.5
+                  : 10.5;
           const maxSpeed = baseMaxSpeed * buffMult;
+          // LOCKED: do not change unless Carolyn asks for this by name.
           const speedScale =
             Math.abs(virtualMoveX) > 0.05 || Math.abs(virtualMoveY) > 0.05
-              ? Math.min(1, Math.max(0.38, analogMag * 1.05))
+              ? Math.min(1, Math.max(0.46, analogMag * 1.12))
               : 1;
           const targetSpeed = maxSpeed * speedScale;
           horizSpeed = targetSpeed;
