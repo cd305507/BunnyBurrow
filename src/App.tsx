@@ -78,8 +78,8 @@ import {
 import { WORLD_LAYOUT, getRegionAt } from './game/worldData';
 import { MerchantTradeOffer } from './game/worldEvents';
 
-const BunnyBrigadeModal = lazy(() =>
-  import('./components/BunnyBrigadeModal').then((m) => ({ default: m.BunnyBrigadeModal })),
+const BunnyBrigadeOverlay = lazy(() =>
+  import('./components/BunnyBrigadeOverlay').then((m) => ({ default: m.BunnyBrigadeOverlay })),
 );
 const FishingOverlay = lazy(() =>
   import('./components/FishingOverlay').then((m) => ({ default: m.FishingOverlay })),
@@ -102,7 +102,6 @@ type ActiveModal =
   | 'backpack'
   | 'board'
   | 'journal'
-  | 'brigade'
   | 'orders'
   | 'projects'
   | 'merchant'
@@ -137,6 +136,7 @@ export default function App() {
   const [activeCostumeUnlock, setActiveCostumeUnlock] = useState<CostumeUnlockEvent | null>(null);
   const [activeNpcChat, setActiveNpcChat] = useState<ActiveNpcChat | null>(null);
   const [horseScorecard, setHorseScorecard] = useState<HorseScorecardResult | null>(null);
+  const [brigadeActive, setBrigadeActive] = useState(false);
   const [hopRunActive, setHopRunActive] = useState(false);
   const [hareVesterActive, setHareVesterActive] = useState(false);
   const [rootLootActive, setRootLootActive] = useState(false);
@@ -474,6 +474,13 @@ export default function App() {
         }
         if (action === 'seed_shop') {
           setSelectedGardenPatchId(null);
+        }
+        if (action === 'brigade') {
+          setActiveNpcChat(null);
+          setActiveModal('none');
+          engineRef.current?.setSuspended(true);
+          setBrigadeActive(true);
+          return;
         }
         if (action === 'hop_run') {
           setActiveNpcChat(null);
@@ -844,14 +851,15 @@ export default function App() {
     await handleLoadLeaderboard(true);
   }, [handleLoadLeaderboard, pullAndReconcileFromCloud, resetAutosaveTimer]);
 
-  // Pause movement physics when a modal is open (never re-fetch user doc on menu switches!)
+  // Pause movement physics & 3D rendering when any modal or full-screen mini-game is open
   useEffect(() => {
-    const anyFullScreen = hopRunActive || hareVesterActive || rootLootActive;
-    engineRef.current?.setPaused(activeModal !== 'none' || anyFullScreen);
-    if (activeModal !== 'none' || anyFullScreen) {
+    const anyFullScreen = brigadeActive || hopRunActive || hareVesterActive || rootLootActive;
+    const anyMenuOpen = activeModal !== 'none' || Boolean(horseScorecard);
+    engineRef.current?.setPaused(anyMenuOpen || anyFullScreen);
+    if (anyMenuOpen || anyFullScreen) {
       setActiveNpcChat(null);
     }
-  }, [activeModal, hopRunActive, hareVesterActive, rootLootActive]);
+  }, [activeModal, horseScorecard, brigadeActive, hopRunActive, hareVesterActive, rootLootActive]);
 
   // Auto-expire single HUD toast cleanly
   useEffect(() => {
@@ -1253,9 +1261,21 @@ export default function App() {
     return engineRef.current?.unlockGardenPatches() ?? false;
   }, []);
 
+  const handleOpenBrigade = useCallback(() => {
+    setActiveNpcChat(null);
+    setActiveModal('none');
+    engineRef.current?.setSuspended(true);
+    setBrigadeActive(true);
+  }, []);
+
+  const handleExitBrigade = useCallback(() => {
+    setBrigadeActive(false);
+    engineRef.current?.setSuspended(false);
+  }, []);
+
   const handleLaunchMiniGame = useCallback((gameId: LaunchableMiniGameId) => {
     if (gameId === 'brigade') {
-      setActiveModal('brigade');
+      handleOpenBrigade();
       return;
     }
     if (gameId === 'hop_run') {
@@ -1281,7 +1301,7 @@ export default function App() {
     }
     setActiveModal('none');
     engineRef.current?.launchMiniGame(gameId);
-  }, []);
+  }, [handleOpenBrigade]);
 
   const handleHopRunReward = useCallback((reward: HopRunRewardPayload) => {
     engineRef.current?.recordHopRunResult(reward);
@@ -1318,7 +1338,7 @@ export default function App() {
     });
   }, []);
 
-  const fullScreenMiniGame = hopRunActive || hareVesterActive || rootLootActive;
+  const fullScreenMiniGame = brigadeActive || hopRunActive || hareVesterActive || rootLootActive;
 
   return (
     <main
@@ -1533,7 +1553,7 @@ export default function App() {
           fishing={hud.fishing}
           sunflowerBrigadeBonus={hud.sunflowerBrigadeBonus}
           initialPage={journalInitialPage}
-          onOpenBrigade={() => setActiveModal('brigade')}
+          onOpenBrigade={handleOpenBrigade}
           onOpenSeedShop={() => {
             setSelectedGardenPatchId(null);
             setActiveModal('seed_shop');
@@ -1553,31 +1573,6 @@ export default function App() {
           onUnlockPatches={handleUnlockGardenPatches}
           onClose={() => setActiveModal('none')}
         />
-      )}
-
-      {activeModal === 'brigade' && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18291d]/65 backdrop-blur-sm">
-              <div className="rounded-2xl bg-[#fdfaf2] px-5 py-3 font-display text-sm font-extrabold text-[#1d3526] shadow-xl">
-                Loading Bunny Brigade...
-              </div>
-            </div>
-          }
-        >
-          <BunnyBrigadeModal
-            rescuedBabies={hud.rescuedBabies}
-            playerAppearance={appearance}
-            bestScore={hud.brigadeBestScore}
-            bagCarrots={hud.carrots}
-            bagGoldenCarrots={hud.goldenCarrots}
-            upgrades={hud.brigadeUpgrades}
-            sunflowerBonus={hud.sunflowerBrigadeBonus}
-            onBuyUpgrade={handleBuyBrigadeUpgrade}
-            onFinishRun={handleFinishBrigadeRun}
-            onClose={() => setActiveModal('none')}
-          />
-        </Suspense>
       )}
 
       {activeModal === 'orders' && (
@@ -1693,13 +1688,40 @@ export default function App() {
             setJournalInitialPage('bunnies');
             setActiveModal('journal');
           }}
-          onOpenBrigade={() => setActiveModal('brigade')}
+          onOpenBrigade={handleOpenBrigade}
           onOpenBoard={() => setActiveModal('board')}
           onRegrowHarvest={handleRegrowHarvest}
           onSaveNow={handleSaveNow}
           onResetProgress={handleResetProgress}
           onClose={() => setActiveModal('none')}
         />
+      )}
+
+      {brigadeActive && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#6ec4f2]">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+                Marching to Bunny Brigade...
+              </div>
+            </div>
+          }
+        >
+          <BunnyBrigadeOverlay
+            rescuedBabies={hud.rescuedBabies}
+            playerAppearance={appearance}
+            bestScore={hud.brigadeBestScore}
+            bagCarrots={hud.carrots}
+            bagGoldenCarrots={hud.goldenCarrots}
+            upgrades={hud.brigadeUpgrades}
+            sunflowerBonus={hud.sunflowerBrigadeBonus}
+            settings={settings}
+            onBuyUpgrade={handleBuyBrigadeUpgrade}
+            onFinishRun={handleFinishBrigadeRun}
+            onExit={handleExitBrigade}
+            onToggleMute={handleToggleHopRunMute}
+          />
+        </Suspense>
       )}
 
       {hopRunActive && (

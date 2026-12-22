@@ -1731,6 +1731,30 @@ export function createBunnyRig(
 
   let currentAppearance = { ...initialAppearance };
 
+  const applyEarPose = (earBounce: number, idleEarWiggle: number) => {
+    if (currentAppearance.earStyle === 'upright') {
+      leftEarPivot.position.set(-0.135, 0.225, -0.02);
+      rightEarPivot.position.set(0.135, 0.225, -0.02);
+      leftEarPivot.rotation.set(-0.05 + earBounce + idleEarWiggle, 0.04, 0.13);
+      rightEarPivot.rotation.set(-0.05 + earBounce - idleEarWiggle, -0.04, -0.13);
+    } else if (currentAppearance.earStyle === 'perky') {
+      leftEarPivot.position.set(-0.135, 0.225, -0.02);
+      rightEarPivot.position.set(0.135, 0.225, -0.02);
+      leftEarPivot.rotation.set(-0.14 + earBounce * 1.15 + idleEarWiggle, 0.06, 0.32);
+      rightEarPivot.rotation.set(-0.14 + earBounce * 1.15 - idleEarWiggle, -0.06, -0.32);
+    } else if (currentAppearance.earStyle === 'relaxed') {
+      leftEarPivot.position.set(-0.135, 0.225, -0.02);
+      rightEarPivot.position.set(0.185, 0.19, -0.015);
+      leftEarPivot.rotation.set(-0.06 + earBounce + idleEarWiggle, 0.04, 0.14);
+      rightEarPivot.rotation.set(0.1 + earBounce * 0.85, -0.06, -2.42 - idleEarWiggle);
+    } else {
+      leftEarPivot.position.set(-0.185, 0.19, -0.015);
+      rightEarPivot.position.set(0.185, 0.19, -0.015);
+      leftEarPivot.rotation.set(0.08 + earBounce * 0.78, 0.06, 2.58 + idleEarWiggle);
+      rightEarPivot.rotation.set(0.08 + earBounce * 0.78, -0.06, -2.58 - idleEarWiggle);
+    }
+  };
+
   const applyAppearance = (appearance: BunnyAppearance) => {
     currentAppearance = { ...appearance };
     const fur = FUR_PALETTES[appearance.furColor] ?? FUR_PALETTES.cream;
@@ -1858,6 +1882,7 @@ export function createBunnyRig(
         packSpotsGroup.visible = false;
       }
     }
+    applyEarPose(0, 0);
   };
 
   applyAppearance(initialAppearance);
@@ -1997,27 +2022,7 @@ export function createBunnyRig(
 
     const earBounce = Math.sin(hopPhase - 0.6) * 0.18 * moveFactor + actionEarWiggle;
     const idleEarWiggle = Math.sin(time * 2.2) * 0.04;
-    if (currentAppearance.earStyle === 'upright') {
-      leftEarPivot.position.set(-0.135, 0.225, -0.02);
-      rightEarPivot.position.set(0.135, 0.225, -0.02);
-      leftEarPivot.rotation.set(-0.05 + earBounce + idleEarWiggle, 0.04, 0.13);
-      rightEarPivot.rotation.set(-0.05 + earBounce - idleEarWiggle, -0.04, -0.13);
-    } else if (currentAppearance.earStyle === 'perky') {
-      leftEarPivot.position.set(-0.135, 0.225, -0.02);
-      rightEarPivot.position.set(0.135, 0.225, -0.02);
-      leftEarPivot.rotation.set(-0.14 + earBounce * 1.15 + idleEarWiggle, 0.06, 0.32);
-      rightEarPivot.rotation.set(-0.14 + earBounce * 1.15 - idleEarWiggle, -0.06, -0.32);
-    } else if (currentAppearance.earStyle === 'relaxed') {
-      leftEarPivot.position.set(-0.135, 0.225, -0.02);
-      rightEarPivot.position.set(0.185, 0.19, -0.015);
-      leftEarPivot.rotation.set(-0.06 + earBounce + idleEarWiggle, 0.04, 0.14);
-      rightEarPivot.rotation.set(0.1 + earBounce * 0.85, -0.06, -2.42 - idleEarWiggle);
-    } else {
-      leftEarPivot.position.set(-0.185, 0.19, -0.015);
-      rightEarPivot.position.set(0.185, 0.19, -0.015);
-      leftEarPivot.rotation.set(0.08 + earBounce * 0.78, 0.06, 2.58 + idleEarWiggle);
-      rightEarPivot.rotation.set(0.08 + earBounce * 0.78, -0.06, -2.58 - idleEarWiggle);
-    }
+    applyEarPose(earBounce, idleEarWiggle);
 
     if (isBoating) {
       // Cozy seated captain pose: paws forward, gentle lean into turns, ears swept back by breeze

@@ -199,7 +199,7 @@ import {
   getWalkableHeight,
 } from './worldData';
 import { MerchantTradeOffer, createWorldEventsSystem } from './worldEvents';
-import { BRIGADE_UPGRADE_COSTS } from '../components/BunnyBrigadeModal';
+import { BRIGADE_UPGRADE_COSTS } from './brigade/types';
 import type { HopRunRewardPayload } from './hopRun/types';
 import type { HareVesterRewardPayload } from './hareVester/types';
 import type { RootLootRewardPayload } from './rootLoot/types';
@@ -443,7 +443,7 @@ export function mountBunnyburrowEngine(
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.96;
+  renderer.toneMappingExposure = 1.14;
   renderer.setPixelRatio(
     isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchPlayer ? 1.35 : 1.5),
   );
@@ -460,9 +460,9 @@ export function mountBunnyburrowEngine(
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const skyColor = new THREE.Color('#c8e8ec');
+  const skyColor = new THREE.Color('#8fd4fa');
   const indoorBgColor = new THREE.Color('#281e16');
-  const outdoorFog = new THREE.FogExp2('#c8e8ec', 0.0022);
+  const outdoorFog = new THREE.FogExp2('#bfe6fb', 0.00095);
   const indoorFog = new THREE.FogExp2('#281e16', 0.01);
   scene.background = skyColor;
   scene.fog = outdoorFog;
@@ -470,17 +470,17 @@ export function mountBunnyburrowEngine(
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.42;
+  scene.environmentIntensity = 0.62;
   pmremGenerator.dispose();
 
   // ---------------------------------------------------------------------------
   // 2. Crisp Three-Point Countryside Daylight Rig
   // ---------------------------------------------------------------------------
-  const hemiLight = new THREE.HemisphereLight(0xdff3ff, 0x5c7d48, 0.72);
+  const hemiLight = new THREE.HemisphereLight(0xeef8ff, 0x7cb063, 1.15);
   hemiLight.position.set(0, 60, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff0d4, 1.38);
+  const sunLight = new THREE.DirectionalLight(0xfff7e4, 1.85);
   sunLight.position.set(35, 52, 28);
   sunLight.castShadow = !isSoftwareGl;
   const shadowRes = isTouchPlayer ? 1024 : 1536;
@@ -499,7 +499,7 @@ export function mountBunnyburrowEngine(
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const rimLight = new THREE.DirectionalLight(0xbbe3ff, 0.34);
+  const rimLight = new THREE.DirectionalLight(0xd4efff, 0.52);
   rimLight.position.set(-40, 24, -36);
   scene.add(rimLight);
 
@@ -1432,7 +1432,7 @@ export function mountBunnyburrowEngine(
   let chaseStrength = 0;
   let autoCamVel = 0;
   let backWalkTimer = 0;
-  let cameraPitch = currentInterior ? 0.32 : 0.24;
+  let cameraPitch = currentInterior ? 0.32 : 0.33;
   let cameraDistance = 7.4;
   let currentSpringDist = 7.4;
   let bridgeCamBlend = 0;
@@ -1484,6 +1484,10 @@ export function mountBunnyburrowEngine(
   let paused = false;
   let suspended = false;
   let disposed = false;
+  let loopRunning = false;
+  let simElapsed = 0;
+  let orientationResizeRaf = 0;
+  let resizedWhileSuspended = false;
 
   let activeTrialRuntime: {
     course: TrialCourseDef;
@@ -2934,7 +2938,7 @@ export function mountBunnyburrowEngine(
     chaseStrength = 0;
     autoCamVel = 0;
     backWalkTimer = 0;
-    cameraPitch = 0.24;
+    cameraPitch = 0.33;
     verticalVel = 0;
     isGrounded = true;
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
@@ -6636,6 +6640,13 @@ export function mountBunnyburrowEngine(
     }
   };
 
+  const renderSingleFrame = () => {
+    if (disposed || suspended) return;
+    interiors.setActiveInterior(currentInterior?.id ?? null);
+    worldEnv.updateShaderUniforms(camera.position, _camTarget, simElapsed);
+    renderer.render(scene, camera);
+  };
+
   const onResize = () => {
     const w = container.clientWidth || window.innerWidth;
     const h = Math.max(1, container.clientHeight || window.innerHeight);
@@ -6645,6 +6656,24 @@ export function mountBunnyburrowEngine(
     if (fishingRuntime.active && fishingRuntime.phase !== 'caught') {
       targetCameraYaw = normalizeAngle(playerYaw + Math.PI + getFishingShoulderOffset());
     }
+    if (suspended) {
+      resizedWhileSuspended = true;
+    } else if (paused && !disposed) {
+      renderSingleFrame();
+    }
+  };
+
+  const onOrientationChange = () => {
+    onResize();
+    if (orientationResizeRaf) {
+      cancelAnimationFrame(orientationResizeRaf);
+    }
+    orientationResizeRaf = requestAnimationFrame(() => {
+      orientationResizeRaf = 0;
+      if (!disposed) {
+        onResize();
+      }
+    });
   };
 
   const onContextLost = (e: Event) => {
@@ -6653,6 +6682,9 @@ export function mountBunnyburrowEngine(
   };
   const onContextRestored = () => {
     callbacks.onContextLost(false);
+    if (paused && !suspended && !disposed) {
+      renderSingleFrame();
+    }
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -6660,6 +6692,7 @@ export function mountBunnyburrowEngine(
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup', onMouseUp);
   window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onOrientationChange);
   renderer.domElement.addEventListener('mousedown', onMouseDown);
   renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
   renderer.domElement.addEventListener('touchstart', onTouchStart, { passive: false });
@@ -6685,6 +6718,10 @@ export function mountBunnyburrowEngine(
   let autoSaveAccumulator = 0;
 
   const afterDraw = (cb: () => void) => {
+    if (disposed || suspended || paused) {
+      loopRunning = false;
+      return;
+    }
     const gl = renderer.getContext() as WebGL2RenderingContext;
     if (!gl || typeof gl.fenceSync !== 'function') {
       frameId = window.setTimeout(cb, 80);
@@ -6693,7 +6730,12 @@ export function mountBunnyburrowEngine(
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     const poll = () => {
-      if (disposed) return;
+      if (disposed || suspended || paused) {
+        if (sync) gl.deleteSync(sync);
+        frameId = 0;
+        loopRunning = false;
+        return;
+      }
       const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
       if (state === gl.UNSIGNALED) {
         frameId = window.setTimeout(poll, 5);
@@ -6703,6 +6745,38 @@ export function mountBunnyburrowEngine(
       }
     };
     frameId = window.setTimeout(poll, 5);
+  };
+
+  const stopLoop = () => {
+    if (frameId) {
+      if (isSoftwareGl) {
+        window.clearTimeout(frameId);
+      } else {
+        cancelAnimationFrame(frameId);
+      }
+      frameId = 0;
+    }
+    loopRunning = false;
+  };
+
+  const scheduleNextTick = () => {
+    if (disposed || suspended || paused) {
+      loopRunning = false;
+      return;
+    }
+    loopRunning = true;
+    if (isSoftwareGl) {
+      afterDraw(tick);
+    } else {
+      frameId = requestAnimationFrame(tick);
+    }
+  };
+
+  const startLoop = () => {
+    if (disposed || suspended || paused || loopRunning) return;
+    // Discard accumulated wall time while paused/suspended so resume has zero time jump
+    clock.getDelta();
+    scheduleNextTick();
   };
 
   // Cached immutable HUD slices: only deep-cloned when state mutates, eliminating
@@ -6974,10 +7048,15 @@ export function mountBunnyburrowEngine(
   pushHudSnapshot(false);
 
   const tick = () => {
-    if (disposed || suspended) return;
+    frameId = 0;
+    if (disposed || suspended || paused) {
+      loopRunning = false;
+      return;
+    }
     const rawDt = clock.getDelta();
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
-    const elapsed = clock.elapsedTime;
+    simElapsed += dt;
+    const elapsed = simElapsed;
 
     let isSprinting = false;
 
@@ -7084,19 +7163,17 @@ export function mountBunnyburrowEngine(
       };
       let desiredChaseVel = 0;
       if (activeBoat) {
-        // Gentle, gradual follow camera behind boat direction while boating
+        // Smooth, clear follow camera behind boat direction while boating
         if (manualLookCooldown <= 0 && !isManualLooking) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 3.6, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 8.0, dt);
           const behindYaw = activeBoat.yaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.12);
-          const normErr = Math.min(1, Math.abs(diff) / 1.9);
-          const spd = 2.1 * (0.42 * normErr + 0.58 * normErr * normErr);
-          desiredChaseVel = Math.sign(diff) * spd * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.06);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 2.6, -3.1, 3.1) * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
         }
       } else if (activeMount && !currentInterior) {
-        // Smooth follow camera behind Tractor, Car, or Horse while riding
+        // Responsive follow camera behind Tractor, Car, or Horse so corners stay clearly visible
         const mountYaw =
           activeMount.kind === 'tractor'
             ? tractorState.yaw
@@ -7104,12 +7181,12 @@ export function mountBunnyburrowEngine(
               ? (themedCars.cars.get(activeMount.carId)?.yaw ?? playerYaw)
               : (horseStates.get(activeMount.horseId)?.yaw ?? playerYaw);
         if (manualLookCooldown <= 0 && !isManualLooking && analogMag > 0.08) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 4.0, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 9.5, dt);
           const behindYaw = mountYaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.08);
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 2.1, -2.15, 2.15) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.04);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 3.3, -3.8, 3.8) * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
         }
       } else if (manualLookCooldown <= 0 && !isManualLooking && !pendingDoorAction && analogMag > 0.12) {
         if (isBackOnly) {
@@ -7117,33 +7194,32 @@ export function mountBunnyburrowEngine(
         } else {
           backWalkTimer = 0;
         }
-        const allowChase = !isBackOnly || backWalkTimer > 0.22;
+        const allowChase = !isBackOnly || backWalkTimer > 0.1;
         if (allowChase) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 4.5, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 9.0, dt);
           const behindYaw = playerYaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.16);
-          const normErr = Math.min(1, Math.abs(diff) / 2.2);
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.06);
           const maxAngVel = isBackOnly
-            ? 1.95
+            ? 3.4
             : isTurboZoomie
-              ? 3.0
+              ? 4.6
               : isSprinting
-                ? 2.45
-                : 2.15;
-          // Progressive curve: tiny nudges stay calm, full turns & turnarounds smoothly swing around
-          const desiredSpeed = maxAngVel * (0.28 * normErr + 0.72 * normErr * normErr);
+                ? 4.0
+                : 3.6;
+          // Small deadzone keeps micro-nudges steady while full turns & turnarounds swing briskly
+          const desiredSpeed = Math.min(maxAngVel, Math.abs(diff) * 2.85);
           desiredChaseVel = Math.sign(diff) * desiredSpeed * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
         }
       } else {
-        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
+        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
         backWalkTimer = 0;
       }
-      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 6.0, dt);
+      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 11.0, dt);
       targetCameraYaw = normalizeAngle(targetCameraYaw + autoCamVel * dt);
       cameraYaw = normalizeAngle(
-        dampAngle(cameraYaw, targetCameraYaw, isManualLooking ? 12.5 : 10.5, dt),
+        dampAngle(cameraYaw, targetCameraYaw, isManualLooking ? 15.0 : 13.5, dt),
       );
 
       let horizSpeed = 0;
@@ -7429,39 +7505,39 @@ export function mountBunnyburrowEngine(
               if (Math.abs(err) > 2.35 && moveForward < -0.45 && Math.abs(moveRight) < 0.35) {
                 car.steer = THREE.MathUtils.damp(
                   car.steer,
-                  THREE.MathUtils.clamp(-normalizeAngle(err - Math.PI) * 0.55, -0.5, 0.5),
-                  6.5,
+                  THREE.MathUtils.clamp(-normalizeAngle(err - Math.PI) * 0.65, -0.55, 0.55),
+                  10.5,
                   dt,
                 );
-                car.speed = THREE.MathUtils.damp(car.speed, -stats.maxSpeed * 0.45 * inputMag, 6, dt);
-                car.yaw = normalizeAngle(car.yaw - car.steer * 1.15 * dt);
+                car.speed = THREE.MathUtils.damp(car.speed, -stats.maxSpeed * 0.52 * inputMag, 8.0, dt);
+                car.yaw = normalizeAngle(car.yaw - car.steer * 1.9 * dt);
               } else {
-                const deadErr = applyAngleDeadzone(err, 0.06);
-                const steerNorm = THREE.MathUtils.clamp(deadErr / 1.35, -1, 1);
-                const curvedSteer = Math.sign(steerNorm) * Math.pow(Math.abs(steerNorm), 1.35);
-                car.steer = THREE.MathUtils.damp(car.steer, curvedSteer * 0.65, 6.2, dt);
+                const deadErr = applyAngleDeadzone(err, 0.04);
+                const steerNorm = THREE.MathUtils.clamp(deadErr / 0.85, -1, 1);
+                const curvedSteer = Math.sign(steerNorm) * Math.pow(Math.abs(steerNorm), 1.1);
+                car.steer = THREE.MathUtils.damp(car.steer, curvedSteer * 0.65, 11.5, dt);
                 const maxCarYawRate = THREE.MathUtils.clamp(
-                  1.25 + (stats.turnRate - 3.2) * 0.18,
-                  1.25,
-                  1.95,
+                  2.55 + (stats.turnRate - 3.2) * 0.35,
+                  2.55,
+                  3.5,
                 );
-                const speedSteerScale = Math.abs(car.speed) < 2 ? 0.85 : 1.0;
+                const speedSteerScale = Math.abs(car.speed) < 2 ? 0.92 : 1.0;
                 let deltaYaw = (car.steer / 0.65) * maxCarYawRate * speedSteerScale * dt;
                 if (Math.sign(deltaYaw) === Math.sign(err) && Math.abs(deltaYaw) > Math.abs(err)) {
                   deltaYaw = err;
                 }
                 car.yaw = normalizeAngle(car.yaw + deltaYaw);
-                const alignFactor = Math.abs(err) < 1.45 ? 1 : 0.48;
+                const alignFactor = Math.abs(err) < 1.85 ? 1.0 : 0.72;
                 car.speed = THREE.MathUtils.damp(
                   car.speed,
                   topSpd * inputMag * alignFactor,
-                  car.isBoosting ? 7.5 : 5.8,
+                  car.isBoosting ? 11.0 : 8.8,
                   dt,
                 );
               }
             } else {
-              car.steer = THREE.MathUtils.damp(car.steer, 0, 7.5, dt);
-              car.speed = THREE.MathUtils.damp(car.speed, 0, 7.5, dt);
+              car.steer = THREE.MathUtils.damp(car.steer, 0, 10.5, dt);
+              car.speed = THREE.MathUtils.damp(car.speed, 0, 8.5, dt);
             }
 
             const nx = car.x + Math.sin(car.yaw) * car.speed * dt;
@@ -7706,7 +7782,7 @@ export function mountBunnyburrowEngine(
           playerYaw = dampAngle(
             playerYaw,
             targetYaw,
-            isTurboZoomie ? 12 : isSwimming ? 10.5 : usingTouchStick ? 8.2 : 9.0,
+            isTurboZoomie ? 14 : isSwimming ? 11.5 : usingTouchStick ? 11.5 : 12.0,
             dt,
           );
 
@@ -9175,11 +9251,15 @@ export function mountBunnyburrowEngine(
         ? boatBoostActive
           ? 69
           : 58 + Math.min(6, horizSpeed * 0.25)
-        : isTurboZoomie
-          ? 67
-          : isSprinting
-            ? 60
-            : 54;
+        : activeMount?.kind === 'car'
+          ? isSprinting
+            ? 65
+            : 55 + Math.min(8, horizSpeed * 0.25)
+          : isTurboZoomie
+            ? 67
+            : isSprinting
+              ? 60
+              : 54;
       const safeTargetFov = Number.isFinite(targetFov) ? THREE.MathUtils.clamp(targetFov, 45, 78) : 54;
       if (Math.abs(camera.fov - safeTargetFov) > 0.05) {
         camera.fov = THREE.MathUtils.damp(camera.fov, safeTargetFov, 7, dt);
@@ -9258,20 +9338,11 @@ export function mountBunnyburrowEngine(
 
     renderer.render(scene, camera);
 
-    if (isSoftwareGl) {
-      afterDraw(tick);
-    } else {
-      frameId = requestAnimationFrame(tick);
-    }
+    scheduleNextTick();
   };
 
-  interiors.setActiveInterior(currentInterior?.id ?? null);
-  if (isSoftwareGl) {
-    renderer.render(scene, camera);
-    afterDraw(tick);
-  } else {
-    frameId = requestAnimationFrame(tick);
-  }
+  renderSingleFrame();
+  startLoop();
 
   const checkWelcomeBackGarden = () => {
     const readyCount = countReadyGardenPatches(saveState.garden, Date.now());
@@ -9374,14 +9445,19 @@ export function mountBunnyburrowEngine(
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
     camera.position.copy(_desiredCamPos);
     camera.lookAt(_camTarget);
+    if (paused && !suspended && !disposed) {
+      renderSingleFrame();
+    }
     pushHudSnapshot(false);
     checkWelcomeBackGarden();
   };
 
   return {
     setPaused: (nextPaused) => {
+      if (paused === nextPaused) return;
       paused = nextPaused;
       if (nextPaused) {
+        stopLoop();
         keys.clear();
         virtualMoveX = 0;
         virtualMoveY = 0;
@@ -9389,18 +9465,19 @@ export function mountBunnyburrowEngine(
         virtualBoost = false;
         isDragging = false;
         lookTouchId = null;
+        lastPinchDist = 0;
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+      } else {
+        startLoop();
       }
     },
     setSuspended: (nextSuspended) => {
       if (suspended === nextSuspended) return;
       suspended = nextSuspended;
       if (suspended) {
-        if (isSoftwareGl) {
-          window.clearTimeout(frameId);
-        } else {
-          cancelAnimationFrame(frameId);
-        }
-        frameId = 0;
+        stopLoop();
         keys.clear();
         virtualMoveX = 0;
         virtualMoveY = 0;
@@ -9408,22 +9485,25 @@ export function mountBunnyburrowEngine(
         virtualBoost = false;
         isDragging = false;
         lookTouchId = null;
+        lastPinchDist = 0;
         if (document.pointerLockElement === renderer.domElement) {
           document.exitPointerLock();
         }
       } else if (!disposed) {
-        clock.getDelta();
-        if (isSoftwareGl) {
-          afterDraw(tick);
-        } else {
-          frameId = requestAnimationFrame(tick);
+        if (resizedWhileSuspended) {
+          resizedWhileSuspended = false;
+          onResize();
         }
+        startLoop();
       }
     },
     setAppearance: (appearance) => {
       saveState.appearance = { ...appearance };
       bunny.applyAppearance(appearance);
       persistProgress(true);
+      if (paused && !suspended && !disposed) {
+        renderSingleFrame();
+      }
     },
     setSettings: (settings) => {
       saveState.settings = { ...settings };
@@ -10037,8 +10117,13 @@ export function mountBunnyburrowEngine(
     },
     triggerSqueak,
     getSeasonalDecorPreference: () => seasonalDecor.getPreference(),
-    setSeasonalDecorPreference: (pref: SeasonalDecorPreference) =>
-      seasonalDecor.setPreference(pref),
+    setSeasonalDecorPreference: (pref: SeasonalDecorPreference) => {
+      const result = seasonalDecor.setPreference(pref);
+      if (paused && !suspended && !disposed) {
+        renderSingleFrame();
+      }
+      return result;
+    },
     launchMiniGame: (gameId: string) => {
       if (activeMount) {
         dismountActiveMount(true);
@@ -10180,8 +10265,11 @@ export function mountBunnyburrowEngine(
     },
     dispose: () => {
       disposed = true;
-      cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
+      stopLoop();
+      if (orientationResizeRaf) {
+        cancelAnimationFrame(orientationResizeRaf);
+        orientationResizeRaf = 0;
+      }
       clearTimeout(welcomeBackTimer);
       // Save position locally on unmount without triggering spurious Firestore writes
       saveState.playerPos = {
@@ -10198,6 +10286,7 @@ export function mountBunnyburrowEngine(
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onOrientationChange);
       renderer.domElement.removeEventListener('mousedown', onMouseDown);
       renderer.domElement.removeEventListener('wheel', onWheel);
       renderer.domElement.removeEventListener('touchstart', onTouchStart);

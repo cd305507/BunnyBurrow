@@ -258,14 +258,14 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         varying vec3 vWorldDir;
         void main() {
           float h = clamp(vWorldDir.y, 0.0, 1.0);
-          vec3 horizon = vec3(0.87, 0.94, 0.94);
-          vec3 midSky = vec3(0.56, 0.83, 0.97);
-          vec3 zenith = vec3(0.30, 0.64, 0.91);
-          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
-          col = mix(col, zenith, smoothstep(0.25, 0.85, h));
+          vec3 horizon = vec3(0.78, 0.93, 1.00);
+          vec3 midSky = vec3(0.42, 0.79, 0.99);
+          vec3 zenith = vec3(0.22, 0.58, 0.94);
+          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.26, h));
+          col = mix(col, zenith, smoothstep(0.22, 0.85, h));
           float sunDot = max(dot(normalize(vWorldDir), uSunDir), 0.0);
-          col += vec3(1.0, 0.94, 0.78) * pow(sunDot, 18.0) * 0.48;
-          col += vec3(1.0, 0.98, 0.90) * smoothstep(0.995, 0.999, sunDot) * 0.92;
+          col += vec3(1.0, 0.96, 0.84) * pow(sunDot, 14.0) * 0.52;
+          col += vec3(1.0, 0.99, 0.92) * smoothstep(0.994, 0.999, sunDot) * 0.95;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -389,11 +389,11 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const woodsMoss = new THREE.Color('#234c34');
   const grassOrchard = new THREE.Color('#77d188');
   const orchardPetal = new THREE.Color('#efb6cc');
-  const grassRidge = new THREE.Color('#8e9396');
-  const ridgeStone = new THREE.Color('#b3afa5');
-  const ridgePebble = new THREE.Color('#7d8184');
-  const grassMountain = new THREE.Color('#4a8769');
-  const mountainSlate = new THREE.Color('#97948c');
+  const grassRidge = new THREE.Color('#a4abb0');
+  const ridgeStone = new THREE.Color('#c8c4b8');
+  const ridgePebble = new THREE.Color('#959aa0');
+  const grassMountain = new THREE.Color('#5ca67c');
+  const mountainSlate = new THREE.Color('#b4b2aa');
   const snowPowder = new THREE.Color('#f6faff');
   const snowShadow = new THREE.Color('#dce9f8');
   const pathDirt = new THREE.Color('#d4ac76');
@@ -6878,30 +6878,42 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   });
 
   // ---------------------------------------------------------------------------
-  // 8. Layered Rolling Valley Hills (Atmospheric Depth Silhouettes)
+  // 8. Layered Rolling Valley Hills (Low Sunlit Horizon Silhouettes, Open Sky!)
   // ---------------------------------------------------------------------------
   const innerRidgeMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x6f9e85, roughness: 0.95, metalness: 0 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x7ec278,
+      emissive: 0x3b6e45,
+      emissiveIntensity: 0.24,
+      roughness: 0.95,
+      metalness: 0,
+    }),
   );
   const farRidgeMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x8cb3b5, roughness: 0.96, metalness: 0 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x9bd0e8,
+      emissive: 0x6baed4,
+      emissiveIntensity: 0.34,
+      roughness: 0.96,
+      metalness: 0,
+    }),
   );
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2;
-    const dist = 248 + (i % 3) * 16;
-    const h = 28 + (i % 4) * 8;
-    const hill = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(36, h, 20)), innerRidgeMat);
-    hill.position.set(Math.cos(a) * dist, h * 0.34 - 2, Math.sin(a) * dist);
-    hill.scale.set(1.3, 1, 0.9);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const dist = 272 + (i % 3) * 18;
+    const h = 13 + (i % 3) * 3.5;
+    const hill = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(34, h, 18)), innerRidgeMat);
+    hill.position.set(Math.cos(a) * dist, h * 0.28 - 2, Math.sin(a) * dist);
+    hill.scale.set(1.35, 1, 0.9);
     hill.rotation.y = a;
     group.add(hill);
   }
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2 + 0.18;
-    const dist = 298 + (i % 2) * 20;
-    const h = 38 + (i % 4) * 10;
-    const peak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(44, h, 20)), farRidgeMat);
-    peak.position.set(Math.cos(a) * dist, h * 0.35 - 3, Math.sin(a) * dist);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.24;
+    const dist = 324 + (i % 2) * 20;
+    const h = 18 + (i % 4) * 3.8;
+    const peak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(40, h, 18)), farRidgeMat);
+    peak.position.set(Math.cos(a) * dist, h * 0.28 - 3, Math.sin(a) * dist);
     peak.scale.set(1.4, 1, 1);
     peak.rotation.y = a;
     group.add(peak);
