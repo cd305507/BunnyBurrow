@@ -86,9 +86,28 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
   // One shared interior light. Keeping the scene's point-light count fixed at 1
   // means entering/leaving a house never triggers shader recompiles.
   // Same color/intensity/range/decay the per-room lights used.
-  const roomLightSpots = new Map<string, { x: number; y: number; z: number; color: number }>();
-  const sharedRoomLight = new THREE.PointLight(0xffe6ba, 38, 32, 1.3);
-  // Parked far below the world when outdoors: its 32-unit range reaches nothing.
+  const DEFAULT_LIGHT_INTENSITY = 38;
+  const DEFAULT_LIGHT_DISTANCE = 32;
+  const DEFAULT_LIGHT_DECAY = 1.3;
+  const roomLightSpots = new Map<
+    string,
+    {
+      x: number;
+      y: number;
+      z: number;
+      color: number;
+      intensity?: number;
+      distance?: number;
+      decay?: number;
+    }
+  >();
+  const sharedRoomLight = new THREE.PointLight(
+    0xffe6ba,
+    DEFAULT_LIGHT_INTENSITY,
+    DEFAULT_LIGHT_DISTANCE,
+    DEFAULT_LIGHT_DECAY,
+  );
+  // Parked far below the world when outdoors: its range reaches nothing.
   const LIGHT_PARK_Y = -5000;
   sharedRoomLight.position.set(0, LIGHT_PARK_Y, 0);
   group.add(sharedRoomLight);
@@ -263,6 +282,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     meadow_cottage: { outer: 0xe8a825, inner: 0x80c96e, wall: 0xfff8e6, wainscot: 0x7a9659 },
     cabin: { outer: 0x2f6e78, inner: 0xd98648, wall: 0xdcc5a3, wainscot: 0x5c3d24 },
     chalet: { outer: 0x585c9e, inner: 0xe6b85c, wall: 0xe8e2d8, wainscot: 0x4c405c },
+    grand_lodge: { outer: 0x9b312a, inner: 0xd9a84e, wall: 0xf4ebd8, wainscot: 0x6b4528 },
   };
 
   const emberMat = trackMat(
@@ -358,6 +378,19 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
   );
 
   for (const door of HOUSE_DOORS) {
+    if (door.customInterior) {
+      roomLightSpots.set(door.id, {
+        x: door.interiorCenterX,
+        y: door.lightHeight ?? 4.9,
+        z: door.interiorCenterZ,
+        color: door.lightColor ?? 0xffe6ba,
+        intensity: door.lightIntensity,
+        distance: door.lightDistance,
+        decay: door.lightDecay,
+      });
+      collidersByHouse.set(door.id, []);
+      continue;
+    }
     const theme = rugColors[door.theme];
     const room = new THREE.Group();
     room.name = `interior_${door.id}`;
@@ -1415,8 +1448,14 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       if (spot) {
         sharedRoomLight.position.set(spot.x, spot.y, spot.z);
         sharedRoomLight.color.setHex(spot.color);
+        sharedRoomLight.intensity = spot.intensity ?? DEFAULT_LIGHT_INTENSITY;
+        sharedRoomLight.distance = spot.distance ?? DEFAULT_LIGHT_DISTANCE;
+        sharedRoomLight.decay = spot.decay ?? DEFAULT_LIGHT_DECAY;
       } else {
         sharedRoomLight.position.set(0, LIGHT_PARK_Y, 0);
+        sharedRoomLight.intensity = DEFAULT_LIGHT_INTENSITY;
+        sharedRoomLight.distance = DEFAULT_LIGHT_DISTANCE;
+        sharedRoomLight.decay = DEFAULT_LIGHT_DECAY;
       }
     },
     getColliders: (interiorId: string) => collidersByHouse.get(interiorId) ?? [],

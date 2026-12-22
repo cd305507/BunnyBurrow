@@ -71,6 +71,7 @@ export interface WorldEnvironment {
   setWaypoint: (x: number | null, z: number | null, ready?: boolean) => void;
   setActiveTrial: (courseId: string | null, collectedMask: number) => void;
   setCompletedQuests: (completedQuests: string[]) => void;
+  attachExteriorLandmark: (landmarkGroup: THREE.Object3D) => void;
   updateShaderUniforms: (camPos: THREE.Vector3, playerPos: THREE.Vector3, time: number) => void;
   update: (
     time: number,
@@ -9466,6 +9467,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     setWaypoint,
     setActiveTrial,
     setCompletedQuests,
+    attachExteriorLandmark: (landmarkGroup: THREE.Object3D) => {
+      group.add(landmarkGroup);
+    },
     updateShaderUniforms,
     update,
     dispose: () => {

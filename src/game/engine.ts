@@ -35,6 +35,11 @@ import {
   InteriorActivityDef,
   buildHouseInteriors,
 } from './interiors';
+import {
+  GRAND_LODGE_ID,
+  GRAND_LODGE_POS,
+  createGrandHareLodge,
+} from './grandLodge';
 import { createProceduralMaterials } from './materials';
 import { createNpcSystem } from './npcs';
 import { createReactiveWorldSystem } from './reactiveWorld';
@@ -464,6 +469,7 @@ export function mountBunnyburrowEngine(
   const indoorBgColor = new THREE.Color('#281e16');
   const outdoorFog = new THREE.FogExp2('#bfe6fb', 0.00095);
   const indoorFog = new THREE.FogExp2('#281e16', 0.01);
+  const grandLodgeFog = new THREE.FogExp2('#3a291c', 0.0022);
   scene.background = skyColor;
   scene.fog = outdoorFog;
 
@@ -526,6 +532,16 @@ export function mountBunnyburrowEngine(
 
   const interiors = buildHouseInteriors(materials);
   scene.add(interiors.group);
+
+  const grandLodge = createGrandHareLodge(
+    materials,
+    getTerrainHeight(GRAND_LODGE_POS.x, GRAND_LODGE_POS.z),
+    isTouchPlayer,
+    maxAniso,
+    isSoftwareGl,
+  );
+  worldEnv.attachExteriorLandmark(grandLodge.exteriorGroup);
+  scene.add(grandLodge.interiorGroup);
 
   const bunny = createBunnyRig(saveState.appearance, materials.contactShadow, materials.furTex);
   scene.add(bunny.root);
@@ -1270,14 +1286,20 @@ export function mountBunnyburrowEngine(
   // ---------------------------------------------------------------------------
   // 5. Player Physics, Quest Helpers, Trials & Control State
   // ---------------------------------------------------------------------------
-  let currentInterior: HouseDoorDef | null =
-    HOUSE_DOORS.find(
-      (d) =>
-        Math.hypot(
-          saveState.playerPos.x - d.interiorCenterX,
-          saveState.playerPos.z - d.interiorCenterZ,
-        ) < 12,
-    ) ?? null;
+  const findInteriorAt = (x: number, z: number): HouseDoorDef | null =>
+    HOUSE_DOORS.find((d) => {
+      if (d.interiorHalfWidth !== undefined || d.interiorHalfDepth !== undefined) {
+        const hw = (d.interiorHalfWidth ?? 12) + 4;
+        const hd = (d.interiorHalfDepth ?? 12) + 4;
+        return Math.abs(x - d.interiorCenterX) < hw && Math.abs(z - d.interiorCenterZ) < hd;
+      }
+      return Math.hypot(x - d.interiorCenterX, z - d.interiorCenterZ) < 12;
+    }) ?? null;
+
+  let currentInterior: HouseDoorDef | null = findInteriorAt(
+    saveState.playerPos.x,
+    saveState.playerPos.z,
+  );
 
   const setWorldVisibility = (interiorId: string | null) => {
     const isOutdoors = interiorId === null;
@@ -1300,6 +1322,10 @@ export function mountBunnyburrowEngine(
     boatsSystem.group.visible = isOutdoors;
     fishingVisuals.group.visible = isOutdoors;
     interiors.setActiveInterior(interiorId);
+    if (interiorId === GRAND_LODGE_ID) {
+      grandLodge.ensureInteriorBuilt(renderer, scene, camera);
+    }
+    grandLodge.setInteriorVisible(interiorId === GRAND_LODGE_ID);
   };
 
   // Dynamic solid colliders & walkable decks for built Village Projects
@@ -1398,8 +1424,15 @@ export function mountBunnyburrowEngine(
   seedOpenedChestTimestamps();
 
   const getGroundY = (x: number, z: number, actorY?: number) => {
-    if (currentInterior) return 0;
-    const base = getWalkableHeight(x, z, actorY);
+    if (currentInterior) {
+      if (currentInterior.id === GRAND_LODGE_ID) {
+        return grandLodge.getInteriorFloorHeight(x, z, actorY);
+      }
+      return currentInterior.floorHeight ?? 0;
+    }
+    let base = getWalkableHeight(x, z, actorY);
+    const lodgeStep = grandLodge.getExteriorWalkableHeight(x, z, actorY);
+    if (lodgeStep !== null && lodgeStep > base) base = lodgeStep;
     const projDeck = getBuiltProjectDeckHeight(x, z, saveState.builtProjects);
     return projDeck !== null ? Math.max(base, projDeck) : base;
   };
@@ -1441,12 +1474,12 @@ export function mountBunnyburrowEngine(
 
   if (currentInterior) {
     scene.background = indoorBgColor;
-    scene.fog = indoorFog;
+    scene.fog = currentInterior.id === GRAND_LODGE_ID ? grandLodgeFog : indoorFog;
   }
 
   const playerPos = new THREE.Vector3(
     saveState.playerPos.x,
-    getGroundY(saveState.playerPos.x, saveState.playerPos.z),
+    getGroundY(saveState.playerPos.x, saveState.playerPos.z, saveState.playerPos.y),
     saveState.playerPos.z,
   );
   let playerYaw = saveState.playerYaw;
@@ -2759,7 +2792,7 @@ export function mountBunnyburrowEngine(
       ? Math.hypot(fishingRuntime.bobberX - playerPos.x, fishingRuntime.bobberZ - playerPos.z)
       : 0;
     const baseDist = currentInterior
-      ? Math.min(cameraDistance, 6.2)
+      ? Math.min(cameraDistance, currentInterior.cameraMaxDist ?? 6.2)
       : isCatchShowcase
         ? 4.9
         : isFishingCam
@@ -2863,20 +2896,29 @@ export function mountBunnyburrowEngine(
     );
 
     if (currentInterior) {
-      // Because interior walls use THREE.FrontSide facing IN, placing the camera smoothly
-      // just outside a wall cleanly culls that wall and keeps the exact comfortable outdoor POV!
-      const roomHalf = interiors.getRoomHalfSize() + 0.65; // 8.5
-      outPos.x = THREE.MathUtils.clamp(
-        outPos.x,
-        currentInterior.interiorCenterX - (roomHalf + 2.4),
-        currentInterior.interiorCenterX + (roomHalf + 2.4),
-      );
-      outPos.z = THREE.MathUtils.clamp(
-        outPos.z,
-        currentInterior.interiorCenterZ - (roomHalf + 2.0),
-        currentInterior.interiorCenterZ + (roomHalf + 4.4),
-      );
-      outPos.y = THREE.MathUtils.clamp(outPos.y, 1.9, 5.1);
+      if (currentInterior.id === GRAND_LODGE_ID) {
+        grandLodge.clampInteriorCamera(outTarget, outPos);
+      } else {
+        // Because interior walls use THREE.FrontSide facing IN, placing the camera smoothly
+        // just outside a wall cleanly culls that wall and keeps the exact comfortable outdoor POV!
+        const roomHalfW = (currentInterior.interiorHalfWidth ?? interiors.getRoomHalfSize()) + 0.65; // 8.5 default
+        const roomHalfD = (currentInterior.interiorHalfDepth ?? interiors.getRoomHalfSize()) + 0.65;
+        outPos.x = THREE.MathUtils.clamp(
+          outPos.x,
+          currentInterior.interiorCenterX - (roomHalfW + 2.4),
+          currentInterior.interiorCenterX + (roomHalfW + 2.4),
+        );
+        outPos.z = THREE.MathUtils.clamp(
+          outPos.z,
+          currentInterior.interiorCenterZ - (roomHalfD + 2.0),
+          currentInterior.interiorCenterZ + (roomHalfD + 4.4),
+        );
+        outPos.y = THREE.MathUtils.clamp(
+          outPos.y,
+          currentInterior.cameraMinY ?? 1.9,
+          currentInterior.cameraMaxY ?? 5.1,
+        );
+      }
     } else {
       // Pass playerPos.y so being in the river underneath a bridge NEVER yanks the camera up onto the bridge deck!
       const actorSampleY = playerPos.y;
@@ -2926,10 +2968,14 @@ export function mountBunnyburrowEngine(
     doorDwellTimer = 0;
     manualLookCooldown = 0.5;
     scene.background = indoorBgColor;
-    scene.fog = indoorFog;
+    scene.fog = door.id === GRAND_LODGE_ID ? grandLodgeFog : indoorFog;
     setWorldVisibility(door.id);
     interiors.update(simElapsed, saveState.completedQuests);
-    playerPos.set(door.spawnX, 0, door.spawnZ);
+    playerPos.set(
+      door.spawnX,
+      getGroundY(door.spawnX, door.spawnZ, door.floorHeight ?? 0),
+      door.spawnZ,
+    );
     playerYaw = Math.PI;
     targetCameraYaw = 0;
     cameraYaw = 0;
@@ -2957,7 +3003,7 @@ export function mountBunnyburrowEngine(
     setWorldVisibility(null);
     const outX = door.outsideX + Math.sin(door.outsideYaw) * 2.55;
     const outZ = door.outsideZ + Math.cos(door.outsideYaw) * 2.55;
-    playerPos.set(outX, getWalkableHeight(outX, outZ), outZ);
+    playerPos.set(outX, getGroundY(outX, outZ), outZ);
     playerYaw = door.outsideYaw;
     targetCameraYaw = door.outsideYaw + Math.PI;
     cameraYaw = door.outsideYaw + Math.PI;
@@ -4839,7 +4885,7 @@ export function mountBunnyburrowEngine(
         playerPos.x - currentInterior.exitDoorX,
         playerPos.z - currentInterior.exitDoorZ,
       );
-      if (distExit <= 2.4) {
+      if (distExit <= 2.4 && playerPos.y < 1.8) {
         return {
           info: {
             id: `${currentInterior.id}_exit`,
@@ -6158,16 +6204,18 @@ export function mountBunnyburrowEngine(
         const wz = currentInterior.interiorCenterZ + act.localZ;
         consider(wx, 1.0, wz, 1.45, 5.2, act.label, () => activateInteriorActivity(act), 2);
       }
-      consider(
-        currentInterior.exitDoorX,
-        1.25,
-        currentInterior.exitDoorZ,
-        1.95,
-        5.2,
-        'Exit Door',
-        () => startExitHouse(),
-        2,
-      );
+      if (playerPos.y < 1.8) {
+        consider(
+          currentInterior.exitDoorX,
+          1.25,
+          currentInterior.exitDoorZ,
+          1.95,
+          5.2,
+          'Exit Door',
+          () => startExitHouse(),
+          2,
+        );
+      }
       return best;
     }
 
@@ -7887,26 +7935,31 @@ export function mountBunnyburrowEngine(
           }
         }
       } else if (currentInterior) {
-        const roomHalf = interiors.getRoomHalfSize();
+        const roomHalfW = currentInterior.interiorHalfWidth ?? interiors.getRoomHalfSize();
+        const roomHalfD = currentInterior.interiorHalfDepth ?? interiors.getRoomHalfSize();
         playerPos.x = THREE.MathUtils.clamp(
           playerPos.x,
-          currentInterior.interiorCenterX - roomHalf,
-          currentInterior.interiorCenterX + roomHalf,
+          currentInterior.interiorCenterX - roomHalfW,
+          currentInterior.interiorCenterX + roomHalfW,
         );
         playerPos.z = THREE.MathUtils.clamp(
           playerPos.z,
-          currentInterior.interiorCenterZ - roomHalf,
-          currentInterior.interiorCenterZ + roomHalf,
+          currentInterior.interiorCenterZ - roomHalfD,
+          currentInterior.interiorCenterZ + roomHalfD,
         );
-        for (const col of interiors.getColliders(currentInterior.id)) {
-          const dx = playerPos.x - col.x;
-          const dz = playerPos.z - col.z;
-          const dist = Math.hypot(dx, dz);
-          const minDist = col.radius + bunnyRadius;
-          if (dist < minDist && dist > 0.0001) {
-            const push = (minDist - dist) / dist;
-            playerPos.x += dx * push;
-            playerPos.z += dz * push;
+        if (currentInterior.id === GRAND_LODGE_ID) {
+          grandLodge.resolveInteriorCollisions(playerPos, bunnyRadius);
+        } else {
+          for (const col of interiors.getColliders(currentInterior.id)) {
+            const dx = playerPos.x - col.x;
+            const dz = playerPos.z - col.z;
+            const dist = Math.hypot(dx, dz);
+            const minDist = col.radius + bunnyRadius;
+            if (dist < minDist && dist > 0.0001) {
+              const push = (minDist - dist) / dist;
+              playerPos.x += dx * push;
+              playerPos.z += dz * push;
+            }
           }
         }
 
@@ -7915,7 +7968,7 @@ export function mountBunnyburrowEngine(
             playerPos.x - currentInterior.exitDoorX,
             playerPos.z - currentInterior.exitDoorZ,
           );
-          if (distExit <= 0.95) {
+          if (distExit <= 0.95 && playerPos.y < 1.8) {
             doorDwellTimer += dt;
             if (doorDwellTimer >= 0.38) {
               startExitHouse();
@@ -7979,6 +8032,7 @@ export function mountBunnyburrowEngine(
         }
 
         reactiveWorld.resolveCrateCollisions(playerPos, bunnyRadius);
+        grandLodge.resolveExteriorCollisions(playerPos, bunnyRadius);
 
         // 3D Rock Pillar side collision (allows bouncing & landing cleanly on top!)
         const pillarTopY = getRockPillarTopY();
@@ -9265,8 +9319,12 @@ export function mountBunnyburrowEngine(
       }
       if (currentInterior) {
         interiors.update(elapsed, saveState.completedQuests);
+        if (currentInterior.id === GRAND_LODGE_ID) {
+          grandLodge.updateInterior(elapsed);
+        }
       } else {
         seasonalDecor.update(elapsed);
+        grandLodge.updateOutdoor(camera.position, playerPos, renderer, scene, camera);
       }
 
       const targetFov = activeBoat
@@ -9394,21 +9452,18 @@ export function mountBunnyburrowEngine(
     worldEnv.setActiveTrial(null, 0);
     worldEnv.setCompletedQuests(saveState.completedQuests);
 
-    currentInterior =
-      HOUSE_DOORS.find(
-        (d) =>
-          Math.hypot(
-            saveState.playerPos.x - d.interiorCenterX,
-            saveState.playerPos.z - d.interiorCenterZ,
-          ) < 12,
-      ) ?? null;
+    currentInterior = findInteriorAt(saveState.playerPos.x, saveState.playerPos.z);
 
     scene.background = currentInterior ? indoorBgColor : skyColor;
-    scene.fog = currentInterior ? indoorFog : outdoorFog;
+    scene.fog = currentInterior
+      ? currentInterior.id === GRAND_LODGE_ID
+        ? grandLodgeFog
+        : indoorFog
+      : outdoorFog;
 
     playerPos.set(
       saveState.playerPos.x,
-      getGroundY(saveState.playerPos.x, saveState.playerPos.z),
+      getGroundY(saveState.playerPos.x, saveState.playerPos.z, saveState.playerPos.y),
       saveState.playerPos.z,
     );
     playerYaw = saveState.playerYaw;
@@ -10349,6 +10404,7 @@ export function mountBunnyburrowEngine(
       worldEvents.dispose();
       collectibles.dispose();
       interiors.dispose();
+      grandLodge.dispose();
       seasonalDecor.dispose();
       worldEnv.dispose();
       materials.dispose();

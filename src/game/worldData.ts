@@ -28,6 +28,14 @@ import {
   WATERFALL_START_POS,
 } from './riverData';
 import { getMushroomCourseWalkableHeight } from './mushroomCourse';
+import {
+  GRAND_LODGE_ID,
+  GRAND_LODGE_INTERIOR_CENTER,
+  GRAND_LODGE_INTERIOR_HEIGHT,
+  GRAND_LODGE_OUTSIDE_DOOR,
+  GRAND_LODGE_POS,
+  GRAND_LODGE_ROTATION,
+} from './grandLodge';
 
 export const WORLD_PLAYABLE_RADIUS = 236;
 export const WORLD_MESH_SIZE = 576;
@@ -474,6 +482,7 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: -190, z: 16, innerR: 6.5, outerR: 14.0 }, // Redwood Treehouse Lookout
   { x: -6.5, z: -29.5, innerR: 6.4, outerR: 12.2 }, // Wrench & Whiskers Mechanic Shop & Driveway
   { x: -94.0, z: -13.5, innerR: 15.5, outerR: 22.5 }, // Whispering Woods Toadstool Hop Glade
+  { x: GRAND_LODGE_POS.x, z: GRAND_LODGE_POS.z, innerR: 35.0, outerR: 47.0 }, // Grand Hare Lodge alpine terrace
 ];
 
 // Precomputed terrace pad heights & squared radii so getTerrainHeight never recomputes base terrain height inside hot loops
@@ -1861,8 +1870,23 @@ export interface HouseDoorDef {
     | 'barn'
     | 'meadow_cottage'
     | 'cabin'
-    | 'chalet';
+    | 'chalet'
+    | 'grand_lodge';
   region: RegionId;
+  /** Optional custom multi-level interior configuration (defaults preserve standard houses unchanged). */
+  customInterior?: boolean;
+  interiorHalfWidth?: number;
+  interiorHalfDepth?: number;
+  interiorHeight?: number;
+  floorHeight?: number;
+  cameraMinY?: number;
+  cameraMaxY?: number;
+  cameraMaxDist?: number;
+  lightHeight?: number;
+  lightIntensity?: number;
+  lightDistance?: number;
+  lightDecay?: number;
+  lightColor?: number;
 }
 
 export const HOUSE_DOORS: HouseDoorDef[] = [
@@ -2025,6 +2049,35 @@ export const HOUSE_DOORS: HouseDoorDef[] = [
     exitDoorZ: 7.8,
     theme: 'chalet',
     region: 'ridge',
+  },
+  {
+    id: GRAND_LODGE_ID,
+    name: 'Grand Hare Lodge',
+    description: 'A towering five-storey alpine timber lodge with twin hare-ear towers and a grand hearth hall.',
+    outsideX: GRAND_LODGE_OUTSIDE_DOOR.x,
+    outsideZ: GRAND_LODGE_OUTSIDE_DOOR.z,
+    outsideYaw: GRAND_LODGE_ROTATION,
+    interiorCenterX: GRAND_LODGE_INTERIOR_CENTER.x,
+    interiorCenterZ: GRAND_LODGE_INTERIOR_CENTER.z,
+    spawnX: GRAND_LODGE_INTERIOR_CENTER.x,
+    spawnZ: GRAND_LODGE_INTERIOR_CENTER.z + 12.6,
+    exitDoorX: GRAND_LODGE_INTERIOR_CENTER.x,
+    exitDoorZ: GRAND_LODGE_INTERIOR_CENTER.z + 18.2,
+    theme: 'grand_lodge',
+    region: 'mountain',
+    customInterior: true,
+    interiorHalfWidth: 27.1,
+    interiorHalfDepth: 19.1,
+    interiorHeight: GRAND_LODGE_INTERIOR_HEIGHT,
+    floorHeight: 0,
+    cameraMinY: 1.15,
+    cameraMaxY: GRAND_LODGE_INTERIOR_HEIGHT - 1.4,
+    cameraMaxDist: 9.2,
+    lightHeight: 13.5,
+    lightIntensity: 56,
+    lightDistance: 86,
+    lightDecay: 1.08,
+    lightColor: 0xffd79e,
   },
 ];
 
@@ -3579,6 +3632,7 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (Math.hypot(x - -88.0, z - 92.0) < minPad + 6.0) return true; // Starlight Stargazing Pavilion
     if (Math.hypot(x - TOAD_TACKLE_POS.x, z - TOAD_TACKLE_POS.z) < minPad + 2.2) return true;
     if (Math.hypot(x - PINECREST_TOWN_POS.x, z - PINECREST_TOWN_POS.z) < minPad + 12.0) return true;
+    if (Math.hypot(x - GRAND_LODGE_POS.x, z - GRAND_LODGE_POS.z) < minPad + 36.0) return true;
     // Keep Wrench & Whiskers Mechanic Shop & driveway, Whispering Woods Toadstool Hop glade, and all 6 themed car parking pads clear!
     if (Math.hypot(x - -6.5, z - -29.5) < minPad + 4.5) return true;
     if (Math.hypot(x - -94.0, z - -13.5) < 18.5) return true;
