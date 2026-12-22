@@ -1279,6 +1279,29 @@ export function mountBunnyburrowEngine(
         ) < 12,
     ) ?? null;
 
+  const setWorldVisibility = (interiorId: string | null) => {
+    const isOutdoors = interiorId === null;
+    worldEnv.group.visible = isOutdoors;
+    seasonalDecor.group.visible = isOutdoors;
+    collectibles.setActiveInterior(interiorId);
+    farmMiniGames.group.visible = isOutdoors;
+    coursesAndCorn.group.visible = isOutdoors;
+    villageProjects.outdoorGroup.visible = isOutdoors;
+    villageProjects.burrowInteriorGroup.visible =
+      interiorId === 'player_burrow' && saveState.builtProjects.includes('burrow_makeover');
+    themedCars.group.visible = isOutdoors;
+    burrowGarden.group.visible = isOutdoors;
+    npcs.group.visible = isOutdoors;
+    babyBunnies.group.visible = isOutdoors;
+    costumeBubbles.group.visible = isOutdoors;
+    reactiveWorld.group.visible = isOutdoors;
+    worldEvents.group.visible = isOutdoors;
+    riverWorld.group.visible = isOutdoors;
+    boatsSystem.group.visible = isOutdoors;
+    fishingVisuals.group.visible = isOutdoors;
+    interiors.setActiveInterior(interiorId);
+  };
+
   // Dynamic solid colliders & walkable decks for built Village Projects
   let builtProjectColliders: StaticCollider[] = getBuiltProjectColliders(saveState.builtProjects);
   const refreshBuiltProjectColliders = () => {
@@ -2904,6 +2927,8 @@ export function mountBunnyburrowEngine(
     manualLookCooldown = 0.5;
     scene.background = indoorBgColor;
     scene.fog = indoorFog;
+    setWorldVisibility(door.id);
+    interiors.update(simElapsed, saveState.completedQuests);
     playerPos.set(door.spawnX, 0, door.spawnZ);
     playerYaw = Math.PI;
     targetCameraYaw = 0;
@@ -2929,6 +2954,7 @@ export function mountBunnyburrowEngine(
     manualLookCooldown = 0.5;
     scene.background = skyColor;
     scene.fog = outdoorFog;
+    setWorldVisibility(null);
     const outX = door.outsideX + Math.sin(door.outsideYaw) * 2.55;
     const outZ = door.outsideZ + Math.cos(door.outsideYaw) * 2.55;
     playerPos.set(outX, getWalkableHeight(outX, outZ), outZ);
@@ -6642,8 +6668,9 @@ export function mountBunnyburrowEngine(
 
   const renderSingleFrame = () => {
     if (disposed || suspended) return;
-    interiors.setActiveInterior(currentInterior?.id ?? null);
-    worldEnv.updateShaderUniforms(camera.position, _camTarget, simElapsed);
+    if (!currentInterior) {
+      worldEnv.updateShaderUniforms(camera.position, _camTarget, simElapsed);
+    }
     renderer.render(scene, camera);
   };
 
@@ -6704,6 +6731,12 @@ export function mountBunnyburrowEngine(
 
   if (!isSoftwareGl) {
     renderer.compile(scene, camera);
+  }
+  scene.background = currentInterior ? indoorBgColor : skyColor;
+  scene.fog = currentInterior ? indoorFog : outdoorFog;
+  setWorldVisibility(currentInterior?.id ?? null);
+  if (currentInterior) {
+    interiors.update(simElapsed, saveState.completedQuests);
   }
   computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
   camera.position.copy(_desiredCamPos);
@@ -8461,87 +8494,77 @@ export function mountBunnyburrowEngine(
           saveState.collectedIds = saveState.collectedIds.filter((id) => !regrownSet.has(id));
         }
       });
-      villageProjects.outdoorGroup.visible = !currentInterior;
-      villageProjects.burrowInteriorGroup.visible =
-        currentInterior?.id === 'player_burrow' &&
-        saveState.builtProjects.includes('burrow_makeover');
-      villageProjects.update(elapsed, dt, playerPos);
-      themedCars.group.visible = !currentInterior;
+      if (!currentInterior || villageProjects.burrowInteriorGroup.visible) {
+        villageProjects.update(elapsed, dt, playerPos);
+      }
       if (!currentInterior) {
         themedCars.updateAmbient(elapsed, dt);
-      }
-      burrowGarden.group.visible = !currentInterior;
-      if (!currentInterior) {
         const nearP = burrowGarden.getNearestPatch(playerPos.x, playerPos.z, 1.85);
         burrowGarden.update(elapsed, playerPos, saveState.garden, Date.now(), nearP?.patchId ?? null);
       }
       worldEvents.update(elapsed, dt, playerPos, !!currentInterior);
 
-      npcs.group.visible = !currentInterior;
-      costumeBubbles.group.visible = !currentInterior;
-      reactiveWorld.group.visible = !currentInterior;
-
-      // Only update the tiny dynamic keep-out list (~10–16 items) each frame; static list was built once at startup!
-      const setDynInteract = (idx: number, x: number, z: number, radius: number) => {
-        const existing = sharedInteractKeepOutZones[idx];
-        if (existing) {
-          existing.x = x;
-          existing.z = z;
-          existing.radius = radius;
-        } else {
-          sharedInteractKeepOutZones[idx] = { x, z, radius };
-        }
-      };
-      const setDynBunny = (idx: number, x: number, z: number, radius: number) => {
-        const existing = sharedKeepOutZones[idx];
-        if (existing) {
-          existing.x = x;
-          existing.z = z;
-          existing.radius = radius;
-        } else {
-          sharedKeepOutZones[idx] = { x, z, radius };
-        }
-      };
-      let iIdx = 0;
-      setDynInteract(iIdx++, tractorState.x, tractorState.z, 3.6);
-      horseStates.forEach((h) => {
-        setDynInteract(iIdx++, h.x, h.z, 2.8);
-      });
-      for (let i = 0; i < THEMED_CAR_DEFS.length; i++) {
-        const liveCar = themedCars.cars.get(THEMED_CAR_DEFS[i].id);
-        if (liveCar) {
-          setDynInteract(iIdx++, liveCar.x, liveCar.z, 3.4);
-        }
-      }
-      const wagonPos = worldEvents.getMerchantWagonPos();
-      if (wagonPos) {
-        setDynInteract(iIdx++, wagonPos.x, wagonPos.z, 4.4);
-      }
-      sharedInteractKeepOutZones.length = iIdx;
-
-      // Baby bunnies avoid all dynamic interactables PLUS the 6 NPCs (static list is cached per baby)
-      let bIdx = 0;
-      for (let i = 0; i < sharedInteractKeepOutZones.length; i++) {
-        const iz = sharedInteractKeepOutZones[i];
-        setDynBunny(bIdx++, iz.x, iz.z, iz.radius);
-      }
-      for (let i = 0; i < NPCS.length; i++) {
-        const nPos = npcs.getNpcPosition(NPCS[i].id);
-        if (nPos) {
-          setDynBunny(bIdx++, nPos.x, nPos.z, 2.8);
-        }
-      }
-      sharedKeepOutZones.length = bIdx;
-      babyBunnies.update(
-        elapsed,
-        dt,
-        playerPos,
-        playerYaw,
-        !!currentInterior,
-        staticInteractKeepOutZones,
-        sharedKeepOutZones,
-      );
       if (!currentInterior) {
+        // Only update the tiny dynamic keep-out list (~10–16 items) each frame; static list was built once at startup!
+        const setDynInteract = (idx: number, x: number, z: number, radius: number) => {
+          const existing = sharedInteractKeepOutZones[idx];
+          if (existing) {
+            existing.x = x;
+            existing.z = z;
+            existing.radius = radius;
+          } else {
+            sharedInteractKeepOutZones[idx] = { x, z, radius };
+          }
+        };
+        const setDynBunny = (idx: number, x: number, z: number, radius: number) => {
+          const existing = sharedKeepOutZones[idx];
+          if (existing) {
+            existing.x = x;
+            existing.z = z;
+            existing.radius = radius;
+          } else {
+            sharedKeepOutZones[idx] = { x, z, radius };
+          }
+        };
+        let iIdx = 0;
+        setDynInteract(iIdx++, tractorState.x, tractorState.z, 3.6);
+        horseStates.forEach((h) => {
+          setDynInteract(iIdx++, h.x, h.z, 2.8);
+        });
+        for (let i = 0; i < THEMED_CAR_DEFS.length; i++) {
+          const liveCar = themedCars.cars.get(THEMED_CAR_DEFS[i].id);
+          if (liveCar) {
+            setDynInteract(iIdx++, liveCar.x, liveCar.z, 3.4);
+          }
+        }
+        const wagonPos = worldEvents.getMerchantWagonPos();
+        if (wagonPos) {
+          setDynInteract(iIdx++, wagonPos.x, wagonPos.z, 4.4);
+        }
+        sharedInteractKeepOutZones.length = iIdx;
+
+        // Baby bunnies avoid all dynamic interactables PLUS the 6 NPCs (static list is cached per baby)
+        let bIdx = 0;
+        for (let i = 0; i < sharedInteractKeepOutZones.length; i++) {
+          const iz = sharedInteractKeepOutZones[i];
+          setDynBunny(bIdx++, iz.x, iz.z, iz.radius);
+        }
+        for (let i = 0; i < NPCS.length; i++) {
+          const nPos = npcs.getNpcPosition(NPCS[i].id);
+          if (nPos) {
+            setDynBunny(bIdx++, nPos.x, nPos.z, 2.8);
+          }
+        }
+        sharedKeepOutZones.length = bIdx;
+        babyBunnies.update(
+          elapsed,
+          dt,
+          playerPos,
+          playerYaw,
+          false,
+          staticInteractKeepOutZones,
+          sharedKeepOutZones,
+        );
         npcs.update(
           elapsed,
           dt,
@@ -8572,8 +8595,6 @@ export function mountBunnyburrowEngine(
           }
         }
       }
-      riverWorld.group.visible = !currentInterior;
-      boatsSystem.group.visible = !currentInterior;
       if (!currentInterior) {
         riverWorld.update(
           elapsed,
@@ -8629,7 +8650,6 @@ export function mountBunnyburrowEngine(
       }
 
       // Fishing World Visuals & Live Cast / Bite / Tension Loop
-      fishingVisuals.group.visible = !currentInterior;
       if (!currentInterior) {
         fishingVisuals.update(elapsed, dt, playerPos, saveState.fishing.hasRod);
         if (fishingRuntime.active) {
@@ -9071,7 +9091,9 @@ export function mountBunnyburrowEngine(
         }
       }
 
-      materials.setTime(elapsed);
+      if (!currentInterior) {
+        materials.setTime(elapsed);
+      }
       if (!currentInterior && farmMiniGames.isActive()) {
         farmMiniGames.update(
           elapsed,
@@ -9147,11 +9169,11 @@ export function mountBunnyburrowEngine(
           },
         );
       }
-      worldEnv.update(elapsed, dt, horizSpeed, (bx, by, bz) => {
-        if (!currentInterior) {
+      if (!currentInterior) {
+        worldEnv.update(elapsed, dt, horizSpeed, (bx, by, bz) => {
           reactiveWorld.spawnLeafBurst(bx, by, bz, 6);
-        }
-      });
+        });
+      }
       if (!currentInterior) {
         const activeHorse =
           activeMount?.kind === 'horse' ? horseStates.get(activeMount.horseId) : undefined;
@@ -9244,8 +9266,11 @@ export function mountBunnyburrowEngine(
           },
         );
       }
-      interiors.update(elapsed, saveState.completedQuests);
-      seasonalDecor.update(elapsed);
+      if (currentInterior) {
+        interiors.update(elapsed, saveState.completedQuests);
+      } else {
+        seasonalDecor.update(elapsed);
+      }
 
       const targetFov = activeBoat
         ? boatBoostActive
@@ -9332,9 +9357,9 @@ export function mountBunnyburrowEngine(
       camera.position.y = RIVER_WATER_Y + 0.9;
     }
     camera.lookAt(_camTarget);
-    worldEnv.updateShaderUniforms(camera.position, _camTarget, elapsed);
-    // Shared interior light follows the room you're in (no-op unless it changed).
-    interiors.setActiveInterior(currentInterior?.id ?? null);
+    if (!currentInterior) {
+      worldEnv.updateShaderUniforms(camera.position, _camTarget, elapsed);
+    }
 
     renderer.render(scene, camera);
 
@@ -9428,6 +9453,10 @@ export function mountBunnyburrowEngine(
     farmMiniGames.cancel();
     costumeBubbles.syncUnlocked(new Set(saveState.unlockedCostumes));
     villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+    setWorldVisibility(currentInterior?.id ?? null);
+    if (currentInterior) {
+      interiors.update(simElapsed, saveState.completedQuests);
+    }
     saveState.carUpgrades = normalizeCarUpgrades(saveState.carUpgrades);
     themedCars.syncUpgradeLevels(saveState.carUpgrades);
     refreshBuiltProjectColliders();
@@ -9678,6 +9707,7 @@ export function mountBunnyburrowEngine(
       saveState.builtProjects = [...saveState.builtProjects, projectId];
       saveState.projectLevels = { ...(saveState.projectLevels ?? {}), [projectId]: 1 };
       villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+      setWorldVisibility(currentInterior?.id ?? null);
       refreshBuiltProjectColliders();
       villageProjects.playBuildCelebration(projectId);
       bunnyAudio.playRescueChime();
@@ -9723,6 +9753,7 @@ export function mountBunnyburrowEngine(
       spendCost(upgCost);
       saveState.projectLevels = { ...(saveState.projectLevels ?? {}), [projectId]: nextLvl };
       villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
+      setWorldVisibility(currentInterior?.id ?? null);
       villageProjects.playBuildCelebration(projectId);
       bunnyAudio.playLevelUp();
       if (!currentInterior) {
@@ -9764,6 +9795,8 @@ export function mountBunnyburrowEngine(
       }
       if (currentInterior) {
         performExitHouse();
+      } else {
+        setWorldVisibility(null);
       }
       if (activeTrialRuntime) {
         activeTrialRuntime = null;
@@ -10146,6 +10179,8 @@ export function mountBunnyburrowEngine(
       }
       if (currentInterior) {
         performExitHouse();
+      } else {
+        setWorldVisibility(null);
       }
       if (activeTrialRuntime) {
         activeTrialRuntime = null;
@@ -10155,6 +10190,11 @@ export function mountBunnyburrowEngine(
       coursesAndCorn.cancelCourse();
 
       const teleportTo = (tx: number, tz: number, yaw = 0) => {
+        if (currentInterior) {
+          performExitHouse();
+        } else {
+          setWorldVisibility(null);
+        }
         if (boatsSystem.getActiveBoat()) {
           boatsSystem.exitBoat();
           bunny.setWearingLifeVest(false);

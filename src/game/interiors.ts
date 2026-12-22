@@ -76,7 +76,7 @@ export interface InteriorWorld {
   triggerSpinBoost: (interiorId: string) => void;
   triggerActivityVisual: (activityId: string) => void;
   update: (time: number, completedQuests: string[]) => void;
-  /** Moves the shared ceiling light into this room, or parks it when null (outdoors). */
+  /** Shows only this room's sub-group and moves the shared ceiling light into it, or hides all rooms and parks the light when null (outdoors). */
   setActiveInterior: (interiorId: string | null) => void;
   dispose: () => void;
 }
@@ -92,16 +92,17 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
   const LIGHT_PARK_Y = -5000;
   sharedRoomLight.position.set(0, LIGHT_PARK_Y, 0);
   group.add(sharedRoomLight);
-  let activeLightRoomId: string | null = null;
+  const roomGroups = new Map<string, THREE.Group>();
+  let activeInteriorId: string | null | undefined = undefined;
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
   const collidersByHouse = new Map<string, StaticCollider[]>();
-  const stationRings: Array<{ questId: string; ring: THREE.Mesh; baseY: number }> = [];
-  const activityRings: Array<{ ring: THREE.Mesh; phase: number }> = [];
-  const questVisuals: Array<{ questId: string; visual: THREE.Group; animated?: boolean }> = [];
-  const activityResultVisuals = new Map<string, { group: THREE.Group; baseY: number; timer: number; persistent: boolean; floatAnim?: boolean }>();
-  const flickeringFlames: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
+  const stationRings: Array<{ interiorId: string; questId: string; ring: THREE.Mesh; baseY: number }> = [];
+  const activityRings: Array<{ interiorId: string; ring: THREE.Mesh; phase: number }> = [];
+  const questVisuals: Array<{ interiorId: string; questId: string; visual: THREE.Group; animated?: boolean }> = [];
+  const activityResultVisuals = new Map<string, { interiorId: string; group: THREE.Group; baseY: number; timer: number; persistent: boolean; floatAnim?: boolean }>();
+  const flickeringFlames: Array<{ interiorId: string; mesh: THREE.Object3D; baseY: number; phase: number }> = [];
   const spinningProps: Array<{
     interiorId: string;
     mesh: THREE.Object3D;
@@ -359,7 +360,10 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
   for (const door of HOUSE_DOORS) {
     const theme = rugColors[door.theme];
     const room = new THREE.Group();
+    room.name = `interior_${door.id}`;
     room.position.set(door.interiorCenterX, 0, door.interiorCenterZ);
+    room.visible = false;
+    roomGroups.set(door.id, room);
     const roomColliders: StaticCollider[] = [];
 
     const addCollider = (lx: number, lz: number, radius: number) => {
@@ -665,7 +669,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       const fInner = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.2, 0.56, 8)), exitGlowMat);
       fInner.position.set(0.05, 0.25, 0.06);
       fire.add(fOuter, fInner);
-      flickeringFlames.push({ mesh: fire, baseY: 0.42, phase: 0 });
+      flickeringFlames.push({ interiorId: door.id, mesh: fire, baseY: 0.42, phase: 0 });
       const clock = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 16)), goldGlossMat);
       clock.rotation.x = Math.PI / 2;
       clock.position.set(0, 2.48, -roomHalf + 0.85);
@@ -759,7 +763,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       feastGroup.add(feastTable, cloth, stewPot, candle1, candle2);
       feastGroup.visible = false;
       room.add(feastGroup);
-      questVisuals.push({ questId: 'burrow_feast', visual: feastGroup });
+      questVisuals.push({ interiorId: door.id, questId: 'burrow_feast', visual: feastGroup });
     } else if (door.theme === 'garden') {
       // Potting Bench with Soil Bag, Copper Watering Can & Apothecary Jars
       const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.8, 1.05, 1.3)), materials.woodPlank);
@@ -807,7 +811,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       });
       bouquetGroup.visible = false;
       room.add(bouquetGroup);
-      questVisuals.push({ questId: 'poppy_bouquet', visual: bouquetGroup });
+      questVisuals.push({ interiorId: door.id, questId: 'poppy_bouquet', visual: bouquetGroup });
     } else if (door.theme === 'bakery') {
       // Grand Brick Dome Bakery Oven + Firewood & Copper Hood
       const oven = new THREE.Mesh(
@@ -869,7 +873,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       tartGroup.add(platter, crust, filling);
       tartGroup.visible = false;
       room.add(tartGroup);
-      questVisuals.push({ questId: 'hazel_tart', visual: tartGroup });
+      questVisuals.push({ interiorId: door.id, questId: 'hazel_tart', visual: tartGroup });
     } else if (door.theme === 'explorer') {
       // Cartographer's Desk with Map Scroll, Brass Compass & Lantern
       const desk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 1.02, 1.35)), materials.woodTimber);
@@ -949,7 +953,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       tonicGroup.add(pot, brewGlow);
       tonicGroup.visible = false;
       room.add(tonicGroup);
-      questVisuals.push({ questId: 'oliver_tonic', visual: tonicGroup, animated: true });
+      questVisuals.push({ interiorId: door.id, questId: 'oliver_tonic', visual: tonicGroup, animated: true });
     } else if (door.theme === 'millhouse') {
       // Millstone & Grain Hopper on Back-Left + Stacked Flour Sacks + Preserve Pantry
       const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.8, 1.05, 1.35)), materials.woodPlank);
@@ -990,7 +994,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       });
       jamGroup.visible = false;
       room.add(jamGroup);
-      questVisuals.push({ questId: 'orchard_jam', visual: jamGroup });
+      questVisuals.push({ interiorId: door.id, questId: 'orchard_jam', visual: jamGroup });
     } else if (door.theme === 'observatory') {
       // Stargazer's Desk + Brass Telescope + Spinning Gold Orrery + Starry Bookcase
       const desk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 1.0, 1.35)), materials.woodTimber);
@@ -1038,7 +1042,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       starGroup.add(orb, ring);
       starGroup.visible = false;
       room.add(starGroup);
-      questVisuals.push({ questId: 'ridge_lanterns', visual: starGroup, animated: true });
+      questVisuals.push({ interiorId: door.id, questId: 'ridge_lanterns', visual: starGroup, animated: true });
     } else if (door.theme === 'barn') {
       const hayMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6be53, roughness: 0.92 }));
       const chickMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffdf4a, roughness: 0.65 }));
@@ -1083,7 +1087,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       butterGroup.add(jug, butterWheel);
       butterGroup.visible = false;
       room.add(butterGroup);
-      questVisuals.push({ questId: 'meadow_barn_butter', visual: butterGroup });
+      questVisuals.push({ interiorId: door.id, questId: 'meadow_barn_butter', visual: butterGroup });
     } else if (door.theme === 'meadow_cottage') {
       // Floral Weaving Table + Vintage Upright Piano + Honey Shelf
       const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.6, 1.0, 1.3)), materials.woodPlank);
@@ -1116,7 +1120,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       wreathGroup.add(wreath, wFlower1, wFlower2);
       wreathGroup.visible = false;
       room.add(wreathGroup);
-      questVisuals.push({ questId: 'meadow_cottage_wreath', visual: wreathGroup });
+      questVisuals.push({ interiorId: door.id, questId: 'meadow_cottage_wreath', visual: wreathGroup });
     } else if (door.theme === 'cabin') {
       // Pinecrest Stone Hearth + Lake Boat Chart Table + Cocoa Kettle
       const hearth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 2.7, 1.25)), materials.stone);
@@ -1152,7 +1156,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       cocoaGroup.add(kettle, mug1, mug2);
       cocoaGroup.visible = false;
       room.add(cocoaGroup);
-      questVisuals.push({ questId: 'pinecrest_cabin_cocoa', visual: cocoaGroup });
+      questVisuals.push({ interiorId: door.id, questId: 'pinecrest_cabin_cocoa', visual: cocoaGroup });
     } else if (door.theme === 'chalet') {
       // Alpine Lodge Desk + Glowing Spinning Star Globe + Cider Barrels
       const desk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 1.0, 1.3)), materials.woodTimber);
@@ -1186,7 +1190,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       constGroup.add(orb, halo);
       constGroup.visible = false;
       room.add(constGroup);
-      questVisuals.push({ questId: 'ridge_chalet_constellation', visual: constGroup, animated: true });
+      questVisuals.push({ interiorId: door.id, questId: 'ridge_chalet_constellation', visual: constGroup, animated: true });
     }
 
     // Highlight active indoor station ring until quest completes
@@ -1203,7 +1207,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
         indoorQuest.stationZ - door.interiorCenterZ,
       );
       room.add(ring);
-      stationRings.push({ questId: indoorQuest.id, ring, baseY: 0.06 });
+      stationRings.push({ interiorId: door.id, questId: indoorQuest.id, ring, baseY: 0.06 });
     }
 
     // Visible 3D Activity Result Props: performing any indoor activity visibly transforms the room!
@@ -1221,7 +1225,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       build(vg);
       vg.visible = false;
       room.add(vg);
-      activityResultVisuals.set(activityId, { group: vg, baseY: gy, timer: 0, persistent, floatAnim });
+      activityResultVisuals.set(activityId, { interiorId: door.id, group: vg, baseY: gy, timer: 0, persistent, floatAnim });
     };
 
     if (door.theme === 'burrow') {
@@ -1392,7 +1396,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       aRing.rotation.x = -Math.PI / 2;
       aRing.position.set(act.localX, 0.055, act.localZ);
       room.add(aRing);
-      activityRings.push({ ring: aRing, phase: aIdx * 1.1 });
+      activityRings.push({ interiorId: door.id, ring: aRing, phase: aIdx * 1.1 });
     });
 
     collidersByHouse.set(door.id, roomColliders);
@@ -1402,8 +1406,11 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
   return {
     group,
     setActiveInterior: (interiorId: string | null) => {
-      if (interiorId === activeLightRoomId) return;
-      activeLightRoomId = interiorId;
+      if (interiorId === activeInteriorId) return;
+      activeInteriorId = interiorId;
+      for (const [id, roomGroup] of roomGroups.entries()) {
+        roomGroup.visible = id === interiorId;
+      }
       const spot = interiorId ? roomLightSpots.get(interiorId) : undefined;
       if (spot) {
         sharedRoomLight.position.set(spot.x, spot.y, spot.z);
@@ -1428,16 +1435,19 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     update: (time: number, completedQuests: string[]) => {
       const dt = lastUpdateTime > 0 ? Math.min(0.05, Math.max(0.001, time - lastUpdateTime)) : 0.016;
       lastUpdateTime = time;
-      for (const [hId, rem] of spinBoostByHouse.entries()) {
-        if (rem > 0) spinBoostByHouse.set(hId, Math.max(0, rem - dt));
+      if (!activeInteriorId) return;
+      const activeBoost = spinBoostByHouse.get(activeInteriorId);
+      if (activeBoost && activeBoost > 0) {
+        spinBoostByHouse.set(activeInteriorId, Math.max(0, activeBoost - dt));
       }
       for (const fl of flickeringFlames) {
+        if (fl.interiorId !== activeInteriorId) continue;
         const s = 0.92 + Math.sin(time * 9.5 + fl.phase) * 0.14;
         fl.mesh.scale.set(1 + Math.cos(time * 7.2) * 0.08, s, 1 + Math.sin(time * 8.1) * 0.08);
         fl.mesh.rotation.y = time * 1.6;
       }
       for (const entry of activityResultVisuals.values()) {
-        if (!entry.group.visible) continue;
+        if (entry.interiorId !== activeInteriorId || !entry.group.visible) continue;
         if (entry.group.scale.x < 1) {
           const ns = Math.min(1, entry.group.scale.x + dt * 3.8);
           entry.group.scale.setScalar(ns);
@@ -1454,6 +1464,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
         }
       }
       for (const sp of spinningProps) {
+        if (sp.interiorId !== activeInteriorId) continue;
         const boost = 1 + (spinBoostByHouse.get(sp.interiorId) ?? 0) * 2.6;
         if (sp.speedY) {
           sp.angleY += dt * sp.speedY * boost;
@@ -1465,10 +1476,12 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
         }
       }
       for (const ar of activityRings) {
+        if (ar.interiorId !== activeInteriorId) continue;
         const pulse = 0.96 + Math.sin(time * 3.1 + ar.phase) * 0.08;
         ar.ring.scale.set(pulse, pulse, 1);
       }
       for (const sr of stationRings) {
+        if (sr.interiorId !== activeInteriorId) continue;
         const done = completedQuests.includes(sr.questId);
         sr.ring.visible = !done;
         if (!done) {
@@ -1478,6 +1491,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
         }
       }
       for (const qv of questVisuals) {
+        if (qv.interiorId !== activeInteriorId) continue;
         const done = completedQuests.includes(qv.questId);
         qv.visual.visible = done;
         if (done && qv.animated) {

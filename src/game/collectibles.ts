@@ -29,6 +29,7 @@ export interface CollectiblesSystem {
   markCollected: (ids: string[]) => void;
   resetAll: () => void;
   regrowOutdoor: (includeBonusGolden?: number) => string[];
+  setActiveInterior: (interiorId: string | null) => void;
   spawnEffectBurst: (x: number, y: number, z: number, type: CollectibleType | 'splash' | 'petal', count?: number) => void;
   update: (
     time: number,
@@ -46,6 +47,13 @@ export function createCollectiblesSystem(
   materials: ProceduralMaterialSet,
 ): CollectiblesSystem {
   const group = new THREE.Group();
+  const outdoorGroup = new THREE.Group();
+  outdoorGroup.name = 'collectibles_outdoor';
+  const burstsGroup = new THREE.Group();
+  burstsGroup.name = 'collectibles_bursts';
+  group.add(outdoorGroup, burstsGroup);
+  const indoorGroups = new Map<string, THREE.Group>();
+  let activeInteriorId: string | null = null;
   const collectedSet = new Set(initiallyCollectedIds);
 
   // Shared geometries
@@ -370,7 +378,19 @@ export function createCollectiblesSystem(
 
     const isCollected = collectedSet.has(def.id);
     itemGroup.visible = !isCollected;
-    group.add(itemGroup);
+    if (def.interiorId) {
+      let roomColGroup = indoorGroups.get(def.interiorId);
+      if (!roomColGroup) {
+        roomColGroup = new THREE.Group();
+        roomColGroup.name = `collectibles_interior_${def.interiorId}`;
+        roomColGroup.visible = false;
+        group.add(roomColGroup);
+        indoorGroups.set(def.interiorId, roomColGroup);
+      }
+      roomColGroup.add(itemGroup);
+    } else {
+      outdoorGroup.add(itemGroup);
+    }
 
     // Returning players with already-picked items get staggered 3-9 min regrowth timers
     const initialRegrow = isCollected ? 180 + ((idx * 37) % 360) : 0;
@@ -420,7 +440,7 @@ export function createCollectiblesSystem(
       } else if (bursts.length < 72) {
         const p = new THREE.Mesh(particleGeo, mat);
         p.position.set(worldX, worldY + 0.45, worldZ);
-        group.add(p);
+        burstsGroup.add(p);
         bursts.push({
           mesh: p,
           vel: new THREE.Vector3(
@@ -495,6 +515,14 @@ export function createCollectiblesSystem(
     return regrownIds;
   };
 
+  const setActiveInterior = (interiorId: string | null) => {
+    activeInteriorId = interiorId;
+    outdoorGroup.visible = interiorId === null;
+    for (const [id, ig] of indoorGroups.entries()) {
+      ig.visible = id === interiorId;
+    }
+  };
+
   const update: CollectiblesSystem['update'] = (
     time,
     dt,
@@ -524,11 +552,16 @@ export function createCollectiblesSystem(
             item.group.position.x = item.originX;
             item.group.position.z = item.originZ;
             item.group.scale.setScalar(0.05);
-            item.group.visible = rdx * rdx + rdz * rdz < VIS_DIST_SQ;
+            const inActiveSpace = (item.def.interiorId ?? null) === activeInteriorId;
+            item.group.visible = inActiveSpace ? rdx * rdx + rdz * rdz < VIS_DIST_SQ : true;
             if (!newlyRegrown) newlyRegrown = [];
             newlyRegrown.push(item.def.id);
           }
         }
+        continue;
+      }
+
+      if ((item.def.interiorId ?? null) !== activeInteriorId) {
         continue;
       }
 
@@ -609,6 +642,7 @@ export function createCollectiblesSystem(
     markCollected,
     resetAll,
     regrowOutdoor,
+    setActiveInterior,
     spawnEffectBurst: spawnBurst,
     update,
     dispose: () => {
