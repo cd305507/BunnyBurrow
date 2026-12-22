@@ -509,7 +509,7 @@ export function mountBunnyburrowEngine(
   const initW = container.clientWidth || window.innerWidth;
   const initH = Math.max(1, container.clientHeight || window.innerHeight);
   const aspect = initW / initH;
-  const camera = new THREE.PerspectiveCamera(54, aspect, 0.15, 460);
+  const camera = new THREE.PerspectiveCamera(54, aspect, 0.15, 760);
 
   // ---------------------------------------------------------------------------
   // 4. World, Materials, Interiors, Bunny Rig & Collectibles
@@ -6593,16 +6593,17 @@ export function mountBunnyburrowEngine(
     bunnyAudio.unlock();
     e.preventDefault();
 
-    if (e.touches.length === 1 && lookTouchId === null) {
-      const t = e.touches[0];
+    const canvasTouches = e.targetTouches;
+    if (canvasTouches.length === 1 && lookTouchId === null) {
+      const t = canvasTouches[0];
       lookTouchId = t.identifier;
       lastPointerX = t.clientX;
       lastPointerY = t.clientY;
-    } else if (e.touches.length === 2) {
+    } else if (canvasTouches.length === 2) {
       lookTouchId = null;
       lastPinchDist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY,
+        canvasTouches[0].clientX - canvasTouches[1].clientX,
+        canvasTouches[0].clientY - canvasTouches[1].clientY,
       );
     }
   };
@@ -6611,10 +6612,11 @@ export function mountBunnyburrowEngine(
     if (paused) return;
     e.preventDefault();
 
-    if (e.touches.length === 2) {
+    const canvasTouches = e.targetTouches;
+    if (canvasTouches.length === 2) {
       const dist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY,
+        canvasTouches[0].clientX - canvasTouches[1].clientX,
+        canvasTouches[0].clientY - canvasTouches[1].clientY,
       );
       if (lastPinchDist > 0) {
         const delta = lastPinchDist - dist;
@@ -6636,7 +6638,7 @@ export function mountBunnyburrowEngine(
           lastPointerY = t.clientY;
           targetCameraYaw -= dx * sens;
           cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * sens * ySign, 0.06, 1.05);
-          manualLookCooldown = 1.1;
+          manualLookCooldown = 1.6;
           break;
         }
       }
@@ -6644,23 +6646,24 @@ export function mountBunnyburrowEngine(
   };
 
   const onTouchEnd = (e: TouchEvent) => {
-    if (e.touches.length < 2) {
+    const canvasTouches = e.targetTouches;
+    if (canvasTouches.length < 2) {
       lastPinchDist = 0;
     }
     if (lookTouchId !== null) {
       let stillActive = false;
-      for (let i = 0; i < e.touches.length; i++) {
-        if (e.touches[i].identifier === lookTouchId) {
+      for (let i = 0; i < canvasTouches.length; i++) {
+        if (canvasTouches[i].identifier === lookTouchId) {
           stillActive = true;
           break;
         }
       }
       if (!stillActive) {
         lookTouchId = null;
-        if (e.touches.length === 1) {
-          lookTouchId = e.touches[0].identifier;
-          lastPointerX = e.touches[0].clientX;
-          lastPointerY = e.touches[0].clientY;
+        if (canvasTouches.length === 1) {
+          lookTouchId = canvasTouches[0].identifier;
+          lastPointerX = canvasTouches[0].clientX;
+          lastPointerY = canvasTouches[0].clientY;
         }
       }
     }
@@ -7188,7 +7191,6 @@ export function mountBunnyburrowEngine(
         }
       }
 
-      const isBackOnly = moveForward < -0.25 && Math.abs(moveRight) < 0.25;
       const applyAngleDeadzone = (angle: number, deadzoneRad: number) => {
         const abs = Math.abs(angle);
         if (abs <= deadzoneRad) return 0;
@@ -7196,63 +7198,56 @@ export function mountBunnyburrowEngine(
       };
       let desiredChaseVel = 0;
       if (activeBoat) {
-        // Smooth, clear follow camera behind boat direction while boating
+        // Smooth, steady follow camera behind boat direction while boating
         if (manualLookCooldown <= 0 && !isManualLooking) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 8.0, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 5.0, dt);
           const behindYaw = activeBoat.yaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.06);
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 2.6, -3.1, 3.1) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.12);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 1.8, -2.1, 2.1) * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6.0, dt);
         }
       } else if (activeMount && !currentInterior) {
-        // Responsive follow camera behind Tractor, Car, or Horse so corners stay clearly visible
+        // Balanced follow camera behind Tractor, Car, or Horse without whipping on small nudges
         const mountYaw =
           activeMount.kind === 'tractor'
             ? tractorState.yaw
             : activeMount.kind === 'car'
               ? (themedCars.cars.get(activeMount.carId)?.yaw ?? playerYaw)
               : (horseStates.get(activeMount.horseId)?.yaw ?? playerYaw);
-        if (manualLookCooldown <= 0 && !isManualLooking && analogMag > 0.08) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 9.5, dt);
+        if (manualLookCooldown <= 0 && !isManualLooking && analogMag > 0.1) {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 5.5, dt);
           const behindYaw = mountYaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.04);
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 3.3, -3.8, 3.8) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.14);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 1.9, -2.2, 2.2) * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6.0, dt);
         }
-      } else if (manualLookCooldown <= 0 && !isManualLooking && !pendingDoorAction && analogMag > 0.12) {
-        if (isBackOnly) {
-          backWalkTimer += dt;
+      } else if (manualLookCooldown <= 0 && !isManualLooking && !pendingDoorAction && analogMag > 0.15) {
+        const behindYaw = playerYaw + Math.PI;
+        const rawDiff = normalizeAngle(behindYaw - targetCameraYaw);
+        const absDiff = Math.abs(rawDiff);
+        // Smooth S-curve: steady deadzone for slight thumb drift, calm glide on turns & arcs,
+        // and smooth fade to 0 near 180 deg so walking straight back never flip-flops across +-PI.
+        const forwardRamp = THREE.MathUtils.smoothstep(absDiff, 0.22, 0.95);
+        const backTaper = 1 - THREE.MathUtils.smoothstep(absDiff, 2.35, 2.78);
+        const turnFactor = forwardRamp * backTaper;
+        if (turnFactor > 0.001) {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 4.2, dt);
+          const maxAngVel = isTurboZoomie ? 2.15 : isSprinting ? 1.85 : 1.55;
+          desiredChaseVel = Math.sign(rawDiff) * maxAngVel * turnFactor * chaseStrength;
         } else {
-          backWalkTimer = 0;
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 5.5, dt);
         }
-        const allowChase = !isBackOnly || backWalkTimer > 0.1;
-        if (allowChase) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 9.0, dt);
-          const behindYaw = playerYaw + Math.PI;
-          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.06);
-          const maxAngVel = isBackOnly
-            ? 3.4
-            : isTurboZoomie
-              ? 4.6
-              : isSprinting
-                ? 4.0
-                : 3.6;
-          // Small deadzone keeps micro-nudges steady while full turns & turnarounds swing briskly
-          const desiredSpeed = Math.min(maxAngVel, Math.abs(diff) * 2.85);
-          desiredChaseVel = Math.sign(diff) * desiredSpeed * chaseStrength;
-        } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
-        }
+        backWalkTimer = 0;
       } else {
-        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 8, dt);
+        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 5.5, dt);
         backWalkTimer = 0;
       }
-      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 11.0, dt);
+      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 5.2, dt);
       targetCameraYaw = normalizeAngle(targetCameraYaw + autoCamVel * dt);
       cameraYaw = normalizeAngle(
-        dampAngle(cameraYaw, targetCameraYaw, isManualLooking ? 15.0 : 13.5, dt),
+        dampAngle(cameraYaw, targetCameraYaw, isManualLooking ? 14.0 : 9.0, dt),
       );
 
       let horizSpeed = 0;
@@ -7798,11 +7793,13 @@ export function mountBunnyburrowEngine(
               ? 25.5
               : isSprinting
                 ? 16.0
-                : 11.4;
+                : isTouchPlayer
+                  ? 9.6
+                  : 10.2;
           const maxSpeed = baseMaxSpeed * buffMult;
           const speedScale =
             Math.abs(virtualMoveX) > 0.05 || Math.abs(virtualMoveY) > 0.05
-              ? Math.min(1, Math.max(0.55, analogMag * 1.18))
+              ? Math.min(1, Math.max(0.38, analogMag * 1.05))
               : 1;
           const targetSpeed = maxSpeed * speedScale;
           horizSpeed = targetSpeed;

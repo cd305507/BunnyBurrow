@@ -390,10 +390,22 @@ function getBaseTerrainHeight(x: number, z: number): number {
   const pinePeak = Math.max(0, 1 - pinePeakDist / 42);
   const pinePeakBump = pinePeak * pinePeak * 7.8;
 
-  // Outer valley rim rising gently outside playable radius
+  // Outer valley rim rising smoothly into undulating foothills outside playable radius
+  // (tapers softly beyond r=292 so the 4 square mesh corners tuck cleanly behind the sculpted mountain rings)
   const rimStart = WORLD_PLAYABLE_RADIUS - 8;
   const rimDist = Math.max(0, distOrigin - rimStart);
-  const rimHeight = Math.pow(rimDist * 0.14, 1.55) * 1.8;
+  let rimHeight = 0;
+  if (rimDist > 0) {
+    const rimAngle = Math.atan2(z, x);
+    const rimRidge =
+      1.0 +
+      0.22 * Math.sin(rimAngle * 5.0 + 0.6) +
+      0.15 * Math.cos(rimAngle * 11.0 - 1.1) +
+      0.09 * Math.sin(rimAngle * 17.0 + 2.3);
+    const rimRaw = Math.pow(rimDist * 0.14, 1.48) * 1.65;
+    const cornerTaper = distOrigin > 292 ? Math.max(0.35, 1 - (distOrigin - 292) / 145) : 1;
+    rimHeight = (rimRaw / (1 + rimRaw / 22)) * rimRidge * cornerTaper;
+  }
 
   return (
     rolling * villageFlatten +
@@ -687,8 +699,13 @@ export function getSnowWeight(x: number, z: number, y?: number): number {
   // 3. Upper Starlight Alpine Chalet & SW Snowy Peak
   const dChalet = Math.hypot(x - -114, z - 122);
   const chaletSnow = 1 - smoothStep(26, 62, dChalet + warp * 0.5);
-  // 4. High elevation snowy ridges & outer alpine rim
-  const highPeakSnow = smoothStep(7.8, 12.2, h + warp * 0.08);
+  // 4. High elevation snowy crests ONLY in northern alpine & SW Starlight cold sectors
+  // (prevents warm eastern/southern valley foothills from turning solid white!)
+  const coldSector = Math.max(
+    smoothStep(-18, -78, z + warp * 0.55),
+    smoothStep(-24, -84, x + warp * 0.5) * smoothStep(26, 82, z + warp * 0.5),
+  );
+  const highPeakSnow = smoothStep(9.4, 15.0, h + warp * 0.1) * coldSector;
   // 5. Gentle winter snow patches dusting the northern Whispering Woods edge
   const northWoodsFrost = smoothStep(-68, -108, z + warp) * smoothStep(-10, -52, x);
 

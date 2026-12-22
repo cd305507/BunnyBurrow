@@ -237,7 +237,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   // ---------------------------------------------------------------------------
   // 0. Painterly Gradient Sky Dome & Soft Sunlit Clouds
   // ---------------------------------------------------------------------------
-  const skyDomeGeo = trackGeo(new THREE.SphereGeometry(360, 36, 24));
+  const skyDomeGeo = trackGeo(new THREE.SphereGeometry(640, 32, 20));
   const skyDomeMat = trackMat(
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -272,6 +272,8 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     }),
   );
   const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
+  skyDome.renderOrder = -100;
+  skyDome.frustumCulled = false;
   group.add(skyDome);
 
   const cloudGroups: Array<{ group: THREE.Group; speed: number; baseX: number; baseZ: number }> = [];
@@ -467,6 +469,18 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       1,
       wRidge * 0.94 + wMountain * Math.max(0, (mRockiness - 0.25) * 1.25),
     );
+
+    // Blend lush forested foothills & sunlit granite outcrops onto the outer valley rim (r > 222)
+    // so the valley border merges organically into the distant mountain ranges instead of turning blank white
+    const distFromCenter = Math.hypot(x, z);
+    const outerRimBlend = smoothB(220, 266, distFromCenter);
+    if (outerRimBlend > 0.001) {
+      const rimRock = smoothB(6.5, 15.5, y + patchNoise * 3.8);
+      cMountain.set('#4c8550').lerp(mountainSlate, rimRock * 0.78);
+      if (pebbleGrain > 0.45) cMountain.lerp(ridgePebble, (pebbleGrain - 0.45) * 0.55 * rimRock);
+      tmpColor.lerp(cMountain, outerRimBlend * 0.82);
+      rMask = Math.max(rMask, outerRimBlend * rimRock * 0.82);
+    }
 
     tmpColor.offsetHSL(wave * 0.1, 0.02, wave * 0.28);
 
@@ -6878,46 +6892,392 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   });
 
   // ---------------------------------------------------------------------------
-  // 8. Layered Rolling Valley Hills (Low Sunlit Horizon Silhouettes, Open Sky!)
+  // 8. Detailed Sculpted Distant Alpine Mountain Ranges (2 Merged Draw Calls!)
   // ---------------------------------------------------------------------------
-  const innerRidgeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x7ec278,
-      emissive: 0x3b6e45,
-      emissiveIntensity: 0.24,
-      roughness: 0.95,
-      metalness: 0,
+  // Builds two continuous 360° sculpted mountain ranges (forested craggy foothills +
+  // majestic far alpine peaks) with ridged multifractal silhouettes, diagonal cliff
+  // buttresses, slope-aware granite/pine/snow vertex coloring, and a procedural rock
+  // strata detail texture — rendered with fast MeshLambertMaterial in only 2 draw calls!
+  const createMountainDetailTexture = (): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext('2d')!;
+    // Neutral sunlit base so multiplying with vertexColors preserves rich natural hues
+    ctx.fillStyle = '#dde1e6';
+    ctx.fillRect(0, 0, 512, 512);
+
+    let seed = 88321;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // Diagonal layered granite strata & cliff shadow seams (seamless horizontal tiling)
+    for (let i = 0; i < 64; i++) {
+      const y0 = rnd() * 512;
+      const amp = 10 + rnd() * 24;
+      const thick = 3 + rnd() * 11;
+      const dark = i % 2 === 0;
+      ctx.strokeStyle = dark
+        ? `rgba(118, 128, 144, ${0.14 + rnd() * 0.16})`
+        : `rgba(255, 253, 246, ${0.18 + rnd() * 0.18})`;
+      ctx.lineWidth = thick;
+      ctx.beginPath();
+      const freq = Math.floor(1 + rnd() * 3);
+      const phase = rnd() * Math.PI * 2;
+      for (let x = 0; x <= 512; x += 16) {
+        const py = y0 + Math.sin((x / 512) * Math.PI * 2 * freq + phase) * amp;
+        if (x === 0) ctx.moveTo(x, py);
+        else ctx.lineTo(x, py);
+      }
+      ctx.stroke();
+    }
+
+    // Steep vertical cliff crag fissures & erosion chutes
+    for (let i = 0; i < 150; i++) {
+      const x = rnd() * 512;
+      const y = rnd() * 512;
+      const h = 24 + rnd() * 88;
+      const lean = (rnd() - 0.5) * 32;
+      ctx.strokeStyle =
+        i % 3 === 0
+          ? `rgba(255, 252, 244, ${0.16 + rnd() * 0.15})`
+          : `rgba(92, 104, 122, ${0.15 + rnd() * 0.18})`;
+      ctx.lineWidth = 1.2 + rnd() * 3.0;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + lean * 0.5 + (rnd() - 0.5) * 8, y + h * 0.5, x + lean, y + h);
+      ctx.stroke();
+    }
+
+    // Fine rocky grain & distant alpine pine-canopy stipple
+    for (let i = 0; i < 2400; i++) {
+      const gx = rnd() * 512;
+      const gy = rnd() * 512;
+      const r = 1.0 + rnd() * 3.2;
+      ctx.fillStyle =
+        i % 2 === 0
+          ? `rgba(104, 114, 126, ${0.08 + rnd() * 0.12})`
+          : `rgba(252, 250, 242, ${0.09 + rnd() * 0.11})`;
+      ctx.beginPath();
+      ctx.arc(gx, gy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return trackTex(tex);
+  };
+
+  interface MountainRingConfig {
+    angSegs: number;
+    elevSegs: number;
+    rInner: number;
+    rCrest: number;
+    rOuter: number;
+    baseY: number;
+    minPeakH: number;
+    maxPeakH: number;
+    phaseOffset: number;
+    radialJitter: number;
+    isFarRange: boolean;
+    uvRepeatU: number;
+    uvRepeatV: number;
+  }
+
+  const buildMountainRingGeometry = (cfg: MountainRingConfig): THREE.BufferGeometry => {
+    const {
+      angSegs,
+      elevSegs,
+      rInner,
+      rCrest,
+      rOuter,
+      baseY,
+      minPeakH,
+      maxPeakH,
+      phaseOffset,
+      radialJitter,
+      isFarRange,
+      uvRepeatU,
+      uvRepeatV,
+    } = cfg;
+
+    const cols = angSegs + 1;
+    const rows = elevSegs + 1;
+    const vertCount = cols * rows;
+    const positions = new Float32Array(vertCount * 3);
+    const uvs = new Float32Array(vertCount * 2);
+    const colors = new Float32Array(vertCount * 3);
+    const hNormArr = new Float32Array(vertCount);
+    const peakHeightArr = new Float32Array(vertCount);
+    const ridgeCreaseArr = new Float32Array(vertCount);
+    const angleArr = new Float32Array(vertCount);
+
+    // Deterministic ridged alpine profile function around 360°
+    const samplePeakProfile = (a: number): { peakH: number; rShift: number; alpineBias: number } => {
+      const p = a + phaseOffset;
+      // Wide sunlit massif clusters separated by scenic passes so sky stays open and bright
+      const massif =
+        0.5 +
+        0.26 * Math.sin(p * 3.0 + 0.4) +
+        0.24 * Math.cos(p * 5.0 - 0.9) +
+        0.14 * Math.sin(p * 2.0 + 1.8);
+      // Ridged multifractal crests (sharp peaks, wide sweeping saddles)
+      const r1 = 1.0 - Math.abs(Math.sin(p * 7.0 + 0.35));
+      const r2 = 1.0 - Math.abs(Math.sin(p * 13.0 - 1.15));
+      const r3 = 1.0 - Math.abs(Math.sin(p * 23.0 + 2.05));
+      const r4 = 1.0 - Math.abs(Math.sin(p * 37.0 - 0.55));
+      const ridgeShape =
+        Math.pow(r1, 1.45) * 0.48 +
+        Math.pow(r2, 1.65) * 0.28 +
+        Math.pow(r3, 1.8) * 0.16 +
+        Math.pow(r4, 1.9) * 0.08;
+
+      // Taller grand alpine peaks behind Northern Pinecrest (-Z) and SW Starlight Ridge (-X,+Z)
+      const northBoost = Math.max(0, -Math.sin(a)) * 0.22;
+      const swBoost = Math.max(0, -Math.cos(a) * 0.7 + Math.sin(a) * 0.7) * 0.12;
+      const alpineBias = Math.min(1, northBoost * 2.6 + swBoost * 1.8);
+
+      const combined = Math.max(0, Math.min(1.18, massif * 0.42 + ridgeShape * 0.72 + northBoost + swBoost));
+      const peakH = minPeakH + (maxPeakH - minPeakH) * Math.min(1, combined);
+      const rShift =
+        Math.sin(p * 6.0 + 1.1) * radialJitter * 0.55 +
+        Math.cos(p * 11.0 - 0.7) * radialJitter * 0.32 +
+        Math.sin(p * 19.0 + 2.4) * radialJitter * 0.13;
+      return { peakH, rShift, alpineBias };
+    };
+
+    // Row elevation profile: v in [0..0.76] climbs from inner foot up to jagged summit crest;
+    // v in [0.76..1.0] drops cleanly down the back flank so silhouette edges look solid & 3D
+    const crestV = 0.76;
+    for (let iv = 0; iv < rows; iv++) {
+      const v = iv / elevSegs;
+      const isFront = v <= crestV;
+      const climbT = isFront ? v / crestV : 1.0 - (v - crestV) / (1.0 - crestV);
+      // Graceful concave alpine mountain slope (gentle wooded foothills -> steep upper granite face)
+      const baseCurve = isFront ? Math.pow(climbT, 1.32) : Math.pow(climbT, 0.85);
+
+      for (let iu = 0; iu < cols; iu++) {
+        // Wrap final seam identically to iu === 0
+        const uNorm = iu === angSegs ? 0 : iu / angSegs;
+        const a = uNorm * Math.PI * 2;
+        const { peakH, rShift } = samplePeakProfile(a);
+
+        // Radial buttress spurs & vertical erosion gullies sculpted directly into the mountain flank
+        const flankFactor = Math.sin(Math.min(1, climbT) * Math.PI);
+        const spurA = Math.sin(a * 17.0 + phaseOffset * 2.0 + climbT * 2.6);
+        const spurB = Math.cos(a * 29.0 - phaseOffset * 1.5 - climbT * 3.4);
+        const spurC = Math.sin(a * 43.0 + climbT * 4.8);
+        const ridgeRib = spurA * 0.52 + spurB * 0.32 + spurC * 0.16;
+
+        // Buttresses push ridges slightly inward/upward and carve shadowed gullies slightly back/down
+        const localH =
+          baseY +
+          peakH * Math.max(0, baseCurve + ridgeRib * 0.14 * flankFactor) +
+          (iv === 0 ? -4.0 : 0);
+
+        const baseR = isFront
+          ? THREE.MathUtils.lerp(rInner, rCrest, climbT)
+          : THREE.MathUtils.lerp(rOuter, rCrest, climbT);
+        const r = baseR + rShift * climbT - ridgeRib * (isFarRange ? 9.5 : 7.5) * flankFactor;
+
+        const idx = iv * cols + iu;
+        positions[idx * 3] = Math.cos(a) * r;
+        positions[idx * 3 + 1] = localH;
+        positions[idx * 3 + 2] = Math.sin(a) * r;
+
+        uvs[idx * 2] = (iu / angSegs) * uvRepeatU;
+        uvs[idx * 2 + 1] = v * uvRepeatV;
+
+        hNormArr[idx] = Math.max(0, Math.min(1, (localH - baseY) / Math.max(1, peakH)));
+        peakHeightArr[idx] = peakH;
+        ridgeCreaseArr[idx] = ridgeRib;
+        angleArr[idx] = a;
+      }
+    }
+
+    const indices: number[] = [];
+    for (let iv = 0; iv < elevSegs; iv++) {
+      for (let iu = 0; iu < angSegs; iu++) {
+        const a = iv * cols + iu;
+        const b = a + 1;
+        const c = (iv + 1) * cols + iu;
+        const d = c + 1;
+        // Front faces inward toward the valley center (0, 0, 0)
+        indices.push(a, b, d);
+        indices.push(a, d, c);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+
+    // Seamlessly blend normals across the 360° wrap seam (iu=0 and iu=angSegs)
+    const normAttr = geo.attributes.normal as THREE.BufferAttribute;
+    const seamN = new THREE.Vector3();
+    for (let iv = 0; iv < rows; iv++) {
+      const i0 = iv * cols;
+      const i1 = i0 + angSegs;
+      seamN
+        .set(
+          normAttr.getX(i0) + normAttr.getX(i1),
+          normAttr.getY(i0) + normAttr.getY(i1),
+          normAttr.getZ(i0) + normAttr.getZ(i1),
+        )
+        .normalize();
+      normAttr.setXYZ(i0, seamN.x, seamN.y, seamN.z);
+      normAttr.setXYZ(i1, seamN.x, seamN.y, seamN.z);
+    }
+
+    // Paint rich, detailed sunlit mountain strata using REAL computed slope normals + elevation + crag creases
+    const sunDir = new THREE.Vector3(35, 52, 28).normalize();
+    const nVec = new THREE.Vector3();
+    const col = new THREE.Color();
+
+    // Rich sunlit storybook alpine palettes (vivid pine, warm granite, cool cliff slate, selective snow crests — NEVER washed-out white!)
+    const colForestDeep = new THREE.Color(isFarRange ? '#3e6e60' : '#356b42');
+    const colForestSun = new THREE.Color(isFarRange ? '#548772' : '#539150');
+    const colMeadowShelf = new THREE.Color(isFarRange ? '#689378' : '#71a85c');
+    const colRockShadow = new THREE.Color(isFarRange ? '#556d8c' : '#5d6b7a');
+    const colRockMid = new THREE.Color(isFarRange ? '#7189a6' : '#7f878e');
+    const colRockSun = new THREE.Color(isFarRange ? '#96a5b6' : '#a19b8e');
+    const colSnowSun = new THREE.Color('#edf5ff');
+    const colSnowShade = new THREE.Color('#b6cfe8');
+    const tmpRock = new THREE.Color();
+    const tmpSnow = new THREE.Color();
+
+    for (let i = 0; i < vertCount; i++) {
+      nVec.set(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i)).normalize();
+      const hNorm = hNormArr[i];
+      const peakH = peakHeightArr[i];
+      const rib = ridgeCreaseArr[i];
+      const a = angleArr[i];
+      const slope = 1.0 - Math.max(0, nVec.y); // 0 = flat ledge, 1 = sheer vertical cliff
+      const sunFace = Math.max(0, nVec.dot(sunDir));
+
+      // Organic noisy treeline so forest edge winds naturally up valleys and dips on rocky spurs
+      const treeNoise = Math.sin(a * 11.0 + 0.8) * 0.08 + Math.cos(a * 27.0 - 0.5) * 0.05 + rib * 0.06;
+      const treeline = (isFarRange ? 0.34 : 0.46) + treeNoise - slope * 0.36;
+
+      // 1. Base forested pine & alpine meadow belt
+      col.copy(colForestDeep).lerp(colForestSun, Math.min(1, 0.32 + sunFace * 0.68));
+      if (rib > 0.08 && hNorm > 0.14 && hNorm < 0.44) {
+        col.lerp(colMeadowShelf, Math.min(0.55, rib * 0.75));
+      }
+
+      // 2. Exposed granite & slate cliff bands (appear above treeline OR on any steep cliff face!)
+      const rockBlend = THREE.MathUtils.smoothstep(hNorm, treeline - 0.14, treeline + 0.14);
+      const steepRock = THREE.MathUtils.smoothstep(slope, 0.42, 0.74);
+      const rockAmt = Math.max(rockBlend, steepRock * 0.88);
+      if (rockAmt > 0.001) {
+        tmpRock
+          .copy(colRockShadow)
+          .lerp(colRockMid, Math.min(1, 0.35 + sunFace * 0.55 + rib * 0.25))
+          .lerp(colRockSun, Math.max(0, sunFace - 0.32) * 0.85);
+        // Darken narrow concave erosion ravines slightly for crisp distant detail
+        if (rib < -0.1) {
+          tmpRock.multiplyScalar(1 + rib * 0.16);
+        }
+        col.lerp(tmpRock, rockAmt);
+      }
+
+      // 3. Selective alpine snow-dusted summit ridges & high couloirs ONLY on tall peaks
+      // Steep granite ribs cut cleanly through the snow so peaks NEVER look solid white!
+      const tallPeakGate = THREE.MathUtils.smoothstep(
+        peakH,
+        isFarRange ? 62 : 40,
+        isFarRange ? 86 : 52,
+      );
+      const northAlpineBonus = Math.max(0, -Math.sin(a)) * 0.09;
+      const snowLine = (isFarRange ? 0.74 : 0.82) - northAlpineBonus + rib * 0.07 + Math.sin(a * 19.0) * 0.04;
+      const heightSnow = THREE.MathUtils.smoothstep(hNorm, snowLine, Math.min(0.99, snowLine + 0.16));
+      // Steep sheer rock walls shed snow naturally, leaving dark granite spine ribs visible!
+      const ledgeHold = 1.0 - THREE.MathUtils.smoothstep(slope, 0.56, 0.84);
+      const snowAmt = heightSnow * tallPeakGate * (0.25 + 0.75 * ledgeHold) * (isFarRange ? 0.86 : 0.72);
+      if (snowAmt > 0.005) {
+        tmpSnow.copy(colSnowShade).lerp(colSnowSun, Math.min(1, 0.35 + sunFace * 0.75));
+        col.lerp(tmpSnow, snowAmt);
+      }
+
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeBoundingSphere();
+    return trackGeo(geo);
+  };
+
+  const mountainDetailTex = createMountainDetailTexture();
+
+  // Ring 1: Mid-distance forested foothills & craggy granite ridges (1 draw call)
+  const midMountainGeo = buildMountainRingGeometry({
+    angSegs: 168,
+    elevSegs: 10,
+    rInner: 258,
+    rCrest: 294,
+    rOuter: 342,
+    baseY: -6,
+    minPeakH: 22,
+    maxPeakH: 54,
+    phaseOffset: 0.35,
+    radialJitter: 16,
+    isFarRange: false,
+    uvRepeatU: 34,
+    uvRepeatV: 2.6,
+  });
+  const midMountainMat = trackMat(
+    new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      map: mountainDetailTex,
+      fog: true,
     }),
   );
-  const farRidgeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x9bd0e8,
-      emissive: 0x6baed4,
-      emissiveIntensity: 0.34,
-      roughness: 0.96,
-      metalness: 0,
+  const midMountainMesh = new THREE.Mesh(midMountainGeo, midMountainMat);
+  midMountainMesh.castShadow = false;
+  midMountainMesh.receiveShadow = false;
+  midMountainMesh.matrixAutoUpdate = false;
+  midMountainMesh.updateMatrix();
+  group.add(midMountainMesh);
+
+  // Ring 2: Majestic far alpine peak range with granite ridges & selective snow crests (1 draw call)
+  const farMountainGeo = buildMountainRingGeometry({
+    angSegs: 192,
+    elevSegs: 12,
+    rInner: 332,
+    rCrest: 392,
+    rOuter: 465,
+    baseY: -10,
+    minPeakH: 42,
+    maxPeakH: 102,
+    phaseOffset: 2.15,
+    radialJitter: 24,
+    isFarRange: true,
+    uvRepeatU: 42,
+    uvRepeatV: 3.2,
+  });
+  const farMountainMat = trackMat(
+    new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      map: mountainDetailTex,
+      fog: true,
     }),
   );
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const dist = 272 + (i % 3) * 18;
-    const h = 13 + (i % 3) * 3.5;
-    const hill = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(34, h, 18)), innerRidgeMat);
-    hill.position.set(Math.cos(a) * dist, h * 0.28 - 2, Math.sin(a) * dist);
-    hill.scale.set(1.35, 1, 0.9);
-    hill.rotation.y = a;
-    group.add(hill);
-  }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + 0.24;
-    const dist = 324 + (i % 2) * 20;
-    const h = 18 + (i % 4) * 3.8;
-    const peak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(40, h, 18)), farRidgeMat);
-    peak.position.set(Math.cos(a) * dist, h * 0.28 - 3, Math.sin(a) * dist);
-    peak.scale.set(1.4, 1, 1);
-    peak.rotation.y = a;
-    group.add(peak);
-  }
+  const farMountainMesh = new THREE.Mesh(farMountainGeo, farMountainMat);
+  farMountainMesh.castShadow = false;
+  farMountainMesh.receiveShadow = false;
+  farMountainMesh.matrixAutoUpdate = false;
+  farMountainMesh.updateMatrix();
+  group.add(farMountainMesh);
 
   // ---------------------------------------------------------------------------
   // 9. Soft Drifting Sunbeam Motes & Whispering Woods Fireflies
