@@ -6446,7 +6446,7 @@ export function mountBunnyburrowEngine(
     if (document.pointerLockElement === renderer.domElement) {
       targetCameraYaw -= e.movementX * sens;
       cameraPitch = THREE.MathUtils.clamp(cameraPitch + e.movementY * sens * ySign, 0.06, 1.05);
-      manualLookCooldown = 0.55;
+      manualLookCooldown = 1.35;
     } else if (isDragging) {
       const dx = e.clientX - lastPointerX;
       const dy = e.clientY - lastPointerY;
@@ -6468,9 +6468,9 @@ export function mountBunnyburrowEngine(
         pushHudSnapshot(false);
       }
       if (!fishingRuntime.canvasFishingHeld) {
-        targetCameraYaw -= dx * sens * 1.25;
-        cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * sens * 1.25 * ySign, 0.06, 1.05);
-        manualLookCooldown = 0.55;
+        targetCameraYaw -= dx * sens * 1.15;
+        cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * sens * 1.15 * ySign, 0.06, 1.05);
+        manualLookCooldown = 1.35;
         if (dragMovedDist >= 6) {
           renderer.domElement.style.cursor = 'grabbing';
         }
@@ -6598,7 +6598,7 @@ export function mountBunnyburrowEngine(
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
         if (t.identifier === lookTouchId) {
-          const sens = 0.0031 * saveState.settings.mouseSensitivity;
+          const sens = 0.0019 * saveState.settings.mouseSensitivity;
           const ySign = saveState.settings.invertY ? -1 : 1;
           const dx = t.clientX - lastPointerX;
           const dy = t.clientY - lastPointerY;
@@ -6606,7 +6606,7 @@ export function mountBunnyburrowEngine(
           lastPointerY = t.clientY;
           targetCameraYaw -= dx * sens;
           cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * sens * ySign, 0.06, 1.05);
-          manualLookCooldown = 0.55;
+          manualLookCooldown = 1.65;
           break;
         }
       }
@@ -6982,7 +6982,10 @@ export function mountBunnyburrowEngine(
     let isSprinting = false;
 
     if (!paused) {
-      if (manualLookCooldown > 0) manualLookCooldown = Math.max(0, manualLookCooldown - dt);
+      const isManualLooking = isDragging || lookTouchId !== null;
+      if (manualLookCooldown > 0 && !isManualLooking) {
+        manualLookCooldown = Math.max(0, manualLookCooldown - dt);
+      }
       if (doorCooldown > 0) doorCooldown = Math.max(0, doorCooldown - dt);
       if (petalCooldown > 0) petalCooldown = Math.max(0, petalCooldown - dt);
       if (speedBuffTimer > 0) speedBuffTimer = Math.max(0, speedBuffTimer - dt);
@@ -7029,9 +7032,6 @@ export function mountBunnyburrowEngine(
           : keyRight;
 
       const analogMag = Math.min(1, Math.hypot(moveForward, moveRight));
-      if (manualLookCooldown > 0 && analogMag > 0.12 && !isDragging) {
-        manualLookCooldown = Math.max(0, manualLookCooldown - dt * 1.4);
-      }
       const keySprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const isTurboZoomie = keySprint && keys.has('KeyZ') && analogMag > 0.12;
       isSprinting = (keySprint || virtualSprint || isTurboZoomie) && analogMag > 0.12;
@@ -7076,57 +7076,67 @@ export function mountBunnyburrowEngine(
         }
       }
 
-      const isBackOnly = moveForward < -0.25 && Math.abs(moveRight) < 0.2;
+      const isBackOnly = moveForward < -0.25 && Math.abs(moveRight) < 0.25;
+      const applyAngleDeadzone = (angle: number, deadzoneRad: number) => {
+        const abs = Math.abs(angle);
+        if (abs <= deadzoneRad) return 0;
+        return Math.sign(angle) * (abs - deadzoneRad);
+      };
       let desiredChaseVel = 0;
       if (activeBoat) {
-        // Smooth follow camera behind boat direction while boating
-        if (manualLookCooldown <= 0 && !isDragging) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 5.5, dt);
+        // Gentle, gradual follow camera behind boat direction while boating
+        if (manualLookCooldown <= 0 && !isManualLooking) {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 2.6, dt);
           const behindYaw = activeBoat.yaw + Math.PI;
-          const diff = normalizeAngle(behindYaw - targetCameraYaw);
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 3.1, -3.2, 3.2) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.18);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 1.6, -1.65, 1.65) * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
         }
       } else if (activeMount && !currentInterior) {
-        // Smooth follow camera behind Tractor, Car, or Horse while riding
+        // Gentle, gradual follow camera behind Tractor, Car, or Horse while riding
         const mountYaw =
           activeMount.kind === 'tractor'
             ? tractorState.yaw
             : activeMount.kind === 'car'
               ? (themedCars.cars.get(activeMount.carId)?.yaw ?? playerYaw)
               : (horseStates.get(activeMount.horseId)?.yaw ?? playerYaw);
-        if (manualLookCooldown <= 0 && !isDragging && analogMag > 0.08) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 5.8, dt);
+        if (manualLookCooldown <= 0 && !isManualLooking && analogMag > 0.08) {
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 2.8, dt);
           const behindYaw = mountYaw + Math.PI;
-          const diff = normalizeAngle(behindYaw - targetCameraYaw);
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 3.2, -3.4, 3.4) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.16);
+          desiredChaseVel = THREE.MathUtils.clamp(diff * 1.75, -1.75, 1.75) * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 6, dt);
         }
-      } else if (manualLookCooldown <= 0 && !isDragging && !pendingDoorAction && analogMag > 0.12) {
+      } else if (manualLookCooldown <= 0 && !isManualLooking && !pendingDoorAction && analogMag > 0.12) {
         if (isBackOnly) {
           backWalkTimer += dt;
         } else {
           backWalkTimer = 0;
         }
-        const allowChase = !isBackOnly || backWalkTimer > 0.4;
+        const allowChase = !isBackOnly || backWalkTimer > 0.9;
         if (allowChase) {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 7.2, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 1, 2.4, dt);
           const behindYaw = playerYaw + Math.PI;
-          const diff = normalizeAngle(behindYaw - targetCameraYaw);
-          const maxAngVel = isBackOnly ? 1.45 : isTurboZoomie ? 4.2 : isSprinting ? 3.25 : 2.75;
-          desiredChaseVel = THREE.MathUtils.clamp(diff * 3.4, -maxAngVel, maxAngVel) * chaseStrength;
+          const diff = applyAngleDeadzone(normalizeAngle(behindYaw - targetCameraYaw), 0.28);
+          const sideScale = moveForward > 0.2 ? 1.0 : 0.58;
+          const maxAngVel =
+            (isBackOnly ? 0.65 : isTurboZoomie ? 1.95 : isSprinting ? 1.35 : 1.05) * sideScale;
+          desiredChaseVel =
+            THREE.MathUtils.clamp(diff * 1.35 * sideScale, -maxAngVel, maxAngVel) * chaseStrength;
         } else {
-          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
+          chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 5.5, dt);
         }
       } else {
-        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 7, dt);
+        chaseStrength = THREE.MathUtils.damp(chaseStrength, 0, 5.5, dt);
         backWalkTimer = 0;
       }
-      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 8.5, dt);
+      autoCamVel = THREE.MathUtils.damp(autoCamVel, desiredChaseVel, 4.2, dt);
       targetCameraYaw = normalizeAngle(targetCameraYaw + autoCamVel * dt);
-      cameraYaw = normalizeAngle(dampAngle(cameraYaw, targetCameraYaw, 11.5, dt));
+      cameraYaw = normalizeAngle(
+        dampAngle(cameraYaw, targetCameraYaw, isManualLooking ? 12.5 : 8.5, dt),
+      );
 
       let horizSpeed = 0;
       let boatSeatRoll = 0;
