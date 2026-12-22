@@ -76,11 +76,23 @@ export interface InteriorWorld {
   triggerSpinBoost: (interiorId: string) => void;
   triggerActivityVisual: (activityId: string) => void;
   update: (time: number, completedQuests: string[]) => void;
+  /** Moves the shared ceiling light into this room, or parks it when null (outdoors). */
+  setActiveInterior: (interiorId: string | null) => void;
   dispose: () => void;
 }
 
 export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorWorld {
   const group = new THREE.Group();
+  // One shared interior light. Keeping the scene's point-light count fixed at 1
+  // means entering/leaving a house never triggers shader recompiles.
+  // Same color/intensity/range/decay the per-room lights used.
+  const roomLightSpots = new Map<string, { x: number; y: number; z: number; color: number }>();
+  const sharedRoomLight = new THREE.PointLight(0xffe6ba, 38, 32, 1.3);
+  // Parked far below the world when outdoors: its 32-unit range reaches nothing.
+  const LIGHT_PARK_Y = -5000;
+  sharedRoomLight.position.set(0, LIGHT_PARK_Y, 0);
+  group.add(sharedRoomLight);
+  let activeLightRoomId: string | null = null;
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
@@ -358,14 +370,15 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       });
     };
 
-    const mainLight = new THREE.PointLight(
-      door.theme === 'observatory' ? 0xd9e2ff : 0xffe6ba,
-      38,
-      32,
-      1.3,
-    );
-    mainLight.position.set(0, 4.9, 0);
-    room.add(mainLight);
+    // Each room's ceiling light is served by ONE shared PointLight (see
+    // setActiveInterior) instead of a light per room. Ten always-on point
+    // lights made every outdoor pixel pay for 10 extra lights.
+    roomLightSpots.set(door.id, {
+      x: door.interiorCenterX,
+      y: 4.9,
+      z: door.interiorCenterZ,
+      color: door.theme === 'observatory' ? 0xd9e2ff : 0xffe6ba,
+    });
 
     // Timber Floor + Braided Two-Tone Rug
     const floor = new THREE.Mesh(
@@ -1388,6 +1401,17 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
 
   return {
     group,
+    setActiveInterior: (interiorId: string | null) => {
+      if (interiorId === activeLightRoomId) return;
+      activeLightRoomId = interiorId;
+      const spot = interiorId ? roomLightSpots.get(interiorId) : undefined;
+      if (spot) {
+        sharedRoomLight.position.set(spot.x, spot.y, spot.z);
+        sharedRoomLight.color.setHex(spot.color);
+      } else {
+        sharedRoomLight.position.set(0, LIGHT_PARK_Y, 0);
+      }
+    },
     getColliders: (interiorId: string) => collidersByHouse.get(interiorId) ?? [],
     getRoomHalfSize: () => roomHalf - 0.65,
     triggerSpinBoost: (interiorId: string) => {
