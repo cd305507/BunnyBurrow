@@ -1,5 +1,7 @@
 import {
   DEFAULT_HARE_VESTER_CONFIG,
+  FIELD_PATTERN_ORDER,
+  FieldPatternId,
   HareVesterBestRecord,
   HareVesterRewardPayload,
   HareVesterStats,
@@ -15,6 +17,7 @@ const EMPTY_BEST: HareVesterBestRecord = {
   bestSingleBankLb: 0,
   runsCompleted: 0,
   courseBestLb: {},
+  lastPattern: 'meadow_oval',
 };
 
 export function loadHareVesterBest(): HareVesterBestRecord {
@@ -22,6 +25,11 @@ export function loadHareVesterBest(): HareVesterBestRecord {
     const raw = window.localStorage.getItem(HARE_VESTER_BEST_KEY);
     if (!raw) return { ...EMPTY_BEST, courseBestLb: {} };
     const parsed = JSON.parse(raw) as Partial<HareVesterBestRecord>;
+    const lastPattern =
+      typeof parsed.lastPattern === 'string' &&
+      (FIELD_PATTERN_ORDER as string[]).includes(parsed.lastPattern)
+        ? (parsed.lastPattern as FieldPatternId)
+        : 'meadow_oval';
     return {
       bestWeightLb: typeof parsed.bestWeightLb === 'number' ? Math.max(0, parsed.bestWeightLb) : 0,
       bestCleanlinessPct:
@@ -33,10 +41,25 @@ export function loadHareVesterBest(): HareVesterBestRecord {
         parsed.courseBestLb && typeof parsed.courseBestLb === 'object'
           ? { ...parsed.courseBestLb }
           : {},
+      lastPattern,
     };
   } catch {
     return { ...EMPTY_BEST, courseBestLb: {} };
   }
+}
+
+export function saveHareVesterLastPattern(pattern: FieldPatternId): HareVesterBestRecord {
+  const prev = loadHareVesterBest();
+  const next: HareVesterBestRecord = {
+    ...prev,
+    lastPattern: pattern,
+  };
+  try {
+    window.localStorage.setItem(HARE_VESTER_BEST_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
 }
 
 export function saveHareVesterBest(stats: HareVesterStats): {
@@ -55,6 +78,7 @@ export function saveHareVesterBest(stats: HareVesterStats): {
       ...(prev.courseBestLb ?? {}),
       [stats.pattern]: Math.max(prevCourseBest, Math.round(stats.finalWeightLb)),
     },
+    lastPattern: stats.pattern,
   };
   try {
     window.localStorage.setItem(HARE_VESTER_BEST_KEY, JSON.stringify(next));

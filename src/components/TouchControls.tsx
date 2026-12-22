@@ -59,7 +59,8 @@ export function TouchControls({
   const [sprintLocked, setSprintLocked] = useState(false);
   const lastVecRef = useRef({ x: 0, y: 0 });
 
-  const maxRadius = 42;
+  const maxRadius = 48;
+  const deadzone = 0.14;
 
   const updateStick = (clientX: number, clientY: number) => {
     const pad = padRef.current;
@@ -76,8 +77,19 @@ export function TouchControls({
     }
     setKnobOffset({ x: dx, y: dy });
 
-    const normX = dx / maxRadius;
-    const normY = -dy / maxRadius;
+    const rawMag = Math.min(1, dist / maxRadius);
+    if (rawMag <= deadzone) {
+      lastVecRef.current = { x: 0, y: 0 };
+      onMove(0, 0, sprintLocked);
+      return;
+    }
+    const rescaled = (rawMag - deadzone) / (1 - deadzone);
+    // Gentle progressive curve so small thumb nudges give fine, steady control
+    const curvedMag = Math.pow(rescaled, 1.55) * 0.92;
+    const nx = dx / (dist || 1);
+    const ny = -dy / (dist || 1);
+    const normX = nx * curvedMag;
+    const normY = ny * curvedMag;
     lastVecRef.current = { x: normX, y: normY };
     onMove(normX, normY, sprintLocked);
   };

@@ -5270,94 +5270,89 @@ export function mountBunnyburrowEngine(
       }
     }
 
-    const dBrigade = Math.hypot(playerPos.x - BRIGADE_POST_POS.x, playerPos.z - BRIGADE_POST_POS.z);
-    if (dBrigade <= 4.5) {
-      const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
-      const squadSize =
-        2 +
-        saveState.rescuedBabies.length +
-        (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
-        sunBonus;
-      addCandidate(dBrigade, 0.9, {
-        info: {
-          id: 'brigade_post',
-          kind: 'brigade_post',
-          label: `Bunny Brigade Arena (Squad: ${squadSize} bunnies)`,
-          actionShort: 'Play Bunny Brigade',
-          description: sunBonus
-            ? 'Lead your herd (+1 Sunflower Garden Bonus!)'
-            : `Lead your herd (+${saveState.rescuedBabies.length} rescued + upgrades!)`,
-          canAct: true,
-        },
-        execute: () => {
-          bunnyAudio.playInteract();
-          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-          callbacks.onShortcut('brigade');
-        },
-      });
-    }
+    for (const booth of ARCADE_BOOTH_LOCATIONS) {
+      const dist = Math.hypot(playerPos.x - booth.x, playerPos.z - booth.z);
+      const maxDist =
+        booth.game === 'hare_vester' || booth.game === 'root_loot'
+          ? 5.0
+          : booth.game === 'hop_run'
+            ? 4.7
+            : 4.5;
+      if (dist > maxDist) continue;
 
-    const dHopRun = Math.hypot(playerPos.x - HOP_RUN_BOOTH_POS.x, playerPos.z - HOP_RUN_BOOTH_POS.z);
-    if (dHopRun <= 4.7) {
-      addCandidate(dHopRun, 0.85, {
-        info: {
-          id: 'hop_run_booth',
-          kind: 'hop_run_booth',
-          label: 'Hop-Run Registration Booth',
-          actionShort: 'Enter Hop-Run',
-          description: 'Full-screen 3D obstacle-course championship & judges!',
-          canAct: true,
-        },
-        execute: () => {
-          bunnyAudio.playInteract();
-          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-          callbacks.onShortcut('hop_run');
-        },
-      });
-    }
-
-    const dHareVester = Math.hypot(
-      playerPos.x - HARE_VESTER_BOOTH_POS.x,
-      playerPos.z - HARE_VESTER_BOOTH_POS.z,
-    );
-    if (dHareVester <= 5.0) {
-      addCandidate(dHareVester, 0.85, {
-        info: {
-          id: 'hare_vester_booth',
-          kind: 'hare_vester_booth',
-          label: 'Hare-vester Tractor Derby Booth',
-          actionShort: 'Play Hare-vester',
-          description: 'Full-screen corn-harvesting tractor derby & County Fair scale!',
-          canAct: true,
-        },
-        execute: () => {
-          bunnyAudio.playInteract();
-          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-          callbacks.onShortcut('hare_vester');
-        },
-      });
-    }
-
-    const dRootLoot = Math.hypot(
-      playerPos.x - ROOT_LOOT_ARCH_POS.x,
-      playerPos.z - ROOT_LOOT_ARCH_POS.z,
-    );
-    if (dRootLoot <= 5.0) {
-      addCandidate(dRootLoot, 0.85, {
-        info: {
-          id: 'root_loot_arch',
-          kind: 'root_loot_arch',
-          label: 'Root & Loot Burrow Arch',
-          actionShort: 'Play Root & Loot',
-          description: 'Full-screen 2D side-scrolling platformer through Clover Garden!',
-          canAct: true,
-        },
-        execute: () => {
-          bunnyAudio.playInteract();
-          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-          callbacks.onShortcut('root_loot');
-        },
-      });
+      if (booth.game === 'brigade') {
+        const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
+        const squadSize =
+          2 +
+          saveState.rescuedBabies.length +
+          (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
+          sunBonus;
+        addCandidate(dist, 0.9, {
+          info: {
+            id: booth.id,
+            kind: 'brigade_post',
+            label: `${booth.label} (Squad: ${squadSize} bunnies)`,
+            actionShort: 'Play Bunny Brigade',
+            description: sunBonus
+              ? 'Lead your herd (+1 Sunflower Garden Bonus!)'
+              : `Lead your herd (+${saveState.rescuedBabies.length} rescued + upgrades!)`,
+            canAct: true,
+          },
+          execute: () => {
+            bunnyAudio.playInteract();
+            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+            callbacks.onShortcut('brigade');
+          },
+        });
+      } else if (booth.game === 'hop_run') {
+        addCandidate(dist, 0.85, {
+          info: {
+            id: booth.id,
+            kind: 'hop_run_booth',
+            label: booth.label,
+            actionShort: 'Enter Hop-Run',
+            description: 'Full-screen 3D obstacle-course championship & judges!',
+            canAct: true,
+          },
+          execute: () => {
+            bunnyAudio.playInteract();
+            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+            callbacks.onShortcut('hop_run');
+          },
+        });
+      } else if (booth.game === 'hare_vester') {
+        addCandidate(dist, 0.85, {
+          info: {
+            id: booth.id,
+            kind: 'hare_vester_booth',
+            label: booth.label,
+            actionShort: 'Play Hare-vester',
+            description: 'Full-screen corn-harvesting tractor derby & County Fair scale!',
+            canAct: true,
+          },
+          execute: () => {
+            bunnyAudio.playInteract();
+            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+            callbacks.onShortcut('hare_vester');
+          },
+        });
+      } else if (booth.game === 'root_loot') {
+        addCandidate(dist, 0.85, {
+          info: {
+            id: booth.id,
+            kind: 'root_loot_arch',
+            label: booth.label,
+            actionShort: 'Play Root & Loot',
+            description: 'Full-screen 2D side-scrolling platformer through Clover Garden!',
+            canAct: true,
+          },
+          execute: () => {
+            bunnyAudio.playInteract();
+            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+            callbacks.onShortcut('root_loot');
+          },
+        });
+      }
     }
 
     const dOrders = Math.hypot(playerPos.x - ORDER_BOARD_POS.x, playerPos.z - ORDER_BOARD_POS.z);
@@ -6293,74 +6288,35 @@ export function mountBunnyburrowEngine(
       2,
     );
 
-    // 4. Bunny Brigade Arena, Cloverfield Delivery Market, Carpenter's Workshop, & Regrowth Bell
-    consider(
-      BRIGADE_POST_POS.x,
-      getWalkableHeight(BRIGADE_POST_POS.x, BRIGADE_POST_POS.z) + 1.6,
-      BRIGADE_POST_POS.z,
-      2.65,
-      7.4,
-      'Bunny Brigade Arena',
-      () => {
-        bunnyAudio.playInteract();
-        if (document.pointerLockElement === renderer.domElement) {
-          document.exitPointerLock();
-        }
-        callbacks.onShortcut('brigade');
-      },
-      2,
-    );
-
-    consider(
-      HOP_RUN_BOOTH_POS.x,
-      getWalkableHeight(HOP_RUN_BOOTH_POS.x, HOP_RUN_BOOTH_POS.z) + 1.85,
-      HOP_RUN_BOOTH_POS.z,
-      2.65,
-      7.6,
-      'Hop-Run Registration Booth',
-      () => {
-        bunnyAudio.playInteract();
-        if (document.pointerLockElement === renderer.domElement) {
-          document.exitPointerLock();
-        }
-        callbacks.onShortcut('hop_run');
-      },
-      2,
-    );
-
-    consider(
-      HARE_VESTER_BOOTH_POS.x,
-      getWalkableHeight(HARE_VESTER_BOOTH_POS.x, HARE_VESTER_BOOTH_POS.z) + 1.9,
-      HARE_VESTER_BOOTH_POS.z,
-      2.85,
-      8.0,
-      'Hare-vester Tractor Derby Booth',
-      () => {
-        bunnyAudio.playInteract();
-        if (document.pointerLockElement === renderer.domElement) {
-          document.exitPointerLock();
-        }
-        callbacks.onShortcut('hare_vester');
-      },
-      2,
-    );
-
-    consider(
-      ROOT_LOOT_ARCH_POS.x,
-      getWalkableHeight(ROOT_LOOT_ARCH_POS.x, ROOT_LOOT_ARCH_POS.z) + 1.9,
-      ROOT_LOOT_ARCH_POS.z,
-      2.85,
-      8.0,
-      'Root & Loot Burrow Arch',
-      () => {
-        bunnyAudio.playInteract();
-        if (document.pointerLockElement === renderer.domElement) {
-          document.exitPointerLock();
-        }
-        callbacks.onShortcut('root_loot');
-      },
-      2,
-    );
+    // 4. All Mini-Game Arcade Booths (Downtown & Map-Side), Cloverfield Delivery Market, Carpenter's Workshop, & Regrowth Bell
+    for (const booth of ARCADE_BOOTH_LOCATIONS) {
+      const yOffset =
+        booth.game === 'brigade' ? 1.6 : booth.game === 'hop_run' ? 1.85 : 1.9;
+      const hitRadius =
+        booth.game === 'hare_vester' || booth.game === 'root_loot' ? 2.85 : 2.65;
+      const maxReach =
+        booth.game === 'hare_vester' || booth.game === 'root_loot'
+          ? 8.0
+          : booth.game === 'hop_run'
+            ? 7.6
+            : 7.4;
+      consider(
+        booth.x,
+        getWalkableHeight(booth.x, booth.z) + yOffset,
+        booth.z,
+        hitRadius,
+        maxReach,
+        booth.label,
+        () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) {
+            document.exitPointerLock();
+          }
+          callbacks.onShortcut(booth.game);
+        },
+        2,
+      );
+    }
 
     consider(
       ORDER_BOARD_POS.x,
@@ -7244,14 +7200,15 @@ export function mountBunnyburrowEngine(
           const desiredYaw = Math.atan2(wx, wz);
           const steerErr = normalizeAngle(desiredYaw - activeBoat.yaw);
           if (Math.abs(steerErr) > 2.45 && virtualMoveY < -0.5) {
-            boatForward = -analogMag * 0.85;
-            boatTurn = THREE.MathUtils.clamp(-normalizeAngle(steerErr - Math.PI) * 1.1, -0.7, 0.7);
+            boatForward = -analogMag * 0.72;
+            boatTurn = THREE.MathUtils.clamp(-normalizeAngle(steerErr - Math.PI) * 0.7, -0.55, 0.55);
           } else {
-            boatTurn = THREE.MathUtils.clamp(steerErr * 2.0, -1, 1);
+            const deadSteer = Math.abs(steerErr) < 0.08 ? 0 : steerErr - Math.sign(steerErr) * 0.08;
+            boatTurn = THREE.MathUtils.clamp(deadSteer * 1.05, -0.82, 0.82);
             boatForward = THREE.MathUtils.clamp(
-              analogMag * (Math.abs(steerErr) < 1.35 ? 1.0 : 0.42),
+              analogMag * (Math.abs(steerErr) < 1.35 ? 0.92 : 0.36),
               0,
-              1,
+              0.92,
             );
           }
         }
@@ -7719,11 +7676,12 @@ export function mountBunnyburrowEngine(
           playerPos.x += _moveDir.x * targetSpeed * dt;
           playerPos.z += _moveDir.z * targetSpeed * dt;
 
+          const usingTouchStick = Math.abs(virtualMoveX) > 0.05 || Math.abs(virtualMoveY) > 0.05;
           const targetYaw = Math.atan2(_moveDir.x, _moveDir.z);
           playerYaw = dampAngle(
             playerYaw,
             targetYaw,
-            isTurboZoomie ? 14 : isSwimming ? 13.5 : 9.5,
+            isTurboZoomie ? 12 : isSwimming ? 10.5 : usingTouchStick ? 6.0 : 9.0,
             dt,
           );
 

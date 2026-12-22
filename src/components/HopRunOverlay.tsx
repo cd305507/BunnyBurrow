@@ -118,7 +118,9 @@ export function HopRunOverlay({
     bestRecord: loadHopRunBest(),
     muted: !settings.soundEnabled,
   }));
-  const [selectedMode, setSelectedMode] = useState<HopRunMode>('championship');
+  const [selectedMode, setSelectedMode] = useState<HopRunMode>(
+    () => loadHopRunBest().lastMode ?? 'championship',
+  );
   const [curtainOpen, setCurtainOpen] = useState(false);
   const [exiting, setExiting] = useState(false);
   const leftBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -228,9 +230,9 @@ export function HopRunOverlay({
     }, 240);
   };
 
-  const handleStart = (mode: HopRunMode = selectedMode) => {
+  const handleStart = (mode: HopRunMode = selectedMode, startStage: 1 | 2 | 3 = 1) => {
     setSelectedMode(mode);
-    engineRef.current?.startRun(mode);
+    engineRef.current?.startRun(mode, startStage);
   };
 
   const handleToggleMute = () => {
@@ -486,7 +488,7 @@ export function HopRunOverlay({
               </button>
             </div>
 
-            <div className="flex w-full items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleExit}
@@ -495,14 +497,37 @@ export function HopRunOverlay({
                 <LogOut className="h-4 w-4" />
                 Return
               </button>
-              <button
-                type="button"
-                onClick={() => handleStart(selectedMode)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-base font-extrabold text-white shadow-lg transition hover:brightness-105 active:scale-[0.98]"
-              >
-                <Play className="h-5 w-5 fill-current" />
-                Start Run!
-              </button>
+              {selectedMode === 'championship' && (hud.bestRecord.lastStage ?? 1) > 1 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleStart('championship', 1)}
+                    className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-[#e0b878] bg-[#fff5e2] px-3.5 py-3 text-xs font-extrabold text-[#7c4c08] shadow-sm transition hover:bg-[#ffecd0] sm:text-sm"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Start Fresh (S1)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleStart('championship', hud.bestRecord.lastStage ?? 2)
+                    }
+                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-sm font-extrabold text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] sm:text-base"
+                  >
+                    <Play className="h-5 w-5 fill-current" />
+                    Continue Stage {hud.bestRecord.lastStage}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleStart(selectedMode, 1)}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-base font-extrabold text-white shadow-lg transition hover:brightness-105 active:scale-[0.98]"
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                  Start Run!
+                </button>
+              )}
             </div>
 
             <p className="text-center text-[11px] font-bold text-[#526d5a]">

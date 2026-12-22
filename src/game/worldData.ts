@@ -155,7 +155,7 @@ export function getPathFactor(x: number, z: number): number {
   );
   const dWorkshopSpur = distToSegment(x, z, 2, 1, 15.5, 9.5);
   const pathWorkshop = Math.max(0, 1 - dWorkshopSpur / 2.6);
-  const dBakerySpur = distToSegment(x, z, 0, -16, 4, -44);
+  const dBakerySpur = distToSegment(x, z, 0, -16, -8, -52);
   const pathBakery = Math.max(0, 1 - dBakerySpur / 2.6);
   const dGarageSpur = distToSegment(x, z, 1.0, -24.5, -5.2, -29.2);
   const pathGarage = Math.max(0, 1 - dGarageSpur / 2.8);
@@ -305,9 +305,9 @@ export interface RooftopPadDef {
 }
 
 export const ROOFTOP_PADS: RooftopPadDef[] = [
-  { id: 'roof_burrow', buildingId: 'player_burrow', x: 0, z: 32.6, radius: 3.1, roofHeight: 3.85 },
+  { id: 'roof_burrow', buildingId: 'player_burrow', x: 0, z: 22.6, radius: 3.1, roofHeight: 3.85 },
   { id: 'roof_poppy', buildingId: 'poppy_cottage', x: -64.0, z: 2.0, radius: 2.75, roofHeight: 6.25 },
-  { id: 'roof_hazel', buildingId: 'hazel_bakery', x: 4.0, z: -48.0, radius: 2.9, roofHeight: 6.55 },
+  { id: 'roof_hazel', buildingId: 'hazel_bakery', x: -8.0, z: -56.0, radius: 2.9, roofHeight: 6.55 },
   { id: 'roof_millhouse', buildingId: 'millhouse_loft', x: 74, z: -44, radius: 2.9, roofHeight: 6.55 },
   {
     id: 'roof_observatory',
@@ -414,10 +414,10 @@ export function getPondWaterY(): number {
 
 // Smooth level plateaus under hillside houses, windmill, barn, burrow garden, tackle shop, buildable project plots, and Pinecrest town
 export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; outerR: number }> = [
-  { x: 0, z: 32, innerR: 6.2, outerR: 12.5 }, // Home Burrow
+  { x: 0, z: 22, innerR: 6.2, outerR: 12.5 }, // Home Burrow
   { x: -18.0, z: 58.0, innerR: 9.8, outerR: 18.0 }, // Your Burrow Garden (expanded sunny clearing!)
   { x: -64.0, z: 2.0, innerR: 5.8, outerR: 12.0 }, // Poppy's Garden Cottage
-  { x: 4.0, z: -48.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
+  { x: -8.0, z: -56.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
   { x: -46.0, z: -38.0, innerR: 5.8, outerR: 12.0 }, // Oliver's Den
   { x: -24.0, z: -52.0, innerR: 4.0, outerR: 7.5 }, // Oliver's Seed Shop
   // Organized Downtown Cloverfield Arcade Row (4 evenly spaced booths along West Village Promenade)
@@ -425,11 +425,10 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: -36.5, z: -10.5, innerR: 4.4, outerR: 8.6 }, // Root & Loot Burrow Arch (Downtown)
   { x: -35.5, z: 3.5, innerR: 4.8, outerR: 9.2 }, // Bunny Brigade Rally Arena (Downtown)
   { x: -32.0, z: 17.5, innerR: 4.4, outerR: 8.6 }, // Hop-Run Registration Booth (Downtown)
-  // Companion Map-Side Mini-Game Booths (each mini-game always has 1 Downtown + 1 Map-Side booth!)
+  // Companion Map-Side Mini-Game Booths
   { x: 164.5, z: 6.5, innerR: 4.4, outerR: 8.5 }, // Hare-vester Booth (Golden Cornfield)
   { x: 112.0, z: -26.0, innerR: 4.4, outerR: 8.6 }, // Hop-Run Booth (Horse Jumping Arena)
   { x: 106.0, z: 62.0, innerR: 4.8, outerR: 9.2 }, // Bunny Brigade Post (Buttercup Farm Bunny Hut)
-  { x: -74.0, z: -32.0, innerR: 4.6, outerR: 9.0 }, // Root & Loot Burrow Arch (Whispering Woods)
   { x: 15.5, z: 9.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
   { x: 17.5, z: -14.5, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
   // Generous Lv.1->Lv.20 Expansion Terraces for all 10 Village Projects (exact match to VILLAGE_PROJECTS!)
@@ -749,7 +748,7 @@ export const ARCADE_BOOTH_LOCATIONS: ArcadeBoothLocation[] = [
     areaHint: 'Cloverfield Arcade Row',
     x: -34.0,
     z: -24.0,
-    rotation: Math.PI * 0.34,
+    rotation: Math.PI * 0.44,
   },
   {
     id: 'root_loot_arch_downtown',
@@ -782,7 +781,7 @@ export const ARCADE_BOOTH_LOCATIONS: ArcadeBoothLocation[] = [
     areaHint: 'Cloverfield Arcade Row',
     x: -32.0,
     z: 17.5,
-    rotation: Math.PI * 0.36,
+    rotation: Math.PI * 0.44,
   },
   // --- Map-Side Related Activity Booths ---
   {
@@ -817,17 +816,6 @@ export const ARCADE_BOOTH_LOCATIONS: ArcadeBoothLocation[] = [
     x: 106.0,
     z: 62.0,
     rotation: -Math.PI * 0.14,
-  },
-  {
-    id: 'root_loot_arch_woods',
-    game: 'root_loot',
-    buildingKind: 'root_loot_arch',
-    placement: 'map',
-    label: 'Root & Loot Woodland Burrow',
-    areaHint: 'Whispering Woods Foraging Glade',
-    x: -74.0,
-    z: -32.0,
-    rotation: Math.PI * 0.36,
   },
 ];
 
@@ -1668,7 +1656,7 @@ export const BUILDINGS: BuildingPlacement[] = [
     id: 'player_burrow',
     kind: 'burrow',
     x: 0,
-    z: 32,
+    z: 22,
     rotation: Math.PI,
     scale: 1.05,
     label: 'Home Burrow',
@@ -1686,8 +1674,8 @@ export const BUILDINGS: BuildingPlacement[] = [
   {
     id: 'hazel_bakery',
     kind: 'cottage',
-    x: 4.0,
-    z: -48.0,
+    x: -8.0,
+    z: -56.0,
     rotation: -Math.PI * 0.08,
     scale: 1.05,
     roofColor: '#b55650',
@@ -2554,19 +2542,19 @@ export const TRIAL_COURSES: TrialCourseDef[] = [
     id: 'trial_woods',
     name: 'Whispering Woods Slalom',
     region: 'woods',
-    startX: -38,
-    startZ: -28,
+    startX: -64,
+    startZ: -44,
     timeLimitSec: 52,
     xpReward: 115,
     scoreReward: 460,
     rings: [
-      { x: -45, z: -20, yOffset: 1.4 },
-      { x: -56, z: -18, yOffset: 1.5 },
-      { x: -64, z: -26, yOffset: 1.6 },
-      { x: -62, z: -49, yOffset: 1.5 },
-      { x: -41, z: -56, yOffset: 1.6 },
-      { x: -36, z: -50, yOffset: 1.4 },
-      { x: -34, z: -38, yOffset: 1.3 },
+      { x: -70, z: -38, yOffset: 1.4 },
+      { x: -68, z: -26, yOffset: 1.5 },
+      { x: -58, z: -20, yOffset: 1.5 },
+      { x: -54, z: -32, yOffset: 1.4 },
+      { x: -58, z: -44, yOffset: 1.4 },
+      { x: -62, z: -50, yOffset: 1.5 },
+      { x: -68, z: -48, yOffset: 1.4 },
     ],
   },
   {
@@ -2783,8 +2771,8 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     region: 'village',
     difficulty: 'easy',
     spotHint: 'Behind your Home Burrow',
-    x: 2.2,
-    z: 38.0,
+    x: -2.2,
+    z: 26.8,
     furColor: 'cinnamon',
     scarfColor: 'clover',
   },
@@ -2809,8 +2797,8 @@ export const BABY_BUNNIES: BabyBunnyDef[] = [
     region: 'village',
     difficulty: 'easy',
     spotHint: "Behind Hazel's Bakery",
-    x: 4.0,
-    z: -49.5,
+    x: -8.0,
+    z: -61.5,
     furColor: 'honey',
     scarfColor: 'sunflower',
   },
@@ -4129,9 +4117,9 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     { x: 64, z: -36, scale: 1.75, color: 'red' },
     { id: 'bouncer_pillar_woods', x: ROCK_PILLAR.x + 4.4, z: ROCK_PILLAR.z, scale: 1.85, color: 'red' },
     // Rooftop & deep-grove helper bouncy toadstools positioned cleanly to the SIDE (never blocking doors or in water!)
-    { id: 'bouncer_roof_burrow', x: -7.8, z: 30.0, scale: 1.55, color: 'red' },
+    { id: 'bouncer_roof_burrow', x: -7.8, z: 20.0, scale: 1.55, color: 'red' },
     { id: 'bouncer_roof_poppy', x: -58.0, z: 9.5, scale: 1.75, color: 'amber' },
-    { id: 'bouncer_roof_hazel', x: 3.5, z: -56.5, scale: 1.75, color: 'red' },
+    { id: 'bouncer_roof_hazel', x: -14.5, z: -58.0, scale: 1.75, color: 'red' },
     { id: 'bouncer_roof_millhouse', x: 72.5, z: -36.0, scale: 1.75, color: 'amber' },
     { id: 'bouncer_roof_observatory', x: -57.0, z: 54.5, scale: 1.75, color: 'red' },
     { id: 'bouncer_grove_costume', x: -62, z: -58, scale: 1.85, color: 'red' },

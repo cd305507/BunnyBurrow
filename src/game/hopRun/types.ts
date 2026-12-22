@@ -118,6 +118,8 @@ export interface HopRunBestRecord {
   bestChampionshipSec: number | null;
   bestEndlessDistanceM: number;
   runsCompleted: number;
+  lastMode?: HopRunMode;
+  lastStage?: 1 | 2 | 3;
 }
 
 export interface HopRunRewardPayload {

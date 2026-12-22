@@ -734,7 +734,7 @@ export function HareVesterOverlay({
               })}
             </div>
 
-            <div className="flex w-full items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onExit}
@@ -743,13 +743,30 @@ export function HareVesterOverlay({
                 <LogOut className="h-4 w-4 shrink-0" />
                 <span>Return</span>
               </button>
+              {activeCourse.level > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    engineRef.current?.setPattern('meadow_oval');
+                    engineRef.current?.startRun('meadow_oval');
+                  }}
+                  className="flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#e0b878] bg-[#fff5e2] px-3.5 text-xs font-extrabold whitespace-nowrap text-[#7c4c08] shadow-sm transition hover:bg-[#ffecd0] sm:text-sm"
+                >
+                  <RotateCcw className="h-4 w-4 shrink-0" />
+                  <span>Start Fresh (L1)</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => engineRef.current?.startRun(hud.pattern)}
                 className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 font-display text-sm font-extrabold whitespace-nowrap text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] sm:text-base"
               >
                 <Play className="h-5 w-5 shrink-0 fill-current" />
-                <span>Play L{activeCourse.level}: {activeCourse.name}</span>
+                <span>
+                  {activeCourse.level > 1
+                    ? `Continue L${activeCourse.level}: ${activeCourse.name}`
+                    : `Play L${activeCourse.level}: ${activeCourse.name}`}
+                </span>
               </button>
             </div>
 

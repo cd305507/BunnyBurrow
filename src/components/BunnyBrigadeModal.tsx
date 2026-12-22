@@ -146,6 +146,27 @@ function clearPausedBrigadeRun(): void {
   }
 }
 
+const LAST_STAGE_STORAGE_KEY = 'bunnyburrow_brigade_last_stage_v1';
+
+function loadLastBrigadeStage(): number {
+  try {
+    const raw = window.localStorage.getItem(LAST_STAGE_STORAGE_KEY);
+    const parsed = Math.floor(Number(raw) || 1);
+    return parsed >= 1 ? Math.min(50, parsed) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function saveLastBrigadeStage(stage: number): void {
+  try {
+    const safe = Math.max(1, Math.min(50, Math.floor(stage)));
+    window.localStorage.setItem(LAST_STAGE_STORAGE_KEY, String(safe));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function getStageDifficultyLabel(stage: number): string {
   if (stage <= 1) return 'Warm-Up';
   if (stage === 2) return 'Brisk';
@@ -265,6 +286,7 @@ export function BunnyBrigadeModal({
   const [pausedSnapshot, setPausedSnapshot] = useState<PausedBrigadeRun | null>(() =>
     loadPausedBrigadeRun(),
   );
+  const [savedLastStage, setSavedLastStage] = useState<number>(() => loadLastBrigadeStage());
   const [phase, setPhase] = useState<'ready' | 'playing' | 'paused' | 'ended'>('ready');
   const [stageNum, setStageNum] = useState(() => pausedSnapshot?.stage ?? 1);
   const [squadCount, setSquadCount] = useState(() => pausedSnapshot?.squad ?? startingSquad);
@@ -526,19 +548,24 @@ export function BunnyBrigadeModal({
     onFinishRun(totalScore, totalXp, bonusCarrots);
   }, [onFinishRun]);
 
-  const startRun = useCallback(() => {
+  const startRunAt = useCallback((initialStage: number) => {
+    const safeStage = Math.max(1, Math.min(50, Math.floor(initialStage)));
     bunnyAudio.unlock();
     bunnyAudio.playInteract();
     clearPausedBrigadeRun();
     setPausedSnapshot(null);
+    saveLastBrigadeStage(safeStage);
+    setSavedLastStage(safeStage);
     herdURef.current = 0;
     targetURef.current = 0;
     pointerActiveRef.current = false;
     membersRef.current = initialHerd.map((m) => ({ ...m }));
-    squadRef.current = startingSquad;
-    peakSquadRef.current = startingSquad;
-    syncVisualMembers(startingSquad);
-    stageRef.current = 1;
+    const stageSquadBonus = safeStage > 1 ? (safeStage - 1) * 4 : 0;
+    const launchSquad = startingSquad + stageSquadBonus;
+    squadRef.current = launchSquad;
+    peakSquadRef.current = launchSquad;
+    syncVisualMembers(launchSquad);
+    stageRef.current = safeStage;
     stageDistRef.current = 0;
     scrollRef.current = 0;
     carrotsRef.current = 0;
@@ -549,12 +576,13 @@ export function BunnyBrigadeModal({
     waveTimerRef.current = 0.85;
     waveCountRef.current = 0;
     bossSpawnedRef.current = false;
-    bossSummonTimerRef.current = 3.2;
+    bossSummonTimerRef.current = Math.max(2.0, 3.4 - safeStage * 0.22);
     bossGateTimerRef.current = 4.4;
     stageClearCooldownRef.current = 0;
-    const squadPowerScale = 1 + Math.max(0, startingSquad - 8) * 0.032;
-    const initGnomeHp = Math.round(78 * squadPowerScale);
-    gatesRef.current = [createGatePair(nextIdRef.current++, 1, 0)];
+    const stageMult = 1 + (safeStage - 1) * 0.58 + Math.pow(safeStage - 1, 1.55) * 0.34;
+    const squadPowerScale = 1 + Math.max(0, launchSquad - 8) * 0.032;
+    const initGnomeHp = Math.round(78 * stageMult * squadPowerScale);
+    gatesRef.current = [createGatePair(nextIdRef.current++, safeStage, 0)];
     enemiesRef.current = [
       {
         id: nextIdRef.current++,
@@ -566,7 +594,7 @@ export function BunnyBrigadeModal({
         hitFlash: 0,
         phase: 0.3,
         defeated: false,
-        rewardCarrots: 12,
+        rewardCarrots: 12 + (safeStage - 1) * 3,
         speed: 0.16,
       },
       {
@@ -579,7 +607,7 @@ export function BunnyBrigadeModal({
         hitFlash: 0,
         phase: 1.1,
         defeated: false,
-        rewardCarrots: 12,
+        rewardCarrots: 12 + (safeStage - 1) * 3,
         speed: 0.16,
       },
       {
@@ -592,7 +620,7 @@ export function BunnyBrigadeModal({
         hitFlash: 0,
         phase: 1.9,
         defeated: false,
-        rewardCarrots: 12,
+        rewardCarrots: 12 + (safeStage - 1) * 3,
         speed: 0.16,
       },
     ];
@@ -601,15 +629,20 @@ export function BunnyBrigadeModal({
     floatsRef.current = [];
     shakeRef.current = 0;
 
-    setStageNum(1);
-    setSquadCount(startingSquad);
+    setStageNum(safeStage);
+    setSquadCount(launchSquad);
     setCarrotsEarned(0);
     setXpEarned(0);
     setStageProgress(0);
     setEndReason('victory');
     setPhase('playing');
-    showBanner(`STAGE 1 · ${STAGE_CHAPTERS[0].name.toUpperCase()}!`, 1.4);
+    const chapter = STAGE_CHAPTERS[(safeStage - 1) % STAGE_CHAPTERS.length];
+    showBanner(`STAGE ${safeStage} · ${chapter.name.toUpperCase()}!`, 1.4);
   }, [initialHerd, showBanner, startingSquad, syncVisualMembers]);
+
+  const startRun = useCallback(() => {
+    startRunAt(1);
+  }, [startRunAt]);
 
   // Keyboard listener (fast A/D, ArrowLeft/ArrowRight, P to pause/resume, Space to start)
   useEffect(() => {
@@ -1650,6 +1683,8 @@ export function BunnyBrigadeModal({
             bossGateTimerRef.current = 4.2;
             waveTimerRef.current = 0.15;
             setStageNum(stageRef.current);
+            saveLastBrigadeStage(stageRef.current);
+            setSavedLastStage(stageRef.current);
             const nextChapter =
               STAGE_CHAPTERS[(stageRef.current - 1) % STAGE_CHAPTERS.length];
             showBanner(
@@ -2414,6 +2449,25 @@ export function BunnyBrigadeModal({
                     >
                       <Play className="h-4 w-4 fill-current" />
                       Resume Stage {pausedSnapshot.stage} (Squad {pausedSnapshot.squad})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={startRun}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-[#d4be98] bg-white py-1.5 font-display text-xs font-extrabold text-[#5c4c36] transition hover:bg-[#f7efe0]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Start Fresh from Stage 1
+                    </button>
+                  </div>
+                ) : savedLastStage > 1 ? (
+                  <div className="mt-3 space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => startRunAt(savedLastStage)}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2eb85c] py-2.5 font-display text-base font-extrabold text-white shadow-[0_4px_0_#1e8a42] transition hover:bg-[#27a852] active:translate-y-0.5"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      Continue Stage {savedLastStage}
                     </button>
                     <button
                       type="button"

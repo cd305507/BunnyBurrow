@@ -14,6 +14,7 @@ import {
   evaluateWeighInRibbons,
   loadHareVesterBest,
   saveHareVesterBest,
+  saveHareVesterLastPattern,
 } from './persistence';
 import { HareVesterCamera, HareVesterRenderer, WeighInRenderState } from './renderer';
 import {
@@ -165,7 +166,8 @@ export class HareVesterEngine {
     this.timeLeftSec = config.heatDurationSec;
 
     this.renderer = new HareVesterRenderer(config);
-    this.grid = generateFieldGrid(config, 'meadow_oval');
+    const initialPattern: FieldPatternId = this.bestRecord.lastPattern ?? 'meadow_oval';
+    this.grid = generateFieldGrid(config, initialPattern);
     this.renderer.rebuildGroundCache(this.grid);
     this.stats = this.createStats();
     this.resetTractorPose();
@@ -304,6 +306,7 @@ export class HareVesterEngine {
 
   public setPattern(pattern: FieldPatternId): void {
     if (this.phase !== 'ready') return;
+    this.bestRecord = saveHareVesterLastPattern(pattern);
     this.grid = generateFieldGrid(this.cfg, pattern);
     this.renderer.rebuildGroundCache(this.grid);
     this.stats = this.createStats();
@@ -315,6 +318,7 @@ export class HareVesterEngine {
     bunnyAudio.unlock();
     this.initEngineHum();
     const nextPattern = pattern ?? this.grid.pattern;
+    this.bestRecord = saveHareVesterLastPattern(nextPattern);
     this.grid = generateFieldGrid(this.cfg, nextPattern);
     this.renderer.rebuildGroundCache(this.grid);
     this.resetTractorPose();

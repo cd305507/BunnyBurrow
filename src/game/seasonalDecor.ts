@@ -419,10 +419,22 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
         addLightStrand(c2[0], c2[1], c2[2], c3[0], c3[1], c3[2], 5, 0.12, strandSeed++, 0.115);
         addLightStrand(c3[0], c3[1], c3[2], c4[0], c4[1], c4[2], 5, 0.12, strandSeed++, 0.115);
         addLightStrand(c4[0], c4[1], c4[2], c1[0], c1[1], c1[2], 5, 0.12, strandSeed++, 0.115);
-      } else if (b.kind === 'stall' || b.kind === 'order_board' || b.kind === 'brigade_post') {
-        const eY = b.kind === 'brigade_post' ? 3.2 : 2.95;
-        const hw = b.kind === 'brigade_post' ? 1.48 : 2.18;
-        const hd = b.kind === 'brigade_post' ? 1.02 : 1.38;
+      } else if (b.kind === 'brigade_post') {
+        // Place festive lights along the top beam above the checkered trim and small flanking wreaths
+        // so the "BUNNY BRIGADE" sign stays completely unobstructed!
+        const topY = 3.98;
+        const hw = 1.92;
+        const fL = pt(-hw, topY, 0.55);
+        const fR = pt(hw, topY, 0.55);
+        addLightStrand(fL[0], fL[1], fL[2], fR[0], fR[1], fR[2], 9, 0.08, strandSeed++, 0.115);
+        const wL = pt(-1.82, 3.62, 0.78);
+        const wR = pt(1.82, 3.62, 0.78);
+        addWreath(wL[0], wL[1], wL[2], b.rotation, 0.48);
+        addWreath(wR[0], wR[1], wR[2], b.rotation, 0.48);
+      } else if (b.kind === 'stall' || b.kind === 'order_board') {
+        const eY = 2.95;
+        const hw = 2.18;
+        const hd = 1.38;
         const fL = pt(-hw, eY, hd);
         const fR = pt(hw, eY, hd);
         const bR = pt(hw, eY, -hd);
@@ -676,7 +688,7 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       [-6.5, -16.5, 0.6],
       [6.5, -16.5, -0.6],
       [-14.5, -5.0, Math.PI * 0.5],
-      [13.5, -5.0, -Math.PI * 0.5],
+      [11.0, -14.0, -Math.PI * 0.45],
     ];
     caneSpots.forEach(([cx, cz, rotY], ci) => {
       const cy = getTerrainHeight(cx, cz);

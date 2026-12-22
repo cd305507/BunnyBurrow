@@ -415,6 +415,7 @@ export interface HareVesterBestRecord {
   bestSingleBankLb: number;
   runsCompleted: number;
   courseBestLb?: Partial<Record<FieldPatternId, number>>;
+  lastPattern?: FieldPatternId;
 }
 
 export interface HareVesterRewardPayload {

@@ -1537,10 +1537,12 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
         b.boostCharge = Math.min(1, b.boostCharge + dt * 0.34);
       }
 
-      // Silky-smooth, rock-steady agile steering (Googly Carrot Cruiser glides like silk on rails!)
+      // Calm, progressive boat steering (smooth, gentle turns without twitchy jerking)
       const isUltraSmoothCarrot = b.type === 'carrot_cruiser';
-      const targetYawVel = input.turn * spec.turnRate * (b.isAirborne ? 0.6 : isUltraSmoothCarrot ? 1.12 : 1.05);
-      b.yawVel = THREE.MathUtils.damp(b.yawVel, targetYawVel, isUltraSmoothCarrot ? 22 : 16, dt);
+      const turnInput = Math.sign(input.turn) * Math.pow(Math.min(1, Math.abs(input.turn)), 1.25);
+      const targetYawVel =
+        turnInput * spec.turnRate * (b.isAirborne ? 0.5 : isUltraSmoothCarrot ? 0.72 : 0.76);
+      b.yawVel = THREE.MathUtils.damp(b.yawVel, targetYawVel, isUltraSmoothCarrot ? 7.5 : 6.8, dt);
       b.yaw += b.yawVel * dt;
 
       const fwdX = Math.sin(b.yaw);
@@ -1548,18 +1550,18 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
       const rightX = Math.cos(b.yaw);
       const rightZ = -Math.sin(b.yaw);
 
-      // Drive thrust + crisp keel grip (tracks cleanly where you steer without fishtailing!)
+      // Smooth forward thrust + balanced keel grip for calm, natural carving on water
       const topSpeed = isBoosting ? spec.boostSpeed : spec.maxSpeed;
-      const forwardAccel = input.forward >= 0 ? spec.acceleration * 1.18 : spec.acceleration * 1.05;
+      const forwardAccel = input.forward >= 0 ? spec.acceleration * 0.88 : spec.acceleration * 0.75;
       const thrust = input.forward * forwardAccel;
-      const boostBonus = isBoosting ? spec.acceleration * 1.12 : 0;
+      const boostBonus = isBoosting ? spec.acceleration * 0.78 : 0;
 
       if (!b.isAirborne) {
         const vFwd = b.vx * fwdX + b.vz * fwdZ;
         const vSide = b.vx * rightX + b.vz * rightZ;
         const newVFwd = vFwd + (thrust + boostBonus) * dt;
-        // Strong lateral keel grip eliminates sloppy drifting and wobbly steering
-        const keelGrip = isUltraSmoothCarrot ? 24.0 : 14.0;
+        // Balanced keel grip avoids both jerky snapping and excessive drifting
+        const keelGrip = isUltraSmoothCarrot ? 11.5 : 8.5;
         const dampedVSide = vSide * Math.exp(-dt * keelGrip);
 
         b.vx = fwdX * newVFwd + rightX * dampedVSide;
@@ -1567,11 +1569,11 @@ export function createBoatsSystem(initialBoating: BoatingSaveState): BoatsSystem
 
         // Subtle friendly current that never fights the player's steering
         const currentScale = isUltraSmoothCarrot ? 0.45 : 1.0;
-        const currentPush = rq.currentSpeed * (rq.inRapids ? 0.18 : 0.1) * currentScale;
-        b.vx += rq.tx * currentPush * dt * 1.2;
-        b.vz += rq.tz * currentPush * dt * 1.2;
+        const currentPush = rq.currentSpeed * (rq.inRapids ? 0.16 : 0.08) * currentScale;
+        b.vx += rq.tx * currentPush * dt * 1.1;
+        b.vz += rq.tz * currentPush * dt * 1.1;
 
-        const dragRate = Math.abs(input.forward) < 0.05 && !isBoosting ? (isUltraSmoothCarrot ? 4.4 : 3.2) : 1.35;
+        const dragRate = Math.abs(input.forward) < 0.05 && !isBoosting ? (isUltraSmoothCarrot ? 3.2 : 2.6) : 1.25;
         const drag = Math.exp(-dt * dragRate);
         b.vx *= drag;
         b.vz *= drag;

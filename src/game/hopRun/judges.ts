@@ -283,12 +283,17 @@ export function loadHopRunBest(): HopRunBestRecord {
     const raw = localStorage.getItem(HOP_RUN_BEST_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<HopRunBestRecord>;
+      const lastMode: HopRunMode = parsed.lastMode === 'endless' ? 'endless' : 'championship';
+      const rawStage = Math.round(Number(parsed.lastStage) || 1);
+      const lastStage: 1 | 2 | 3 = rawStage >= 3 ? 3 : rawStage === 2 ? 2 : 1;
       return {
         bestScore: typeof parsed.bestScore === 'number' && Number.isFinite(parsed.bestScore) ? Math.max(0, Math.round(parsed.bestScore)) : 0,
         bestAverageJudge: typeof parsed.bestAverageJudge === 'number' && Number.isFinite(parsed.bestAverageJudge) ? Math.max(0, Math.min(10, parsed.bestAverageJudge)) : 0,
         bestChampionshipSec: typeof parsed.bestChampionshipSec === 'number' && Number.isFinite(parsed.bestChampionshipSec) ? parsed.bestChampionshipSec : null,
         bestEndlessDistanceM: typeof parsed.bestEndlessDistanceM === 'number' && Number.isFinite(parsed.bestEndlessDistanceM) ? Math.max(0, Math.round(parsed.bestEndlessDistanceM)) : 0,
         runsCompleted: typeof parsed.runsCompleted === 'number' && Number.isFinite(parsed.runsCompleted) ? Math.max(0, Math.round(parsed.runsCompleted)) : 0,
+        lastMode,
+        lastStage,
       };
     }
   } catch {
@@ -300,7 +305,24 @@ export function loadHopRunBest(): HopRunBestRecord {
     bestChampionshipSec: null,
     bestEndlessDistanceM: 0,
     runsCompleted: 0,
+    lastMode: 'championship',
+    lastStage: 1,
   };
+}
+
+export function saveHopRunProgress(mode: HopRunMode, stage: 1 | 2 | 3): HopRunBestRecord {
+  const prev = loadHopRunBest();
+  const next: HopRunBestRecord = {
+    ...prev,
+    lastMode: mode,
+    lastStage: stage,
+  };
+  try {
+    localStorage.setItem(HOP_RUN_BEST_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage issues
+  }
+  return next;
 }
 
 export function saveHopRunBest(
@@ -310,6 +332,16 @@ export function saveHopRunBest(
 ): { next: HopRunBestRecord; isNewBest: boolean } {
   const prev = loadHopRunBest();
   const isNewBest = stats.score > prev.bestScore;
+  const reachedStage: 1 | 2 | 3 =
+    mode === 'championship'
+      ? stats.finishedCourse
+        ? 1
+        : stats.distanceM >= 600
+          ? 3
+          : stats.distanceM >= 300
+            ? 2
+            : 1
+      : prev.lastStage ?? 1;
   const next: HopRunBestRecord = {
     bestScore: Math.max(prev.bestScore, stats.score),
     bestAverageJudge: Math.max(prev.bestAverageJudge, judgeAverage),
@@ -324,6 +356,8 @@ export function saveHopRunBest(
         ? Math.max(prev.bestEndlessDistanceM, Math.round(stats.distanceM))
         : prev.bestEndlessDistanceM,
     runsCompleted: prev.runsCompleted + 1,
+    lastMode: mode,
+    lastStage: reachedStage,
   };
   try {
     localStorage.setItem(HOP_RUN_BEST_STORAGE_KEY, JSON.stringify(next));

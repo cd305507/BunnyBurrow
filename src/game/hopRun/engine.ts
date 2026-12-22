@@ -8,6 +8,7 @@ import {
   loadHopRunBest,
   pickLiveJudgeReaction,
   saveHopRunBest,
+  saveHopRunProgress,
 } from './judges';
 import { HopRunPatternSpawner } from './patterns';
 import { HopRunSceneAssets, buildHopRunScene } from './sceneBuilder';
@@ -181,7 +182,7 @@ export class HopRunEngine {
     pmrem.dispose();
 
     this.resize();
-    this.resetWorldEntities('championship');
+    this.resetWorldEntities(this.bestRecord.lastMode ?? 'championship', 1);
     this.emitHud();
 
     window.addEventListener('resize', this.handleResize);
@@ -232,11 +233,13 @@ export class HopRunEngine {
     this.particles = [];
   }
 
-  private resetWorldEntities(nextMode: HopRunMode): void {
+  private resetWorldEntities(nextMode: HopRunMode, startStage: 1 | 2 | 3 = 1): void {
     this.clearActiveEntities();
     this.spawner.reset();
     this.mode = nextMode;
     this.targetDistanceM = nextMode === 'championship' ? HOP_RUN_CHAMPIONSHIP_DISTANCE : 0;
+    const startDist =
+      nextMode === 'championship' ? (startStage === 3 ? 600 : startStage === 2 ? 300 : 0) : 0;
     this.lane = 1;
     this.playerX = 0;
     this.playerY = 0;
@@ -251,13 +254,13 @@ export class HopRunEngine {
     this.hitStopTimer = 0;
     this.shakeTimer = 0;
     this.shakeStrength = 0;
-    this.distanceM = 0;
-    this.speedMps = 16.0;
+    this.distanceM = startDist;
+    this.speedMps = startStage === 3 ? 21.5 : startStage === 2 ? 18.8 : 16.0;
     this.elapsedSec = 0;
     this.hearts = HOP_RUN_MAX_HEARTS;
     this.combo = 0;
     this.score = 0;
-    this.nextSpawnDist = 28;
+    this.nextSpawnDist = startDist + 28;
     this.stats = this.createEmptyStats(this.targetDistanceM);
     this.callouts = [];
     this.liveReactions = [];
@@ -288,9 +291,10 @@ export class HopRunEngine {
     this.syncEntityTransforms(0);
   }
 
-  public startRun(mode: HopRunMode = this.mode): void {
+  public startRun(mode: HopRunMode = this.mode, startStage: 1 | 2 | 3 = 1): void {
     bunnyAudio.unlock();
-    this.resetWorldEntities(mode);
+    this.bestRecord = saveHopRunProgress(mode, mode === 'championship' ? startStage : (this.bestRecord.lastStage ?? 1));
+    this.resetWorldEntities(mode, startStage);
     this.phase = 'countdown';
     this.countdownTimer = 2.15;
     this.countdownNum = 3;
@@ -666,6 +670,13 @@ export class HopRunEngine {
     const prevDist = this.distanceM;
     const stepD = this.speedMps * dt;
     this.distanceM += stepD;
+    if (this.mode === 'championship') {
+      if (prevDist < 300 && this.distanceM >= 300) {
+        this.bestRecord = saveHopRunProgress('championship', 2);
+      } else if (prevDist < 600 && this.distanceM >= 600) {
+        this.bestRecord = saveHopRunProgress('championship', 3);
+      }
+    }
     const baseTickPts = Math.round(stepD * 1.6);
     this.score += baseTickPts;
     this.stats.basePoints += baseTickPts;

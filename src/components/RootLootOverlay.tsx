@@ -669,8 +669,23 @@ export function RootLootOverlay({
                   }`}
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  Play {hud.stageCode}
+                  {hud.levelIndex > 1 ? `Continue ${hud.stageCode}` : `Play ${hud.stageCode}`}
                 </button>
+                {(hud.levelIndex > 1 || hud.bestRecord.highestUnlockedLevel > 1) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      engineRef.current?.selectLevel(1, true);
+                    }}
+                    className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#e0b878] bg-[#fff5e2] font-display font-bold text-[#7c4c08] transition hover:bg-[#ffecd0] active:scale-95 ${
+                      isShortLandscape ? 'px-3.5 py-2 text-xs' : 'px-4 py-3 text-sm'
+                    }`}
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Start Fresh (1-1)
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={(e) => {

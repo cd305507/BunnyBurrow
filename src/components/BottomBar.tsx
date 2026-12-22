@@ -142,7 +142,7 @@ export const BottomBar = React.memo(function BottomBar({
         <button
           type="button"
           onClick={onInteract}
-          className={`pointer-events-auto animate-toast-in flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 overflow-hidden rounded-full border-[3px] border-white py-2 pl-2.5 pr-5 shadow-2xl ring-4 ring-black/10 transition-transform hover:scale-[1.03] active:scale-95 md:gap-3.5 md:py-2.5 md:pl-3 md:pr-6 ${
+          className={`pointer-events-auto animate-toast-in flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 overflow-hidden rounded-full border-[3px] border-white py-2 pl-2.5 pr-5 shadow-[0_12px_32px_rgba(0,0,0,0.34)] ring-4 ring-black/15 transition-transform hover:scale-[1.04] active:scale-95 md:gap-4 md:border-4 md:py-3.5 md:pl-3.5 md:pr-8 md:ring-[6px] md:ring-white/35 ${
             isBabyAction
               ? 'bg-[#e64072] text-white'
               : isWaterAction
@@ -155,7 +155,7 @@ export const BottomBar = React.memo(function BottomBar({
           }`}
         >
           <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white font-mono text-sm font-extrabold shadow-inner md:h-11 md:w-11 ${
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white font-mono text-sm font-extrabold shadow-inner md:h-14 md:w-14 ${
               isBabyAction
                 ? 'text-[#d42a5f]'
                 : isWaterAction
@@ -168,64 +168,70 @@ export const BottomBar = React.memo(function BottomBar({
             }`}
           >
             {nearby.kind === 'enter_house' || nearby.kind === 'exit_house' ? (
-              <DoorOpen className="h-5 w-5" />
+              <DoorOpen className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'baby_rescue' ||
               nearby.kind === 'village_baby' ||
               nearby.kind === 'farm_animal' ? (
-              <Heart className="h-5 w-5 fill-current" />
+              <Heart className="h-5 w-5 fill-current md:h-7 md:w-7" />
             ) : nearby.kind === 'fish_spot' || nearby.kind === 'free_rod_stand' ? (
-              <Fish className="h-5 w-5" />
+              <Fish className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'boat_enter' || nearby.kind === 'boat_exit' ? (
-              <Anchor className="h-5 w-5" />
+              <Anchor className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'tackle_shop' ? (
-              <ShoppingBag className="h-5 w-5" />
+              <ShoppingBag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'sunken_chest' || nearby.kind === 'land_chest' ? (
-              <Gift className="h-5 w-5" />
+              <Gift className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'apple_tree' ? (
-              <Apple className="h-5 w-5" />
+              <Apple className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'windmill' ? (
-              <Wind className="h-5 w-5" />
+              <Wind className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'celebration_cake' ? (
-              <Cake className="h-5 w-5" />
+              <Cake className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'village_project' ? (
-              <Hammer className="h-5 w-5" />
+              <Hammer className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'river_race' ? (
-              <Flag className="h-5 w-5" />
+              <Flag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'pie_ferry' ? (
-              <Waves className="h-5 w-5" />
+              <Waves className="h-5 w-5 md:h-7 md:w-7" />
             ) : isWaterAction ? (
-              <Droplets className="h-5 w-5" />
+              <Droplets className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'garden_patch' ? (
-              <Sprout className="h-5 w-5" />
+              <Sprout className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'seed_shop' ? (
-              <ShoppingBag className="h-5 w-5" />
+              <ShoppingBag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'brigade_post' ? (
-              <Users className="h-5 w-5" />
+              <Users className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'hop_run_booth' ? (
-              <Flag className="h-5 w-5" />
+              <Flag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'hare_vester_booth' ? (
-              <Flag className="h-5 w-5" />
+              <Flag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'root_loot_arch' ? (
-              <Clover className="h-5 w-5" />
+              <Clover className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'trial' ? (
-              <Flag className="h-5 w-5" />
+              <Flag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'regrow' ? (
-              <RefreshCw className="h-5 w-5" />
+              <RefreshCw className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'costume_bubble' ? (
-              <Gift className="h-5 w-5" />
+              <Gift className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'npc' ? (
-              <MessageCircle className="h-5 w-5" />
+              <MessageCircle className="h-5 w-5 md:h-7 md:w-7" />
             ) : (
-              <Hand className="h-5 w-5" />
+              <Hand className="h-5 w-5 md:h-7 md:w-7" />
             )}
           </span>
           <div className="min-w-0 text-left leading-tight">
-            <p className="font-display text-sm font-extrabold tracking-tight break-words md:text-base">
+            <p className="font-display text-sm font-extrabold tracking-tight break-words md:text-xl">
               {nearby.actionShort}
             </p>
-            <p className="mt-0.5 text-[11px] font-bold text-white/95 md:text-xs">
-              Click or Press <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono">Enter</span> /{' '}
-              <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono">E</span>
+            <p className="mt-0.5 text-[11px] font-bold text-white/95 md:mt-1 md:text-sm">
+              Click or Press{' '}
+              <span className="rounded-md bg-white/25 px-2 py-0.5 font-mono font-extrabold text-white shadow-sm">
+                Enter
+              </span>{' '}
+              /{' '}
+              <span className="rounded-md bg-white/25 px-2 py-0.5 font-mono font-extrabold text-white shadow-sm">
+                E
+              </span>
             </p>
           </div>
         </button>

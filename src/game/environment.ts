@@ -4788,9 +4788,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   [
     [-3.2, 4],
     [3.2, -1],
-    [14, -7.2],
+    [11.0, -12.5],
     [-12, -18],
-    [NORTH_BRIDGE_X - 5, NORTH_BRIDGE_Z + 2.5],
+    [14.0, -40.0],
     [-32, 38],
   ].forEach(([lx, lz]) => {
     const ly = getTerrainHeight(lx, lz);
