@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { bunnyAudio } from '../audio';
+import { detectDeviceInfo } from '../device';
 import { BunnyAppearance, GameSettings } from '../types';
 import {
   buildRewardPayload,
@@ -12,6 +13,11 @@ import {
 } from './judges';
 import { HopRunPatternSpawner } from './patterns';
 import { HopRunSceneAssets, buildHopRunScene } from './sceneBuilder';
+import {
+  HOP_RUN_THEMES,
+  getHopRunThemeAtDistance,
+  sampleHopRunThemeBlend,
+} from './themes';
 import {
   HOP_RUN_CHAMPIONSHIP_DISTANCE,
   HOP_RUN_MAX_HEARTS,
@@ -26,17 +32,11 @@ import {
   HopRunPhase,
   HopRunRewardPayload,
   HopRunStats,
+  HopRunThemeId,
   MedalTier,
   getMultiplierForCombo,
   laneToX,
 } from './types';
-
-interface ActiveParticle {
-  mesh: THREE.Mesh;
-  vel: THREE.Vector3;
-  life: number;
-  maxLife: number;
-}
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -63,20 +63,15 @@ export class HopRunEngine {
   private renderer: THREE.WebGLRenderer;
   private camera: THREE.PerspectiveCamera;
   private assets: HopRunSceneAssets;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private isSoftwareGl: boolean;
+  private isPhone: boolean;
 
   private spawner = new HopRunPatternSpawner();
   private obstacles: Array<{ def: HopRunObstacleDef; mesh: THREE.Group }> = [];
   private collectibles: Array<{ def: HopRunCollectibleDef; mesh: THREE.Group }> = [];
-  private particles: ActiveParticle[] = [];
-  private particleGeo = new THREE.SphereGeometry(0.14, 6, 5);
-  private particleMats: Record<string, THREE.MeshBasicMaterial> = {
-    gold: new THREE.MeshBasicMaterial({ color: 0xffbe1a }),
-    pink: new THREE.MeshBasicMaterial({ color: 0xec3f78 }),
-    dust: new THREE.MeshBasicMaterial({ color: 0xc9965b }),
-    mud: new THREE.MeshBasicMaterial({ color: 0x4d2e18 }),
-    white: new THREE.MeshBasicMaterial({ color: 0xffeec4 }),
-  };
+  private currentThemeId: HopRunThemeId = 'fairground';
+  private currentThemeLabel = HOP_RUN_THEMES.fairground.label;
 
   private rafId = 0;
   private lastTs = 0;
@@ -153,14 +148,18 @@ export class HopRunEngine {
     this.muted = !settings.soundEnabled;
     this.isSoftwareGl = detectSoftwareWebGL();
 
+    const w = Math.max(1, container.clientWidth);
+    const h = Math.max(1, container.clientHeight);
+    this.isPhone = this.detectPhoneViewport(w, h);
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.90;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.toneMappingExposure = HOP_RUN_THEMES.fairground.exposure;
+    this.applyPixelRatio();
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.style.display = 'block';
@@ -170,19 +169,26 @@ export class HopRunEngine {
     this.renderer.domElement.style.userSelect = 'none';
     this.container.appendChild(this.renderer.domElement);
 
-    const w = Math.max(1, container.clientWidth);
-    const h = Math.max(1, container.clientHeight);
     this.camera = new THREE.PerspectiveCamera(58, w / h, 0.25, 290);
     this.camera.position.set(0, 4.35, 8.2);
     this.camera.lookAt(0, 1.85, -24);
 
-    this.assets = buildHopRunScene(appearance);
+    this.assets = buildHopRunScene(appearance, {
+      isPhone: this.isPhone,
+      isSoftwareGl: this.isSoftwareGl,
+      maxAnisotropy: this.renderer.capabilities.getMaxAnisotropy(),
+    });
 
-    // Subtle procedural studio reflections for metallic golds & ribbons without washing out matte turf
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.assets.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.assets.scene.environmentIntensity = 0.26;
-    pmrem.dispose();
+    // Subtle procedural studio reflections matching Bunny Brigade's warm sunlit speculars
+    if (!this.isSoftwareGl) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const room = new RoomEnvironment();
+      this.envRT = pmrem.fromScene(room, 0.04);
+      this.assets.scene.environment = this.envRT.texture;
+      this.assets.scene.environmentIntensity = 0.4;
+      room.dispose();
+      pmrem.dispose();
+    }
 
     this.resize();
     this.resetWorldEntities(this.bestRecord.lastMode ?? 'championship', 1);
@@ -234,13 +240,28 @@ export class HopRunEngine {
     };
   }
 
+  private detectPhoneViewport(w: number, h: number): boolean {
+    const minDim = Math.min(w, h);
+    if (minDim < 640) return true;
+    const device = detectDeviceInfo();
+    return device.isTouchDevice && minDim < 820;
+  }
+
+  private applyPixelRatio(): void {
+    if (this.isSoftwareGl) {
+      this.renderer.setPixelRatio(1);
+      return;
+    }
+    const maxDpr = this.isPhone ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+  }
+
   private clearActiveEntities(): void {
     for (const o of this.obstacles) this.assets.scene.remove(o.mesh);
     for (const c of this.collectibles) this.assets.scene.remove(c.mesh);
-    for (const p of this.particles) this.assets.particlesGroup.remove(p.mesh);
     this.obstacles = [];
     this.collectibles = [];
-    this.particles = [];
+    this.assets.clearParticles();
   }
 
   private resetWorldEntities(nextMode: HopRunMode, startStage: 1 | 2 | 3 = 1): void {
@@ -295,6 +316,13 @@ export class HopRunEngine {
       j.paddlePivot.rotation.x = Math.PI * 0.48;
       this.assets.updateJudgePaddleScore(idx, 0);
     });
+
+    // Sync initial theme & scenery to starting distance (handles Championship Stage 1/2/3 seamlessly!)
+    const initialBlend = sampleHopRunThemeBlend(startDist, nextMode);
+    this.currentThemeId = initialBlend.activeId;
+    this.currentThemeLabel = initialBlend.activeLabel;
+    this.renderer.toneMappingExposure = this.assets.updateTheme(initialBlend, this.globalTime);
+    this.assets.updateScenery(0, this.globalTime, 1.0, 0, 0, 0);
 
     // Pre-populate horizon sightline so player immediately sees 4–5 upcoming obstacles!
     this.ensureSpawnedAhead();
@@ -366,7 +394,10 @@ export class HopRunEngine {
     this.squashTimer = 0.18;
     this.lastJumpTime = this.globalTime;
     if (!this.muted) bunnyAudio.playHop(true);
-    this.spawnBurst(this.playerX, 0.1, 0, 'dust', 6, 3.0);
+    this.assets.spawnParticles('dust', this.playerX, 0.08, 0, 0xf2dfc0, 6, 2.2, {
+      flatRing: true,
+      baseScale: 0.72,
+    });
   }
 
   private ensureSpawnedAhead(): void {
@@ -376,10 +407,12 @@ export class HopRunEngine {
         this.mode === 'championship'
           ? Math.min(1, this.distanceM / this.targetDistanceM)
           : Math.min(1, this.distanceM / 1200);
+      const waveTheme = getHopRunThemeAtDistance(this.nextSpawnDist, this.mode);
       const wave = this.spawner.spawnNextWave(
         this.nextSpawnDist,
         difficulty,
         this.mode === 'championship' ? this.targetDistanceM : null,
+        waveTheme,
       );
       for (const o of wave.obstacles) {
         const mesh = this.assets.createObstacleMesh(o.kind);
@@ -392,26 +425,6 @@ export class HopRunEngine {
         this.collectibles.push({ def: c, mesh });
       }
       this.nextSpawnDist = wave.nextDist;
-    }
-  }
-
-  private spawnBurst(
-    x: number,
-    y: number,
-    z: number,
-    matKey: keyof HopRunEngine['particleMats'],
-    count: number,
-    speed: number,
-  ): void {
-    const mat = this.particleMats[matKey];
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.particleGeo, mat);
-      mesh.position.set(x, y, z);
-      const ang = Math.random() * Math.PI * 2;
-      const spd = (0.45 + Math.random() * 0.75) * speed;
-      const vel = new THREE.Vector3(Math.cos(ang) * spd, 2.2 + Math.random() * speed * 0.9, Math.sin(ang) * spd * 0.6);
-      this.assets.particlesGroup.add(mesh);
-      this.particles.push({ mesh, vel, life: 0.45 + Math.random() * 0.25, maxLife: 0.65 });
     }
   }
 
@@ -499,8 +512,8 @@ export class HopRunEngine {
       j.targetLift = 0;
       this.assets.updateJudgePaddleScore(idx, this.judgeCards[idx]?.score ?? 0);
     });
-    this.spawnBurst(0, 3.2, -11.5, 'gold', 18, 5.2);
-    this.spawnBurst(-2.4, 3.0, -11.5, 'pink', 14, 4.8);
+    this.assets.spawnParticles('sparkle', 0, 3.2, -11.5, 0xffd84a, 20, 5.2, { baseScale: 1.15 });
+    this.assets.spawnParticles('sparkle', -2.4, 3.0, -11.5, 0xff629c, 16, 4.8, { baseScale: 1.05 });
     this.pushJudgeReaction('finish');
     this.emitHud();
   }
@@ -512,7 +525,7 @@ export class HopRunEngine {
       this.stats.mudHits += 1;
       this.shakeTimer = 0.2;
       this.shakeStrength = 0.14;
-      this.spawnBurst(this.playerX, 0.2, 0, 'mud', 12, 4.2);
+      this.assets.spawnParticles('mud', this.playerX, 0.2, 0, 0x57361e, 12, 4.2, { baseScale: 0.8 });
       if (!this.muted) bunnyAudio.playRunnerMudSplash();
       this.pushCallout('MUDDY!', 'amber', 'Slowed!');
       this.pushJudgeReaction('mud');
@@ -528,7 +541,7 @@ export class HopRunEngine {
     this.hitStopTimer = 0.085;
     this.shakeTimer = 0.34;
     this.shakeStrength = 0.32;
-    this.spawnBurst(obstacleWorldX, 0.9, 0, 'dust', 16, 4.8);
+    this.assets.spawnParticles('dust', obstacleWorldX, 0.75, 0, 0xe8cfb0, 14, 4.2, { baseScale: 1.05 });
     if (!this.muted) bunnyAudio.playRunnerStumble();
     this.pushCallout('STUMBLE!', 'rose', this.hearts > 0 ? 'Combo reset' : 'Out of stamina!');
     this.pushJudgeReaction('stumble');
@@ -576,38 +589,12 @@ export class HopRunEngine {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.globalTime += dt;
 
-    // Gentle spectator cheering & flag flutter in ALL visible states!
-    for (let i = 0; i < this.assets.spectators.length; i++) {
-      const sp = this.assets.spectators[i];
-      const excite = this.phase === 'ceremony' ? 1.8 : this.combo >= 8 ? 1.45 : 1.0;
-      sp.group.position.y = sp.baseY + Math.abs(Math.sin(this.globalTime * sp.speed * excite + sp.phase)) * 0.22 * excite;
-      if (sp.flagPivot) {
-        sp.flagPivot.rotation.z = Math.sin(this.globalTime * 5.8 * excite + sp.phase) * 0.42;
-      }
-    }
-    for (let i = 0; i < this.assets.buntingFlags.length; i++) {
-      this.assets.buntingFlags[i].rotation.y = Math.sin(this.globalTime * 4.2 + i * 0.8) * 0.18;
-    }
-
-    // Update particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.assets.particlesGroup.remove(p.mesh);
-        this.particles.splice(i, 1);
-      } else {
-        p.vel.y -= 13.5 * dt;
-        p.mesh.position.addScaledVector(p.vel, dt);
-        p.mesh.scale.setScalar(Math.max(0.05, p.life / p.maxLife));
-      }
-    }
-
     // Prune expired callouts / live judge bubbles
     const nowMs = Date.now();
     this.callouts = this.callouts.filter((c) => nowMs - c.createdAt < 1150);
     this.liveReactions = this.liveReactions.filter((r) => nowMs - r.createdAt < 2300);
 
+    let stepD = 0;
     if (this.phase === 'ready' || this.phase === 'paused') {
       // Gentle living idle animation on the start line
       this.assets.playerRig.updateAnimation({
@@ -658,11 +645,21 @@ export class HopRunEngine {
       if (this.hitStopTimer > 0) {
         this.hitStopTimer -= dt;
       } else {
-        this.stepRunning(dt);
+        stepD = this.stepRunning(dt);
       }
     } else if (this.phase === 'ceremony') {
       this.stepCeremony(dt);
     }
+
+    // Smoothly blend Sunny Fairground -> Blossom Orchard -> Starlight Finale (& cycle in Endless)
+    const themeBlend = sampleHopRunThemeBlend(this.distanceM, this.mode);
+    this.renderer.toneMappingExposure = this.assets.updateTheme(themeBlend, this.globalTime);
+
+    // Update all instanced scenery (cheering crowd, flags, fences, bunting, trees, lanterns, clouds, balloons, speed lines)
+    const excite = this.phase === 'ceremony' ? 1.8 : this.combo >= 8 ? 1.45 : 1.0;
+    const speedGlow = this.phase === 'running' ? Math.max(0, Math.min(1, (this.combo - 5) / 10)) : 0;
+    this.assets.updateScenery(stepD, this.globalTime, excite, speedGlow, this.speedMps, dt);
+    this.assets.updateParticles(dt, this.globalTime);
 
     this.renderer.render(this.assets.scene, this.camera);
 
@@ -673,7 +670,7 @@ export class HopRunEngine {
     }
   };
 
-  private stepRunning(dt: number): void {
+  private stepRunning(dt: number): number {
     this.elapsedSec += dt;
     if (this.combo >= 3) this.stats.comboUptimeSec += dt;
     if (this.stumbleTimer > 0) this.stumbleTimer = Math.max(0, this.stumbleTimer - dt);
@@ -703,23 +700,29 @@ export class HopRunEngine {
         this.bestRecord = saveHopRunProgress('championship', 3);
       }
     }
+
+    // Celebrate entering a new themed section (Championship 3 sections & Endless cycling)
+    const nextThemeId = getHopRunThemeAtDistance(this.distanceM, this.mode);
+    if (nextThemeId !== this.currentThemeId) {
+      this.currentThemeId = nextThemeId;
+      const pal = HOP_RUN_THEMES[nextThemeId];
+      this.currentThemeLabel = pal.label;
+      this.pushCallout(pal.calloutTitle, pal.calloutTone);
+    }
+
     const baseTickPts = Math.round(stepD * 1.6);
     this.score += baseTickPts;
     this.stats.basePoints += baseTickPts;
 
-    // Scroll road, meadow & looping scenery tiles toward the camera
-    this.assets.roadTex.offset.y += (stepD / 190) * this.assets.roadTex.repeat.y;
-    this.assets.grassTex.offset.y += (stepD / 260) * this.assets.grassTex.repeat.y;
-    for (const tile of this.assets.sceneryTiles) {
-      tile.position.z += stepD;
-      if (tile.position.z > 20) tile.position.z -= 160;
-    }
+    // Scroll road & meadow textures smoothly toward the camera
+    this.assets.roadTex.offset.y += (stepD / 196) * this.assets.roadTex.repeat.y;
+    this.assets.grassTex.offset.y += (stepD / 280) * this.assets.grassTex.repeat.y;
 
     // Crisp horizontal lane steering
     const targetX = laneToX(this.lane);
     this.playerX += (targetX - this.playerX) * (1 - Math.exp(-20.0 * dt));
 
-    // Jump gravity + input buffering + landing squash
+    // Jump gravity + input buffering + landing squash & dust puffs
     if (!this.isGrounded) {
       this.playerVy -= 33.5 * dt;
       this.playerY += this.playerVy * dt;
@@ -729,7 +732,11 @@ export class HopRunEngine {
         this.isGrounded = true;
         this.squashMode = 'land';
         this.squashTimer = 0.16;
-        this.spawnBurst(this.playerX, 0.08, 0, 'dust', 5, 2.2);
+        // Soft ring of small rounded landing dust puffs!
+        this.assets.spawnParticles('dust', this.playerX, 0.09, 0, 0xf5e2c2, 10, 2.6, {
+          flatRing: true,
+          baseScale: 0.92,
+        });
         if (!this.muted) bunnyAudio.playLand('grass', false);
         if (this.jumpBufferTimer > 0) {
           this.executeJump();
@@ -800,12 +807,15 @@ export class HopRunEngine {
             this.stats.cleanJumpCount += 1;
             this.stats.cleanJumpPoints += pts;
             if (!this.muted) bunnyAudio.playRunnerCleanJump(this.combo);
-            this.spawnBurst(this.playerX, this.playerY, 0, 'gold', 6, 3.0);
+            // Joyful golden sparkle burst for clean jumps!
+            this.assets.spawnParticles('sparkle', this.playerX, this.playerY + 0.55, 0, 0xffd84a, 16, 4.4, {
+              baseScale: 1.08,
+            });
             this.pushCallout(o.isMud ? 'HOPPED MUD!' : 'CLEAN!', 'emerald', `+${pts}`);
           }
         } else {
           this.handleObstacleHit(o, ox);
-          if (this.phase !== 'running') return;
+          if (this.phase !== 'running') return stepD;
         }
       } else if (
         !o.hit &&
@@ -865,7 +875,16 @@ export class HopRunEngine {
           } else {
             this.stats.goldenCarrotsCollected += 1;
           }
-          this.spawnBurst(cx, c.yOffset, 0, isRibbon ? 'pink' : 'gold', isRibbon ? 10 : 6, 3.6);
+          this.assets.spawnParticles(
+            'sparkle',
+            cx,
+            c.yOffset,
+            0,
+            isRibbon ? 0xff629c : 0xffd236,
+            isRibbon ? 12 : 8,
+            3.8,
+            { baseScale: 0.92 },
+          );
           if (!this.muted) bunnyAudio.playCloverCollect();
         }
       }
@@ -874,15 +893,6 @@ export class HopRunEngine {
         this.collectibles.splice(i, 1);
       }
     }
-
-    // Subtle speed-line streaks along track edges during high streaks!
-    const speedGlow = Math.max(0, Math.min(1, (this.combo - 5) / 10));
-    this.assets.speedLinesGroup.children.forEach((child, idx) => {
-      child.position.z += this.speedMps * dt * 1.45;
-      if (child.position.z > 6) child.position.z -= 28;
-      const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      mat.opacity = speedGlow * (0.28 + (idx % 2) * 0.14);
-    });
 
     // Dynamic behind-the-bunny POV camera with gentle sway + shake on bumps
     let sxOff = 0;
@@ -902,6 +912,7 @@ export class HopRunEngine {
     if (this.mode === 'championship' && this.distanceM >= this.targetDistanceM) {
       this.finishToCeremony(true);
     }
+    return stepD;
   }
 
   private stepCeremony(dt: number): void {
@@ -921,8 +932,8 @@ export class HopRunEngine {
     ) {
       this.ceremonyFanfarePlayed = true;
       if (!this.muted) bunnyAudio.playMedalFanfare(this.medalTier);
-      this.spawnBurst(-3.0, 4.2, -13.0, 'gold', 16, 4.8);
-      this.spawnBurst(3.0, 4.2, -13.0, 'pink', 16, 4.8);
+      this.assets.spawnParticles('sparkle', -3.0, 4.2, -13.0, 0xffd84a, 18, 4.8, { baseScale: 1.1 });
+      this.assets.spawnParticles('sparkle', 3.0, 4.2, -13.0, 0xff629c, 18, 4.8, { baseScale: 1.1 });
       this.emitHud();
     }
 
@@ -988,12 +999,16 @@ export class HopRunEngine {
       isNewBest: this.isNewBest,
       reward: this.reward,
       muted: this.muted,
+      themeId: this.currentThemeId,
+      themeLabel: this.currentThemeLabel,
     });
   }
 
   private resize(): void {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
+    this.isPhone = this.detectPhoneViewport(w, h);
+    this.applyPixelRatio();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
@@ -1190,8 +1205,7 @@ export class HopRunEngine {
     dom.removeEventListener('pointercancel', this.handlePointerCancel);
     this.activeGestures.clear();
     this.clearActiveEntities();
-    this.particleGeo.dispose();
-    Object.values(this.particleMats).forEach((m) => m.dispose());
+    this.envRT?.dispose();
     this.assets.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

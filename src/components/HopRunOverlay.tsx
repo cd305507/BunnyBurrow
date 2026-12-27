@@ -84,6 +84,8 @@ const INITIAL_HUD: HopRunHudSnapshot = {
   isNewBest: false,
   reward: null,
   muted: false,
+  themeId: 'fairground',
+  themeLabel: 'Sunny Fairground',
 };
 
 const CALLOUT_TONE_CLASSES: Record<string, string> = {
@@ -265,7 +267,7 @@ export function HopRunOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-[#4aa8eb] select-none touch-none"
+      className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-[#7fd2fb] select-none touch-none"
       style={{ height: '100dvh', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
       role="application"
       aria-label="Grand Hop-Run Championship"
@@ -334,6 +336,17 @@ export function HopRunOverlay({
                   <span>{hud.distanceM}m</span>
                 </div>
               )}
+            </div>
+            <div
+              className={`self-start rounded-xl border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide shadow-sm sm:text-xs ${
+                hud.themeId === 'starlight'
+                  ? 'border-[#ffd978]/70 bg-[#1e2a5e]/85 text-[#ffe89e]'
+                  : hud.themeId === 'orchard'
+                    ? 'border-[#f7b2c8]/85 bg-[#fff2f6]/90 text-[#8a2d4c]'
+                    : 'border-white/80 bg-[#fdfaf2]/88 text-[#245938]'
+              }`}
+            >
+              {hud.themeLabel}
             </div>
           </div>
 

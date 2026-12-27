@@ -4,6 +4,8 @@ export type HopRunPhase = 'ready' | 'countdown' | 'running' | 'paused' | 'ceremo
 
 export type HopRunMode = 'championship' | 'endless';
 
+export type HopRunThemeId = 'fairground' | 'orchard' | 'starlight';
+
 export type HopRunObstacleKind =
   | 'hurdle'
   | 'hay_bale'
@@ -13,7 +15,10 @@ export type HopRunObstacleKind =
   | 'hedge_wall'
   | 'trophy_banner'
   | 'rolling_wheel'
-  | 'mud_patch';
+  | 'mud_patch'
+  | 'popcorn_stand'
+  | 'orchard_barrel'
+  | 'lantern_hurdle';
 
 export type HopRunCollectibleKind = 'golden_carrot' | 'ribbon';
 
@@ -161,6 +166,8 @@ export interface HopRunHudSnapshot {
   isNewBest: boolean;
   reward: HopRunRewardPayload | null;
   muted: boolean;
+  themeId: HopRunThemeId;
+  themeLabel: string;
 }
 
 export const HOP_RUN_LANE_WIDTH = 2.65;
