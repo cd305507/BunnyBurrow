@@ -50,7 +50,7 @@ interface TopHudProps {
 
 interface ActiveAlertItem {
   id: string;
-  kind: 'trial' | 'farm_game' | 'hide_seek' | 'world_event' | 'river_race' | 'pie_ferry';
+  kind: 'trial' | 'farm_game' | 'hide_seek' | 'world_event' | 'river_race' | 'pie_ferry' | 'lodge_hunt';
   title: string;
   detail: string;
   timeText: string;
@@ -169,6 +169,16 @@ export const TopHud = React.memo(function TopHud({
     });
   }
 
+  if (hud.lodgeHuntHud) {
+    activeAlerts.unshift({
+      id: 'lodge_hunt',
+      kind: 'lodge_hunt',
+      title: hud.lodgeHuntHud.title,
+      detail: hud.lodgeHuntHud.detail,
+      timeText: hud.lodgeHuntHud.timeText ?? '',
+    });
+  }
+
   const primaryAlert = activeAlerts[0] ?? null;
 
   const renderAlertIcon = (kind: ActiveAlertItem['kind']) => {
@@ -201,7 +211,9 @@ export const TopHud = React.memo(function TopHud({
             ? 'bg-[#e64072] hover:bg-[#d83365]'
             : primaryAlert?.kind === 'trial'
               ? 'bg-[#ff851b] hover:bg-[#ef7810]'
-              : 'bg-[#df8619] hover:bg-[#cf7910]';
+              : primaryAlert?.kind === 'lodge_hunt'
+                ? 'bg-[#d97706] hover:bg-[#b45309]'
+                : 'bg-[#df8619] hover:bg-[#cf7910]';
 
   const canShuffleGoal =
     !hud.activeTrial &&
@@ -378,9 +390,11 @@ export const TopHud = React.memo(function TopHud({
                       <span className="truncate text-[9.5px] font-extrabold leading-tight sm:text-[10.5px]">
                         {primaryAlert.title}
                       </span>
-                      <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white/95 tabular-nums sm:text-[10.5px]">
-                        · {primaryAlert.timeText}
-                      </span>
+                      {primaryAlert.timeText && (
+                        <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white/95 tabular-nums sm:text-[10.5px]">
+                          · {primaryAlert.timeText}
+                        </span>
+                      )}
                       {activeAlerts.length > 1 && (
                         <span className="shrink-0 rounded-full bg-white/25 px-1 py-0.5 font-mono text-[9px] font-extrabold leading-none">
                           +{activeAlerts.length - 1}

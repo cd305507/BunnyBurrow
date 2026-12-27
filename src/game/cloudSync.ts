@@ -445,20 +445,44 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
       completedGoals: unionStringLists(primary.fishing?.completedGoals, secondary.fishing?.completedGoals, 24),
       tutorialSeen: Boolean(local.fishing?.tutorialSeen || cloud.fishing?.tutorialSeen),
     },
-    lodge: {
-      foundKeepsakes: unionStringLists(
-        primary.lodge?.foundKeepsakes,
-        secondary.lodge?.foundKeepsakes,
+    lodge: (() => {
+      const mergedHuntCarrots = unionStringLists(
+        primary.lodge?.huntCarrots,
+        secondary.lodge?.huntCarrots,
         12,
-      ) as SaveData['lodge']['foundKeepsakes'],
-      spotCooldowns: {
-        ...(secondary.lodge?.spotCooldowns ?? {}),
-        ...(primary.lodge?.spotCooldowns ?? {}),
-      },
-      cellarGoldenCarrotFound: Boolean(
-        local.lodge?.cellarGoldenCarrotFound || cloud.lodge?.cellarGoldenCarrotFound,
-      ),
-    },
+      ) as SaveData['lodge']['huntCarrots'];
+      const mergedCellar = Boolean(
+        local.lodge?.cellarGoldenCarrotFound ||
+          cloud.lodge?.cellarGoldenCarrotFound ||
+          mergedHuntCarrots.includes('cellar'),
+      );
+      if (mergedCellar && !mergedHuntCarrots.includes('cellar')) {
+        mergedHuntCarrots.push('cellar');
+      }
+      return {
+        foundKeepsakes: unionStringLists(
+          primary.lodge?.foundKeepsakes,
+          secondary.lodge?.foundKeepsakes,
+          12,
+        ) as SaveData['lodge']['foundKeepsakes'],
+        spotCooldowns: {
+          ...(secondary.lodge?.spotCooldowns ?? {}),
+          ...(primary.lodge?.spotCooldowns ?? {}),
+        },
+        cellarGoldenCarrotFound: mergedCellar,
+        huntCarrots: mergedHuntCarrots,
+        litLanterns: unionStringLists(
+          primary.lodge?.litLanterns,
+          secondary.lodge?.litLanterns,
+          8,
+        ),
+        foundSlippers: unionStringLists(
+          primary.lodge?.foundSlippers,
+          secondary.lodge?.foundSlippers,
+          8,
+        ),
+      };
+    })(),
     burrow: {
       dugRooms: unionStringLists(
         primary.burrow?.dugRooms,
@@ -510,6 +534,10 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
   const decorDiffersFromLocal = mergedDecorJson !== JSON.stringify(local.decor);
   const decorDiffersFromCloud = mergedDecorJson !== JSON.stringify(cloud.decor);
 
+  const mergedLodgeJson = JSON.stringify(mergedSave.lodge);
+  const lodgeDiffersFromLocal = mergedLodgeJson !== JSON.stringify(local.lodge);
+  const lodgeDiffersFromCloud = mergedLodgeJson !== JSON.stringify(cloud.lodge);
+
   const mergedImprovedOverLocal =
     cloudWasAhead ||
     mergedRank.level > localRank.level ||
@@ -518,6 +546,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     mergedRank.unlockWeight > localRank.unlockWeight ||
     mergedSave.slotId !== local.slotId ||
     decorDiffersFromLocal ||
+    lodgeDiffersFromLocal ||
     (!localWinsBase && (cloud.lastSavedAt || 0) > (local.lastSavedAt || 0) + 1500);
 
   const mergedImprovedOverCloud =
@@ -527,6 +556,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     mergedRank.score > cloudRank.score ||
     mergedRank.unlockWeight > cloudRank.unlockWeight ||
     decorDiffersFromCloud ||
+    lodgeDiffersFromCloud ||
     (localWinsBase && (local.lastSavedAt || 0) > (cloud.lastSavedAt || 0) + 1500);
 
   return {
@@ -789,7 +819,12 @@ function buildEmbeddedSavePayload(
     lodge: {
       foundKeepsakes: safeStringList(save.lodge?.foundKeepsakes, 12),
       spotCooldowns: save.lodge?.spotCooldowns ?? {},
-      cellarGoldenCarrotFound: Boolean(save.lodge?.cellarGoldenCarrotFound),
+      cellarGoldenCarrotFound: Boolean(
+        save.lodge?.cellarGoldenCarrotFound || save.lodge?.huntCarrots?.includes('cellar'),
+      ),
+      huntCarrots: safeStringList(save.lodge?.huntCarrots, 12),
+      litLanterns: safeStringList(save.lodge?.litLanterns, 8),
+      foundSlippers: safeStringList(save.lodge?.foundSlippers, 8),
     },
     burrow: {
       dugRooms: safeStringList(save.burrow?.dugRooms, 12),

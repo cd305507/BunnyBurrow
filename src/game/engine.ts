@@ -46,6 +46,7 @@ import {
   getSearchSpotRemainingMinutes,
   isSearchSpotReady,
 } from './grandLodgeRooms';
+import { createLodgeHuntSystem, LodgeHuntCallbacks } from './lodgeHunt';
 import {
   BURROW_ACTIVITY_SPOTS,
   BURROW_MANSION_ID,
@@ -625,6 +626,10 @@ export function mountBunnyburrowEngine(
   );
   worldEnv.attachExteriorLandmark(grandLodge.exteriorGroup);
   scene.add(grandLodge.interiorGroup);
+
+  const lodgeHunt = createLodgeHuntSystem();
+  lodgeHunt.syncFromSave(saveState.lodge);
+  scene.add(lodgeHunt.group);
 
   const burrowMansion = createBurrowMansionSystem(materials);
   burrowMansion.syncDugRooms(saveState.burrow.dugRooms);
@@ -1632,8 +1637,10 @@ export function mountBunnyburrowEngine(
     if (inGrandLodge && interiorId) {
       grandLodge.ensureInteriorBuilt(renderer, scene, camera, interiorId);
       grandLodge.syncLodgeSaveVisuals(saveState.lodge);
+      lodgeHunt.syncFromSave(saveState.lodge);
     }
     grandLodge.setInteriorVisible(inGrandLodge, inGrandLodge ? interiorId : null);
+    lodgeHunt.setActiveRoom(inGrandLodge ? interiorId : null);
     if (interiorId === BURROW_MANSION_ID) {
       burrowMansion.syncDugRooms(saveState.burrow.dugRooms);
       burrowMansion.showRoom(activeBurrowRoom);
@@ -1929,6 +1936,45 @@ export function mountBunnyburrowEngine(
       id: `toast_${toastSeq}_${Date.now()}`,
       createdAt: Date.now(),
     });
+  };
+
+  const lodgeHuntCallbacks: LodgeHuntCallbacks = {
+    onAwardGoldenCarrot: (_carrotId, title, subtitle) => {
+      saveState.goldenCarrots += 1;
+      awardScore(320);
+      awardXp(75, true);
+      bunnyAudio.playGoldenCollect();
+      emitToast({
+        kind: 'golden',
+        title,
+        subtitle,
+      });
+    },
+    onAllSixComplete: () => {
+      bunnyAudio.playQuestComplete();
+      emitToast({
+        kind: 'discovery',
+        title: 'All 6 Lodge Golden Carrots Found!',
+        subtitle: 'A Golden Hare Statue now shines proudly in the Grand Hall!',
+      });
+    },
+    onToast: (toast) => emitToast(toast),
+    onPlaySound: (kind) => {
+      if (kind === 'golden') bunnyAudio.playGoldenCollect();
+      else if (kind === 'quest') bunnyAudio.playQuestComplete();
+      else if (kind === 'bell') bunnyAudio.playBell();
+      else if (kind === 'chime') bunnyAudio.playCozyChime();
+      else if (kind === 'carrot') bunnyAudio.playCarrotCollect();
+      else bunnyAudio.playInteract();
+    },
+    onStateChanged: (persistImmediate) => {
+      grandLodge.syncLodgeSaveVisuals(saveState.lodge);
+      hudStateVersion += 1;
+      if (persistImmediate) {
+        persistProgress(true);
+      }
+      pushHudSnapshot(false);
+    },
   };
 
   let pendingMilestone: SaveMilestoneReason = 'minor';
@@ -5452,11 +5498,23 @@ export function mountBunnyburrowEngine(
                 title: 'Cellar Golden Carrot Found!',
                 subtitle: '+1 Golden Carrot · +75 XP · +320 pts',
               });
+              lodgeHunt.recordCellarCarrotClaimed(saveState.lodge, lodgeHuntCallbacks);
               hudStateVersion += 1;
               persistProgress(true);
               pushHudSnapshot(false);
             },
           };
+        }
+
+        // 1B. Grand Hare Lodge 6-Golden-Carrot Hunt interactions (display stand, lanterns, balcony/fireplace carrots, dinner bell, slippers, statue)
+        const huntHit = lodgeHunt.resolveInteraction(
+          currentInterior.id,
+          playerPos,
+          saveState.lodge,
+          lodgeHuntCallbacks,
+        );
+        if (huntHit) {
+          return huntHit;
         }
 
         // 2. 20 Searchable Lodge Spots across Hall & Wing Rooms
@@ -5548,6 +5606,7 @@ export function mountBunnyburrowEngine(
               grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.45, 'lodge');
             }
             grandLodge.syncLodgeSaveVisuals(saveState.lodge);
+            lodgeHunt.reconcileRetroactiveRewards(saveState.lodge, lodgeHuntCallbacks);
             hudStateVersion += 1;
             persistProgress(true);
             pushHudSnapshot(false);
@@ -8119,6 +8178,9 @@ export function mountBunnyburrowEngine(
           foundKeepsakes: [...saveState.lodge.foundKeepsakes],
           spotCooldowns: { ...saveState.lodge.spotCooldowns },
           cellarGoldenCarrotFound: Boolean(saveState.lodge.cellarGoldenCarrotFound),
+          huntCarrots: [...(saveState.lodge.huntCarrots ?? [])],
+          litLanterns: [...(saveState.lodge.litLanterns ?? [])],
+          foundSlippers: [...(saveState.lodge.foundSlippers ?? [])],
         },
         decor: {
           ownedItemIds: [...saveState.decor.ownedItemIds],
@@ -8312,6 +8374,7 @@ export function mountBunnyburrowEngine(
       bestTrialTimes: slices.bestTrialTimes,
       activeTrial,
       activeFarmMiniGame: farmMiniGames.getHud() ?? coursesAndCorn.getHud(),
+      lodgeHuntHud: lodgeHunt.getHudState(currentInterior?.id ?? null, saveState.lodge),
       farmHutCount: babyBunnies.getFarmHutCount(),
       downtownBabyCount: babyBunnies.getDowntownCount(),
       trackedGoal,
@@ -10569,6 +10632,7 @@ export function mountBunnyburrowEngine(
         interiors.update(elapsed, saveState.completedQuests);
         if (isGrandLodgeInteriorId(currentInterior.id)) {
           grandLodge.updateInterior(elapsed, dt, currentInterior.id, saveState.lodge);
+          lodgeHunt.update(elapsed, dt, currentInterior.id, playerPos, saveState.lodge, lodgeHuntCallbacks);
         } else if (currentInterior.id === BURROW_MANSION_ID) {
           burrowMansion.update(elapsed, dt, saveState.completedQuests);
           freeDecor.update(dt);
@@ -10608,7 +10672,8 @@ export function mountBunnyburrowEngine(
               activeRiverRaceRuntime ||
               activeTrialRuntime ||
               farmMiniGames.isActive() ||
-              coursesAndCorn.isCourseActive()
+              coursesAndCorn.isCourseActive() ||
+              lodgeHunt.isKitchenRushActive()
             ? 0.055
             : 0.16;
       if (hudAccumulator >= hudInterval) {
@@ -10689,6 +10754,7 @@ export function mountBunnyburrowEngine(
   const welcomeBackTimer = window.setTimeout(() => {
     if (!disposed) {
       checkWelcomeBackGarden();
+      lodgeHunt.reconcileRetroactiveRewards(saveState.lodge, lodgeHuntCallbacks);
     }
   }, 950);
 
@@ -10756,9 +10822,12 @@ export function mountBunnyburrowEngine(
     babyBunnies.syncRescued(saveState.rescuedBabies);
     worldEnv.setFarmHutCount(babyBunnies.getFarmHutCount());
     farmMiniGames.cancel();
+    lodgeHunt.cancelActiveRun();
     costumeBubbles.syncUnlocked(new Set(saveState.unlockedCostumes));
     villageProjects.syncBuilt(saveState.builtProjects, saveState.projectLevels);
     setWorldVisibility(currentInterior?.id ?? null);
+    lodgeHunt.syncFromSave(saveState.lodge);
+    lodgeHunt.reconcileRetroactiveRewards(saveState.lodge, lodgeHuntCallbacks);
     burrowMansion.syncDugRooms(saveState.burrow.dugRooms);
     syncBurrowDecorForRoom(currentInterior?.id === BURROW_MANSION_ID ? activeBurrowRoom : null);
     if (currentInterior) {
@@ -11738,6 +11807,7 @@ export function mountBunnyburrowEngine(
         ];
         newlyAdded = true;
         grandLodge.syncLodgeSaveVisuals(saveState.lodge);
+        lodgeHunt.reconcileRetroactiveRewards(saveState.lodge, lodgeHuntCallbacks);
       }
       grantRandomDecorFind('Grand Hare Lodge', 1, 'lodge');
       if (currentInterior?.id === BURROW_MANSION_ID && activeBurrowRoom === 'trophy_room') {
@@ -12152,6 +12222,7 @@ export function mountBunnyburrowEngine(
       collectibles.dispose();
       interiors.dispose();
       grandLodge.dispose();
+      lodgeHunt.dispose();
       burrowMansion.dispose();
       freeDecor.dispose();
       seasonalDecor.dispose();

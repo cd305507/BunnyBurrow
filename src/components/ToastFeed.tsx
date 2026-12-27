@@ -119,6 +119,44 @@ export function ToastFeed({ toast, viewport }: ToastFeedProps) {
     }
   };
 
+  if (toast.lines && toast.lines.length > 0) {
+    return (
+      <div className="pointer-events-none flex w-full justify-center">
+        <div
+          className={`animate-toast-in flex w-fit max-w-full items-start border-2 border-[#f3cd72] border-l-[5px] border-l-[#d97706] bg-[#fffdf5]/98 shadow-xl ${
+            isLandscape
+              ? 'max-w-[460px] gap-2 rounded-xl px-3 py-1.5'
+              : isDesktop
+                ? 'min-w-[320px] max-w-[520px] gap-3 rounded-2xl px-4 py-3'
+                : 'max-w-[355px] gap-2.5 rounded-2xl px-3.5 py-2.5'
+          }`}
+        >
+          <GoldenCarrotIcon className={`${iconClass} mt-0.5`} />
+          <div className="min-w-0 flex-1 leading-snug">
+            <p
+              className={`font-display font-extrabold text-[#1d3526] ${
+                isLandscape ? 'text-[11px]' : isDesktop ? 'text-[14.5px]' : 'text-[12.5px]'
+              }`}
+            >
+              {toast.title}
+            </p>
+            <ul
+              className={`mt-1 space-y-0.5 font-semibold text-[#476855] ${
+                isLandscape ? 'text-[10px]' : isDesktop ? 'text-[12.5px]' : 'text-[11px]'
+              }`}
+            >
+              {toast.lines.map((line, idx) => (
+                <li key={idx} className="break-words">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pointer-events-none flex w-full justify-center">
       <div

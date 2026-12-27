@@ -710,10 +710,28 @@ export const LODGE_KEEPSAKES: ReadonlyArray<GrandLodgeKeepsakeDef> = [
   { id: 'cellar_lantern', name: 'Cellar Amber Lantern', roomHint: 'Lodge Cellar', accentHex: '#f5b841' },
 ];
 
+export type LodgeHuntCarrotId =
+  | 'cellar'
+  | 'balcony'
+  | 'keepsakes'
+  | 'lanterns'
+  | 'kitchen'
+  | 'slippers';
+
+export interface LodgeHuntHudState {
+  mode: 'kitchen_rush' | 'slippers';
+  title: string;
+  detail: string;
+  timeText?: string;
+}
+
 export interface LodgeSaveState {
   foundKeepsakes: LodgeKeepsakeId[];
   spotCooldowns: Record<string, number>;
   cellarGoldenCarrotFound: boolean;
+  huntCarrots: LodgeHuntCarrotId[];
+  litLanterns: string[];
+  foundSlippers: string[];
 }
 
 export type DecorSetId = 'cozy_cottage' | 'mountain_lodge' | 'garden_party' | 'starry_night';
@@ -906,6 +924,7 @@ export interface HudToast {
     | 'info';
   title: string;
   subtitle?: string;
+  lines?: string[];
   createdAt: number;
 }
 
@@ -1070,6 +1089,7 @@ export interface HudSnapshot {
   carUpgrades: Record<ThemedCarId, number>;
   activeTrial: ActiveTrialState | null;
   activeFarmMiniGame: ActiveFarmMiniGameHud | null;
+  lodgeHuntHud?: LodgeHuntHudState | null;
   farmHutCount: number;
   downtownBabyCount: number;
   trackedGoal: TrackedGoalInfo | null;

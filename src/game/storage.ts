@@ -859,11 +859,33 @@ const VALID_LODGE_KEEPSAKES = new Set<LodgeKeepsakeId>(
   LODGE_KEEPSAKES.map((k) => k.id),
 );
 
+const VALID_LODGE_HUNT_CARROTS = new Set<LodgeSaveState['huntCarrots'][number]>([
+  'cellar',
+  'balcony',
+  'keepsakes',
+  'lanterns',
+  'kitchen',
+  'slippers',
+]);
+
+const VALID_LODGE_LANTERNS = new Set<string>(['lantern_g', 'lantern_l1', 'lantern_l2']);
+
+const VALID_LODGE_SLIPPERS = new Set<string>([
+  'slipper_lib_1',
+  'slipper_lib_2',
+  'slipper_guest_1',
+  'slipper_guest_2',
+  'slipper_cellar_1',
+]);
+
 export function createDefaultLodgeState(): LodgeSaveState {
   return {
     foundKeepsakes: [],
     spotCooldowns: {},
     cellarGoldenCarrotFound: false,
+    huntCarrots: [],
+    litLanterns: [],
+    foundSlippers: [],
   };
 }
 
@@ -889,10 +911,42 @@ export function normalizeLodgeState(
       }
     }
   }
+  const huntCarrotsSet = new Set<LodgeSaveState['huntCarrots'][number]>(
+    Array.isArray(raw.huntCarrots)
+      ? raw.huntCarrots.filter(
+          (id): id is LodgeSaveState['huntCarrots'][number] =>
+            typeof id === 'string' &&
+            VALID_LODGE_HUNT_CARROTS.has(id as LodgeSaveState['huntCarrots'][number]),
+        )
+      : [],
+  );
+  const cellarGoldenCarrotFound = Boolean(
+    raw.cellarGoldenCarrotFound || huntCarrotsSet.has('cellar'),
+  );
+  if (cellarGoldenCarrotFound) {
+    huntCarrotsSet.add('cellar');
+  }
+  const litLanterns = Array.isArray(raw.litLanterns)
+    ? Array.from(
+        new Set<string>(
+          raw.litLanterns.filter((id): id is string => typeof id === 'string' && VALID_LODGE_LANTERNS.has(id)),
+        ),
+      )
+    : [];
+  const foundSlippers = Array.isArray(raw.foundSlippers)
+    ? Array.from(
+        new Set<string>(
+          raw.foundSlippers.filter((id): id is string => typeof id === 'string' && VALID_LODGE_SLIPPERS.has(id)),
+        ),
+      )
+    : [];
   return {
     foundKeepsakes,
     spotCooldowns,
-    cellarGoldenCarrotFound: Boolean(raw.cellarGoldenCarrotFound),
+    cellarGoldenCarrotFound,
+    huntCarrots: Array.from(huntCarrotsSet),
+    litLanterns,
+    foundSlippers,
   };
 }
 

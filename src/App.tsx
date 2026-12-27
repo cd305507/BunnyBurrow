@@ -246,6 +246,7 @@ export default function App() {
     carUpgrades: initialSaveRef.current.carUpgrades,
     activeTrial: null,
     activeFarmMiniGame: null,
+    lodgeHuntHud: null,
     activeHideAndSeek: null,
     activeWorldEvent: null,
     activeBoat: null,
@@ -455,7 +456,8 @@ export default function App() {
           toast.kind === 'discovery' ||
           toast.kind === 'quest' ||
           toast.kind === 'trial' ||
-          toast.kind === 'rescue';
+          toast.kind === 'rescue' ||
+          Boolean(toast.lines && toast.lines.length > 0);
         setActiveToast((prev) => {
           const prevMilestone =
             prev &&
@@ -882,13 +884,15 @@ export default function App() {
       activeToast.kind === 'trial' ||
       activeToast.kind === 'rescue';
     const ttl =
-      activeToast.kind === 'rescue'
-        ? 3600
-        : isMilestone
-          ? 3200
-          : activeToast.kind === 'fish'
-            ? 2700
-            : 2100;
+      activeToast.lines && activeToast.lines.length > 0
+        ? 6500
+        : activeToast.kind === 'rescue'
+          ? 3600
+          : isMilestone
+            ? 3200
+            : activeToast.kind === 'fish'
+              ? 2700
+              : 2100;
     const timer = window.setTimeout(() => {
       setActiveToast(null);
     }, ttl);
