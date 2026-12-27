@@ -39,7 +39,13 @@ import {
   GRAND_LODGE_ID,
   GRAND_LODGE_POS,
   createGrandHareLodge,
+  isGrandLodgeInteriorId,
 } from './grandLodge';
+import {
+  LodgeSearchSpotDef,
+  getSearchSpotRemainingMinutes,
+  isSearchSpotReady,
+} from './grandLodgeRooms';
 import {
   BURROW_ACTIVITY_SPOTS,
   BURROW_MANSION_ID,
@@ -47,7 +53,7 @@ import {
   createBurrowMansionSystem,
 } from './burrowMansion';
 import {
-  LODGE_KEEPSAKES,
+  LODGE_KEEPSAKES as DECOR_LODGE_KEEPSAKES,
   ROOM_FLOORINGS,
   ROOM_WALLPAPERS,
 } from './burrowDecor';
@@ -55,7 +61,10 @@ import {
   CHEST_DECOR_REFILL_MS,
   DECOR_CATALOG_BY_ID,
   DECOR_TIERS,
+  DecorCatalogItem,
+  DecorFindSource,
   MYSTERY_CRATE_COST_CARROTS,
+  getDigRoomRewardItem,
   getFullSellRefund,
   isSillyOrHigher,
   resolveCatalogItem,
@@ -67,7 +76,6 @@ import {
   DECOR_MIN_SCALE,
   FreeDecorSystem,
   clampPlacementToRoom,
-  createFurnitureStoreSign,
   findOpenFloorPos,
   makeDecorUid,
   movePlacementWithChildren,
@@ -163,6 +171,9 @@ import {
   FishingRodId,
   GARDEN_MAX_PATCHES,
   GARDEN_PATCH_UNLOCK_COST,
+  LODGE_ALPINE_OUTFIT_UNLOCK_KEY,
+  LODGE_KEEPSAKES,
+  LodgeKeepsakeId,
   GARDEN_SEEDS,
   GameSettings,
   GardenSeedId,
@@ -199,6 +210,7 @@ import {
   BRIGADE_POST_POS,
   BUILDINGS,
   CELEBRATION_CAKE_POS,
+  DOWNTOWN_ARCADE_GUIDE_POS,
   FARM_ANIMALS,
   FARM_BUNNY_HUT_POS,
   FARM_EGG_GAME_POS,
@@ -262,7 +274,6 @@ export type EngineShortcutAction =
   | 'seed_shop'
   | 'tackle_shop'
   | 'mechanic_shop'
-  | 'decor_store'
   | 'minigames_hub';
 
 export type SaveMilestoneReason =
@@ -364,6 +375,7 @@ export interface BunnyburrowEngine {
   undoDecor: () => void;
   toggleDecorSnap: () => void;
   selectDecorUid: (uid: string | null) => void;
+  orbitDecorCamera: (deltaYawDeg: number) => void;
   openMysteryCrate: () => { ok: boolean; itemId?: string; bonusCarrots?: number; wasPity?: boolean; reason?: string };
   getDecorStats: () => { activeRoom: BurrowRoomId | null; itemCount: number; instancedBatches: number; instancedCount: number; dynamicCount: number; estimatedDrawCalls: number };
   regrowCountryside: () => number;
@@ -621,17 +633,6 @@ export function mountBunnyburrowEngine(
   const freeDecor = new FreeDecorSystem();
   scene.add(freeDecor.root);
 
-  // Cute outdoor Furniture Store sign beside Carpenter's Workshop
-  const FURNITURE_SIGN_POS = { x: 11.4, z: 10.6 };
-  const furnitureStoreSign = createFurnitureStoreSign();
-  furnitureStoreSign.position.set(
-    FURNITURE_SIGN_POS.x,
-    getTerrainHeight(FURNITURE_SIGN_POS.x, FURNITURE_SIGN_POS.z),
-    FURNITURE_SIGN_POS.z,
-  );
-  furnitureStoreSign.rotation.y = 0.22;
-  worldEnv.attachExteriorLandmark(furnitureStoreSign);
-
   let decorMode = false;
   let selectedDecorSpotId: string | null = null;
   let previewDecorItemId: string | null = null;
@@ -640,7 +641,15 @@ export function mountBunnyburrowEngine(
   let decorDraggingUid: string | null = null;
   let decorDragPlaneY = 0;
   let decorDragChanged = false;
-  let decorUndoStack: Array<{ roomId: BurrowRoomId; list: FreeDecorPlacement[] }> = [];
+  let decorUndoStack: Array<{
+    roomId: BurrowRoomId;
+    list: FreeDecorPlacement[];
+    storedCounts: Record<string, number>;
+    upgrades: Record<string, number>;
+    ownedItemIds: string[];
+    carrotsDelta: number;
+    goldenCarrotsDelta: number;
+  }> = [];
   // Saved normal camera restored exactly when leaving Decorate mode
   let savedCamState: { yaw: number; targetYaw: number; pitch: number; dist: number } | null = null;
   let decorCamYaw = 0;
@@ -655,9 +664,52 @@ export function mountBunnyburrowEngine(
     return saveState.decor.freePlacements[roomId]!;
   };
 
-  const pushDecorUndo = (roomId: BurrowRoomId) => {
+  const getStoredDecorCount = (itemId: string): number =>
+    Math.max(0, Math.floor(saveState.decor.storedCounts?.[itemId] ?? 0));
+
+  const addStoredDecorCount = (itemId: string, delta: number) => {
+    if (!saveState.decor.storedCounts) saveState.decor.storedCounts = {};
+    const next = Math.min(999, Math.max(0, getStoredDecorCount(itemId) + delta));
+    if (next > 0) {
+      saveState.decor.storedCounts[itemId] = next;
+    } else {
+      delete saveState.decor.storedCounts[itemId];
+    }
+  };
+
+  const countOtherDecorCopies = (
+    itemId: string,
+    excludeRoomId?: BurrowRoomId,
+    excludeUid?: string,
+  ): number => {
+    let count = getStoredDecorCount(itemId);
+    const rooms = saveState.decor.freePlacements ?? {};
+    for (const [rId, list] of Object.entries(rooms)) {
+      if (!Array.isArray(list)) continue;
+      for (const p of list) {
+        if (p.i !== itemId) continue;
+        if (rId === excludeRoomId && p.u === excludeUid) continue;
+        count += 1;
+      }
+    }
+    return count;
+  };
+
+  const pushDecorUndo = (
+    roomId: BurrowRoomId,
+    carrotsDelta = 0,
+    goldenCarrotsDelta = 0,
+  ) => {
     const cur = ensureRoomFreeList(roomId).map((p) => ({ ...p }));
-    decorUndoStack.push({ roomId, list: cur });
+    decorUndoStack.push({
+      roomId,
+      list: cur,
+      storedCounts: { ...(saveState.decor.storedCounts ?? {}) },
+      upgrades: { ...(saveState.decor.upgrades ?? {}) },
+      ownedItemIds: [...saveState.decor.ownedItemIds],
+      carrotsDelta,
+      goldenCarrotsDelta,
+    });
     if (decorUndoStack.length > 24) decorUndoStack.shift();
   };
 
@@ -705,11 +757,31 @@ export function mountBunnyburrowEngine(
     freeDecor.syncRoom(roomId, saveState.decor, saveState.fishing, decorSelectedUid, decorPreviewPlacement);
   };
 
-  const grantRandomDecorFind = (sourceLabel: string, chance = 1): string | null => {
+  const grantSpecificDecorItem = (item: DecorCatalogItem, sourceLabel: string): string => {
+    if (!saveState.decor.ownedItemIds.includes(item.id)) {
+      saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, item.id];
+    }
+    addStoredDecorCount(item.id, 1);
+    decorAudio.playCrateOpen();
+    emitToast({
+      kind: 'discovery',
+      title: `Signature Find: ${item.name}!`,
+      subtitle: `${DECOR_TIERS[item.tier].label} tier · from ${sourceLabel}`,
+    });
+    return item.id;
+  };
+
+  const grantRandomDecorFind = (
+    sourceLabel: string,
+    chance = 1,
+    preferredSource?: DecorFindSource,
+  ): string | null => {
     if (chance < 1 && Math.random() > chance) return null;
     const roll = rollUnownedDecorFind(
       saveState.decor.ownedItemIds,
       saveState.decor.findsWithoutSilly ?? 0,
+      Math.random(),
+      preferredSource,
     );
     saveState.decor.findsWithoutSilly = roll.nextFindsWithoutSilly;
     if (!roll.item) {
@@ -723,6 +795,7 @@ export function mountBunnyburrowEngine(
       return null;
     }
     saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, roll.item.id];
+    addStoredDecorCount(roll.item.id, 1);
     decorAudio.playCrateOpen();
     emitToast({
       kind: 'discovery',
@@ -733,9 +806,14 @@ export function mountBunnyburrowEngine(
   };
 
   const awardDecorFromSource = (source: 'orders' | 'fishing' | 'lodge'): string | null => {
-    const label = source === 'orders' ? 'Villager Order' : source === 'fishing' ? 'Fishing Catch' : 'Grand Hare Lodge';
-    const chance = source === 'orders' ? 0.55 : source === 'fishing' ? 0.28 : 1.0;
-    return grantRandomDecorFind(label, chance);
+    const label =
+      source === 'orders'
+        ? 'Village Market Order'
+        : source === 'fishing'
+          ? 'Fishing Catch'
+          : 'Grand Hare Lodge';
+    const chance = source === 'orders' ? 0.6 : source === 'fishing' ? 0.42 : 1.0;
+    return grantRandomDecorFind(label, chance, source);
   };
 
   const bunny = createBunnyRig(saveState.appearance, materials.contactShadow, materials.furTex);
@@ -1274,7 +1352,7 @@ export function mountBunnyburrowEngine(
           title: `Fishing Goal Complete: ${goal.title}!`,
           subtitle: `+${goal.xpReward} XP · +${goal.carrotReward} Carrots${goal.goldenCarrots ? ` · +${goal.goldenCarrots} Golden` : ''}`,
         });
-        awardDecorFromSource('fishing');
+        grantRandomDecorFind(`Fishing Goal: ${goal.title}`, 1, 'fishing');
       }
     }
   };
@@ -1324,6 +1402,10 @@ export function mountBunnyburrowEngine(
         subtitle: `+${caught.xpEarned} XP · +${caught.carrotsEarned} Carrots${caught.goldenCarrotsEarned ? ` · +${caught.goldenCarrotsEarned} Golden` : ''}`,
       });
     }
+
+    const isSpecialCatch =
+      !prev || caught.isNewSpecies || caught.goldenCarrotsEarned > 0 || caught.inHotspot;
+    grantRandomDecorFind(`Fishing (${caught.name})`, isSpecialCatch ? 0.7 : 0.28, 'fishing');
 
     checkFishingGoals();
     recordCompletedActivity('fishing', 'go_fishing');
@@ -1517,7 +1599,7 @@ export function mountBunnyburrowEngine(
   const getInteriorBgFor = (id: string) =>
     id === BURROW_MANSION_ID ? burrowMansionBgColor : indoorBgColor;
   const getInteriorFogFor = (id: string) =>
-    id === GRAND_LODGE_ID
+    isGrandLodgeInteriorId(id)
       ? grandLodgeFog
       : id === BURROW_MANSION_ID
         ? burrowMansionFog
@@ -1546,10 +1628,12 @@ export function mountBunnyburrowEngine(
     boatsSystem.group.visible = isOutdoors;
     fishingVisuals.group.visible = isOutdoors;
     interiors.setActiveInterior(interiorId);
-    if (interiorId === GRAND_LODGE_ID) {
-      grandLodge.ensureInteriorBuilt(renderer, scene, camera);
+    const inGrandLodge = isGrandLodgeInteriorId(interiorId);
+    if (inGrandLodge && interiorId) {
+      grandLodge.ensureInteriorBuilt(renderer, scene, camera, interiorId);
+      grandLodge.syncLodgeSaveVisuals(saveState.lodge);
     }
-    grandLodge.setInteriorVisible(interiorId === GRAND_LODGE_ID);
+    grandLodge.setInteriorVisible(inGrandLodge, inGrandLodge ? interiorId : null);
     if (interiorId === BURROW_MANSION_ID) {
       burrowMansion.syncDugRooms(saveState.burrow.dugRooms);
       burrowMansion.showRoom(activeBurrowRoom);
@@ -1658,8 +1742,8 @@ export function mountBunnyburrowEngine(
 
   const getGroundY = (x: number, z: number, actorY?: number) => {
     if (currentInterior) {
-      if (currentInterior.id === GRAND_LODGE_ID) {
-        return grandLodge.getInteriorFloorHeight(x, z, actorY);
+      if (isGrandLodgeInteriorId(currentInterior.id)) {
+        return grandLodge.getInteriorFloorHeight(x, z, actorY, currentInterior.id);
       }
       if (currentInterior.id === BURROW_MANSION_ID) {
         return burrowMansion.getFloorHeight(activeBurrowRoom, x, z, actorY);
@@ -1684,6 +1768,7 @@ export function mountBunnyburrowEngine(
     }
     // Cottage porches & wooden mats
     for (const door of HOUSE_DOORS) {
+      if (door.parentInteriorId) continue;
       if (Math.hypot(x - door.outsideX, z - door.outsideZ) < 1.95 && y < getTerrainHeight(x, z) + 1.2) {
         return 'wood';
       }
@@ -1765,6 +1850,9 @@ export function mountBunnyburrowEngine(
   let isGrounded = true;
   let coyoteTimer = 0;
   let jumpBufferTimer = 0;
+  let lodgeRailVaultTimer = 0;
+  let lodgeRailVaultVelX = 0;
+  let lodgeRailVaultVelZ = 0;
   let squeakTimer = 0;
   let hopSoundCooldown = 0;
   let manualLookCooldown = 0;
@@ -3164,8 +3252,8 @@ export function mountBunnyburrowEngine(
     );
 
     if (currentInterior) {
-      if (currentInterior.id === GRAND_LODGE_ID) {
-        grandLodge.clampInteriorCamera(outTarget, outPos);
+      if (isGrandLodgeInteriorId(currentInterior.id)) {
+        grandLodge.clampInteriorCamera(outTarget, outPos, currentInterior.id);
       } else if (currentInterior.id === BURROW_MANSION_ID) {
         burrowMansion.clampCamera(activeBurrowRoom, outTarget, outPos);
       } else {
@@ -3361,7 +3449,12 @@ export function mountBunnyburrowEngine(
         title: `${rDef.name} Revealed!`,
         subtitle: 'Open forever! Step through the archway to explore.',
       });
-      grantRandomDecorFind(`Digging ${rDef.name}`, 1);
+      const signatureItem = getDigRoomRewardItem(roomId);
+      if (signatureItem && !saveState.decor.ownedItemIds.includes(signatureItem.id)) {
+        grantSpecificDecorItem(signatureItem, `Digging ${rDef.name}`);
+      } else {
+        grantRandomDecorFind(`Digging ${rDef.name}`, 1, 'digging');
+      }
       persistProgress(true);
       pushHudSnapshot(false);
     });
@@ -3372,6 +3465,37 @@ export function mountBunnyburrowEngine(
   const performExitHouse = () => {
     if (!currentInterior) return;
     const door = currentInterior;
+    const parentDoor = door.parentInteriorId
+      ? HOUSE_DOORS.find((d) => d.id === door.parentInteriorId) ?? null
+      : null;
+    if (parentDoor) {
+      currentInterior = parentDoor;
+      doorCooldown = 1.4;
+      doorDwellTimer = 0;
+      manualLookCooldown = 0.4;
+      scene.background = getInteriorBgFor(parentDoor.id);
+      scene.fog = getInteriorFogFor(parentDoor.id);
+      setWorldVisibility(parentDoor.id);
+      interiors.update(simElapsed, saveState.completedQuests);
+      const retX = door.outsideX + Math.sin(door.outsideYaw) * 2.1;
+      const retZ = door.outsideZ + Math.cos(door.outsideYaw) * 2.1;
+      const retY = door.outsideY ?? 0;
+      playerPos.set(retX, getGroundY(retX, retZ, retY), retZ);
+      playerYaw = door.outsideYaw;
+      targetCameraYaw = door.outsideYaw + Math.PI;
+      cameraYaw = door.outsideYaw + Math.PI;
+      chaseStrength = 0;
+      autoCamVel = 0;
+      backWalkTimer = 0;
+      cameraPitch = 0.28;
+      verticalVel = 0;
+      isGrounded = true;
+      computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
+      camera.position.copy(_desiredCamPos);
+      camera.lookAt(_camTarget);
+      persistProgress(false);
+      return;
+    }
     currentInterior = null;
     doorCooldown = 2.0;
     doorDwellTimer = 0;
@@ -3688,6 +3812,12 @@ export function mountBunnyburrowEngine(
         subtitle: patch.watered ? `Watered +25% bonus · +${scorePts} pts` : `+${scorePts} pts`,
       });
     }
+
+    grantRandomDecorFind(
+      isGiant ? 'Giant Garden Harvest' : 'Burrow Garden',
+      isGiant || seedId === 'golden_carrot' ? 0.85 : 0.3,
+      'garden',
+    );
 
     persistProgress(true);
     pushHudSnapshot(false);
@@ -4581,7 +4711,7 @@ export function mountBunnyburrowEngine(
     if (nowMs - lastRefill >= CHEST_DECOR_REFILL_MS) {
       if (!saveState.decor.chestRefillAt) saveState.decor.chestRefillAt = {};
       saveState.decor.chestRefillAt[chest.id] = nowMs;
-      const gotId = grantRandomDecorFind(chest.name, 0.72);
+      const gotId = grantRandomDecorFind(chest.name, 0.8, 'chests');
       if (gotId) foundDecorName = DECOR_CATALOG_BY_ID.get(gotId)?.name ?? null;
     }
     emitToast({
@@ -5294,6 +5424,201 @@ export function mountBunnyburrowEngine(
           execute: () => activateInteriorActivity(indoorAct),
         };
       }
+      if (isGrandLodgeInteriorId(currentInterior.id)) {
+        // 1. One-time Golden Carrot in the Cellar Treasure Corner
+        if (
+          !saveState.lodge.cellarGoldenCarrotFound &&
+          grandLodge.isNearCellarGoldenCarrot(currentInterior.id, playerPos)
+        ) {
+          return {
+            info: {
+              id: 'lodge_cellar_golden_carrot',
+              kind: 'lodge_golden_carrot',
+              label: 'Claim Cellar Golden Carrot!',
+              actionShort: 'Grab Golden Carrot',
+              description: 'A hidden golden treasure tucked in the Grand Hare Lodge Cellar!',
+              canAct: true,
+            },
+            execute: () => {
+              if (saveState.lodge.cellarGoldenCarrotFound) return;
+              saveState.lodge.cellarGoldenCarrotFound = true;
+              saveState.goldenCarrots += 1;
+              awardScore(320);
+              awardXp(75, true);
+              bunnyAudio.playGoldenCollect();
+              grandLodge.syncLodgeSaveVisuals(saveState.lodge);
+              emitToast({
+                kind: 'golden',
+                title: 'Cellar Golden Carrot Found!',
+                subtitle: '+1 Golden Carrot · +75 XP · +320 pts',
+              });
+              hudStateVersion += 1;
+              persistProgress(true);
+              pushHudSnapshot(false);
+            },
+          };
+        }
+
+        // 2. 20 Searchable Lodge Spots across Hall & Wing Rooms
+        const searchSpot = grandLodge.findNearbySearchSpot(currentInterior.id, playerPos);
+        if (searchSpot) {
+          const ready = isSearchSpotReady(searchSpot.id, saveState.lodge);
+          const remMin = getSearchSpotRemainingMinutes(searchSpot.id, saveState.lodge);
+          const performLodgeSearch = (spot: LodgeSearchSpotDef) => {
+            if (!isSearchSpotReady(spot.id, saveState.lodge)) {
+              bunnyAudio.playInteract();
+              emitToast({
+                kind: 'info',
+                title: `${spot.label} Empty`,
+                subtitle: `Refills in about ${getSearchSpotRemainingMinutes(spot.id, saveState.lodge)} min.`,
+              });
+              return;
+            }
+            saveState.lodge.spotCooldowns = {
+              ...saveState.lodge.spotCooldowns,
+              [spot.id]: Date.now(),
+            };
+            bunny.triggerActionAnim('restock');
+            const missingKeepsakes = LODGE_KEEPSAKES.filter(
+              (k) => !saveState.lodge.foundKeepsakes.includes(k.id),
+            );
+            const roll = Math.random();
+            if (missingKeepsakes.length > 0 && roll < 0.38) {
+              const picked = missingKeepsakes[Math.floor(Math.random() * missingKeepsakes.length)];
+              saveState.lodge.foundKeepsakes = [...saveState.lodge.foundKeepsakes, picked.id];
+              grandLodge.triggerSearchSpotAnim(spot.id, 'keepsake');
+              bunnyAudio.playQuestComplete();
+              awardScore(220);
+              awardXp(55, true);
+              const totalFound = saveState.lodge.foundKeepsakes.length;
+              const unlockedAlpine =
+                totalFound >= LODGE_KEEPSAKES.length &&
+                !saveState.unlockedCostumes.includes(LODGE_ALPINE_OUTFIT_UNLOCK_KEY);
+              if (unlockedAlpine) {
+                saveState.unlockedCostumes = [
+                  ...saveState.unlockedCostumes,
+                  LODGE_ALPINE_OUTFIT_UNLOCK_KEY,
+                ];
+              }
+              emitToast({
+                kind: 'discovery',
+                title: `Found Lodge Keepsake: ${picked.name}!`,
+                subtitle: unlockedAlpine
+                  ? `All ${LODGE_KEEPSAKES.length}/${LODGE_KEEPSAKES.length} Keepsakes! Grand Lodge Alpine Coat unlocked!`
+                  : `${totalFound}/${LODGE_KEEPSAKES.length} Keepsakes on the Fireplace Shelf · +55 XP`,
+              });
+              grantRandomDecorFind('Grand Hare Lodge', 1, 'lodge');
+            } else if (roll < 0.56) {
+              saveState.clovers += 1;
+              grandLodge.triggerSearchSpotAnim(spot.id, 'clover');
+              bunnyAudio.playCloverCollect();
+              awardScore(85);
+              awardXp(22, true);
+              emitToast({
+                kind: 'clover',
+                title: `Searched ${spot.label}`,
+                subtitle: '+1 Lucky Clover · +22 XP',
+              });
+              grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.45, 'lodge');
+            } else if (roll < 0.78) {
+              const berries = 2 + Math.floor(Math.random() * 2);
+              saveState.berries += berries;
+              grandLodge.triggerSearchSpotAnim(spot.id, 'berry');
+              bunnyAudio.playBerryCollect();
+              awardScore(75);
+              awardXp(18, true);
+              emitToast({
+                kind: 'berry',
+                title: `Searched ${spot.label}`,
+                subtitle: `+${berries} Wild Berries · +18 XP`,
+              });
+              grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.45, 'lodge');
+            } else {
+              const carrots = 4 + Math.floor(Math.random() * 5);
+              saveState.carrots += carrots;
+              grandLodge.triggerSearchSpotAnim(spot.id, 'carrot');
+              bunnyAudio.playCarrotCollect();
+              awardScore(70);
+              awardXp(16, true);
+              emitToast({
+                kind: 'carrot',
+                title: `Searched ${spot.label}`,
+                subtitle: `+${carrots} Crisp Carrots · +16 XP`,
+              });
+              grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.45, 'lodge');
+            }
+            grandLodge.syncLodgeSaveVisuals(saveState.lodge);
+            hudStateVersion += 1;
+            persistProgress(true);
+            pushHudSnapshot(false);
+          };
+          return {
+            info: {
+              id: `lodge_search_${searchSpot.id}`,
+              kind: 'lodge_search',
+              label: ready
+                ? `Search ${searchSpot.label}`
+                : `${searchSpot.label} (${remMin}m)`,
+              actionShort: ready ? 'Search' : `Wait ${remMin}m`,
+              description: ready
+                ? 'Look inside for carrots, berries, clovers, or a rare Lodge Keepsake!'
+                : 'Already searched — refills automatically after 20 minutes.',
+              canAct: ready,
+            },
+            execute: () => performLodgeSearch(searchSpot),
+          };
+        }
+
+        // 3. Working Wing Doors inside Grand Hare Lodge Hall
+        for (const door of HOUSE_DOORS) {
+          if (door.parentInteriorId !== currentInterior.id) continue;
+          const dH = Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ);
+          const dY = Math.abs(playerPos.y - (door.outsideY ?? 0));
+          if (dH <= 3.1 && dY <= 1.9) {
+            return {
+              info: {
+                id: door.id,
+                kind: 'enter_house',
+                label: `Enter ${door.name}`,
+                actionShort: 'Go Inside',
+                description: door.description,
+                canAct: true,
+              },
+              execute: () => startEnterHouse(door),
+            };
+          }
+        }
+
+        // 4. Hall Keepsake Display Shelf beside the Fireplace
+        if (grandLodge.isNearKeepsakeShelf(currentInterior.id, playerPos)) {
+          const foundCount = saveState.lodge.foundKeepsakes.length;
+          const total = LODGE_KEEPSAKES.length;
+          return {
+            info: {
+              id: 'lodge_keepsake_shelf',
+              kind: 'lodge_keepsake_shelf',
+              label: `Lodge Keepsake Shelf (${foundCount}/${total} Found)`,
+              actionShort: `${foundCount}/${total} Keepsakes`,
+              description:
+                foundCount >= total
+                  ? 'Collection complete! Grand Lodge Alpine Coat unlocked in Wardrobe!'
+                  : 'Search drawers, trunks, barrels & floorboards across the Lodge to fill all 8!',
+              canAct: true,
+            },
+            execute: () => {
+              bunnyAudio.playInteract();
+              emitToast({
+                kind: foundCount >= total ? 'discovery' : 'info',
+                title: `Lodge Keepsakes: ${foundCount}/${total}`,
+                subtitle:
+                  foundCount >= total
+                    ? 'Every keepsake is on display! Wear the Alpine Coat in Wardrobe!'
+                    : 'Search glowing drawers, trunks & barrels in the Hall and 4 Wing Rooms!',
+              });
+            },
+          };
+        }
+      }
       if (currentInterior.id === BURROW_MANSION_ID) {
         const portal = burrowMansion.findNearbyPortalOrMound(
           activeBurrowRoom,
@@ -5319,7 +5644,7 @@ export function mountBunnyburrowEngine(
               return {
                 info: {
                   id: `burrow_dig_${portal.roomId}`,
-                  kind: 'quest',
+                  kind: 'burrow_dig',
                   label: canAfford
                     ? `Dig Out ${rDef.name} (${priceParts.join(' + ')})`
                     : `${rDef.name} · Need ${missParts.join(' & ')}`,
@@ -5750,25 +6075,6 @@ export function mountBunnyburrowEngine(
       });
     }
 
-    const dFurnSign = Math.hypot(playerPos.x - FURNITURE_SIGN_POS.x, playerPos.z - FURNITURE_SIGN_POS.z);
-    if (dFurnSign <= 4.0) {
-      addCandidate(dFurnSign, 1.15, {
-        info: {
-          id: 'furniture_store_sign',
-          kind: 'projects_stand',
-          label: 'Burrow Furniture Store',
-          actionShort: 'Furniture Store',
-          description: 'Browse silly furniture, upgrades & Mystery Crates',
-          canAct: true,
-        },
-        execute: () => {
-          bunnyAudio.playInteract();
-          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
-          callbacks.onShortcut('decor_store');
-        },
-      });
-    }
-
     const dWell = Math.hypot(playerPos.x - 0, playerPos.z - -7);
     if (saveState.builtProjects.includes('wishing_fountain') && dWell <= 3.7) {
       addCandidate(dWell, 0.8, {
@@ -5841,6 +6147,28 @@ export function mountBunnyburrowEngine(
           execute: () => interactBuiltProject(proj),
         });
       }
+    }
+
+    const arcadeGuideDist = Math.hypot(
+      playerPos.x - DOWNTOWN_ARCADE_GUIDE_POS.x,
+      playerPos.z - DOWNTOWN_ARCADE_GUIDE_POS.z,
+    );
+    if (arcadeGuideDist <= 4.3) {
+      addCandidate(arcadeGuideDist, 0.9, {
+        info: {
+          id: 'cloverfield_arcade_guide',
+          kind: 'minigames_hub',
+          label: 'Cloverfield Arcade Guide',
+          actionShort: 'Open Arcade Games',
+          description: 'See all 4 Cloverfield Arcade booths, high scores & prizes!',
+          canAct: true,
+        },
+        execute: () => {
+          bunnyAudio.playInteract();
+          if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+          callbacks.onShortcut('minigames_hub');
+        },
+      });
     }
 
     for (const booth of ARCADE_BOOTH_LOCATIONS) {
@@ -5936,13 +6264,13 @@ export function mountBunnyburrowEngine(
           kind: 'order_board',
           label:
             readyOrderCount > 0
-              ? `Cloverfield Delivery Market (${readyOrderCount} Ready!)`
-              : 'Cloverfield Delivery Market (3 Requests)',
-          actionShort: readyOrderCount > 0 ? 'Deliver Order' : 'View Orders',
+              ? `Cloverfield Village Market (${readyOrderCount} Ready!)`
+              : 'Cloverfield Village Market',
+          actionShort: readyOrderCount > 0 ? 'Open Market' : 'Village Market',
           description:
             readyOrderCount > 0
-              ? 'Exchange harvest goods across the counter!'
-              : 'Check what villagers are requesting',
+              ? 'Deliver orders, buy garden seeds & trade goods'
+              : 'Villager orders, garden seeds & valley trades',
           canAct: true,
         },
         execute: () => openOrderBoard(),
@@ -6470,8 +6798,10 @@ export function mountBunnyburrowEngine(
     }
 
     for (const door of HOUSE_DOORS) {
+      if (door.parentInteriorId) continue;
       const d = Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ);
-      if (d <= 2.95) {
+      const triggerRadius = door.id === GRAND_LODGE_ID ? 4.4 : 2.95;
+      if (d <= triggerRadius) {
         addCandidate(d, 0.85, {
           info: {
             id: door.id,
@@ -6907,7 +7237,24 @@ export function mountBunnyburrowEngine(
       2,
     );
 
-    // 4. All Mini-Game Arcade Booths (Downtown & Map-Side), Cloverfield Delivery Market, Carpenter's Workshop, & Regrowth Bell
+    // 4. Cloverfield Arcade Guide Directory & All Mini-Game Arcade Booths (Downtown & Map-Side)
+    consider(
+      DOWNTOWN_ARCADE_GUIDE_POS.x,
+      getWalkableHeight(DOWNTOWN_ARCADE_GUIDE_POS.x, DOWNTOWN_ARCADE_GUIDE_POS.z) + 1.55,
+      DOWNTOWN_ARCADE_GUIDE_POS.z,
+      2.1,
+      7.5,
+      'Cloverfield Arcade Guide',
+      () => {
+        bunnyAudio.playInteract();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
+        callbacks.onShortcut('minigames_hub');
+      },
+      2,
+    );
+
     for (const booth of ARCADE_BOOTH_LOCATIONS) {
       const yOffset =
         booth.game === 'brigade' ? 1.6 : booth.game === 'hop_run' ? 1.85 : 1.9;
@@ -6943,7 +7290,7 @@ export function mountBunnyburrowEngine(
       ORDER_BOARD_POS.z,
       2.85,
       7.8,
-      'Cloverfield Delivery Market',
+      'Cloverfield Village Market',
       () => openOrderBoard(),
       2,
     );
@@ -6963,23 +7310,6 @@ export function mountBunnyburrowEngine(
         callbacks.onShortcut('projects');
       },
       2,
-    );
-
-    consider(
-      FURNITURE_SIGN_POS.x,
-      getWalkableHeight(FURNITURE_SIGN_POS.x, FURNITURE_SIGN_POS.z) + 1.65,
-      FURNITURE_SIGN_POS.z,
-      2.2,
-      8.5,
-      'Furniture Store Sign',
-      () => {
-        bunnyAudio.playInteract();
-        if (document.pointerLockElement === renderer.domElement) {
-          document.exitPointerLock();
-        }
-        callbacks.onShortcut('decor_store');
-      },
-      3,
     );
 
     consider(
@@ -7041,13 +7371,17 @@ export function mountBunnyburrowEngine(
 
     // 6. Cottage, Shop, & Burrow Doors
     for (const door of HOUSE_DOORS) {
-      const wy = getWalkableHeight(door.outsideX, door.outsideZ) + 1.25;
+      if (door.parentInteriorId) continue;
+      const wy =
+        (door.id === GRAND_LODGE_ID
+          ? getGroundY(door.outsideX, door.outsideZ)
+          : getWalkableHeight(door.outsideX, door.outsideZ)) + 1.25;
       consider(
         door.outsideX,
         wy,
         door.outsideZ,
-        1.9,
-        5.4,
+        door.id === GRAND_LODGE_ID ? 2.8 : 1.9,
+        door.id === GRAND_LODGE_ID ? 6.8 : 5.4,
         door.name,
         () => startEnterHouse(door),
         2,
@@ -7082,9 +7416,10 @@ export function mountBunnyburrowEngine(
     };
   };
 
-  const handleDecorPointerDrag = (clientX: number, clientY: number) => {
+  const handleDecorPointerDrag = (clientX: number, clientY: number, touchLiftPx = 0) => {
     if (!decorMode || currentInterior?.id !== BURROW_MANSION_ID) return false;
-    const ndc = getCanvasNdc(clientX, clientY);
+    const adjustedY = Math.max(0, clientY - touchLiftPx);
+    const ndc = getCanvasNdc(clientX, adjustedY);
     const pt = freeDecor.raycastFloorPoint(ndc.x, ndc.y, camera, decorDragPlaneY);
     if (!pt) return false;
     const rDef = BURROW_ROOMS[activeBurrowRoom];
@@ -7117,6 +7452,59 @@ export function mountBunnyburrowEngine(
         true,
       );
       freeDecor.syncRoom(activeBurrowRoom, saveState.decor, saveState.fishing, decorSelectedUid, null);
+      return true;
+    }
+    return false;
+  };
+
+  /** Clean short tap on empty floor/ceiling moves the active preview or selected item straight there! */
+  const handleDecorTapToPlace = (clientX: number, clientY: number): boolean => {
+    if (!decorMode || currentInterior?.id !== BURROW_MANSION_ID) return false;
+    if (!decorPreviewPlacement && !decorSelectedUid) return false;
+    const rDef = BURROW_ROOMS[activeBurrowRoom];
+    const snap = saveState.decor.snapEnabled !== false;
+    const list = ensureRoomFreeList(activeBurrowRoom);
+
+    if (decorPreviewPlacement) {
+      const planeY =
+        decorPreviewPlacement.m === 'c' ? rDef.height - 0.5 : decorPreviewPlacement.y;
+      const ndc = getCanvasNdc(clientX, clientY);
+      const pt = freeDecor.raycastFloorPoint(ndc.x, ndc.y, camera, planeY);
+      if (!pt) return false;
+      decorPreviewPlacement = clampPlacementToRoom(
+        rDef,
+        { ...decorPreviewPlacement, x: pt.localX, z: pt.localZ },
+        list,
+        snap,
+      );
+      decorAudio.playPlacePop();
+      freeDecor.updateSelectionAndPreview(decorSelectedUid, decorPreviewPlacement);
+      pushHudSnapshot(false);
+      return true;
+    }
+
+    if (decorSelectedUid) {
+      const target = list.find((p) => p.u === decorSelectedUid);
+      if (!target) return false;
+      const planeY = target.m === 'c' ? rDef.height - 0.5 : 0;
+      const ndc = getCanvasNdc(clientX, clientY);
+      const pt = freeDecor.raycastFloorPoint(ndc.x, ndc.y, camera, planeY);
+      if (!pt) return false;
+      pushDecorUndo(activeBurrowRoom);
+      if (!saveState.decor.freePlacements) saveState.decor.freePlacements = {};
+      saveState.decor.freePlacements[activeBurrowRoom] = movePlacementWithChildren(
+        list,
+        decorSelectedUid,
+        pt.localX,
+        pt.localZ,
+        rDef,
+        snap,
+        true,
+      );
+      decorAudio.playPlacePop();
+      freeDecor.syncRoom(activeBurrowRoom, saveState.decor, saveState.fishing, decorSelectedUid, null);
+      persistProgress(true);
+      pushHudSnapshot(false);
       return true;
     }
     return false;
@@ -7272,6 +7660,16 @@ export function mountBunnyburrowEngine(
     renderer.domElement.style.cursor = fishingRuntime.active ? 'pointer' : 'grab';
 
     if (wasCleanClick) {
+      // Tap empty floor in Decorate mode to hop the active preview/selected item right there!
+      if (currentInterior?.id === BURROW_MANSION_ID && decorMode) {
+        const ndc = getCanvasNdc(e.clientX, e.clientY);
+        const furnHit = freeDecor.pickPlacementAtPointer(ndc.x, ndc.y, camera);
+        if (!furnHit) {
+          handleDecorTapToPlace(e.clientX, e.clientY);
+        }
+        return;
+      }
+
       // Tap Silly+ furniture inside the mansion (outside Decorate mode!) to trigger its funny gag!
       if (currentInterior?.id === BURROW_MANSION_ID && !decorMode) {
         const ndc = getCanvasNdc(e.clientX, e.clientY);
@@ -7396,7 +7794,9 @@ export function mountBunnyburrowEngine(
           lastPointerY = t.clientY;
           if (decorMode && currentInterior?.id === BURROW_MANSION_ID) {
             if (decorDraggingUid) {
-              handleDecorPointerDrag(t.clientX, t.clientY);
+              // Gentle upward lift so the player's thumb never covers small furniture while dragging
+              const touchLiftPx = dragMovedDist > 6 ? Math.min(34, (dragMovedDist - 6) * 1.4) : 0;
+              handleDecorPointerDrag(t.clientX, t.clientY, touchLiftPx);
             } else {
               decorCamYaw -= dx * 0.007;
               decorCamPitch = THREE.MathUtils.clamp(decorCamPitch + dy * 0.0055, 0.24, 1.18);
@@ -7413,11 +7813,12 @@ export function mountBunnyburrowEngine(
   };
 
   const onTouchEnd = (e: TouchEvent) => {
+    const endedDragUid = decorDraggingUid;
+    const endedDragChanged = decorDragChanged;
     if (decorDraggingUid) {
-      const wasChanged = decorDragChanged;
       decorDraggingUid = null;
       decorDragChanged = false;
-      if (wasChanged) {
+      if (endedDragChanged) {
         decorAudio.playPlacePop();
         persistProgress(true);
         pushHudSnapshot(false);
@@ -7436,12 +7837,23 @@ export function mountBunnyburrowEngine(
         }
       }
       if (!stillActive) {
+        const isShortTap = dragMovedDist < 12 && performance.now() - downTimestamp < 420;
+        // Tap-to-place in Decorate mode: tapping empty space moves the active preview or selected item there!
+        if (
+          currentInterior?.id === BURROW_MANSION_ID &&
+          decorMode &&
+          isShortTap &&
+          !endedDragChanged
+        ) {
+          if (decorPreviewPlacement || (decorSelectedUid && !endedDragUid)) {
+            handleDecorTapToPlace(lastPointerX, lastPointerY);
+          }
+        }
         // Touch tap on Silly+ item triggers gag!
         if (
           currentInterior?.id === BURROW_MANSION_ID &&
           !decorMode &&
-          dragMovedDist < 12 &&
-          performance.now() - downTimestamp < 420
+          isShortTap
         ) {
           const ndc = getCanvasNdc(lastPointerX, lastPointerY);
           const furnHit = freeDecor.pickPlacementAtPointer(ndc.x, ndc.y, camera);
@@ -7632,6 +8044,7 @@ export function mountBunnyburrowEngine(
     garden: SaveData['garden'];
     boating: SaveData['boating'];
     fishing: SaveData['fishing'];
+    lodge: SaveData['lodge'];
     decor: SaveData['decor'];
     exploredCells: string[];
     trailPoints: SaveData['trailPoints'];
@@ -7702,9 +8115,25 @@ export function mountBunnyburrowEngine(
           ),
           completedGoals: [...saveState.fishing.completedGoals],
         },
+        lodge: {
+          foundKeepsakes: [...saveState.lodge.foundKeepsakes],
+          spotCooldowns: { ...saveState.lodge.spotCooldowns },
+          cellarGoldenCarrotFound: Boolean(saveState.lodge.cellarGoldenCarrotFound),
+        },
         decor: {
           ownedItemIds: [...saveState.decor.ownedItemIds],
           placements: { ...saveState.decor.placements },
+          freePlacements: Object.fromEntries(
+            Object.entries(saveState.decor.freePlacements ?? {}).map(([roomId, list]) => [
+              roomId,
+              (list ?? []).map((p) => ({ ...p })),
+            ]),
+          ),
+          storedCounts: { ...(saveState.decor.storedCounts ?? {}) },
+          upgrades: { ...(saveState.decor.upgrades ?? {}) },
+          findsWithoutSilly: saveState.decor.findsWithoutSilly ?? 0,
+          chestRefillAt: { ...(saveState.decor.chestRefillAt ?? {}) },
+          snapEnabled: saveState.decor.snapEnabled !== false,
           roomWallpapers: { ...saveState.decor.roomWallpapers },
           roomFloorings: { ...saveState.decor.roomFloorings },
           lodgeKeepsakes: [...saveState.decor.lodgeKeepsakes],
@@ -7812,6 +8241,7 @@ export function mountBunnyburrowEngine(
       garden: slices.garden,
       boating: slices.boating,
       fishing: slices.fishing,
+      lodge: slices.lodge,
       decor: slices.decor,
       activeBurrowRoom: currentInterior?.id === BURROW_MANSION_ID ? activeBurrowRoom : null,
       decorMode: currentInterior?.id === BURROW_MANSION_ID ? decorMode : false,
@@ -8718,8 +9148,13 @@ export function mountBunnyburrowEngine(
             currentInterior.interiorCenterZ - roomHalfD,
             currentInterior.interiorCenterZ + roomHalfD,
           );
-          if (currentInterior.id === GRAND_LODGE_ID) {
-            grandLodge.resolveInteriorCollisions(playerPos, bunnyRadius);
+          if (isGrandLodgeInteriorId(currentInterior.id)) {
+            grandLodge.resolveInteriorCollisions(
+              playerPos,
+              bunnyRadius,
+              currentInterior.id,
+              lodgeRailVaultTimer > 0,
+            );
           } else {
             for (const col of interiors.getColliders(currentInterior.id)) {
               const dx = playerPos.x - col.x;
@@ -8887,10 +9322,18 @@ export function mountBunnyburrowEngine(
         if (doorCooldown <= 0 && !pendingDoorAction) {
           let onMat = false;
           for (const door of HOUSE_DOORS) {
-            if (Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ) <= 0.92) {
+            if (door.parentInteriorId) continue;
+            const matR =
+              door.id === GRAND_LODGE_ID
+                ? 1.65
+                : door.id === BURROW_MANSION_ID
+                  ? 1.25
+                  : 0.92;
+            const dwellNeeded = door.id === BURROW_MANSION_ID ? 0.16 : 0.42;
+            if (Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ) <= matR) {
               onMat = true;
               doorDwellTimer += dt;
-              if (doorDwellTimer >= 0.42) {
+              if (doorDwellTimer >= dwellNeeded) {
                 startEnterHouse(door);
               }
               break;
@@ -8918,12 +9361,37 @@ export function mountBunnyburrowEngine(
           jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
         }
 
+        if (lodgeRailVaultTimer > 0) {
+          lodgeRailVaultTimer = Math.max(0, lodgeRailVaultTimer - dt);
+          playerPos.x += lodgeRailVaultVelX * dt;
+          playerPos.z += lodgeRailVaultVelZ * dt;
+          if (isGrounded) {
+            lodgeRailVaultTimer = 0;
+            lodgeRailVaultVelX = 0;
+            lodgeRailVaultVelZ = 0;
+          }
+        }
+
         if (jumpBufferTimer > 0 && coyoteTimer > 0 && !pendingDoorAction) {
           verticalVel = 10.8;
           isGrounded = false;
           isSwimming = false;
           coyoteTimer = 0;
           jumpBufferTimer = 0;
+          if (currentInterior?.id === GRAND_LODGE_ID && playerPos.y >= 4.0) {
+            const vault = grandLodge.tryVaultBalconyRailing(
+              playerPos,
+              playerYaw,
+              _moveDir.x,
+              _moveDir.z,
+            );
+            if (vault) {
+              lodgeRailVaultTimer = 0.52;
+              lodgeRailVaultVelX = vault.vx;
+              lodgeRailVaultVelZ = vault.vz;
+              verticalVel = 9.2;
+            }
+          }
           bunnyAudio.playHop(true);
         }
 
@@ -10056,6 +10524,7 @@ export function mountBunnyburrowEngine(
               awardXp(res.xpReward, true);
               bunnyAudio.playQuestComplete();
               collectibles.spawnEffectBurst(playerPos.x, playerPos.y + 1.0, playerPos.z, 'golden_carrot', 20);
+              grantRandomDecorFind('Horse Jumping Course', 0.5, 'minigames');
               callbacks.onHorseScorecard?.(res);
               persistProgress(true);
               pushHudSnapshot(false);
@@ -10082,6 +10551,7 @@ export function mountBunnyburrowEngine(
                   title: `Tractor Course Won in ${res.elapsedSec}s!`,
                   subtitle: `${res.isNewBest ? 'New Record! · ' : ''}Harvested ${res.cornHarvested} corn · +${res.carrotReward} Carrots · +${res.xpReward} XP`,
                 });
+                grantRandomDecorFind('Tractor Course', 0.5, 'minigames');
                 persistProgress(true);
               } else {
                 emitToast({
@@ -10097,8 +10567,8 @@ export function mountBunnyburrowEngine(
       }
       if (currentInterior) {
         interiors.update(elapsed, saveState.completedQuests);
-        if (currentInterior.id === GRAND_LODGE_ID) {
-          grandLodge.updateInterior(elapsed);
+        if (isGrandLodgeInteriorId(currentInterior.id)) {
+          grandLodge.updateInterior(elapsed, dt, currentInterior.id, saveState.lodge);
         } else if (currentInterior.id === BURROW_MANSION_ID) {
           burrowMansion.update(elapsed, dt, saveState.completedQuests);
           freeDecor.update(dt);
@@ -10224,6 +10694,7 @@ export function mountBunnyburrowEngine(
 
   const applyLoadedSave = (nextRaw: SaveData) => {
     saveState = normalizeSaveData(structuredClone(nextRaw));
+    decorUndoStack = [];
     exploredCellSet = new Set<string>(saveState.exploredCells);
     lastExploredCellX = Number.NaN;
     lastExploredCellZ = Number.NaN;
@@ -10447,7 +10918,7 @@ export function mountBunnyburrowEngine(
         title: isNewBest ? `Bunny Brigade Record: ${safeScore}!` : `Bunny Brigade Complete!`,
         subtitle: `+${safeXp} XP · +${safeScore} pts${safeCarrots > 0 ? ` · +${safeCarrots} Carrots` : ''} · Squad: ${totalSquad}`,
       });
-      grantRandomDecorFind('Bunny Brigade', 0.35);
+      grantRandomDecorFind('Bunny Brigade', 0.5, 'minigames');
       persistProgress(true);
       pushHudSnapshot(false);
     },
@@ -10475,7 +10946,7 @@ export function mountBunnyburrowEngine(
           : `Hop-Run Complete · ${medalLabel}`,
         subtitle: `Judges ${reward.judgeAverage.toFixed(1)}/10 · +${safeXp} XP · +${safeScore} pts · +${safeCarrots} Carrots${safeGolden > 0 ? ` · +${safeGolden} Golden` : ''}`,
       });
-      grantRandomDecorFind('Hop-Run Show', 0.35);
+      grantRandomDecorFind('Hop-Run Show', 0.5, 'minigames');
       persistProgress(true);
       pushHudSnapshot(false);
     },
@@ -10495,7 +10966,7 @@ export function mountBunnyburrowEngine(
           : `Hare-vester Complete · ${reward.finalWeightLb.toLocaleString()} lb`,
         subtitle: `${reward.cleanlinessPct}% cleared · ${reward.ribbonCount} Ribbons · +${safeXp} XP · +${safeScore} pts · +${safeCarrots} Carrots${safeGolden > 0 ? ` · +${safeGolden} Golden` : ''}`,
       });
-      grantRandomDecorFind('Hare-vester Harvest', 0.35);
+      grantRandomDecorFind('Hare-vester Harvest', 0.5, 'minigames');
       persistProgress(true);
       pushHudSnapshot(false);
     },
@@ -10515,7 +10986,7 @@ export function mountBunnyburrowEngine(
           : `Root & Loot Cleared · ${reward.totalScore.toLocaleString()}`,
         subtitle: `${reward.cloversCollected}/3 Clovers${reward.secretVaultFound ? ' · Secret Vault!' : ''} · +${safeXp} XP · +${safeScore} pts · +${safeCarrots} Carrots${safeGolden > 0 ? ` · +${safeGolden} Golden` : ''}`,
       });
-      grantRandomDecorFind('Root & Loot', 0.35);
+      grantRandomDecorFind('Root & Loot', 0.5, 'minigames');
       persistProgress(true);
       pushHudSnapshot(false);
     },
@@ -11234,6 +11705,7 @@ export function mountBunnyburrowEngine(
       if (!saveState.decor.ownedItemIds.includes(itemId)) {
         saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, itemId];
       }
+      addStoredDecorCount(itemId, 1);
       decorAudio.playBuySparkle();
       hudStateVersion += 1;
       persistProgress(true);
@@ -11248,19 +11720,33 @@ export function mountBunnyburrowEngine(
       return got;
     },
     grantLodgeKeepsake: (keepsakeId: string) => {
-      if (!LODGE_KEEPSAKES.some((k) => k.id === keepsakeId)) return false;
-      const already = saveState.decor.lodgeKeepsakes.includes(keepsakeId);
-      if (!already) {
+      const isDecorKeepsake = DECOR_LODGE_KEEPSAKES.some((k) => k.id === keepsakeId);
+      const isHallKeepsake = LODGE_KEEPSAKES.some((k) => k.id === keepsakeId);
+      if (!isDecorKeepsake && !isHallKeepsake) return false;
+      let newlyAdded = false;
+      if (isDecorKeepsake && !saveState.decor.lodgeKeepsakes.includes(keepsakeId)) {
         saveState.decor.lodgeKeepsakes = [...saveState.decor.lodgeKeepsakes, keepsakeId];
+        newlyAdded = true;
       }
-      grantRandomDecorFind('Grand Hare Lodge', 1);
+      if (
+        isHallKeepsake &&
+        !saveState.lodge.foundKeepsakes.includes(keepsakeId as LodgeKeepsakeId)
+      ) {
+        saveState.lodge.foundKeepsakes = [
+          ...saveState.lodge.foundKeepsakes,
+          keepsakeId as LodgeKeepsakeId,
+        ];
+        newlyAdded = true;
+        grandLodge.syncLodgeSaveVisuals(saveState.lodge);
+      }
+      grantRandomDecorFind('Grand Hare Lodge', 1, 'lodge');
       if (currentInterior?.id === BURROW_MANSION_ID && activeBurrowRoom === 'trophy_room') {
         syncBurrowDecorForRoom('trophy_room');
       }
       hudStateVersion += 1;
       persistProgress(true);
       pushHudSnapshot(false);
-      return !already;
+      return newlyAdded;
     },
     startDecorPreview: (itemId: string) => {
       if (currentInterior?.id !== BURROW_MANSION_ID) return;
@@ -11298,20 +11784,31 @@ export function mountBunnyburrowEngine(
       const item = resolveCatalogItem(decorPreviewPlacement.i);
       if (!item) return false;
       const isOwned = saveState.decor.ownedItemIds.includes(item.id);
-      if (!item.foundOnly) {
-        const needC = item.priceCarrots ?? 0;
-        const needG = item.priceGolden ?? 0;
-        if (saveState.carrots < needC || saveState.goldenCarrots < needG) {
-          emitToast({ kind: 'info', title: 'Need more carrots!', subtitle: `${item.name} costs ${needC || needG}.` });
+      const hasStored = getStoredDecorCount(item.id) > 0;
+      let spentC = 0;
+      let spentG = 0;
+      if (!hasStored) {
+        if (!item.foundOnly) {
+          const needC = item.priceCarrots ?? 0;
+          const needG = item.priceGolden ?? 0;
+          if (saveState.carrots < needC || saveState.goldenCarrots < needG) {
+            emitToast({ kind: 'info', title: 'Need more carrots!', subtitle: `${item.name} costs ${needC || needG}.` });
+            return false;
+          }
+          spentC = needC;
+          spentG = needG;
+        } else if (!isOwned) {
           return false;
         }
-        saveState.carrots -= needC;
-        saveState.goldenCarrots -= needG;
-        if (!isOwned) saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, item.id];
-      } else if (!isOwned) {
-        return false;
       }
-      pushDecorUndo(activeBurrowRoom);
+      pushDecorUndo(activeBurrowRoom, -spentC, -spentG);
+      if (hasStored) {
+        addStoredDecorCount(item.id, -1);
+      } else {
+        saveState.carrots -= spentC;
+        saveState.goldenCarrots -= spentG;
+      }
+      if (!isOwned) saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, item.id];
       const placed = { ...decorPreviewPlacement };
       ensureRoomFreeList(activeBurrowRoom).push(placed);
       decorPreviewPlacement = null;
@@ -11387,13 +11884,19 @@ export function mountBunnyburrowEngine(
       const sel = getDecorSelectedObj();
       if (!sel) return false;
       const item = resolveCatalogItem(sel.i);
-      if (!item || item.foundOnly) return false;
-      const needC = item.priceCarrots ?? 0;
-      const needG = item.priceGolden ?? 0;
-      if (saveState.carrots < needC || saveState.goldenCarrots < needG) return false;
-      saveState.carrots -= needC;
-      saveState.goldenCarrots -= needG;
-      pushDecorUndo(activeBurrowRoom);
+      if (!item) return false;
+      const hasStored = getStoredDecorCount(item.id) > 0;
+      if (!hasStored && item.foundOnly) return false;
+      const spentC = hasStored ? 0 : (item.priceCarrots ?? 0);
+      const spentG = hasStored ? 0 : (item.priceGolden ?? 0);
+      if (saveState.carrots < spentC || saveState.goldenCarrots < spentG) return false;
+      pushDecorUndo(activeBurrowRoom, -spentC, -spentG);
+      if (hasStored) {
+        addStoredDecorCount(item.id, -1);
+      } else {
+        saveState.carrots -= spentC;
+        saveState.goldenCarrots -= spentG;
+      }
       const rDef = BURROW_ROOMS[activeBurrowRoom];
       const copy = clampPlacementToRoom(
         rDef,
@@ -11412,12 +11915,18 @@ export function mountBunnyburrowEngine(
     },
     putAwayDecorSelected: () => {
       if (currentInterior?.id !== BURROW_MANSION_ID || !decorSelectedUid) return;
+      const sel = getDecorSelectedObj();
+      if (!sel) return;
       pushDecorUndo(activeBurrowRoom);
-      const removedUid = decorSelectedUid;
+      const removedUid = sel.u;
       if (!saveState.decor.freePlacements) saveState.decor.freePlacements = {};
       saveState.decor.freePlacements[activeBurrowRoom] = ensureRoomFreeList(activeBurrowRoom)
         .filter((p) => p.u !== removedUid)
         .map((p) => (p.p === removedUid ? { ...p, p: undefined, y: 0, m: 'f' as const } : p));
+      if (!saveState.decor.ownedItemIds.includes(sel.i)) {
+        saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, sel.i];
+      }
+      addStoredDecorCount(sel.i, 1);
       decorSelectedUid = null;
       decorAudio.playUndoTick();
       syncBurrowDecorForRoom(activeBurrowRoom);
@@ -11430,13 +11939,21 @@ export function mountBunnyburrowEngine(
       const sel = getDecorSelectedObj();
       if (!sel) return;
       const item = resolveCatalogItem(sel.i);
-      const refund = item ? getFullSellRefund(item, sel.v ?? 0) : { carrots: 0, goldenCarrots: 0 };
-      pushDecorUndo(activeBurrowRoom);
+      const otherCopies = item ? countOtherDecorCopies(item.id, activeBurrowRoom, sel.u) : 0;
+      const unlockedLv = item ? (saveState.decor.upgrades?.[item.id] ?? 0) : 0;
+      const refundUpgradeLv = otherCopies === 0 ? unlockedLv : 0;
+      const refund = item
+        ? getFullSellRefund(item, refundUpgradeLv)
+        : { carrots: 0, goldenCarrots: 0 };
+      pushDecorUndo(activeBurrowRoom, refund.carrots, refund.goldenCarrots);
       const removedUid = sel.u;
       if (!saveState.decor.freePlacements) saveState.decor.freePlacements = {};
       saveState.decor.freePlacements[activeBurrowRoom] = ensureRoomFreeList(activeBurrowRoom)
         .filter((p) => p.u !== removedUid)
         .map((p) => (p.p === removedUid ? { ...p, p: undefined, y: 0, m: 'f' as const } : p));
+      if (item && refundUpgradeLv > 0 && saveState.decor.upgrades) {
+        delete saveState.decor.upgrades[item.id];
+      }
       saveState.carrots += refund.carrots;
       saveState.goldenCarrots += refund.goldenCarrots;
       decorSelectedUid = null;
@@ -11462,6 +11979,9 @@ export function mountBunnyburrowEngine(
       const needC = upg.priceCarrots ?? 0;
       const needG = upg.priceGolden ?? 0;
       if (saveState.carrots < needC || saveState.goldenCarrots < needG) return false;
+      if (currentInterior?.id === BURROW_MANSION_ID) {
+        pushDecorUndo(activeBurrowRoom, -needC, -needG);
+      }
       saveState.carrots -= needC;
       saveState.goldenCarrots -= needG;
       saveState.decor.upgrades[itemId] = nextLv;
@@ -11480,6 +12000,9 @@ export function mountBunnyburrowEngine(
       const safeLv = Math.min(level, maxLv) as 0 | 1 | 2;
       const sel = getDecorSelectedObj();
       if (sel && sel.i === itemId) {
+        if (currentInterior?.id === BURROW_MANSION_ID) {
+          pushDecorUndo(activeBurrowRoom);
+        }
         sel.v = safeLv;
         decorAudio.playPlacePop();
         syncBurrowDecorForRoom(currentInterior?.id === BURROW_MANSION_ID ? activeBurrowRoom : null);
@@ -11498,10 +12021,27 @@ export function mountBunnyburrowEngine(
       emitToast({ kind: 'discovery', title: item.name, subtitle: item.fun.toastLine });
     },
     undoDecor: () => {
-      const snap = decorUndoStack.pop();
+      const snap = decorUndoStack[decorUndoStack.length - 1];
       if (!snap) return;
+      if (
+        (snap.carrotsDelta > 0 && saveState.carrots < snap.carrotsDelta) ||
+        (snap.goldenCarrotsDelta > 0 && saveState.goldenCarrots < snap.goldenCarrotsDelta)
+      ) {
+        emitToast({
+          kind: 'info',
+          title: 'Cannot undo sale',
+          subtitle: 'The refunded carrots were already spent!',
+        });
+        return;
+      }
+      decorUndoStack.pop();
+      saveState.carrots = Math.max(0, saveState.carrots - snap.carrotsDelta);
+      saveState.goldenCarrots = Math.max(0, saveState.goldenCarrots - snap.goldenCarrotsDelta);
       if (!saveState.decor.freePlacements) saveState.decor.freePlacements = {};
-      saveState.decor.freePlacements[snap.roomId] = snap.list;
+      saveState.decor.freePlacements[snap.roomId] = snap.list.map((p) => ({ ...p }));
+      saveState.decor.storedCounts = { ...snap.storedCounts };
+      saveState.decor.upgrades = { ...snap.upgrades };
+      saveState.decor.ownedItemIds = [...snap.ownedItemIds];
       decorSelectedUid = null;
       decorAudio.playUndoTick();
       syncBurrowDecorForRoom(currentInterior?.id === BURROW_MANSION_ID ? activeBurrowRoom : null);
@@ -11520,6 +12060,11 @@ export function mountBunnyburrowEngine(
       decorSelectedUid = uid;
       freeDecor.updateSelectionAndPreview(decorSelectedUid, decorPreviewPlacement);
       pushHudSnapshot(false);
+    },
+    orbitDecorCamera: (deltaYawDeg: number) => {
+      if (!decorMode || currentInterior?.id !== BURROW_MANSION_ID) return;
+      decorCamYaw += THREE.MathUtils.degToRad(deltaYawDeg);
+      decorAudio.playUndoTick();
     },
     openMysteryCrate: () => {
       if (saveState.carrots < MYSTERY_CRATE_COST_CARROTS) {
@@ -11541,6 +12086,7 @@ export function mountBunnyburrowEngine(
         return { ok: true, bonusCarrots };
       }
       saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, roll.item.id];
+      addStoredDecorCount(roll.item.id, 1);
       emitToast({
         kind: 'discovery',
         title: `Mystery Crate: ${roll.item.name}!`,

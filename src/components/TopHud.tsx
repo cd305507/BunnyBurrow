@@ -9,6 +9,7 @@ import {
   Home,
   Map as MapIcon,
   Navigation,
+  Paintbrush,
   Palette,
   Settings,
   Shuffle,
@@ -40,6 +41,7 @@ interface TopHudProps {
   onOpenMap: () => void;
   onOpenProjects: () => void;
   onOpenCustomize: () => void;
+  onOpenDecorate?: () => void;
   onOpenPause: () => void;
   onTrackGoal: (goalId: string) => void;
   onCycleNextGoal: () => void;
@@ -64,6 +66,7 @@ export const TopHud = React.memo(function TopHud({
   onOpenMap,
   onOpenProjects,
   onOpenCustomize,
+  onOpenDecorate,
   onOpenPause,
   onTrackGoal,
   onCycleNextGoal,
@@ -506,8 +509,23 @@ export const TopHud = React.memo(function TopHud({
             </div>
           </button>
 
-          {/* Compact Icon-Only Round Dock */}
-          <div className="inline-flex max-w-full flex-nowrap items-center gap-1 rounded-full border-2 border-[#a4dfba] bg-white/95 p-1 shadow-md sm:gap-1.5 sm:p-1">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {hud.activeBurrowRoom && !hud.decorMode && onOpenDecorate && (
+              <button
+                type="button"
+                data-testid="burrow-decorate-btn"
+                onClick={onOpenDecorate}
+                title="Decorate Burrow Room"
+                aria-label="Decorate this burrow room"
+                className="order-2 inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#21964d] bg-gradient-to-b from-[#34c768] to-[#23a452] px-3.5 text-xs font-extrabold text-white shadow-md transition-transform hover:brightness-105 active:scale-95 sm:order-1 sm:h-11 sm:px-4 sm:text-[13px]"
+              >
+                <Paintbrush className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                <span>Decorate</span>
+              </button>
+            )}
+
+            {/* Compact Icon-Only Round Dock */}
+            <div className="order-1 inline-flex max-w-full flex-nowrap items-center gap-1 rounded-full border-2 border-[#a4dfba] bg-white/95 p-1 shadow-md sm:order-2 sm:gap-1.5 sm:p-1">
             <button
               type="button"
               onClick={onOpenMap}
@@ -553,6 +571,7 @@ export const TopHud = React.memo(function TopHud({
                 />
               )}
             </button>
+            </div>
           </div>
         </div>
       </div>

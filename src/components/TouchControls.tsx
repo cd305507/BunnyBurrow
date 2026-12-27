@@ -8,6 +8,7 @@ import {
   Flag,
   Flame,
   Gift,
+  Hammer,
   Hand,
   Heart,
   MessageCircle,
@@ -109,6 +110,21 @@ export function TouchControls({
     return () => onMove(0, 0, false);
   }, [onMove]);
 
+  // Block iOS Safari left-edge swipe-back when pushing right on the movement stick
+  useEffect(() => {
+    const el = padRef.current;
+    if (!el) return;
+    const blockEdgeSwipe = (e: TouchEvent) => {
+      e.preventDefault();
+    };
+    el.addEventListener('touchstart', blockEdgeSwipe, { passive: false });
+    el.addEventListener('touchmove', blockEdgeSwipe, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', blockEdgeSwipe);
+      el.removeEventListener('touchmove', blockEdgeSwipe);
+    };
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -171,8 +187,8 @@ export function TouchControls({
     <div
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-end justify-between pt-2"
       style={{
-        paddingLeft: 'max(16px, calc(env(safe-area-inset-left) + 10px))',
-        paddingRight: 'max(16px, calc(env(safe-area-inset-right) + 10px))',
+        paddingLeft: 'max(24px, calc(env(safe-area-inset-left) + 16px))',
+        paddingRight: 'max(18px, calc(env(safe-area-inset-right) + 12px))',
         paddingBottom: 'max(26px, calc(env(safe-area-inset-bottom) + 18px))',
       }}
     >
@@ -287,7 +303,13 @@ export function TouchControls({
                   <Waves className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'tackle_shop' ? (
                   <Anchor className="h-7 w-7 stroke-[2.4]" />
-                ) : nearby.kind === 'sunken_chest' ? (
+                ) : nearby.kind === 'burrow_dig' ? (
+                  <Hammer className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'sunken_chest' ||
+                  nearby.kind === 'land_chest' ||
+                  nearby.kind === 'lodge_search' ||
+                  nearby.kind === 'lodge_golden_carrot' ||
+                  nearby.kind === 'lodge_keepsake_shelf' ? (
                   <Gift className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'river_race' || nearby.kind === 'pie_ferry' ? (
                   <Flag className="h-7 w-7 stroke-[2.4]" />

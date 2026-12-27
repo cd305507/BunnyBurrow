@@ -82,7 +82,10 @@ export type OutfitStyleId =
   | 'frost_parka'
   | 'starlight_cloak'
   | 'hanukkah_festive'
-  | 'kwanzaa_kente';
+  | 'kwanzaa_kente'
+  | 'lodge_alpine';
+
+export const LODGE_ALPINE_OUTFIT_UNLOCK_KEY = 'outfit:lodge_alpine';
 
 export type EyeColorId = 'espresso' | 'amber' | 'emerald' | 'sky';
 
@@ -679,6 +682,40 @@ export interface BurrowSaveData {
   dugRooms: BurrowDiggableRoomId[];
 }
 
+export type LodgeKeepsakeId =
+  | 'pinecone_brooch'
+  | 'brass_compass'
+  | 'hearth_teacup'
+  | 'alpine_snowglobe'
+  | 'copper_ladle'
+  | 'velvet_bookmark'
+  | 'patchwork_charm'
+  | 'cellar_lantern';
+
+export interface GrandLodgeKeepsakeDef {
+  id: LodgeKeepsakeId;
+  name: string;
+  roomHint: string;
+  accentHex: string;
+}
+
+export const LODGE_KEEPSAKES: ReadonlyArray<GrandLodgeKeepsakeDef> = [
+  { id: 'pinecone_brooch', name: 'Gilded Pinecone Brooch', roomHint: 'Grand Hall', accentHex: '#d99a3a' },
+  { id: 'brass_compass', name: 'Alpine Brass Compass', roomHint: 'Grand Hall', accentHex: '#e0b84c' },
+  { id: 'hearth_teacup', name: 'Fireside Porcelain Teacup', roomHint: 'Grand Hall', accentHex: '#e66c5c' },
+  { id: 'alpine_snowglobe', name: 'Peak Snowglobe', roomHint: 'Grand Hall', accentHex: '#7cc8e8' },
+  { id: 'copper_ladle', name: 'Copper Stew Ladle', roomHint: 'Lodge Kitchen', accentHex: '#d47944' },
+  { id: 'velvet_bookmark', name: 'Velvet Ribbon Bookmark', roomHint: 'Lodge Library', accentHex: '#b83c54' },
+  { id: 'patchwork_charm', name: 'Quilt Patchwork Charm', roomHint: 'Guest Rooms', accentHex: '#68a878' },
+  { id: 'cellar_lantern', name: 'Cellar Amber Lantern', roomHint: 'Lodge Cellar', accentHex: '#f5b841' },
+];
+
+export interface LodgeSaveState {
+  foundKeepsakes: LodgeKeepsakeId[];
+  spotCooldowns: Record<string, number>;
+  cellarGoldenCarrotFound: boolean;
+}
+
 export type DecorSetId = 'cozy_cottage' | 'mountain_lodge' | 'garden_party' | 'starry_night';
 
 export type DecorSlotType =
@@ -752,6 +789,8 @@ export interface DecorSaveData {
   placements: Partial<Record<BurrowRoomId, Record<string, string>>>;
   /** New free-form placements per room */
   freePlacements?: Partial<Record<BurrowRoomId, FreeDecorPlacement[]>>;
+  /** Stored copies per itemId ready to place for free (from Put Away or finds) */
+  storedCounts?: Record<string, number>;
   /** Max unlocked upgrade tier (0..2) per itemId */
   upgrades?: Record<string, number>;
   /** Pity counter: after 8 finds without Silly+, next find guarantees Silly+ */
@@ -801,6 +840,7 @@ export interface SaveData {
   garden: GardenSaveState;
   boating: BoatingSaveState;
   fishing: FishingSaveState;
+  lodge: LodgeSaveState;
   burrow: BurrowSaveData;
   decor: DecorSaveData;
   exploredCells: string[];
@@ -938,7 +978,11 @@ export interface NearbyInteractable {
     | 'mount_exit'
     | 'mechanic_shop'
     | 'mushroom_course'
-    | 'minigames_hub';
+    | 'minigames_hub'
+    | 'burrow_dig'
+    | 'lodge_search'
+    | 'lodge_golden_carrot'
+    | 'lodge_keepsake_shelf';
   label: string;
   actionShort: string;
   description: string;
@@ -997,6 +1041,7 @@ export interface HudSnapshot {
   garden: GardenSaveState;
   boating: BoatingSaveState;
   fishing: FishingSaveState;
+  lodge: LodgeSaveState;
   decor: DecorSaveData;
   activeBurrowRoom: BurrowRoomId | null;
   decorMode: boolean;

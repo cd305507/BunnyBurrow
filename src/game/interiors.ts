@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BURROW_BED_LOCAL, BURROW_MIRROR_LOCAL, BURROW_TEA_LOCAL } from './burrowMansion';
 import { ProceduralMaterialSet } from './materials';
 import { HOUSE_DOORS, HouseDoorDef, QUESTS, StaticCollider } from './worldData';
 
@@ -34,10 +35,10 @@ export interface InteriorActivityDef {
 }
 
 export const INTERIOR_ACTIVITIES: InteriorActivityDef[] = [
-  // Home Burrow
-  { id: 'burrow_mirror', interiorId: 'player_burrow', label: 'Wardrobe Mirror (Customize)', localX: -5.6, localZ: -1.6, kind: 'customize', cooldownSec: 0 },
-  { id: 'burrow_bed', interiorId: 'player_burrow', label: 'Take a Cozy Nap (+Speed)', localX: 4.1, localZ: -4.4, kind: 'nap', cooldownSec: 18 },
-  { id: 'burrow_tea', interiorId: 'player_burrow', label: 'Sip Warm Carrot Tea', localX: 4.2, localZ: 2.5, kind: 'tea', cooldownSec: 12 },
+  // Home Burrow Mansion (Starter Bedroom & Kitchen)
+  { id: 'burrow_mirror', interiorId: 'burrow_bedroom', label: 'Wardrobe Mirror (Customize)', localX: BURROW_MIRROR_LOCAL.x, localZ: BURROW_MIRROR_LOCAL.z, kind: 'customize', cooldownSec: 0 },
+  { id: 'burrow_bed', interiorId: 'burrow_bedroom', label: 'Take a Cozy Nap (+Speed)', localX: BURROW_BED_LOCAL.x, localZ: BURROW_BED_LOCAL.z, kind: 'nap', cooldownSec: 18 },
+  { id: 'burrow_tea', interiorId: 'burrow_kitchen', label: 'Sip Warm Carrot Tea', localX: BURROW_TEA_LOCAL.x, localZ: BURROW_TEA_LOCAL.z, kind: 'tea', cooldownSec: 12 },
   // Hazel's Bakery
   { id: 'bakery_oven', interiorId: 'hazel_bakery', label: 'Bake a Warm Carrot Scone', localX: -3.6, localZ: -4.6, kind: 'bake_scone', cooldownSec: 22 },
   { id: 'bakery_case', interiorId: 'hazel_bakery', label: 'Sample Sweet Pastry (+Speed)', localX: 2.2, localZ: -1.1, kind: 'sample_pastry', cooldownSec: 16 },

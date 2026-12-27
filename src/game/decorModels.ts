@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DecorFunAnim } from './decorCatalog';
 import { buildExtraDecorTemplate } from './decorModelsExtra';
+import { buildCatalog100ModelA } from './decorModelsCatalogA';
+import { buildCatalog100ModelB } from './decorModelsCatalogB';
 
 // ============================================================================
 // Vertex-Color Merged 3D Furniture Builders (Zero New Lights · 1-2 Draw Calls)
@@ -1039,7 +1041,10 @@ export function getDecorModelTemplate(itemId: string, variant = 0): DecorModelTe
       };
       break;
     default: {
-      const extra = buildExtraDecorTemplate(itemId);
+      const extra =
+        buildExtraDecorTemplate(itemId) ??
+        buildCatalog100ModelA(itemId) ??
+        buildCatalog100ModelB(itemId);
       tpl = extra ?? { key, staticGeos: buildCarrotTeapot(), hasDynamic: false };
       break;
     }

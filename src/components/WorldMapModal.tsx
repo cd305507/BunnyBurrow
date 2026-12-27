@@ -638,7 +638,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                 })}
 
               {/* Houses (Crisp Roof+Wall House Icons — clickable, no overlapping text!) */}
-              {HOUSE_DOORS.map((d) => {
+              {HOUSE_DOORS.filter((d) => !d.parentInteriorId).map((d) => {
                 const hx = toX(d.outsideX);
                 const hy = toY(d.outsideZ);
                 const isSelected = selectedPin?.key === `house_${d.id}`;
@@ -749,6 +749,53 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                 className="cursor-pointer"
               >
                 <circle cx={0} cy={0} r={5.2} fill="#67e883" stroke="#18251c" strokeWidth={1.3} />
+              </g>
+
+              {/* Cloverfield Arcade Courtyard Highlight & Clickable Zone Badge */}
+              <g
+                onClick={() =>
+                  selectPinSafe({
+                    key: 'cloverfield_arcade_zone',
+                    x: -32.2,
+                    z: -3.25,
+                    title: 'Cloverfield Arcade',
+                    subtitle: '4 Mini-Game Stands · Prizes & High Scores',
+                  })
+                }
+                className="cursor-pointer"
+              >
+                <rect
+                  x={toX(-38.5)}
+                  y={toY(-27.2)}
+                  width={toX(-23.2) - toX(-38.5)}
+                  height={toY(21.2) - toY(-27.2)}
+                  rx={6}
+                  fill="rgba(255, 214, 79, 0.16)"
+                  stroke="#ffe066"
+                  strokeWidth={1.6}
+                  strokeDasharray="4 2.5"
+                />
+                <rect
+                  x={toX(-30.9) - 39}
+                  y={toY(-27.2) - 12.5}
+                  width={78}
+                  height={12}
+                  rx={3.5}
+                  fill="#b6244f"
+                  stroke="#ffe066"
+                  strokeWidth={1.1}
+                />
+                <text
+                  x={toX(-30.9)}
+                  y={toY(-27.2) - 4.2}
+                  textAnchor="middle"
+                  fill="#fff7d6"
+                  fontSize="5.6"
+                  fontWeight="900"
+                  letterSpacing="0.3"
+                >
+                  ★ CLOVERFIELD ARCADE
+                </text>
               </g>
 
               {/* All Dual-Location Mini-Game Arcade Booths (Downtown Arcade Row + Map-Side) */}
@@ -1618,7 +1665,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
 
               {tab === 'houses' && (
                 <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
-                  {HOUSE_DOORS.map((d) => {
+                  {HOUSE_DOORS.filter((d) => !d.parentInteriorId).map((d) => {
                     const isTracked = hud.trackedGoal?.id === d.id;
                     return (
                       <button

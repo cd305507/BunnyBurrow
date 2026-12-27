@@ -166,7 +166,7 @@ const STATIC_TERRAIN_SVG = (
 const STATIC_STRUCTURES_SVG = (
   <>
     {/* Enterable Houses */}
-    {HOUSE_DOORS.map((d) => (
+    {HOUSE_DOORS.filter((d) => !d.parentInteriorId).map((d) => (
       <rect
         key={d.id}
         x={toMapX(d.outsideX) - 1.9}

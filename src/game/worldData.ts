@@ -36,6 +36,7 @@ import {
   GRAND_LODGE_POS,
   GRAND_LODGE_ROTATION,
 } from './grandLodge';
+import { GRAND_LODGE_WING_ROOMS } from './grandLodgeRooms';
 
 export const WORLD_PLAYABLE_RADIUS = 236;
 export const WORLD_MESH_SIZE = 576;
@@ -125,6 +126,17 @@ export const BRIDGE_X = 29.5;
 export const NORTH_BRIDGE_Z = -46;
 export const NORTH_BRIDGE_X = 25.0;
 
+// Standalone North-Central Cloverfield location for Wrench & Whiskers Garage
+// Faces west-southwest onto the North Village Road, ~39m away from the West Arcade Row
+// and well clear of the Blossom Orchard Bridge entrance and approach corridor.
+export const MECHANIC_SHOP_POS = { x: 1.5, z: -40.5 };
+export const MECHANIC_SHOP_ROT = Math.atan2(-36, 8);
+export const MECHANIC_DRIVEWAY_POS = {
+  x: Number((MECHANIC_SHOP_POS.x + Math.sin(MECHANIC_SHOP_ROT) * 5.2).toFixed(2)),
+  z: Number((MECHANIC_SHOP_POS.z + Math.cos(MECHANIC_SHOP_ROT) * 5.2).toFixed(2)),
+  yaw: Number((MECHANIC_SHOP_ROT + 0.14).toFixed(2)),
+};
+
 function distToSegment(
   px: number,
   pz: number,
@@ -153,19 +165,19 @@ export function getPathFactor(x: number, z: number): number {
   const pathEastWest = Math.max(0, 1 - distToEastWestPath / 3.2);
 
   // Wide organized village avenues to Downtown Arcade Row, Workshop (15.5, 9.5), Hazel's Bakery (4, -48), and Oliver's Den (-46, -38)
-  const dArcadeSpur = distToSegment(x, z, -12, -2, -35.5, 3.5);
+  const dArcadeSpur = distToSegment(x, z, -12, -5, -26.5, -3.25);
   const dArcadeRow1 = distToSegment(x, z, -34.0, -24.0, -36.5, -10.5);
   const dArcadeRow2 = distToSegment(x, z, -36.5, -10.5, -35.5, 3.5);
   const dArcadeRow3 = distToSegment(x, z, -35.5, 3.5, -32.0, 17.5);
   const pathBrigade = Math.max(
     0,
-    1 - Math.min(dArcadeSpur, dArcadeRow1, dArcadeRow2, dArcadeRow3) / 2.9,
+    1 - Math.min(dArcadeSpur, dArcadeRow1, dArcadeRow2, dArcadeRow3) / 3.1,
   );
   const dWorkshopSpur = distToSegment(x, z, 2, 1, 15.5, 9.5);
   const pathWorkshop = Math.max(0, 1 - dWorkshopSpur / 2.6);
   const dBakerySpur = distToSegment(x, z, 0, -16, -8, -52);
   const pathBakery = Math.max(0, 1 - dBakerySpur / 2.6);
-  const dGarageSpur = distToSegment(x, z, 1.0, -24.5, -5.2, -29.2);
+  const dGarageSpur = distToSegment(x, z, -5.2, -39.1, MECHANIC_SHOP_POS.x, MECHANIC_SHOP_POS.z);
   const pathGarage = Math.max(0, 1 - dGarageSpur / 2.8);
   const dGardenSpur = distToSegment(x, z, -12.0, 34.0, -18.0, 51.5);
   const pathGarden = Math.max(0, 1 - dGardenSpur / 2.6);
@@ -480,7 +492,7 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: 26, z: 188, innerR: 7.0, outerR: 15.0 }, // Ancient Sun-Circle
   { x: -124, z: 162, innerR: 7.0, outerR: 15.0 }, // Starlight Meteor Crater
   { x: -190, z: 16, innerR: 6.5, outerR: 14.0 }, // Redwood Treehouse Lookout
-  { x: -6.5, z: -29.5, innerR: 6.4, outerR: 12.2 }, // Wrench & Whiskers Mechanic Shop & Driveway
+  { x: MECHANIC_SHOP_POS.x, z: MECHANIC_SHOP_POS.z, innerR: 6.4, outerR: 12.2 }, // Wrench & Whiskers Mechanic Shop & Driveway
   { x: -94.0, z: -13.5, innerR: 15.5, outerR: 22.5 }, // Whispering Woods Toadstool Hop Glade
   { x: GRAND_LODGE_POS.x, z: GRAND_LODGE_POS.z, innerR: 35.0, outerR: 47.0 }, // Grand Hare Lodge alpine terrace
 ];
@@ -762,6 +774,18 @@ export interface ArcadeBoothLocation {
   z: number;
   rotation: number;
 }
+
+export const DOWNTOWN_ARCADE_ARCH_POS = {
+  x: -23.8,
+  z: -3.25,
+  rotation: Math.atan2(0 - -23.8, -7 - -3.25),
+};
+
+export const DOWNTOWN_ARCADE_GUIDE_POS = {
+  x: -25.8,
+  z: -8.2,
+  rotation: Math.atan2(0 - -25.8, -7 - -8.2),
+};
 
 export const ARCADE_BOOTH_LOCATIONS: ArcadeBoothLocation[] = [
   // --- Organized Downtown Cloverfield Arcade Row (4 evenly spaced booths) ---
@@ -1436,8 +1460,8 @@ export const LANDMARKS: LandmarkDef[] = [
     id: 'mechanic_shop',
     name: 'Wrench & Whiskers Garage',
     region: 'village',
-    x: -6.5,
-    z: -29.5,
+    x: MECHANIC_SHOP_POS.x,
+    z: MECHANIC_SHOP_POS.z,
     radius: 11,
     xpReward: 85,
     description: 'A cheerful downtown bunny mechanic shop with a spinning golden wrench where you can upgrade and summon themed cars!',
@@ -1824,7 +1848,7 @@ function getBuildingDoorWorld(b: BuildingPlacement, localDoorZ: number) {
   return { x, z };
 }
 
-const burrowDoor = getBuildingDoorWorld(BUILDINGS[0], 4.4);
+const burrowDoor = getBuildingDoorWorld(BUILDINGS[0], 5.35);
 const poppyDoor = getBuildingDoorWorld(BUILDINGS[1], 3.65);
 const hazelDoor = getBuildingDoorWorld(BUILDINGS[2], 3.65);
 const oliverDoor = getBuildingDoorWorld(BUILDINGS[3], 3.65);
@@ -1873,6 +1897,10 @@ export interface HouseDoorDef {
     | 'chalet'
     | 'grand_lodge';
   region: RegionId;
+  /** Optional parent interior ID when this doorway lives inside another multi-room interior (e.g. Grand Hare Lodge wing rooms). */
+  parentInteriorId?: string;
+  /** Optional Y height of the doorway inside the parent interior (e.g. Level 1 balcony door at y=5.4). */
+  outsideY?: number;
   /** Optional custom multi-level interior configuration (defaults preserve standard houses unchanged). */
   customInterior?: boolean;
   interiorHalfWidth?: number;
@@ -2092,6 +2120,39 @@ export const HOUSE_DOORS: HouseDoorDef[] = [
     lightDecay: 1.38,
     lightColor: 0xffc882,
   },
+  ...GRAND_LODGE_WING_ROOMS.map(
+    (room): HouseDoorDef => ({
+      id: room.id,
+      name: room.name,
+      description: room.description,
+      outsideX: room.hallDoorX,
+      outsideZ: room.hallDoorZ,
+      outsideY: room.hallDoorY,
+      outsideYaw: room.returnYaw,
+      parentInteriorId: GRAND_LODGE_ID,
+      interiorCenterX: room.centerX,
+      interiorCenterZ: room.centerZ,
+      spawnX: room.centerX,
+      spawnZ: room.centerZ + room.halfD - 2.3,
+      exitDoorX: room.centerX,
+      exitDoorZ: room.centerZ + room.halfD - 0.85,
+      theme: 'grand_lodge',
+      region: 'mountain',
+      customInterior: true,
+      interiorHalfWidth: room.halfW - 0.65,
+      interiorHalfDepth: room.halfD - 0.65,
+      interiorHeight: room.height,
+      floorHeight: 0,
+      cameraMinY: 1.05,
+      cameraMaxY: room.height - 0.6,
+      cameraMaxDist: 7.4,
+      lightHeight: room.lightHeight,
+      lightIntensity: room.lightIntensity,
+      lightDistance: room.lightDistance,
+      lightDecay: 1.35,
+      lightColor: room.lightColor,
+    }),
+  ),
 ];
 
 export const QUESTS: CountrysideQuestDef[] = [
@@ -3504,9 +3565,13 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
         });
       });
     } else if (b.kind === 'burrow') {
-      colliders.push({ x: b.x, z: b.z + 1.0, radius: 3.7 * s });
-      colliders.push({ x: b.x - 1.7 * s, z: b.z + 0.4, radius: 2.5 * s });
-      colliders.push({ x: b.x + 1.7 * s, z: b.z + 0.4, radius: 2.5 * s });
+      // Solid 360-degree mound collider + proud front vestibule wall collider so the bunny stops cleanly on the welcome mat and never clips into the hollow burrow dome!
+      colliders.push({ x: b.x, z: b.z, radius: 4.55 * s });
+      colliders.push({
+        x: b.x + Math.sin(b.rotation) * 3.85 * s,
+        z: b.z + Math.cos(b.rotation) * 3.85 * s,
+        radius: 1.15 * s,
+      });
     } else if (b.kind === 'well') {
       colliders.push({ x: b.x, z: b.z, radius: 1.45 });
     } else if (b.kind === 'stall') {
@@ -3531,8 +3596,15 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   // Carpenter's Village Workshop Pavilion collider (15.5, 9.5)
   colliders.push({ x: 15.5, z: 9.5, radius: 2.25 });
 
-  // Wrench & Whiskers Downtown Mechanic Shop solid building collider (-6.5, -29.5), leaving front driveway open
-  colliders.push({ x: -7.1, z: -29.9, radius: 3.35 });
+  // Cloverfield Arcade Directory Guide board collider
+  colliders.push({ x: DOWNTOWN_ARCADE_GUIDE_POS.x, z: DOWNTOWN_ARCADE_GUIDE_POS.z, radius: 0.72 });
+
+  // Wrench & Whiskers Downtown Mechanic Shop solid building collider, shifted slightly back to leave front driveway open
+  colliders.push({
+    x: Number((MECHANIC_SHOP_POS.x - Math.sin(MECHANIC_SHOP_ROT) * 0.6).toFixed(2)),
+    z: Number((MECHANIC_SHOP_POS.z - Math.cos(MECHANIC_SHOP_ROT) * 0.6).toFixed(2)),
+    radius: 3.35,
+  });
   // Whispering Woods Toadstool Hop start arch posts (wide walk-through center at -79.2, -11.5)
   colliders.push({ x: -79.2, z: -13.7, radius: 0.55 });
   colliders.push({ x: -79.2, z: -9.3, radius: 0.55 });
@@ -3647,10 +3719,10 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     if (Math.hypot(x - PINECREST_TOWN_POS.x, z - PINECREST_TOWN_POS.z) < minPad + 12.0) return true;
     if (Math.hypot(x - GRAND_LODGE_POS.x, z - GRAND_LODGE_POS.z) < minPad + 36.0) return true;
     // Keep Wrench & Whiskers Mechanic Shop & driveway, Whispering Woods Toadstool Hop glade, and all 6 themed car parking pads clear!
-    if (Math.hypot(x - -6.5, z - -29.5) < minPad + 4.5) return true;
+    if (Math.hypot(x - MECHANIC_SHOP_POS.x, z - MECHANIC_SHOP_POS.z) < minPad + 5.2) return true;
     if (Math.hypot(x - -94.0, z - -13.5) < 18.5) return true;
     const carSpawnPads: Array<[number, number]> = [
-      [-0.2, -27.0],
+      [MECHANIC_DRIVEWAY_POS.x, MECHANIC_DRIVEWAY_POS.z],
       [-62.0, -16.5],
       [48.0, -48.0],
       [-38.0, 48.0],

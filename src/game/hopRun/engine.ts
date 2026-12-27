@@ -135,11 +135,12 @@ export class HopRunEngine {
   private rewardSent = false;
   private muted = false;
 
-  // Input listeners
-  private touchStartX = 0;
-  private touchStartY = 0;
-  private touchActive = false;
-  private swipeHandled = false;
+  // Crisp per-finger / per-pointer gesture tracking (multi-touch safe, zero 45° ambiguity)
+  private activeGestures = new Map<
+    number,
+    { startX: number; startY: number; startTime: number; handled: boolean }
+  >();
+  private lastTouchTimestamp = 0;
 
   constructor(
     container: HTMLElement,
@@ -165,6 +166,8 @@ export class HopRunEngine {
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.touchAction = 'none';
+    this.renderer.domElement.style.userSelect = 'none';
     this.container.appendChild(this.renderer.domElement);
 
     const w = Math.max(1, container.clientWidth);
@@ -189,10 +192,17 @@ export class HopRunEngine {
     window.addEventListener('orientationchange', this.handleResize);
     window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
-    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
-    this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
-    this.renderer.domElement.addEventListener('pointerup', this.handlePointerUp);
-    this.renderer.domElement.addEventListener('pointercancel', this.handlePointerUp);
+    // Non-passive touch listeners block iOS Safari edge swipe-back & deliver 0ms multi-touch response
+    const dom = this.renderer.domElement;
+    dom.addEventListener('touchstart', this.handleTouchStart, { passive: false });
+    dom.addEventListener('touchmove', this.handleTouchMove, { passive: false });
+    dom.addEventListener('touchend', this.handleTouchEnd, { passive: false });
+    dom.addEventListener('touchcancel', this.handleTouchCancel, { passive: false });
+    // Pointer events for mouse / pen only (touch handled natively above so gestures never double-fire)
+    dom.addEventListener('pointerdown', this.handlePointerDown);
+    dom.addEventListener('pointermove', this.handlePointerMove);
+    dom.addEventListener('pointerup', this.handlePointerUp);
+    dom.addEventListener('pointercancel', this.handlePointerCancel);
 
     this.lastTs = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
@@ -319,7 +329,12 @@ export class HopRunEngine {
   }
 
   public steer(dir: -1 | 1): void {
-    if (this.phase !== 'running') return;
+    // Allow crisp lane pre-selection in the final beat of countdown so the bunny moves right on "GO!"
+    if (this.phase === 'countdown') {
+      if (this.countdownTimer > 0.5) return;
+    } else if (this.phase !== 'running') {
+      return;
+    }
     const next = Math.max(0, Math.min(2, this.lane + dir)) as 0 | 1 | 2;
     if (next === this.lane) return;
     this.lane = next;
@@ -329,8 +344,15 @@ export class HopRunEngine {
   }
 
   public requestJump(): void {
+    // Buffer a jump pressed right as "GO!" arrives so the very first jump NEVER gets dropped!
+    if (this.phase === 'countdown') {
+      if (this.countdownTimer <= 0.65) {
+        this.jumpBufferTimer = 0.55;
+      }
+      return;
+    }
     if (this.phase !== 'running') return;
-    this.jumpBufferTimer = 0.16;
+    this.jumpBufferTimer = 0.24;
     if (this.isGrounded) {
       this.executeJump();
     }
@@ -626,6 +648,10 @@ export class HopRunEngine {
         this.phase = 'running';
         if (!this.muted) bunnyAudio.playRunnerCleanJump(2);
         this.pushCallout('GO!', 'emerald');
+        // Execute any jump buffered right on "GO!" immediately on frame 1!
+        if (this.jumpBufferTimer > 0 && this.isGrounded) {
+          this.executeJump();
+        }
         this.emitHud();
       }
     } else if (this.phase === 'running') {
@@ -689,9 +715,9 @@ export class HopRunEngine {
       if (tile.position.z > 20) tile.position.z -= 160;
     }
 
-    // Smooth horizontal lane steering
+    // Crisp horizontal lane steering
     const targetX = laneToX(this.lane);
-    this.playerX += (targetX - this.playerX) * (1 - Math.exp(-15.5 * dt));
+    this.playerX += (targetX - this.playerX) * (1 - Math.exp(-20.0 * dt));
 
     // Jump gravity + input buffering + landing squash
     if (!this.isGrounded) {
@@ -980,16 +1006,22 @@ export class HopRunEngine {
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       e.preventDefault();
-      this.steer(-1);
+      if (!e.repeat) this.steer(-1);
     } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
       e.preventDefault();
-      this.steer(1);
+      if (!e.repeat) this.steer(1);
     } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
+      if (e.repeat) return;
       if (this.phase === 'ready') {
         this.startRun(this.mode);
       } else {
         this.requestJump();
+      }
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      if (this.phase === 'running' && !this.isGrounded) {
+        e.preventDefault();
+        this.playerVy = Math.min(this.playerVy, -19.5);
       }
     } else if (e.code === 'Escape' || e.code === 'KeyP') {
       if (this.phase === 'running' || this.phase === 'paused') {
@@ -999,46 +1031,145 @@ export class HopRunEngine {
     }
   };
 
-  private handlePointerDown = (e: PointerEvent): void => {
+  private beginGesture(id: number, clientX: number, clientY: number): void {
+    this.activeGestures.set(id, {
+      startX: clientX,
+      startY: clientY,
+      startTime: performance.now(),
+      handled: false,
+    });
+  }
+
+  private moveGesture(id: number, clientX: number, clientY: number): void {
+    const g = this.activeGestures.get(id);
+    if (!g || g.handled) return;
+    if (this.phase !== 'running' && !(this.phase === 'countdown' && this.countdownTimer <= 0.65)) {
+      return;
+    }
+
+    const dx = clientX - g.startX;
+    const dy = clientY - g.startY;
+    const adx = Math.abs(dx);
+    const ady = Math.abs(dy);
+    const dist = Math.hypot(dx, dy);
+
+    // Crisp angular-cone separation so upward jump flicks NEVER misfire as sideways lane switches
+    // and sideways swipes NEVER misfire as jumps!
+    if (dy <= -20 && ady >= adx * 1.15) {
+      g.handled = true;
+      this.requestJump();
+      return;
+    }
+    if (adx >= 24 && adx >= ady * 1.35) {
+      g.handled = true;
+      this.steer(dx > 0 ? 1 : -1);
+      return;
+    }
+    // Downward flick while airborne triggers a snappy fast-fall without misfiring a lane switch
+    if (dy >= 28 && ady >= adx * 1.35) {
+      g.handled = true;
+      if (this.phase === 'running' && !this.isGrounded) {
+        this.playerVy = Math.min(this.playerVy, -19.5);
+      }
+      return;
+    }
+
+    // Only resolve the diagonal dead-band once the gesture has travelled far enough to be unambiguous
+    if (dist >= 42) {
+      g.handled = true;
+      if (dy < -16 && ady >= adx * 0.92) {
+        this.requestJump();
+      } else if (adx >= 26 && adx > ady * 1.05) {
+        this.steer(dx > 0 ? 1 : -1);
+      } else if (dy > 26 && this.phase === 'running' && !this.isGrounded) {
+        this.playerVy = Math.min(this.playerVy, -19.5);
+      }
+    }
+  }
+
+  private endGesture(id: number, clientX: number, clientY: number): void {
+    const g = this.activeGestures.get(id);
+    this.activeGestures.delete(id);
+    if (!g || g.handled) return;
+    if (this.phase !== 'running' && !(this.phase === 'countdown' && this.countdownTimer <= 0.65)) {
+      return;
+    }
+
+    const dx = clientX - g.startX;
+    const dy = clientY - g.startY;
+    const adx = Math.abs(dx);
+    const ady = Math.abs(dy);
+    const dist = Math.hypot(dx, dy);
+    const elapsedMs = performance.now() - g.startTime;
+
+    // Catch very fast short flicks on release
+    if (dy <= -14 && ady >= adx * 1.15) {
+      this.requestJump();
+    } else if (adx >= 20 && adx >= ady * 1.35) {
+      this.steer(dx > 0 ? 1 : -1);
+    } else if (dist < 18 && elapsedMs < 280) {
+      // A clean tap anywhere on the play canvas ALWAYS jumps (never randomly steers left/right!)
+      this.requestJump();
+    }
+  }
+
+  private handleTouchStart = (e: TouchEvent): void => {
     if (e.target !== this.renderer.domElement) return;
-    this.touchActive = true;
-    this.swipeHandled = false;
-    this.touchStartX = e.clientX;
-    this.touchStartY = e.clientY;
+    // Always preventDefault on canvas touchstart to block iOS Safari edge swipe-back & scrolling
+    e.preventDefault();
+    this.lastTouchTimestamp = performance.now();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      this.beginGesture(t.identifier, t.clientX, t.clientY);
+    }
+  };
+
+  private handleTouchMove = (e: TouchEvent): void => {
+    if (this.activeGestures.size === 0) return;
+    e.preventDefault();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      this.moveGesture(t.identifier, t.clientX, t.clientY);
+    }
+  };
+
+  private handleTouchEnd = (e: TouchEvent): void => {
+    if (this.activeGestures.size === 0) return;
+    e.preventDefault();
+    this.lastTouchTimestamp = performance.now();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      this.endGesture(t.identifier, t.clientX, t.clientY);
+    }
+  };
+
+  private handleTouchCancel = (e: TouchEvent): void => {
+    // NEVER trigger phantom steer/jump when OS cancels a touch
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      this.activeGestures.delete(e.changedTouches[i].identifier);
+    }
+  };
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
+    if (performance.now() - this.lastTouchTimestamp < 500) return;
+    if (e.target !== this.renderer.domElement) return;
+    this.beginGesture(e.pointerId, e.clientX, e.clientY);
   };
 
   private handlePointerMove = (e: PointerEvent): void => {
-    if (!this.touchActive || this.swipeHandled || this.phase !== 'running') return;
-    const dx = e.clientX - this.touchStartX;
-    const dy = e.clientY - this.touchStartY;
-    const thresh = 28;
-    if (Math.abs(dx) > thresh || Math.abs(dy) > thresh) {
-      this.swipeHandled = true;
-      if (Math.abs(dx) > Math.abs(dy)) {
-        this.steer(dx > 0 ? 1 : -1);
-      } else if (dy < -thresh) {
-        this.requestJump();
-      }
-    }
+    if (e.pointerType === 'touch') return;
+    this.moveGesture(e.pointerId, e.clientX, e.clientY);
   };
 
   private handlePointerUp = (e: PointerEvent): void => {
-    if (!this.touchActive) return;
-    const wasSwipe = this.swipeHandled;
-    this.touchActive = false;
-    this.swipeHandled = false;
-    // Crisp tap support for iPhone/desktop if user didn't drag: tap upper/middle to jump!
-    if (!wasSwipe && this.phase === 'running') {
-      const rect = this.renderer.domElement.getBoundingClientRect();
-      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-      if (relX < 0.28) {
-        this.steer(-1);
-      } else if (relX > 0.72) {
-        this.steer(1);
-      } else {
-        this.requestJump();
-      }
-    }
+    if (e.pointerType === 'touch') return;
+    this.endGesture(e.pointerId, e.clientX, e.clientY);
+  };
+
+  private handlePointerCancel = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
+    this.activeGestures.delete(e.pointerId);
   };
 
   public dispose(): void {
@@ -1048,10 +1179,16 @@ export class HopRunEngine {
     window.removeEventListener('orientationchange', this.handleResize);
     window.visualViewport?.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
-    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
-    this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
-    this.renderer.domElement.removeEventListener('pointerup', this.handlePointerUp);
-    this.renderer.domElement.removeEventListener('pointercancel', this.handlePointerUp);
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('touchstart', this.handleTouchStart);
+    dom.removeEventListener('touchmove', this.handleTouchMove);
+    dom.removeEventListener('touchend', this.handleTouchEnd);
+    dom.removeEventListener('touchcancel', this.handleTouchCancel);
+    dom.removeEventListener('pointerdown', this.handlePointerDown);
+    dom.removeEventListener('pointermove', this.handlePointerMove);
+    dom.removeEventListener('pointerup', this.handlePointerUp);
+    dom.removeEventListener('pointercancel', this.handlePointerCancel);
+    this.activeGestures.clear();
     this.clearActiveEntities();
     this.particleGeo.dispose();
     Object.values(this.particleMats).forEach((m) => m.dispose());

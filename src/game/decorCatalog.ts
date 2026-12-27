@@ -1,9 +1,11 @@
 import {
+  BurrowRoomId,
   DecorMount,
   DecorRoomTag,
   DecorTier,
   DecorTypeTag,
 } from './types';
+import { DECOR_CATALOG_100 } from './decorCatalog100';
 
 // ============================================================================
 // SINGLE DATA-DRIVEN DECOR CATALOG
@@ -54,6 +56,25 @@ export interface DecorUpgradeLevel {
   tagline: string;
 }
 
+export type DecorFindSource =
+  | 'lodge'
+  | 'fishing'
+  | 'garden'
+  | 'orders'
+  | 'chests'
+  | 'minigames'
+  | 'digging';
+
+export const DECOR_FIND_SOURCE_LABELS: Record<DecorFindSource, string> = {
+  lodge: 'Grand Hare Lodge',
+  fishing: 'Fishing & Ponds',
+  garden: 'Burrow Garden',
+  orders: 'Village Market Orders',
+  chests: 'Treasure Chests',
+  minigames: 'Mini-Games & Courses',
+  digging: 'Digging Burrow Rooms',
+};
+
 export interface DecorCatalogItem {
   id: string;
   name: string;
@@ -65,8 +86,12 @@ export interface DecorCatalogItem {
   priceCarrots?: number;
   /** Golden carrots price for buyable Unhinged items (3-5). */
   priceGolden?: number;
-  /** If true, cannot be bought directly — only found via chests, crates, fishing, orders, lodge, or digging! */
+  /** If true, cannot be bought directly — only found via world exploration, activities, or crates! */
   foundOnly?: boolean;
+  /** Themed world activity where this item drops first! */
+  findSource?: DecorFindSource;
+  /** Optional Burrow room ID whose excavation guarantees this signature centerpiece. */
+  digRoomId?: BurrowRoomId;
   /** Hint shown in store for found-only items (or extra flavor). */
   hint: string;
   /** Can other items be stacked on top of this item? */
@@ -932,11 +957,16 @@ export const DECOR_CATALOG: DecorCatalogItem[] = [
       toastLine: 'ZOOOOOOM! Hamster horsepower hits 9,000!',
     },
   },
+  ...DECOR_CATALOG_100,
 ];
 
 export const DECOR_CATALOG_BY_ID = new Map<string, DecorCatalogItem>(
   DECOR_CATALOG.map((item) => [item.id, item]),
 );
+
+export function getDigRoomRewardItem(roomId: BurrowRoomId): DecorCatalogItem | undefined {
+  return DECOR_CATALOG.find((item) => item.digRoomId === roomId);
+}
 
 /** Legacy fixed-spot IDs map gracefully so older saves never lose items or visuals! */
 export const LEGACY_TO_CATALOG_MAP: Record<string, string> = {
@@ -1030,13 +1060,18 @@ export function getFilteredCatalog(opts: {
 }
 
 /**
- * Picks an unowned item using tier rarity weights and the 8-find Silly+ pity counter.
- * Never returns a duplicate — returns null when every catalog item is already owned!
+ * Picks an unowned item using themed world source pools, tier rarity weights,
+ * and the 8-find Silly+ pity counter.
+ * - When `preferredSource` is provided, prioritizes unowned items tagged for that activity/location.
+ * - Once that source's pool is complete, seamlessly falls back to general unowned finds
+ *   (excluding digging-only room centerpieces unless digging).
+ * - Never returns a duplicate — returns null when every catalog item is already owned!
  */
 export function rollUnownedDecorFind(
   ownedIds: string[],
   findsWithoutSilly: number,
   seed = Math.random(),
+  preferredSource?: DecorFindSource,
 ): { item: DecorCatalogItem | null; nextFindsWithoutSilly: number; wasPityGuaranteed: boolean } {
   const owned = new Set(ownedIds);
   const allUnowned = DECOR_CATALOG.filter((item) => !owned.has(item.id));
@@ -1044,9 +1079,25 @@ export function rollUnownedDecorFind(
     return { item: null, nextFindsWithoutSilly: 0, wasPityGuaranteed: false };
   }
 
+  const eligibleFallback =
+    preferredSource === 'digging'
+      ? allUnowned
+      : allUnowned.filter((item) => item.findSource !== 'digging');
+  const baseUnowned = eligibleFallback.length > 0 ? eligibleFallback : allUnowned;
+
+  const sourceMatched = preferredSource
+    ? baseUnowned.filter((item) => item.findSource === preferredSource)
+    : [];
+
   const forceSilly = findsWithoutSilly >= SILLY_PITY_THRESHOLD;
-  const sillyUnowned = allUnowned.filter((item) => isSillyOrHigher(item.tier));
-  const pool = forceSilly && sillyUnowned.length > 0 ? sillyUnowned : allUnowned;
+  let pool: DecorCatalogItem[];
+  if (sourceMatched.length > 0) {
+    const sillyMatched = sourceMatched.filter((item) => isSillyOrHigher(item.tier));
+    pool = forceSilly && sillyMatched.length > 0 ? sillyMatched : sourceMatched;
+  } else {
+    const sillyUnowned = baseUnowned.filter((item) => isSillyOrHigher(item.tier));
+    pool = forceSilly && sillyUnowned.length > 0 ? sillyUnowned : baseUnowned;
+  }
 
   let totalWeight = 0;
   for (const it of pool) totalWeight += DECOR_TIERS[it.tier].dropWeight;

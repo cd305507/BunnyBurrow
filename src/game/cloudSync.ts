@@ -16,8 +16,10 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  BurrowRoomId,
   CloudSaveSlotMeta,
   FishSpeciesRecord,
+  FreeDecorPlacement,
   FurColorId,
   LeaderboardEntry,
   SaveData,
@@ -301,6 +303,55 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     Number.isFinite(raceTimeB) &&
     (raceTimeA === null || raceTimeA === undefined || raceTimeB < raceTimeA);
 
+  // Room layouts & mutable decor preferences come from the save with the newest lastSavedAt.
+  // Item upgrade tiers keep the highest level unlocked across either save.
+  const newestDecorSave = (local.lastSavedAt || 0) >= (cloud.lastSavedAt || 0) ? local : cloud;
+  const olderDecorSave = newestDecorSave === local ? cloud : local;
+
+  const mergedFreePlacements: Partial<Record<BurrowRoomId, FreeDecorPlacement[]>> = {};
+  for (const [roomKey, list] of Object.entries(newestDecorSave.decor?.freePlacements ?? {})) {
+    if (Array.isArray(list)) {
+      mergedFreePlacements[roomKey as BurrowRoomId] = list.map((p) => ({ ...p }));
+    }
+  }
+
+  const mergedDecorUpgrades: Record<string, number> = {};
+  for (const key of new Set([
+    ...Object.keys(local.decor?.upgrades ?? {}),
+    ...Object.keys(cloud.decor?.upgrades ?? {}),
+  ])) {
+    const best = Math.max(
+      local.decor?.upgrades?.[key] ?? 0,
+      cloud.decor?.upgrades?.[key] ?? 0,
+    );
+    if (best > 0) mergedDecorUpgrades[key] = Math.min(2, Math.round(best));
+  }
+
+  const mergedChestRefillAt: Record<string, number> = {};
+  for (const key of new Set([
+    ...Object.keys(local.decor?.chestRefillAt ?? {}),
+    ...Object.keys(cloud.decor?.chestRefillAt ?? {}),
+  ])) {
+    const best = Math.max(
+      local.decor?.chestRefillAt?.[key] ?? 0,
+      cloud.decor?.chestRefillAt?.[key] ?? 0,
+    );
+    if (best > 0) mergedChestRefillAt[key] = Math.round(best);
+  }
+
+  const mergedStoredCounts: Record<string, number> = {};
+  for (const [k, v] of Object.entries(newestDecorSave.decor?.storedCounts ?? {})) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      mergedStoredCounts[k] = Math.min(999, Math.round(v));
+    }
+  }
+  const newestOwnedSet = new Set(newestDecorSave.decor?.ownedItemIds ?? []);
+  for (const [k, v] of Object.entries(olderDecorSave.decor?.storedCounts ?? {})) {
+    if (!newestOwnedSet.has(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      mergedStoredCounts[k] = Math.min(999, Math.round(v));
+    }
+  }
+
   const mergedSave: SaveData = normalizeSaveData({
     ...primary,
     slotId: cloud.slotId || local.slotId || 'slot_main',
@@ -394,6 +445,20 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
       completedGoals: unionStringLists(primary.fishing?.completedGoals, secondary.fishing?.completedGoals, 24),
       tutorialSeen: Boolean(local.fishing?.tutorialSeen || cloud.fishing?.tutorialSeen),
     },
+    lodge: {
+      foundKeepsakes: unionStringLists(
+        primary.lodge?.foundKeepsakes,
+        secondary.lodge?.foundKeepsakes,
+        12,
+      ) as SaveData['lodge']['foundKeepsakes'],
+      spotCooldowns: {
+        ...(secondary.lodge?.spotCooldowns ?? {}),
+        ...(primary.lodge?.spotCooldowns ?? {}),
+      },
+      cellarGoldenCarrotFound: Boolean(
+        local.lodge?.cellarGoldenCarrotFound || cloud.lodge?.cellarGoldenCarrotFound,
+      ),
+    },
     burrow: {
       dugRooms: unionStringLists(
         primary.burrow?.dugRooms,
@@ -405,19 +470,22 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
       ownedItemIds: unionStringLists(
         primary.decor?.ownedItemIds,
         secondary.decor?.ownedItemIds,
-        120,
+        240,
       ),
       placements: {
-        ...(secondary.decor?.placements ?? {}),
-        ...(primary.decor?.placements ?? {}),
+        ...(newestDecorSave.decor?.placements ?? {}),
       },
+      freePlacements: mergedFreePlacements,
+      storedCounts: mergedStoredCounts,
+      upgrades: mergedDecorUpgrades,
+      findsWithoutSilly: newestDecorSave.decor?.findsWithoutSilly ?? 0,
+      chestRefillAt: mergedChestRefillAt,
+      snapEnabled: newestDecorSave.decor?.snapEnabled ?? true,
       roomWallpapers: {
-        ...(secondary.decor?.roomWallpapers ?? {}),
-        ...(primary.decor?.roomWallpapers ?? {}),
+        ...(newestDecorSave.decor?.roomWallpapers ?? {}),
       },
       roomFloorings: {
-        ...(secondary.decor?.roomFloorings ?? {}),
-        ...(primary.decor?.roomFloorings ?? {}),
+        ...(newestDecorSave.decor?.roomFloorings ?? {}),
       },
       lodgeKeepsakes: unionStringLists(
         primary.decor?.lodgeKeepsakes,
@@ -438,6 +506,10 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
   const cloudWasAhead = compareProgressRank(cloudRank, localRank) > 0;
   const localWasAhead = compareProgressRank(localRank, cloudRank) > 0;
 
+  const mergedDecorJson = JSON.stringify(mergedSave.decor);
+  const decorDiffersFromLocal = mergedDecorJson !== JSON.stringify(local.decor);
+  const decorDiffersFromCloud = mergedDecorJson !== JSON.stringify(cloud.decor);
+
   const mergedImprovedOverLocal =
     cloudWasAhead ||
     mergedRank.level > localRank.level ||
@@ -445,6 +517,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     mergedRank.score > localRank.score ||
     mergedRank.unlockWeight > localRank.unlockWeight ||
     mergedSave.slotId !== local.slotId ||
+    decorDiffersFromLocal ||
     (!localWinsBase && (cloud.lastSavedAt || 0) > (local.lastSavedAt || 0) + 1500);
 
   const mergedImprovedOverCloud =
@@ -453,6 +526,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     mergedRank.xp > cloudRank.xp ||
     mergedRank.score > cloudRank.score ||
     mergedRank.unlockWeight > cloudRank.unlockWeight ||
+    decorDiffersFromCloud ||
     (localWinsBase && (local.lastSavedAt || 0) > (cloud.lastSavedAt || 0) + 1500);
 
   return {
@@ -712,13 +786,36 @@ function buildEmbeddedSavePayload(
       islandBabyRescued: Boolean(save.boating?.islandBabyRescued),
     },
     fishing: sanitizeFishing(save.fishing),
+    lodge: {
+      foundKeepsakes: safeStringList(save.lodge?.foundKeepsakes, 12),
+      spotCooldowns: save.lodge?.spotCooldowns ?? {},
+      cellarGoldenCarrotFound: Boolean(save.lodge?.cellarGoldenCarrotFound),
+    },
     burrow: {
       dugRooms: safeStringList(save.burrow?.dugRooms, 12),
     },
     decor: {
       ownedItemIds: safeStringList(save.decor?.ownedItemIds, 240),
       placements: save.decor?.placements ?? {},
-      freePlacements: save.decor?.freePlacements ?? {},
+      freePlacements: Object.fromEntries(
+        Object.entries(save.decor?.freePlacements ?? {}).map(([roomId, list]) => [
+          roomId,
+          (Array.isArray(list) ? list : []).slice(0, 60).map((entry) => ({
+            u: clampString(entry.u, '', 32),
+            i: clampString(entry.i, '', 64),
+            x: safeFloat(entry.x, 0, 2),
+            y: safeFloat(entry.y, 0, 2),
+            z: safeFloat(entry.z, 0, 2),
+            r: safeFloat(entry.r, 0, 1),
+            s: safeFloat(entry.s, 1, 2),
+            c: safeInt(entry.c, 0, 16),
+            v: safeInt(entry.v, 0, 2),
+            m: entry.m,
+            ...(typeof entry.p === 'string' && entry.p.length > 0 ? { p: clampString(entry.p, '', 32) } : {}),
+          })),
+        ]),
+      ),
+      storedCounts: save.decor?.storedCounts ?? {},
       upgrades: save.decor?.upgrades ?? {},
       findsWithoutSilly: safeInt(save.decor?.findsWithoutSilly, 0, 20),
       chestRefillAt: save.decor?.chestRefillAt ?? {},

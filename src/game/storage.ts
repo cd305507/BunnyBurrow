@@ -19,6 +19,10 @@ import {
   GardenPatchState,
   GardenSaveState,
   GardenSeedId,
+  LODGE_ALPINE_OUTFIT_UNLOCK_KEY,
+  LODGE_KEEPSAKES,
+  LodgeKeepsakeId,
+  LodgeSaveState,
   RiverRaceGhostSample,
   SaveData,
   ThemedCarId,
@@ -489,6 +493,7 @@ export function createDefaultDecorState(): DecorSaveData {
         { u: 'st_kt_pot', i: 'carrot_teapot', x: -4.8, y: 0.94, z: 1.4, r: 20, s: 1.0, c: 0, p: 'st_kt_tbl', m: 'o' },
       ],
     },
+    storedCounts: {},
     upgrades: {},
     findsWithoutSilly: 0,
     chestRefillAt: {},
@@ -528,6 +533,23 @@ function sanitizeNumberRecord(raw: unknown, maxEntries = 64): Record<string, num
     if (typeof k === 'string' && k.length <= 48 && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
       out[k] = Math.round(v);
       count += 1;
+    }
+  }
+  return out;
+}
+
+function sanitizePositiveCountRecord(raw: unknown, maxEntries = 240): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= maxEntries) break;
+    if (typeof k === 'string' && k.length > 0 && k.length <= 48 && typeof v === 'number' && Number.isFinite(v)) {
+      const n = Math.min(999, Math.round(v));
+      if (n > 0) {
+        out[k] = n;
+        count += 1;
+      }
     }
   }
   return out;
@@ -677,7 +699,8 @@ export function normalizeDecorState(
     ownedItemIds: Array.from(ownedSet).slice(0, 240),
     placements,
     freePlacements,
-    upgrades: sanitizeNumberRecord(raw.upgrades, 80),
+    storedCounts: sanitizePositiveCountRecord(raw.storedCounts, 240),
+    upgrades: sanitizeNumberRecord(raw.upgrades, 240),
     findsWithoutSilly:
       typeof raw.findsWithoutSilly === 'number' && Number.isFinite(raw.findsWithoutSilly) && raw.findsWithoutSilly >= 0
         ? Math.min(20, Math.round(raw.findsWithoutSilly))
@@ -832,6 +855,47 @@ export function createOrderBoardChoices(ordersCompleted: number): CountrysideOrd
   ];
 }
 
+const VALID_LODGE_KEEPSAKES = new Set<LodgeKeepsakeId>(
+  LODGE_KEEPSAKES.map((k) => k.id),
+);
+
+export function createDefaultLodgeState(): LodgeSaveState {
+  return {
+    foundKeepsakes: [],
+    spotCooldowns: {},
+    cellarGoldenCarrotFound: false,
+  };
+}
+
+export function normalizeLodgeState(
+  raw: Partial<LodgeSaveState> | null | undefined,
+): LodgeSaveState {
+  const defaults = createDefaultLodgeState();
+  if (!raw || typeof raw !== 'object') return defaults;
+  const foundKeepsakes = Array.isArray(raw.foundKeepsakes)
+    ? Array.from(
+        new Set<LodgeKeepsakeId>(
+          raw.foundKeepsakes.filter((id): id is LodgeKeepsakeId =>
+            typeof id === 'string' && VALID_LODGE_KEEPSAKES.has(id as LodgeKeepsakeId),
+          ),
+        ),
+      )
+    : [];
+  const spotCooldowns: Record<string, number> = {};
+  if (raw.spotCooldowns && typeof raw.spotCooldowns === 'object') {
+    for (const [k, v] of Object.entries(raw.spotCooldowns)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        spotCooldowns[k] = Math.round(v);
+      }
+    }
+  }
+  return {
+    foundKeepsakes,
+    spotCooldowns,
+    cellarGoldenCarrotFound: Boolean(raw.cellarGoldenCarrotFound),
+  };
+}
+
 export function createDefaultSave(
   slotId = 'slot_1',
   slotName = 'Meadow Adventure',
@@ -871,6 +935,7 @@ export function createDefaultSave(
     garden: createDefaultGarden(),
     boating: createDefaultBoatingState(),
     fishing: createDefaultFishingState(),
+    lodge: createDefaultLodgeState(),
     burrow: createDefaultBurrowState(),
     decor: createDefaultDecorState(),
     exploredCells: ['0,1', '0,2'],
@@ -963,6 +1028,13 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
   if (mergedAppearance.glasses && mergedAppearance.glasses !== 'none') {
     unlockedSet.add(`glasses:${mergedAppearance.glasses}`);
   }
+  const normalizedLodge = normalizeLodgeState(raw.lodge);
+  if (
+    mergedAppearance.outfit === 'lodge_alpine' ||
+    normalizedLodge.foundKeepsakes.length >= LODGE_KEEPSAKES.length
+  ) {
+    unlockedSet.add(LODGE_ALPINE_OUTFIT_UNLOCK_KEY);
+  }
 
   const rawXp =
     typeof raw.xp === 'number' && Number.isFinite(raw.xp) && raw.xp >= 0
@@ -1050,6 +1122,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     garden: normalizeGardenState(raw.garden),
     boating: normalizeBoatingState(raw.boating),
     fishing: normalizeFishingState(raw.fishing),
+    lodge: normalizedLodge,
     burrow: normalizeBurrowState(raw.burrow),
     decor: normalizeDecorState(raw.decor),
     apples:

@@ -151,11 +151,14 @@ export function HopRunOverlay({
     };
   }, []);
 
-  const showTouchButtons = (isTouchMode || viewport.coarse) && hud.phase === 'running';
+  const lastTouchActionRef = useRef(0);
+  const showTouchButtons =
+    (isTouchMode || viewport.coarse) &&
+    (hud.phase === 'countdown' || hud.phase === 'running');
   const isShortLandscape = viewport.h <= 500 && viewport.w > viewport.h;
 
-  // Native non-passive touchstart listeners on Hop-Run buttons so taps respond in 0ms,
-  // support simultaneous steer + jump, and never double-trigger or leak through to canvas!
+  // Native non-passive touchstart & touchmove listeners on Hop-Run buttons so taps respond in 0ms,
+  // support simultaneous steer + jump, never double-trigger, and block iOS Safari edge swipe-back!
   useEffect(() => {
     if (!showTouchButtons) return;
     const leftEl = leftBtnRef.current;
@@ -165,28 +168,41 @@ export function HopRunOverlay({
     const onLeftTouch = (e: TouchEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      lastTouchActionRef.current = performance.now();
       engineRef.current?.steer(-1);
     };
     const onRightTouch = (e: TouchEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      lastTouchActionRef.current = performance.now();
       engineRef.current?.steer(1);
     };
     const onJumpTouch = (e: TouchEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      lastTouchActionRef.current = performance.now();
       engineRef.current?.requestJump();
+    };
+    const swallowMove = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
     };
 
     const opts: AddEventListenerOptions = { passive: false };
     leftEl?.addEventListener('touchstart', onLeftTouch, opts);
+    leftEl?.addEventListener('touchmove', swallowMove, opts);
     rightEl?.addEventListener('touchstart', onRightTouch, opts);
+    rightEl?.addEventListener('touchmove', swallowMove, opts);
     jumpEl?.addEventListener('touchstart', onJumpTouch, opts);
+    jumpEl?.addEventListener('touchmove', swallowMove, opts);
 
     return () => {
       leftEl?.removeEventListener('touchstart', onLeftTouch);
+      leftEl?.removeEventListener('touchmove', swallowMove);
       rightEl?.removeEventListener('touchstart', onRightTouch);
+      rightEl?.removeEventListener('touchmove', swallowMove);
       jumpEl?.removeEventListener('touchstart', onJumpTouch);
+      jumpEl?.removeEventListener('touchmove', swallowMove);
     };
   }, [showTouchButtons]);
 
@@ -532,41 +548,41 @@ export function HopRunOverlay({
 
             <p className="text-center text-[11px] font-bold text-[#526d5a]">
               {isTouchMode
-                ? 'Swipe or tap left/right to switch lanes · Swipe up or tap center to jump'
+                ? 'Swipe or tap arrows to switch lanes · Swipe up or tap Jump to leap'
                 : 'A/D or Arrow keys to steer · Space / W / Up Arrow to jump'}
             </p>
           </div>
         </div>
       )}
 
-      {/* Touch-Friendly Lane & Jump Buttons while running on mobile/tablet */}
+      {/* Touch-Friendly Lane & Jump Buttons (mounted during countdown & running so first jump never misses!) */}
       {showTouchButtons && (
         <div
           className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between"
           style={{
             paddingLeft: isShortLandscape
-              ? 'max(22px, calc(env(safe-area-inset-left) + 12px))'
-              : 'max(18px, calc(env(safe-area-inset-left) + 12px))',
+              ? 'max(28px, calc(env(safe-area-inset-left) + 20px))'
+              : 'max(26px, calc(env(safe-area-inset-left) + 18px))',
             paddingRight: isShortLandscape
-              ? 'max(22px, calc(env(safe-area-inset-right) + 12px))'
-              : 'max(18px, calc(env(safe-area-inset-right) + 12px))',
+              ? 'max(26px, calc(env(safe-area-inset-right) + 16px))'
+              : 'max(22px, calc(env(safe-area-inset-right) + 14px))',
             paddingBottom: isShortLandscape
               ? 'max(18px, calc(env(safe-area-inset-bottom) + 12px))'
               : 'max(34px, calc(env(safe-area-inset-bottom) + 24px))',
           }}
         >
-          <div className="pointer-events-auto flex items-center gap-3 touch-none">
+          <div className="pointer-events-auto flex items-center gap-3.5 touch-none">
             <button
               ref={leftBtnRef}
               type="button"
               onMouseDown={(e) => {
-                if (e.button !== 0) return;
+                if (e.button !== 0 || performance.now() - lastTouchActionRef.current < 500) return;
                 e.stopPropagation();
                 engineRef.current?.steer(-1);
               }}
               aria-label="Steer Left"
-              className={`flex items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/82 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
-                isShortLandscape ? 'h-14 w-14' : 'h-15 w-15'
+              className={`flex items-center justify-center rounded-full border-2 border-white/90 bg-[#fdfaf2]/88 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
+                isShortLandscape ? 'h-15 w-15' : 'h-16 w-16'
               }`}
             >
               <ArrowLeft className="h-7 w-7 stroke-[2.6]" />
@@ -575,13 +591,13 @@ export function HopRunOverlay({
               ref={rightBtnRef}
               type="button"
               onMouseDown={(e) => {
-                if (e.button !== 0) return;
+                if (e.button !== 0 || performance.now() - lastTouchActionRef.current < 500) return;
                 e.stopPropagation();
                 engineRef.current?.steer(1);
               }}
               aria-label="Steer Right"
-              className={`flex items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/82 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
-                isShortLandscape ? 'h-14 w-14' : 'h-15 w-15'
+              className={`flex items-center justify-center rounded-full border-2 border-white/90 bg-[#fdfaf2]/88 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
+                isShortLandscape ? 'h-15 w-15' : 'h-16 w-16'
               }`}
             >
               <ArrowRight className="h-7 w-7 stroke-[2.6]" />
@@ -591,13 +607,13 @@ export function HopRunOverlay({
             ref={jumpBtnRef}
             type="button"
             onMouseDown={(e) => {
-              if (e.button !== 0) return;
+              if (e.button !== 0 || performance.now() - lastTouchActionRef.current < 500) return;
               e.stopPropagation();
               engineRef.current?.requestJump();
             }}
             aria-label="Jump"
-            className={`pointer-events-auto flex items-center justify-center rounded-full border-2 border-[#fff3bd] bg-[#22a659]/92 text-white shadow-xl active:scale-95 touch-none ${
-              isShortLandscape ? 'h-16 w-16' : 'h-18 w-18'
+            className={`pointer-events-auto flex items-center justify-center rounded-full border-2 border-[#fff3bd] bg-[#22a659]/94 text-white shadow-xl active:scale-95 touch-none ${
+              isShortLandscape ? 'h-17 w-17' : 'h-[76px] w-[76px]'
             }`}
           >
             <ArrowUp className="h-8 w-8 stroke-[2.8]" />

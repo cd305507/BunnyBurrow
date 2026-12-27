@@ -443,6 +443,7 @@ export class FreeDecorSystem {
   private previewKey = '';
   private previewPlacement: FreeDecorPlacement | null = null;
   private selectedUid: string | null = null;
+  private ringBaseRadius = 1;
 
   private elapsedTime = 0;
 
@@ -531,8 +532,9 @@ export class FreeDecorSystem {
     }
 
     if (this.ringMesh.visible) {
-      const pulse = 1 + Math.sin(this.elapsedTime * 5.2) * 0.04;
-      this.ringMesh.scale.set(pulse, 1, pulse);
+      const pulse = 1 + Math.sin(this.elapsedTime * 5.2) * 0.05;
+      const r = this.ringBaseRadius * pulse;
+      this.ringMesh.scale.set(r, 1, r);
     }
   }
 
@@ -773,6 +775,7 @@ export class FreeDecorSystem {
     }
     const item = DECOR_CATALOG_BY_ID.get(target.i) ?? resolveCatalogItem(target.i);
     const rad = Math.max(0.55, (item?.radius ?? 0.9) * (target.s || 1) * 0.96);
+    this.ringBaseRadius = rad;
     this.ringMesh.position.set(target.x, target.m === 'c' ? 0.05 : target.y + 0.04, target.z);
     this.ringMesh.scale.set(rad, 1, rad);
     (this.ringMesh.material as THREE.MeshBasicMaterial).color.setHex(

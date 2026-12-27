@@ -36,7 +36,6 @@ interface VillageProjectsModalProps {
   onCancelHideAndSeek: () => void;
   onTriggerWorldEvent: (kind?: WorldEventKind) => void;
   onTrackWorldPoint: (goalId: string) => void;
-  onOpenFurnitureStore?: () => void;
   onClose: () => void;
 }
 
@@ -130,7 +129,6 @@ export function VillageProjectsModal({
   onCancelHideAndSeek,
   onTriggerWorldEvent,
   onTrackWorldPoint,
-  onOpenFurnitureStore,
   onClose,
 }: VillageProjectsModalProps) {
   const [tab, setTab] = useState<'projects' | 'events'>('projects');
@@ -211,15 +209,6 @@ export function VillageProjectsModal({
             <Hammer className="h-3.5 w-3.5" />
             Projects ({builtCount}/{totalProjects})
           </button>
-          {onOpenFurnitureStore && (
-            <button
-              type="button"
-              onClick={onOpenFurnitureStore}
-              className="flex items-center gap-1.5 rounded-xl bg-[#fff3e2] px-3 py-1.5 text-xs font-extrabold text-[#8c4b1f] hover:bg-[#ffe7c7]"
-            >
-              Open Furniture Store
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setTab('events')}

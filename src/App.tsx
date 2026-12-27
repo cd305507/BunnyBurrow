@@ -8,7 +8,6 @@ import { GardenModal } from './components/GardenModal';
 import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
 import { MechanicShopModal } from './components/MechanicShopModal';
-import { MerchantCartModal } from './components/MerchantCartModal';
 import { LaunchableMiniGameId, MiniGamesHubModal } from './components/MiniGamesHubModal';
 import { MiniMap } from './components/MiniMap';
 import { NpcChatCard } from './components/NpcChatCard';
@@ -113,7 +112,6 @@ type ActiveModal =
   | 'tackle_shop'
   | 'mechanic_shop'
   | 'minigames_hub'
-  | 'decor_store'
   | 'upgrade_map';
 
 export default function App() {
@@ -231,6 +229,7 @@ export default function App() {
     garden: initialSaveRef.current.garden,
     boating: initialSaveRef.current.boating,
     fishing: initialSaveRef.current.fishing,
+    lodge: initialSaveRef.current.lodge,
     sunflowerBrigadeBonus: isFullSunflowerGarden(initialSaveRef.current.garden, Date.now()),
     hideAndSeekWins: initialSaveRef.current.hideAndSeekWins,
     eventsCompleted: initialSaveRef.current.eventsCompleted,
@@ -1397,6 +1396,10 @@ export default function App() {
           onOpenCustomize={() =>
             setActiveModal((m) => (m === 'customize' ? 'none' : 'customize'))
           }
+          onOpenDecorate={() => {
+            setActiveModal('none');
+            engineRef.current?.setDecorMode(true);
+          }}
           onOpenPause={() => setActiveModal((m) => (m === 'pause' ? 'none' : 'pause'))}
           onTrackGoal={(goalId) => engineRef.current?.setTrackedGoal(goalId)}
           onCycleNextGoal={() => engineRef.current?.cycleNextGoal()}
@@ -1467,33 +1470,15 @@ export default function App() {
           </>
         ))}
 
-      {/* Home Burrow Mansion: unobtrusive Decorate button (bottom-left, safe from TopHud on all viewports) */}
-      {activeModal === 'none' &&
-        !fullScreenMiniGame &&
-        !hud.activeFishing &&
-        hud.activeBurrowRoom &&
-        !hud.decorMode && (
-          <button
-            type="button"
-            data-testid="burrow-decorate-btn"
-            onClick={() => engineRef.current?.setDecorMode(true)}
-            className={`pointer-events-auto fixed z-30 flex items-center gap-2 rounded-2xl border-2 border-[#e3cfa9] bg-[#fffaf0] px-4 py-2.5 text-sm font-black text-[#3b2c20] shadow-[0_6px_18px_rgba(38,24,10,0.22)] transition hover:bg-[#fff2d4] active:scale-95 ${
-              isTouchMode ? 'bottom-[152px] right-4' : 'bottom-5 left-5'
-            }`}
-          >
-            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#4c9a63]" />
-            Decorate
-          </button>
-        )}
-
-      {/* ONE Furniture Store — opened indoors via Decorate OR outdoors via Carpenter's Workshop sign */}
+      {/* Home Burrow Decorator — lives strictly inside your Home Burrow */}
       {!fullScreenMiniGame &&
         !hud.activeFishing &&
-        ((hud.decorMode && hud.activeBurrowRoom) || activeModal === 'decor_store') && (
+        hud.decorMode &&
+        hud.activeBurrowRoom && (
           <Suspense fallback={null}>
             <DecorStorePanel
               hud={hud}
-              activeRoom={hud.decorMode ? hud.activeBurrowRoom : null}
+              activeRoom={hud.activeBurrowRoom}
               selectedPlacement={hud.decorSelectedPlacement}
               previewPlacement={hud.decorPreviewPlacement}
               canUndo={hud.decorCanUndo}
@@ -1520,10 +1505,10 @@ export default function App() {
               onOpenMysteryCrate={() =>
                 engineRef.current?.openMysteryCrate() ?? { ok: false, reason: 'Engine not ready' }
               }
+              onOrbitRoom={(deg) => engineRef.current?.orbitDecorCamera(deg)}
               onDeselect={() => engineRef.current?.selectDecorUid(null)}
               onClose={() => {
                 if (hud.decorMode) engineRef.current?.setDecorMode(false);
-                if (activeModal === 'decor_store') setActiveModal('none');
               }}
             />
           </Suspense>
@@ -1637,10 +1622,9 @@ export default function App() {
         />
       )}
 
-      {(activeModal === 'garden' || activeModal === 'seed_shop') && (
+      {activeModal === 'garden' && (
         <GardenModal
-          mode={activeModal === 'garden' ? 'plant' : 'shop'}
-          patchId={activeModal === 'garden' ? selectedGardenPatchId : null}
+          patchId={selectedGardenPatchId}
           carrots={hud.carrots}
           garden={hud.garden}
           onPlantSeed={handlePlantGardenSeed}
@@ -1650,12 +1634,22 @@ export default function App() {
         />
       )}
 
-      {activeModal === 'orders' && (
+      {(activeModal === 'orders' || activeModal === 'seed_shop' || activeModal === 'merchant') && (
         <OrderBoardModal
           hud={hud}
+          initialTab={
+            activeModal === 'seed_shop'
+              ? 'seeds'
+              : activeModal === 'merchant'
+                ? 'trades'
+                : 'orders'
+          }
           onDeliverOrder={handleDeliverOrder}
           onDeliverAllReady={handleDeliverAllReady}
           onTrackOrder={handleTrackOrder}
+          onBuySeed={handleBuyGardenSeed}
+          onUnlockPatches={handleUnlockGardenPatches}
+          onExecuteTrade={handleExecuteMerchantTrade}
           onClose={() => setActiveModal('none')}
         />
       )}
@@ -1669,7 +1663,6 @@ export default function App() {
           onCancelHideAndSeek={handleCancelHideAndSeek}
           onTriggerWorldEvent={handleTriggerWorldEvent}
           onTrackWorldPoint={(goalId) => engineRef.current?.setTrackedGoal(goalId)}
-          onOpenFurnitureStore={() => setActiveModal('decor_store')}
           onClose={() => setActiveModal('none')}
         />
       )}
@@ -1685,14 +1678,6 @@ export default function App() {
             setActiveModal('none');
             setUpgradedProjectPopup(null);
           }}
-        />
-      )}
-
-      {activeModal === 'merchant' && (
-        <MerchantCartModal
-          hud={hud}
-          onExecuteTrade={handleExecuteMerchantTrade}
-          onClose={() => setActiveModal('none')}
         />
       )}
 

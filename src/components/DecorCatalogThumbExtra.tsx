@@ -1,4 +1,5 @@
 import React from 'react';
+import { DecorCatalogThumbCatalog100 } from './DecorCatalogThumbCatalog100';
 
 interface DecorCatalogThumbExtraProps {
   itemId: string;
@@ -486,6 +487,12 @@ export const DecorCatalogThumbExtra: React.FC<DecorCatalogThumbExtraProps> = ({
       );
 
     default:
-      return null;
+      return (
+        <DecorCatalogThumbCatalog100
+          itemId={itemId}
+          strokeDash={strokeDash}
+          locked={locked}
+        />
+      );
   }
 };

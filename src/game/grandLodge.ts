@@ -1,11 +1,59 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ProceduralMaterialSet } from './materials';
+import { LodgeSaveState } from './types';
+import {
+  buildHallKeepsakeShelf,
+  buildWingRoom,
+  BuiltWingRoom,
+  CELLAR_GOLDEN_CARROT_LOCAL,
+  createSearchSpotRig,
+  getSearchSpotRemainingMinutes,
+  GRAND_LODGE_CELLAR_ID,
+  GRAND_LODGE_GUESTS_ID,
+  GRAND_LODGE_KITCHEN_ID,
+  GRAND_LODGE_LIBRARY_ID,
+  GRAND_LODGE_WING_ROOMS,
+  HALL_KEEPSAKE_SHELF_LOCAL,
+  isLodgeWingRoomId,
+  isSearchSpotReady,
+  KeepsakeShelfRig,
+  LODGE_SEARCH_COOLDOWN_MS,
+  LODGE_SEARCH_SPOTS,
+  LODGE_WING_ROOM_MAP,
+  LodgeSearchPopKind,
+  LodgeSearchSpotDef,
+  LodgeWingRoomConfig,
+  LodgeWingRoomId,
+  SearchSpotRuntime,
+  SharedLodgeMaterials,
+} from './grandLodgeRooms';
+
+export {
+  CELLAR_GOLDEN_CARROT_LOCAL,
+  getSearchSpotRemainingMinutes,
+  GRAND_LODGE_CELLAR_ID,
+  GRAND_LODGE_GUESTS_ID,
+  GRAND_LODGE_KITCHEN_ID,
+  GRAND_LODGE_LIBRARY_ID,
+  GRAND_LODGE_WING_ROOMS,
+  HALL_KEEPSAKE_SHELF_LOCAL,
+  isLodgeWingRoomId,
+  isSearchSpotReady,
+  LODGE_SEARCH_COOLDOWN_MS,
+  LODGE_SEARCH_SPOTS,
+  LODGE_WING_ROOM_MAP,
+};
+export type { LodgeSearchPopKind, LodgeSearchSpotDef, LodgeWingRoomConfig, LodgeWingRoomId };
 
 // ============================================================================
 // Grand Hare Lodge — World Anchors, Interior Bounds & Collision Types
 // ============================================================================
 export const GRAND_LODGE_ID = 'grand_hare_lodge';
+
+export function isGrandLodgeInteriorId(id: string | null | undefined): boolean {
+  return id === GRAND_LODGE_ID || isLodgeWingRoomId(id);
+}
 
 /** World position overlooking Pinecrest Lake & Pinecrest Mountain Town, clear of river/paths/town. */
 export const GRAND_LODGE_POS = { x: -120, z: -182 };
@@ -20,8 +68,8 @@ export const GRAND_LODGE_INTERIOR_HEIGHT = 22; // 22m cathedral ridge height
 const COS_R = Math.cos(GRAND_LODGE_ROTATION);
 const SIN_R = Math.sin(GRAND_LODGE_ROTATION);
 
-/** Local position of front double-door threshold mat at the top of the grand front steps. */
-export const GRAND_LODGE_DOOR_LOCAL = { x: 0, z: 18.4 };
+/** Local position of front double-door threshold mat directly in front of the double doors (doors sit at z=15.12, porch z=15..19.8). */
+export const GRAND_LODGE_DOOR_LOCAL = { x: 0, z: 16.6 };
 
 /** World-space exterior doorway mat coordinates for HOUSE_DOORS. */
 export const GRAND_LODGE_OUTSIDE_DOOR = {
@@ -38,6 +86,12 @@ export interface LodgeBoxCollider {
   maxZ: number;
   blocksCamera?: boolean;
   cameraOnly?: boolean;
+  /** Present ONLY on upper-level main-hall overlook guardrails that the bunny can intentionally Hop over. */
+  vaultRail?: {
+    inwardX: number;
+    inwardZ: number;
+    floorY: number;
+  };
 }
 
 export interface GrandLodgeSystem {
@@ -51,20 +105,49 @@ export interface GrandLodgeSystem {
     scene: THREE.Scene,
     camera: THREE.Camera,
   ) => void;
-  /** Animate subtle interior firelight embers / chandelier shimmer while inside. */
-  updateInterior: (time: number) => void;
-  /** Ensure the interior is 100% built & pre-compiled before stepping inside (e.g. fast travel / save load). */
+  /** Animate subtle interior firelight embers, chandelier shimmer, room animations & search pops. */
+  updateInterior: (
+    time: number,
+    dt: number,
+    activeRoomId: string,
+    lodgeState: LodgeSaveState,
+  ) => void;
+  /** Ensure the Hall or a specific Wing Room is 100% built & pre-compiled before stepping inside. */
   ensureInteriorBuilt: (
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
+    roomId?: string,
   ) => void;
-  setInteriorVisible: (visible: boolean) => void;
+  /** Show ONLY the active lodge room (Grand Hall or 1 wing room), or hide all when outdoors/other house. */
+  setInteriorVisible: (visible: boolean, activeRoomId?: string | null) => void;
+  /** Sync Keepsake Shelf, Cellar Golden Carrot, and search spot ready sparkles with SaveData.lodge. */
+  syncLodgeSaveVisuals: (lodgeState: LodgeSaveState) => void;
+  /** Find the closest searchable spot in the active room checking BOTH height and horizontal distance. */
+  findNearbySearchSpot: (roomId: string, worldPos: THREE.Vector3) => LodgeSearchSpotDef | null;
+  /** Trigger the <1s open + item-pop animation for a searchable spot. */
+  triggerSearchSpotAnim: (spotId: string, popKind: LodgeSearchPopKind) => void;
+  /** True when standing near the one-time Golden Carrot pedestal in the Cellar. */
+  isNearCellarGoldenCarrot: (roomId: string, worldPos: THREE.Vector3) => boolean;
+  /** True when standing in front of the Keepsake Shelf by the Grand Hall fireplace. */
+  isNearKeepsakeShelf: (roomId: string, worldPos: THREE.Vector3) => boolean;
   getExteriorWalkableHeight: (worldX: number, worldZ: number, actorY?: number) => number | null;
   resolveExteriorCollisions: (pos: THREE.Vector3, radius: number) => void;
-  getInteriorFloorHeight: (worldX: number, worldZ: number, actorY?: number) => number;
-  resolveInteriorCollisions: (pos: THREE.Vector3, radius: number) => void;
-  clampInteriorCamera: (target: THREE.Vector3, desiredPos: THREE.Vector3) => void;
+  getInteriorFloorHeight: (worldX: number, worldZ: number, actorY?: number, roomId?: string) => number;
+  /** Check if bunny is right next to an upper-level main-room railing when pressing Hop; returns launch velocity into Great Hall or null. */
+  tryVaultBalconyRailing: (
+    worldPos: THREE.Vector3,
+    playerYaw: number,
+    moveDirX: number,
+    moveDirZ: number,
+  ) => { vx: number; vz: number } | null;
+  resolveInteriorCollisions: (
+    pos: THREE.Vector3,
+    radius: number,
+    roomId?: string,
+    allowVaultPass?: boolean,
+  ) => void;
+  clampInteriorCamera: (target: THREE.Vector3, desiredPos: THREE.Vector3, roomId?: string) => void;
   dispose: () => void;
 }
 
@@ -909,42 +992,44 @@ const INTERIOR_DECKS: FlatDeck[] = [
   // Raised walk-in stone hearth pad
   { minX: -4.2, maxX: 4.2, minZ: -18.5, maxZ: -13.6, y: 0.14 },
 
-  // --- LEVEL 1 BALCONIES (y = 5.4) — Generous, wide & gap-free! ---
-  // West Main Gallery (open stairwell at x in [-27.6,-22.6], z in [-6.5,+4.6] for Hidden Stair A)
-  { minX: -22.7, maxX: -18.4, minZ: -19.8, maxZ: 19.8, y: LEVEL1_Y },
+  // --- LEVEL 1 BALCONIES (y = 5.4) — Generous Extra-Wide Galleries & Gap-Free! ---
+  // Wide West Main Gallery (inner edge widened to x = -14.8 => 7.8m wide beside stairwell, 13.0m full!)
+  // Leaves open stairwell at x in [-27.6,-22.6], z in [-6.5,+4.6] for Hidden Stair A
+  { minX: -22.7, maxX: -14.8, minZ: -19.8, maxZ: 19.8, y: LEVEL1_Y },
   { minX: -27.8, maxX: -22.4, minZ: -19.8, maxZ: -6.4, y: LEVEL1_Y },
   { minX: -27.8, maxX: -22.4, minZ: 4.5, maxZ: 19.8, y: LEVEL1_Y },
-  // Wide South Mezzanine Portrait Gallery Bridge (8.0m deep!)
-  { minX: -18.8, maxX: 18.8, minZ: 11.8, maxZ: 19.8, y: LEVEL1_Y },
-  // Wide East Gallery (9.4m wide, seamlessly meeting East Tower South vestibule!)
-  { minX: 18.4, maxX: 27.8, minZ: -8.8, maxZ: 19.8, y: LEVEL1_Y },
+  // Extra-Wide South Mezzanine Portrait Gallery Bridge (12.6m deep!)
+  { minX: -15.2, maxX: 15.2, minZ: 7.2, maxZ: 19.8, y: LEVEL1_Y },
+  // Extra-Wide East Gallery (13.0m wide, seamlessly meeting East Tower South vestibule!)
+  { minX: 14.8, maxX: 27.8, minZ: -8.8, maxZ: 19.8, y: LEVEL1_Y },
   // East Tower South Vestibule (overlaps South mouth of spiral ramp cleanly with zero gap!)
-  { minX: 18.4, maxX: 25.0, minZ: -10.4, maxZ: -8.2, y: LEVEL1_Y },
+  { minX: 14.8, maxX: 25.0, minZ: -10.4, maxZ: -8.2, y: LEVEL1_Y },
   // Entry landing pad for SE Grand Upper Stair (Level 1 -> Level 2)
-  { minX: 14.0, maxX: 18.8, minZ: -2.4, maxZ: 0.8, y: LEVEL1_Y },
+  { minX: 10.2, maxX: 15.2, minZ: -3.2, maxZ: -0.6, y: LEVEL1_Y },
   // North-West Grand Stair Landing (meets chimney pier at x = -8.6 with zero gap)
-  { minX: -18.8, maxX: -8.6, minZ: -19.8, maxZ: -12.0, y: LEVEL1_Y },
-  // North-East Grand Stair Landing + Wide Promenade curving cleanly around SW shoulder of Tower (clear of NE Grand Stair!)
+  { minX: -15.2, maxX: -8.6, minZ: -19.8, maxZ: -12.0, y: LEVEL1_Y },
+  // North-East Grand Stair Landing + Wide Promenade curving cleanly around SW shoulder of Tower
   { minX: 8.6, maxX: 17.4, minZ: -19.8, maxZ: -12.0, y: LEVEL1_Y },
-  { minX: 14.6, maxX: 17.4, minZ: -12.2, maxZ: -8.4, y: LEVEL1_Y },
-  { minX: 14.6, maxX: 19.2, minZ: -8.8, maxZ: -6.2, y: LEVEL1_Y },
+  { minX: 14.4, maxX: 17.4, minZ: -12.2, maxZ: -8.4, y: LEVEL1_Y },
+  { minX: 14.4, maxX: 19.2, minZ: -8.8, maxZ: -5.8, y: LEVEL1_Y },
 
-  // --- LEVEL 2 SKY BALCONIES (y = 10.8) — Airy 360-degree upper overlook! ---
-  // West Upper Gallery (leaves x in [-27.6,-22.6], z in [-18.0,-7.8] open for Hidden Stair B)
-  { minX: -22.7, maxX: -19.0, minZ: -19.8, maxZ: 19.8, y: LEVEL2_Y },
+  // --- LEVEL 2 SKY BALCONIES (y = 10.8) — Generous Extra-Wide 360-degree upper overlook! ---
+  // Wide West Upper Gallery (inner edge widened to x = -15.0 => 7.6m wide beside stairwell, 12.8m full!)
+  // Leaves x in [-27.6,-22.6], z in [-18.0,-7.8] open for Hidden Stair B
+  { minX: -22.7, maxX: -15.0, minZ: -19.8, maxZ: 19.8, y: LEVEL2_Y },
   { minX: -27.8, maxX: -22.4, minZ: -7.9, maxZ: 19.8, y: LEVEL2_Y },
   { minX: -27.8, maxX: -22.4, minZ: -19.8, maxZ: -17.9, y: LEVEL2_Y },
-  // Wide South Sky Overlook (7.2m deep, epic panoramic view across carrot chandelier & fireplace!)
-  { minX: -19.4, maxX: 19.4, minZ: 12.6, maxZ: 19.8, y: LEVEL2_Y },
-  // Wide East Upper Gallery (8.8m wide!)
-  { minX: 19.0, maxX: 27.8, minZ: -8.8, maxZ: 19.8, y: LEVEL2_Y },
+  // Extra-Wide South Sky Overlook (11.2m deep, panoramic view across carrot chandelier & fireplace!)
+  { minX: -15.4, maxX: 15.4, minZ: 8.6, maxZ: 19.8, y: LEVEL2_Y },
+  // Extra-Wide East Upper Gallery (12.8m wide!)
+  { minX: 15.0, maxX: 27.8, minZ: -8.8, maxZ: 19.8, y: LEVEL2_Y },
   // East Tower Top South Vestibule (overlaps top exit of spiral ramp seamlessly!)
-  { minX: 18.4, maxX: 25.0, minZ: -10.4, maxZ: -8.2, y: LEVEL2_Y },
-  // North-West & North-East Upper Viewing Decks + Full NE Tower Shoulder Connector
-  { minX: -19.4, maxX: -8.6, minZ: -19.8, maxZ: -13.0, y: LEVEL2_Y },
-  { minX: 8.6, maxX: 17.4, minZ: -19.8, maxZ: -13.0, y: LEVEL2_Y },
-  { minX: 14.6, maxX: 17.4, minZ: -13.2, maxZ: -8.4, y: LEVEL2_Y },
-  { minX: 14.6, maxX: 19.4, minZ: -8.8, maxZ: -6.2, y: LEVEL2_Y },
+  { minX: 15.0, maxX: 25.0, minZ: -10.4, maxZ: -8.2, y: LEVEL2_Y },
+  // Wide North-West & North-East Upper Viewing Decks (9.6m deep!) + Full NE Tower Shoulder Connector
+  { minX: -15.4, maxX: -8.6, minZ: -19.8, maxZ: -10.2, y: LEVEL2_Y },
+  { minX: 8.6, maxX: 17.4, minZ: -19.8, maxZ: -10.2, y: LEVEL2_Y },
+  { minX: 14.4, maxX: 17.4, minZ: -10.4, maxZ: -8.4, y: LEVEL2_Y },
+  { minX: 14.4, maxX: 19.4, minZ: -8.8, maxZ: -5.8, y: LEVEL2_Y },
 ];
 
 const INTERIOR_RAMPS: LinearRamp[] = [
@@ -974,13 +1059,13 @@ const INTERIOR_RAMPS: LinearRamp[] = [
   },
   // Route 1C: Grand SE Upper Staircase (4.4m wide, Level 1 5.4 -> Level 2 10.8)
   {
-    minX: 14.2,
-    maxX: 18.6,
-    minZ: 0.4,
-    maxZ: 12.8,
+    minX: 10.4,
+    maxX: 14.8,
+    minZ: -1.0,
+    maxZ: 8.8,
     axis: 'z',
-    startCoord: 0.4,
-    endCoord: 12.8,
+    startCoord: -1.0,
+    endCoord: 8.8,
     startY: LEVEL1_Y,
     endY: LEVEL2_Y,
   },
@@ -1265,6 +1350,9 @@ export function createGrandHareLodge(
       transparent: true,
       depthWrite: false,
       opacity: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
   );
   const matWarmLightPool = trackMat(
@@ -1275,6 +1363,9 @@ export function createGrandHareLodge(
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       opacity: 0.09,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
     }),
   );
 
@@ -1298,16 +1389,26 @@ export function createGrandHareLodge(
     const timberMat = materials.woodTimber;
     const barkMat = materials.woodBark;
 
-    // 1. Massive Cyclopean Stone Foundation Base (60m wide x 32m deep, rooted 0.7m into terrace)
-    bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(60, 5.2, 31.6), 0, 1.9, 0, 0, 0, 0, 1, 1, 1, UV_BR));
-    // Stepped stone corner buttress piers & water-table stone ledge
+    // 1. Massive Cyclopean Stone Foundation Base — Recessed cleanly behind the central front doors so ZERO stone/siding cuts off the doors!
+    // Core stone foundation stops at z = +14.4 (flush with front log wall, behind the arched doorway!)
+    bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(60, 5.2, 28.8), 0, 1.9, 0, 0, 0, 0, 1, 1, 1, UV_BR));
+    // Flanking front stone foundation wings ONLY outside the central front portico (x < -8.2 and x > +8.2)
+    for (const side of [-1, 1]) {
+      bm.add(matArchAtlas, transformGeo(new THREE.BoxGeometry(21.8, 5.2, 1.4), side * 19.1, 1.9, 15.1, 0, 0, 0, 1, 1, 1, UV_BR));
+      // Front water-table stone ledge flanking the doorway cleanly (never crossing x in [-8, +8]!)
+      bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(22.6, 0.55, 2.4), side * 19.3, 4.6, 15.2));
+    }
+    // Rear & side water-table stone ledges
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(61.2, 0.55, 2.2), 0, 4.6, -15.3));
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.6, 0.55, 32.8), -30.0, 4.6, 0));
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.6, 0.55, 32.8), 30.0, 4.6, 0));
+    // Stepped stone corner buttress piers
     for (const sx of [-29.8, -15.6, 15.6, 29.8]) {
       for (const sz of [-15.8, 15.8]) {
         bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(2.9, 5.6, 2.9), sx, 2.1, sz));
         bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(3.3, 0.7, 3.3), sx, 4.95, sz));
       }
     }
-    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(61.2, 0.55, 32.8), 0, 4.6, 0));
 
     // Grand Front Stone Terrace & Wide Splayed Front Steps (walkable!)
     bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(18.8, 1.85, 5.6), 0, 0.85, 17.6));
@@ -1745,35 +1846,35 @@ export function createGrandHareLodge(
       bm.add(matSnow, transformGeo(new THREE.SphereGeometry(1.38, 8, 6), cx + 1.2, 39.4, -12.2));
     }
 
-    // 6. MONUMENTAL ARCHED GRAND FRONT DOUBLE DOORS (Unmistakably a real, rich Lodge Door!)
-    // Deep riverstone & heavy-timber arched entrance surround (z = 14.8, y = 1.7..8.8)
-    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(6.8, 6.2, 1.05), 0, 4.8, 14.55));
-    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(5.9, 5.7, 0.72), 0, 4.6, 14.78));
+    // 6. MONUMENTAL ARCHED GRAND FRONT DOUBLE DOORS (Mounted cleanly proud of front wall z=14.5 on porch y=1.78 — ZERO cutoff!)
+    // Deep riverstone & heavy-timber arched entrance surround (z = 14.55..15.45, resting cleanly on stone porch!)
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(7.2, 6.2, 0.9), 0, 4.88, 14.68));
+    bm.add(timberMat, transformGeo(new THREE.BoxGeometry(6.1, 5.75, 0.7), 0, 4.72, 14.88));
     // Glowing upward-arching sunburst transom window crowning the double doors!
-    bm.add(timberMat, transformGeo(new THREE.RingGeometry(2.42, 3.05, 18, 1, 0, Math.PI), 0, 7.1, 15.16));
-    bm.add(matWarmGlow, transformGeo(new THREE.CircleGeometry(2.45, 18, 0, Math.PI), 0, 7.1, 15.12));
+    bm.add(timberMat, transformGeo(new THREE.RingGeometry(2.48, 3.12, 18, 1, 0, Math.PI), 0, 7.24, 15.32));
+    bm.add(matWarmGlow, transformGeo(new THREE.CircleGeometry(2.5, 18, 0, Math.PI), 0, 7.24, 15.26));
     // Radial iron sunburst muntins inside arched transom
     for (const ang of [-0.95, -0.45, 0, 0.45, 0.95]) {
-      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 2.42, 0.16), Math.sin(ang) * 1.2, 7.1 + Math.cos(ang) * 1.2, 15.18, 0, 0, -ang));
+      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 2.48, 0.16), Math.sin(ang) * 1.24, 7.24 + Math.cos(ang) * 1.24, 15.35, 0, 0, -ang));
     }
-    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(0.85, 1.15, 0.72), 0, 9.95, 15.02)); // carved keystone
-    // Distinct LEFT & RIGHT paneled oak door leaves (Sheet 2 BL UV_DOOR_WOOD!)
-    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.48, 5.15, 0.36), -1.3, 4.42, 14.96, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
-    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.48, 5.15, 0.36), 1.3, 4.42, 14.96, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
-    // Crisp dark center meeting stile & carved stone threshold step
-    bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.16, 5.2, 0.46), 0, 4.42, 15.0));
-    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(6.2, 0.38, 1.35), 0, 1.82, 15.15));
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(0.88, 1.15, 0.78), 0, 10.12, 15.16)); // carved keystone
+    // Distinct LEFT & RIGHT full-height paneled oak door leaves (Sheet 2 BL UV_DOOR_WOOD, y = 2.04..7.24, completely unobstructed!)
+    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.54, 5.2, 0.36), -1.32, 4.64, 15.12, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
+    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.54, 5.2, 0.36), 1.32, 4.64, 15.12, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
+    // Crisp dark center meeting stile & carved stone threshold step directly on porch deck
+    bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.16, 5.25, 0.46), 0, 4.64, 15.16));
+    bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(6.8, 0.32, 1.45), 0, 1.92, 15.42));
     // Glowing diamond peep-window panes framed in iron on each door leaf
     for (const side of [-1, 1]) {
-      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.92, 0.92, 0.16), side * 1.28, 5.55, 15.18, 0, 0, Math.PI * 0.25));
-      bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(0.68, 0.68, 0.18), side * 1.28, 5.55, 15.2, 0, 0, Math.PI * 0.25));
+      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.92, 0.92, 0.16), side * 1.3, 5.75, 15.34, 0, 0, Math.PI * 0.25));
+      bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(0.68, 0.68, 0.18), side * 1.3, 5.75, 15.36, 0, 0, Math.PI * 0.25));
       // Large gleaming golden door-knocker ring handles & backplates!
-      bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(0.32, 0.95, 0.14), side * 0.48, 4.05, 15.18));
-      bm.add(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.28, 0.075, 7, 14), side * 0.48, 3.92, 15.28));
+      bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(0.32, 0.95, 0.14), side * 0.48, 4.25, 15.34));
+      bm.add(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.28, 0.075, 7, 14), side * 0.48, 4.12, 15.44));
       // Flanking warm brass carriage lanterns right beside the front door!
-      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.24, 0.24, 0.72), side * 3.55, 5.45, 15.15));
-      bm.add(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.38, 0), side * 3.55, 5.05, 15.48));
-      bm.add(matIron, transformGeo(new THREE.ConeGeometry(0.48, 0.35, 6), side * 3.55, 5.42, 15.48));
+      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.24, 0.24, 0.72), side * 3.68, 5.65, 15.3));
+      bm.add(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.38, 0), side * 3.68, 5.25, 15.62));
+      bm.add(matIron, transformGeo(new THREE.ConeGeometry(0.48, 0.35, 6), side * 3.68, 5.62, 15.62));
     }
     // Bold Carved Wooden "GRAND HARE LODGE" Signboard spanning the front portico header!
     bm.add(timberMat, transformGeo(new THREE.BoxGeometry(10.6, 1.65, 0.32), 0, 9.65, 19.86));
@@ -1788,10 +1889,10 @@ export function createGrandHareLodge(
       bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(12.2, 10.6, 0.32), 0, 16.4, gz));
       bm.add(matWarmGlow, transformGeo(makeTriPrismGeo(12.2, 5.4, 0.32), 0, 21.7, gz));
       for (const mx of [-6.1, -3.05, 0, 3.05, 6.1]) {
-        bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.28, 15.6, 0.48), mx, 18.4, gz + sign * 0.08));
+        bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.28, 15.6, 0.44), mx, 18.4, gz + sign * 0.08));
       }
       for (const my of [11.2, 14.8, 18.4, 21.7]) {
-        bm.add(matIron, transformGeo(new THREE.BoxGeometry(12.6, 0.28, 0.48), 0, my, gz + sign * 0.08));
+        bm.add(matIron, transformGeo(new THREE.BoxGeometry(12.6, 0.28, 0.48), 0, my, gz + sign * 0.12));
       }
     }
 
@@ -1802,10 +1903,10 @@ export function createGrandHareLodge(
         for (const ox of [-3.8, 0, 3.8]) {
           const wx = side * 22.0 + ox;
           bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(2.1, 6.0, 0.35), wx, 8.6, wz));
-          // Crisp dark cross muntins
-          bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 6.0, 0.44), wx, 8.6, wz + zSign * 0.06));
-          bm.add(matIron, transformGeo(new THREE.BoxGeometry(2.1, 0.14, 0.44), wx, 8.6, wz + zSign * 0.06));
-          bm.add(matIron, transformGeo(new THREE.BoxGeometry(2.1, 0.14, 0.44), wx, 10.3, wz + zSign * 0.06));
+          // Crisp dark cross muntins (offset in Z so horizontal & vertical bars never Z-fight)
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 6.0, 0.4), wx, 8.6, wz + zSign * 0.06));
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(2.1, 0.14, 0.44), wx, 8.6, wz + zSign * 0.09));
+          bm.add(matIron, transformGeo(new THREE.BoxGeometry(2.1, 0.14, 0.44), wx, 10.3, wz + zSign * 0.09));
           // Timber header, sill & berry-red hinged shutters
           bm.add(timberMat, transformGeo(new THREE.BoxGeometry(2.8, 0.38, 0.56), wx, 11.78, wz + zSign * 0.08));
           bm.add(timberMat, transformGeo(new THREE.BoxGeometry(2.6, 0.32, 0.65), wx, 5.5, wz + zSign * 0.15));
@@ -1955,12 +2056,68 @@ export function createGrandHareLodge(
   };
 
   // ==========================================================================
-  // PART 2: LAZY INCREMENTAL INTERIOR BUILD (56 x 40 x 22 Grand Hall!)
+  // PART 2: LAZY INCREMENTAL INTERIOR BUILD (56 x 40 x 22 Grand Hall + 4 Lazy Wing Rooms!)
   // ==========================================================================
+  const lodgeInteriorsRoot = new THREE.Group();
+  lodgeInteriorsRoot.name = 'grand_hare_lodge_all_interiors';
+  lodgeInteriorsRoot.visible = false;
+
   const interiorGroup = new THREE.Group();
   interiorGroup.name = 'grand_hare_lodge_interior';
   interiorGroup.position.set(GRAND_LODGE_INTERIOR_CENTER.x, 0, GRAND_LODGE_INTERIOR_CENTER.z);
   interiorGroup.visible = false;
+  lodgeInteriorsRoot.add(interiorGroup);
+
+  const sharedLodgeMats: SharedLodgeMaterials = {
+    matInteriorArch,
+    matWarmPlaster,
+    matWarmGlow,
+    matCarvedGold,
+    matIron,
+    matAccentRed,
+    matAccentPine,
+    matDecorAtlas,
+    matWindowVista,
+    matCarrotLantern,
+    matContactShadowDecal,
+    matWarmLightPool,
+    stoneMat: materials.stone,
+    timberMat: materials.woodTimber,
+    barkMat: materials.woodBark,
+  };
+
+  const sharedSpotGeos = {
+    sparkleGeo: trackGeo(new THREE.OctahedronGeometry(0.18, 0)),
+    carrotPopGeo: trackGeo(new THREE.ConeGeometry(0.16, 0.54, 8)),
+    berryPopGeo: trackGeo(new THREE.SphereGeometry(0.2, 8, 6)),
+    cloverPopGeo: trackGeo(new THREE.TorusGeometry(0.2, 0.08, 6, 12)),
+    keepsakePopGeo: trackGeo(new THREE.DodecahedronGeometry(0.26, 0)),
+    berryPopMat: trackMat(
+      new THREE.MeshLambertMaterial({ color: 0xc22b66, emissive: 0x5c1030, emissiveIntensity: 0.35 }),
+    ),
+    carrotPopMat: trackMat(
+      new THREE.MeshLambertMaterial({ color: 0xff7b1c, emissive: 0x8a3900, emissiveIntensity: 0.3 }),
+    ),
+  };
+
+  let keepsakeShelf: KeepsakeShelfRig | null = null;
+  const wingRooms = new Map<LodgeWingRoomId, BuiltWingRoom>();
+  const searchRigsByRoom = new Map<string, SearchSpotRuntime[]>();
+  const searchRigById = new Map<string, SearchSpotRuntime>();
+  let lastSyncedLodge: LodgeSaveState | null = null;
+
+  const mountSearchSpotsForRoom = (roomId: string, parentGroup: THREE.Group) => {
+    if (searchRigsByRoom.has(roomId)) return;
+    const list: SearchSpotRuntime[] = [];
+    for (const spot of LODGE_SEARCH_SPOTS) {
+      if (spot.roomId !== roomId) continue;
+      const rig = createSearchSpotRig(spot, sharedLodgeMats, trackGeo, sharedSpotGeos);
+      parentGroup.add(rig.group);
+      list.push(rig);
+      searchRigById.set(spot.id, rig);
+    }
+    searchRigsByRoom.set(roomId, list);
+  };
 
   const interiorBoxes: LodgeBoxCollider[] = [];
   const animatedFlames: THREE.Mesh[] = [];
@@ -1975,6 +2132,7 @@ export function createGrandHareLodge(
     maxZ: number,
     blocksCamera = true,
     cameraOnly = false,
+    vaultRail?: { inwardX: number; inwardZ: number; floorY: number },
   ) => {
     interiorBoxes.push({
       minX: GRAND_LODGE_INTERIOR_CENTER.x + minX,
@@ -1985,6 +2143,7 @@ export function createGrandHareLodge(
       maxZ: GRAND_LODGE_INTERIOR_CENTER.z + maxZ,
       blocksCamera,
       cameraOnly,
+      vaultRail,
     });
   };
 
@@ -2027,58 +2186,62 @@ export function createGrandHareLodge(
       }
     }
 
-    // 4. GAP-FREE 2.6m-TALL LEVEL 1 & LEVEL 2 BALCONY GUARDRAILS (Never fall off any balcony or into any stairwell!)
+    // 4. GAP-FREE 2.6m-TALL LEVEL 1 & LEVEL 2 BALCONY GUARDRAILS (Aligned 1:1 with widened balconies!)
+    // Inner main-room overlook rails carry vaultRail so pressing Hop right next to them vaults into the Great Hall,
+    // while walking/running/normal hopping stays 100% solid and never lets you slip off!
     const railH = 2.6;
     // --- LEVEL 1 (y = 5.4..8.0) ---
-    // West Gallery inner railing (x = -18.4, z: -12.0..12.0)
-    addInteriorBox(-18.75, -18.2, LEVEL1_Y, LEVEL1_Y + railH, -12.1, 12.1, false);
-    // West Hidden Stair A stairwell shaft guardrails (east & south edges of stairwell opening!)
+    // West Gallery inner railing (x = -14.8, z: -12.1..7.4) -> vault East (+X) into Great Hall
+    addInteriorBox(-15.15, -14.6, LEVEL1_Y, LEVEL1_Y + railH, -12.1, 7.4, false, false, { inwardX: 1, inwardZ: 0, floorY: LEVEL1_Y });
+    // West Hidden Stair A stairwell shaft guardrails (always solid — NOT vaultable!)
     addInteriorBox(-22.85, -22.35, LEVEL1_Y, LEVEL1_Y + railH, -6.0, 4.7, false);
     addInteriorBox(-27.9, -22.35, LEVEL1_Y, LEVEL1_Y + railH, 4.35, 4.85, false);
-    // South Bridge full inner railing (x: -18.6..18.6; SE Upper Stair passes overhead at y=10.35!)
-    addInteriorBox(-18.7, 18.7, LEVEL1_Y, LEVEL1_Y + railH, 11.6, 12.15, false);
-    // East Gallery inner railing (south of SE stair pad: z: 0.4..12.1)
-    addInteriorBox(18.2, 18.75, LEVEL1_Y, LEVEL1_Y + railH, 0.4, 12.1, false);
-    // SE Upper Stair Entry Landing Pad guardrails (west & north edges; south z=0.4 opens onto stair!)
-    addInteriorBox(13.8, 14.3, LEVEL1_Y, LEVEL1_Y + railH, -2.5, 0.65, false);
-    addInteriorBox(13.8, 18.7, LEVEL1_Y, LEVEL1_Y + railH, -2.6, -2.1, false);
-    // East Gallery inner railing (between SE pad and NE tower shoulder: z: -6.3..-2.2)
-    addInteriorBox(18.2, 18.75, LEVEL1_Y, LEVEL1_Y + railH, -6.35, -2.2, false);
+    // South Bridge full inner railing (x: -15.1..15.1, z = 7.2) -> vault North (-Z) into Great Hall
+    addInteriorBox(-15.1, 15.1, LEVEL1_Y, LEVEL1_Y + railH, 7.0, 7.55, false, false, { inwardX: 0, inwardZ: -1, floorY: LEVEL1_Y });
+    // East Gallery inner railing (south of SE stair pad: z: -1.0..7.4) -> vault West (-X) into Great Hall
+    addInteriorBox(14.6, 15.15, LEVEL1_Y, LEVEL1_Y + railH, -1.0, 7.4, false, false, { inwardX: -1, inwardZ: 0, floorY: LEVEL1_Y });
+    // SE Upper Stair Entry Landing Pad guardrails (west & north edges; south z=-1.0 opens onto stair!)
+    addInteriorBox(10.0, 10.5, LEVEL1_Y, LEVEL1_Y + railH, -3.3, -0.75, false, false, { inwardX: -1, inwardZ: 0, floorY: LEVEL1_Y });
+    addInteriorBox(10.0, 15.1, LEVEL1_Y, LEVEL1_Y + railH, -3.4, -2.9, false, false, { inwardX: 0, inwardZ: -1, floorY: LEVEL1_Y });
+    // East Gallery inner railing (between SE pad and NE tower shoulder: z: -6.05..-3.0)
+    addInteriorBox(14.6, 15.15, LEVEL1_Y, LEVEL1_Y + railH, -6.05, -3.0, false, false, { inwardX: -1, inwardZ: 0, floorY: LEVEL1_Y });
     // North-West Grand Stair Landing inner railings (open mouth x in [-14.6, -9.8]!)
-    addInteriorBox(-18.7, -14.5, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -11.8, false);
+    addInteriorBox(-15.1, -14.5, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -11.8, false);
     addInteriorBox(-9.9, -8.5, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -11.8, false);
     // North-East Grand Stair Landing inner railings (open mouth x in [9.8, 14.6]!)
     addInteriorBox(8.5, 9.9, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -11.8, false);
     // NE Tower Shoulder Connector west & south guardrails
-    addInteriorBox(14.35, 14.85, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -6.05, false);
-    addInteriorBox(14.4, 18.7, LEVEL1_Y, LEVEL1_Y + railH, -6.45, -5.95, false);
+    addInteriorBox(14.2, 14.7, LEVEL1_Y, LEVEL1_Y + railH, -12.3, -5.7, false, false, { inwardX: -1, inwardZ: 0, floorY: LEVEL1_Y });
+    addInteriorBox(14.2, 15.1, LEVEL1_Y, LEVEL1_Y + railH, -6.05, -5.55, false);
 
     // --- LEVEL 2 (y = 10.8..13.4) ---
-    // West Upper Gallery inner railing (x = -19.0, z: -13.1..12.8)
-    addInteriorBox(-19.35, -18.8, LEVEL2_Y, LEVEL2_Y + railH, -13.2, 12.9, false);
-    // West Hidden Stair B stairwell shaft guardrails (east & south edges; north z=-18.2 opens onto stair!)
+    // West Upper Gallery inner railing (x = -15.0, z: -10.4..8.8) -> vault East (+X) into Great Hall
+    addInteriorBox(-15.35, -14.8, LEVEL2_Y, LEVEL2_Y + railH, -10.4, 8.8, false, false, { inwardX: 1, inwardZ: 0, floorY: LEVEL2_Y });
+    // West Hidden Stair B stairwell shaft guardrails (always solid — NOT vaultable!)
     addInteriorBox(-22.85, -22.35, LEVEL2_Y, LEVEL2_Y + railH, -17.5, -7.7, false);
     addInteriorBox(-27.9, -22.35, LEVEL2_Y, LEVEL2_Y + railH, -8.05, -7.55, false);
-    // South Sky Overlook inner railing (open mouth x in [14.2, 18.6] for SE Upper Stair top!)
-    addInteriorBox(-19.3, 14.3, LEVEL2_Y, LEVEL2_Y + railH, 12.4, 12.95, false);
-    addInteriorBox(18.5, 19.3, LEVEL2_Y, LEVEL2_Y + railH, 12.4, 12.95, false);
-    // East Upper Gallery inner railing (x = 19.0, z: -6.3..12.9)
-    addInteriorBox(18.8, 19.35, LEVEL2_Y, LEVEL2_Y + railH, -6.35, 12.9, false);
-    // North-West Upper Viewing Deck inner railing (z = -13.0, x: -19.3..-8.5)
-    addInteriorBox(-19.3, -8.5, LEVEL2_Y, LEVEL2_Y + railH, -13.3, -12.75, false);
-    // North-East Upper Viewing Deck & Tower Shoulder Connector inner railings
-    addInteriorBox(8.5, 14.8, LEVEL2_Y, LEVEL2_Y + railH, -13.3, -12.75, false);
-    addInteriorBox(14.35, 14.85, LEVEL2_Y, LEVEL2_Y + railH, -13.3, -6.05, false);
-    addInteriorBox(14.4, 19.3, LEVEL2_Y, LEVEL2_Y + railH, -6.45, -5.95, false);
+    // South Sky Overlook inner railing (open mouth x in [10.4, 14.8] for SE Upper Stair top!) -> vault North (-Z)
+    addInteriorBox(-15.3, 10.5, LEVEL2_Y, LEVEL2_Y + railH, 8.4, 8.95, false, false, { inwardX: 0, inwardZ: -1, floorY: LEVEL2_Y });
+    addInteriorBox(14.7, 15.3, LEVEL2_Y, LEVEL2_Y + railH, 8.4, 8.95, false);
+    // East Upper Gallery inner railing (x = 15.0, z: -6.0..8.8) -> vault West (-X) into Great Hall
+    addInteriorBox(14.8, 15.35, LEVEL2_Y, LEVEL2_Y + railH, -6.05, 8.8, false, false, { inwardX: -1, inwardZ: 0, floorY: LEVEL2_Y });
+    // North-West Upper Viewing Deck inner railing (z = -10.2, x: -15.3..-8.5) -> vault South (+Z) into Great Hall
+    addInteriorBox(-15.3, -8.5, LEVEL2_Y, LEVEL2_Y + railH, -10.5, -9.95, false, false, { inwardX: 0, inwardZ: 1, floorY: LEVEL2_Y });
+    // North-East Upper Viewing Deck & Tower Shoulder Connector inner railings -> vault South (+Z) / West (-X)
+    addInteriorBox(8.5, 14.7, LEVEL2_Y, LEVEL2_Y + railH, -10.5, -9.95, false, false, { inwardX: 0, inwardZ: 1, floorY: LEVEL2_Y });
+    addInteriorBox(14.2, 14.7, LEVEL2_Y, LEVEL2_Y + railH, -10.5, -5.7, false, false, { inwardX: -1, inwardZ: 0, floorY: LEVEL2_Y });
+    addInteriorBox(14.2, 15.3, LEVEL2_Y, LEVEL2_Y + railH, -6.05, -5.55, false);
 
     // 5. East Tower SE Corner Seal Buttress (seals tiny dead pocket east of South Tower Archway on all floors!)
     addInteriorBox(24.3, 28.0, 0, 18.0, -11.5, -8.4, false);
 
-    // 6. Two-Storey West Bookshelf Wall (moved to x = -21.6 for spacious 5.8m secret stair gallery behind it!)
+    // 6. Secret West Bookshelf Wall (GROUND-FLOOR ONLY y=0..5.2 so Level 1 & Level 2 stair landings are 100% open!)
     // blocksCamera = false so the hidden stairway behind the shelves NEVER feels claustrophobic!
-    addInteriorBox(-22.2, -21.0, 0, 10.4, -6.5, 4.3, false);
-    // Companion SW library bookshelf flush against west wall
-    addInteriorBox(-27.8, -25.8, 0, 10.4, 7.5, 16.5, false);
+    addInteriorBox(-22.2, -21.0, 0, 5.2, -5.3, 4.3, false);
+    // Companion SW Ground-Floor bookshelf flush along west wall (y=0..5.2 — completely clear of Level 1 Guest Rooms door at z=8.5!)
+    addInteriorBox(-27.8, -26.2, 0, 5.2, 10.4, 18.4, false);
+    // Decorative Level 2 West Wall Bookshelf (flush on west wall, clear of Hidden Stair B!)
+    addInteriorBox(-27.8, -26.2, LEVEL2_Y, LEVEL2_Y + 4.8, -3.8, 4.2, false);
 
     // 7. Long Furniture & Vignettes (Box-shaped colliders with wide clear walking aisles!)
     // Deep Hearthside Sofas (3 sofas framing the central hearth rug at x=0, z=-5.5)
@@ -2087,16 +2250,20 @@ export function createGrandHareLodge(
     addInteriorBox(-4.2, 4.2, 0, 1.6, -0.6, 1.2, false); // South facing-hearth sofa
     // Low coffee table in lounge center
     addInteriorBox(-2.2, 2.2, 0, 0.9, -6.4, -4.4, false);
-    // Long Feast Dining Table (East Hall, x=+11.0, z=+5.0)
-    addInteriorBox(9.2, 12.8, 0, 1.4, -0.4, 10.4, false);
+    // Long Harvest Banquet Dining Table (Moved to South-East Hall x=+10.8, z=+11.8 — 9.3m clear of NE Grand Stairs!)
+    addInteriorBox(6.4, 15.2, 0, 1.4, 8.8, 14.8, false);
+    // Banquet Sideboard Cupboard (East-South Wall, clear of Kitchen door!)
+    addInteriorBox(25.8, 27.9, 0, 2.4, 11.8, 15.4, false);
     // Lodge Reception & Trail-Map Counter (SW Entry, x=-12.0, z=+12.5)
     addInteriorBox(-15.5, -8.5, 0, 1.45, 11.4, 13.4, false);
     // Firewood & Kindling Stack beside Hearth (NW Hearth shoulder)
     addInteriorBox(-10.0, -8.4, 0, 1.8, -16.8, -13.4, false);
-    // Secret Library Reading Armchair & Side Table (West Alcove, shifted slightly inward for wide aisle)
+    // Secret Library Reading Armchair & Side Table (West Alcove, clear aisle!)
     addInteriorBox(-19.2, -16.2, 0, 1.5, 1.4, 4.2, false);
     // Upper Mezzanine Portrait Gallery Velvet Bench (Level 1 South)
-    addInteriorBox(-2.8, 2.8, LEVEL1_Y, LEVEL1_Y + 1.1, 15.2, 16.6, false);
+    addInteriorBox(-2.8, 2.8, LEVEL1_Y, LEVEL1_Y + 1.1, 14.6, 16.0, false);
+    // Level 1 SW Tea Alcove (shifted to z=15.4 so Guest Rooms door at z=8.5 is completely open!)
+    addInteriorBox(-26.8, -24.2, LEVEL1_Y, LEVEL1_Y + 1.6, 13.2, 17.6, false);
     // Level 2 Sky-Balcony Spyglass & Trunk Cluster (Left & Right flanks, keeping center view open!)
     addInteriorBox(-7.5, -5.0, LEVEL2_Y, LEVEL2_Y + 1.6, 15.2, 17.5, false);
     addInteriorBox(5.0, 7.5, LEVEL2_Y, LEVEL2_Y + 1.6, 15.2, 17.5, false);
@@ -2124,109 +2291,135 @@ export function createGrandHareLodge(
       // Rich Honey-Oak Timber Floor (56 x 40)
       bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(56.6, 0.5, 40.6), 0, -0.25, 0, 0, 0, 0, 1, 1, 1, UV_BL));
 
-      // Single-sided inward-facing perimeter walls (backface-culled automatically from outside!)
+      // Single-sided inward-facing perimeter walls (exact butt-joined edges — zero coplanar overlap!)
       // North wall (z = -20.0, facing +Z)
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 4.0), 0, 2.0, -20.0, 0, 0, 0, 1, 1, 1, UV_BR));
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 11.8), 0, 9.9, -20.0, 0, 0, 0, 1, 1, 1, UV_TL));
-      bm.add(matInteriorArch, transformGeo(makeSingleSidedTriGeo(56.4, 7.2), 0, 15.6, -20.0, 0, 0, 0, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(makeSingleSidedTriGeo(56.4, 7.0), 0, 15.8, -20.0, 0, 0, 0, 1, 1, 1, UV_TL));
       // South wall (z = +20.0, facing -Z)
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 4.0), 0, 2.0, 20.0, 0, Math.PI, 0, 1, 1, 1, UV_BR));
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(56.4, 11.8), 0, 9.9, 20.0, 0, Math.PI, 0, 1, 1, 1, UV_TL));
-      bm.add(matInteriorArch, transformGeo(makeSingleSidedTriGeo(56.4, 7.2), 0, 15.6, 20.0, 0, Math.PI, 0, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(makeSingleSidedTriGeo(56.4, 7.0), 0, 15.8, 20.0, 0, Math.PI, 0, 1, 1, 1, UV_TL));
       // West wall (x = -28.0, facing +X)
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 4.0), -28.0, 2.0, 0, 0, Math.PI * 0.5, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 12.2), -28.0, 10.0, 0, 0, Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 12.0), -28.0, 10.0, 0, 0, Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
       // East wall (x = +28.0, facing -X)
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 4.0), 28.0, 2.0, 0, 0, -Math.PI * 0.5, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 12.2), 28.0, 10.0, 0, 0, -Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
+      bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(40.4, 12.0), 28.0, 10.0, 0, 0, -Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
 
       // Single-sided downward-facing Cathedral Timber Roof Ceiling (peaking at y = 22.4!)
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(30.4, 40.8), -14.2, 18.9, 0, Math.PI * 0.5, 0, 0.24, 1, 1, 1, UV_TL));
       bm.add(matInteriorArch, transformGeo(new THREE.PlaneGeometry(30.4, 40.8), 14.2, 18.9, 0, Math.PI * 0.5, 0, -0.24, 1, 1, 1, UV_TL));
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.0, 1.1, 40.2), 0, 22.0, 0));
 
-      // Heavy Exposed Alpine Hammer-Beam Trusses spanning the Great Hall
+      // Heavy Exposed Alpine Hammer-Beam Trusses spanning the Great Hall (stepped depths so joints never Z-fight!)
       for (const tz of [-14, -7, 0, 7, 14]) {
         bm.add(timberMat, transformGeo(new THREE.BoxGeometry(55.4, 0.72, 0.68), 0, 15.6, tz));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.68, 6.4, 0.68), 0, 18.8, tz));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(12.2, 0.52, 0.52), -9.2, 17.6, tz, 0, 0, 0.42));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(12.2, 0.52, 0.52), 9.2, 17.6, tz, 0, 0, -0.42));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.58, 6.2, 0.56), 0, 19.05, tz));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(12.2, 0.48, 0.46), -9.2, 17.6, tz, 0, 0, 0.42));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(12.2, 0.48, 0.46), 9.2, 17.6, tz, 0, 0, -0.42));
       }
 
-      // Walkable Level 1 & Level 2 Timber Balcony Slabs + Warm Honey-Cedar Undersides + Slim Fascia Trim
-      for (const d of INTERIOR_DECKS) {
-        if (d.y < 1.0) continue;
+      // NON-OVERLAPPING Visual Level 1 & Level 2 Timber Balcony Slabs (100% butt-joined so floors NEVER Z-fight!)
+      const visualBalconyDecks: FlatDeck[] = [
+        // Level 1 (y = 5.4) — exact disjoint partition matching INTERIOR_DECKS
+        { minX: -22.6, maxX: -14.8, minZ: -19.8, maxZ: 19.8, y: LEVEL1_Y },
+        { minX: -27.8, maxX: -22.6, minZ: -19.8, maxZ: -6.5, y: LEVEL1_Y },
+        { minX: -27.8, maxX: -22.6, minZ: 4.6, maxZ: 19.8, y: LEVEL1_Y },
+        { minX: -14.8, maxX: 14.8, minZ: 7.2, maxZ: 19.8, y: LEVEL1_Y },
+        { minX: 14.8, maxX: 27.8, minZ: -8.4, maxZ: 19.8, y: LEVEL1_Y },
+        { minX: 17.4, maxX: 25.0, minZ: -10.4, maxZ: -8.4, y: LEVEL1_Y },
+        { minX: 10.2, maxX: 14.8, minZ: -3.2, maxZ: -0.6, y: LEVEL1_Y },
+        { minX: -14.8, maxX: -8.6, minZ: -19.8, maxZ: -12.0, y: LEVEL1_Y },
+        { minX: 8.6, maxX: 17.4, minZ: -19.8, maxZ: -12.0, y: LEVEL1_Y },
+        { minX: 14.4, maxX: 17.4, minZ: -12.0, maxZ: -8.4, y: LEVEL1_Y },
+        { minX: 14.4, maxX: 14.8, minZ: -8.4, maxZ: -5.8, y: LEVEL1_Y },
+        // Level 2 (y = 10.8) — exact disjoint partition matching INTERIOR_DECKS
+        { minX: -22.6, maxX: -15.0, minZ: -19.8, maxZ: 19.8, y: LEVEL2_Y },
+        { minX: -27.8, maxX: -22.6, minZ: -7.8, maxZ: 19.8, y: LEVEL2_Y },
+        { minX: -27.8, maxX: -22.6, minZ: -19.8, maxZ: -18.0, y: LEVEL2_Y },
+        { minX: -15.0, maxX: 15.0, minZ: 8.6, maxZ: 19.8, y: LEVEL2_Y },
+        { minX: 15.0, maxX: 27.8, minZ: -8.4, maxZ: 19.8, y: LEVEL2_Y },
+        { minX: 17.4, maxX: 25.0, minZ: -10.4, maxZ: -8.4, y: LEVEL2_Y },
+        { minX: -15.0, maxX: -8.6, minZ: -19.8, maxZ: -10.2, y: LEVEL2_Y },
+        { minX: 8.6, maxX: 17.4, minZ: -19.8, maxZ: -10.2, y: LEVEL2_Y },
+        { minX: 14.4, maxX: 17.4, minZ: -10.2, maxZ: -8.4, y: LEVEL2_Y },
+        { minX: 14.4, maxX: 15.0, minZ: -8.4, maxZ: -5.8, y: LEVEL2_Y },
+      ];
+      for (const d of visualBalconyDecks) {
         const w = d.maxX - d.minX;
         const dep = d.maxZ - d.minZ;
         const cx = (d.minX + d.maxX) * 0.5;
         const cz = (d.minZ + d.maxZ) * 0.5;
         bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(w, 0.52, dep), cx, d.y - 0.26, cz, 0, 0, 0, 1, 1, 1, UV_BL));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w + 0.14, 0.3, 0.24), cx, d.y - 0.16, d.minZ));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w + 0.14, 0.3, 0.24), cx, d.y - 0.16, d.maxZ));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.3, dep + 0.14), d.minX, d.y - 0.16, cz));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.3, dep + 0.14), d.maxX, d.y - 0.16, cz));
       }
 
-      // Supporting Balcony Log Columns (ground -> Level 2, aligned with widened balconies!)
+      // Supporting Balcony Log Columns (ground -> Level 2, aligned with generous extra-wide balconies!)
       const cols: Array<[number, number]> = [
-        [-18.6, -12.0], [-18.6, -4.0], [-18.6, 4.5], [-18.6, 12.0],
-        [-9.2, 12.0], [9.2, 12.0],
-        [18.6, 12.0], [18.6, 4.5], [18.6, -6.0],
+        [-15.0, -11.8], [-15.0, -3.5], [-15.0, 7.5],
+        [-7.5, 7.5], [7.5, 7.5],
+        [15.0, 7.5], [15.0, -5.8],
       ];
       for (const [cx, cz] of cols) {
         bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.4, 0.46, 15.6, 10), cx, 7.8, cz));
         bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(1.12, 0.88, 1.12), cx, 0.44, cz));
       }
 
-      // Balcony Top Railings & Horizontal Lower Rails (exact 1:1 visual match with every guardrail collider!)
+      // Balcony Top Railings, Horizontal Lower Rails & Clean Edge Fascia Trim (X vs Z spans slightly staggered so corners NEVER Z-fight!)
       const addRailSpan = (x0: number, z0: number, x1: number, z1: number, baseY: number) => {
         const len = Math.hypot(x1 - x0, z1 - z0);
+        if (len < 0.05) return;
         const mx = (x0 + x1) * 0.5;
         const mz = (z0 + z1) * 0.5;
         const ry = Math.atan2(x1 - x0, z1 - z0);
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.18, len), mx, baseY + 1.12, mz, 0, ry));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.16, 0.12, len), mx, baseY + 0.24, mz, 0, ry));
+        const isXSpan = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+        const yOff = isXSpan ? 0.012 : 0;
+        const trimW = isXSpan ? 0.24 : 0.22;
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(trimW, 0.18, len), mx, baseY + 1.12 + yOff, mz, 0, ry));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(trimW - 0.07, 0.12, len), mx, baseY + 0.24 + yOff, mz, 0, ry));
+        // Clean slim outer fascia band framing ONLY the open balcony edge (zero internal seam overlap!)
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.28, 0.34, len), mx, baseY - 0.28 + yOff * 0.5, mz, 0, ry));
       };
-      // Level 1 visual rails
-      addRailSpan(-18.48, -12.0, -18.48, 11.9, LEVEL1_Y);
+      // Level 1 visual rails (widened to ±14.8, +7.2)
+      addRailSpan(-14.88, -12.0, -14.88, 7.28, LEVEL1_Y);
       addRailSpan(-22.6, -6.0, -22.6, 4.6, LEVEL1_Y); // Hidden Stair A shaft East rail
       addRailSpan(-27.8, 4.6, -22.6, 4.6, LEVEL1_Y); // Hidden Stair A shaft South rail
-      addRailSpan(-18.5, 11.88, 18.5, 11.88, LEVEL1_Y);
-      addRailSpan(18.48, 0.4, 18.48, 11.9, LEVEL1_Y);
-      addRailSpan(14.05, -2.35, 14.05, 0.55, LEVEL1_Y); // SE pad West rail
-      addRailSpan(14.05, -2.35, 18.5, -2.35, LEVEL1_Y); // SE pad North rail
-      addRailSpan(18.48, -6.2, 18.48, -2.35, LEVEL1_Y);
-      addRailSpan(-18.5, -12.05, -14.6, -12.05, LEVEL1_Y);
+      addRailSpan(-14.9, 7.28, 14.9, 7.28, LEVEL1_Y);
+      addRailSpan(14.88, -1.0, 14.88, 7.28, LEVEL1_Y);
+      addRailSpan(10.25, -3.15, 10.25, -0.85, LEVEL1_Y); // SE pad West rail
+      addRailSpan(10.25, -3.15, 14.9, -3.15, LEVEL1_Y); // SE pad North rail
+      addRailSpan(14.88, -5.8, 14.88, -3.15, LEVEL1_Y);
+      addRailSpan(-14.9, -12.05, -14.6, -12.05, LEVEL1_Y);
       addRailSpan(-9.8, -12.05, -8.6, -12.05, LEVEL1_Y);
       addRailSpan(8.6, -12.05, 9.8, -12.05, LEVEL1_Y);
-      addRailSpan(14.6, -12.05, 14.6, -6.2, LEVEL1_Y); // NE Tower shoulder West rail
-      addRailSpan(14.6, -6.2, 18.5, -6.2, LEVEL1_Y); // NE Tower shoulder South rail
+      addRailSpan(14.45, -12.05, 14.45, -5.8, LEVEL1_Y); // NE Tower shoulder West rail
+      addRailSpan(14.45, -5.8, 14.9, -5.8, LEVEL1_Y); // NE Tower shoulder South rail
 
-      // Level 2 visual rails
-      addRailSpan(-19.08, -13.0, -19.08, 12.7, LEVEL2_Y);
+      // Level 2 visual rails (widened to ±15.0, +8.6, -10.2)
+      addRailSpan(-15.08, -10.22, -15.08, 8.68, LEVEL2_Y);
       addRailSpan(-22.6, -17.5, -22.6, -7.8, LEVEL2_Y); // Hidden Stair B shaft East rail
       addRailSpan(-27.8, -7.8, -22.6, -7.8, LEVEL2_Y); // Hidden Stair B shaft South rail
-      addRailSpan(-19.1, 12.68, 14.2, 12.68, LEVEL2_Y);
-      addRailSpan(18.6, 12.68, 19.1, 12.68, LEVEL2_Y);
-      addRailSpan(19.08, -6.2, 19.08, 12.7, LEVEL2_Y);
-      addRailSpan(-19.1, -13.02, -8.6, -13.02, LEVEL2_Y);
-      addRailSpan(8.6, -13.02, 14.6, -13.02, LEVEL2_Y);
-      addRailSpan(14.6, -13.02, 14.6, -6.2, LEVEL2_Y);
-      addRailSpan(14.6, -6.2, 19.1, -6.2, LEVEL2_Y);
+      addRailSpan(-15.1, 8.68, 10.4, 8.68, LEVEL2_Y);
+      addRailSpan(14.8, 8.68, 15.1, 8.68, LEVEL2_Y);
+      addRailSpan(15.08, -5.8, 15.08, 8.68, LEVEL2_Y);
+      addRailSpan(-15.1, -10.22, -8.6, -10.22, LEVEL2_Y);
+      addRailSpan(8.6, -10.22, 14.45, -10.22, LEVEL2_Y);
+      addRailSpan(14.45, -10.22, 14.45, -5.8, LEVEL2_Y);
+      addRailSpan(14.45, -5.8, 15.1, -5.8, LEVEL2_Y);
 
       bm.flush(interiorGroup, trackGeo);
     } else if (step === 1) {
       // STEP 1: Walk-In Stone Fireplace, 3 Stair/Ramp Routes, Monumental Arched Exit Door & 4 Arched Wing Doors
       const bm = new MaterialBucketMerger();
 
-      // --- Walk-In Colossal Stone Fireplace (North Center, soaring 22m, rich warm stone!) ---
-      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(9.6, 0.28, 5.4), 0, 0.14, -16.1, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(5.1, 6.2, 6.2), -6.05, 3.1, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(5.1, 6.2, 6.2), 6.05, 3.1, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(7.2, 6.2, 1.4), 0, 3.1, -19.1, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(17.2, 1.5, 6.3), 0, 5.65, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(13.8, 7.6, 5.4), 0, 10.1, -17.0, 0, 0, 0, 1, 1, 1, UV_BR));
-      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(10.2, 8.6, 4.6), 0, 18.1, -17.4, 0, 0, 0, 1, 1, 1, UV_BR));
+      // --- Walk-In Colossal Stone Fireplace (North Center, soaring 22m — exact butt-joined tiers, zero Z-fighting!) ---
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(7.0, 0.28, 4.9), 0, 0.14, -15.95, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(5.1, 4.9, 6.2), -6.05, 2.45, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(5.1, 4.9, 6.2), 6.05, 2.45, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(7.0, 4.9, 1.4), 0, 2.45, -19.1, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(17.44, 1.5, 6.42), 0, 5.65, -16.7, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(13.8, 7.6, 5.4), 0, 10.2, -17.0, 0, 0, 0, 1, 1, 1, UV_BR));
+      bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(10.2, 8.6, 4.6), 0, 18.3, -17.4, 0, 0, 0, 1, 1, 1, UV_BR));
       // Massive Carved Timber Mantel Beam & Golden Hare Trophy Crest above Fireplace!
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(17.8, 0.75, 1.4), 0, 6.45, -13.3));
       bm.add(matAccentPine, transformGeo(new THREE.CylinderGeometry(2.3, 2.3, 0.34, 18), 0, 9.8, -14.2, Math.PI * 0.5));
@@ -2249,19 +2442,27 @@ export function createGrandHareLodge(
         animatedFlames.push(fm);
       }
 
-      // --- ROUTE 1 & 2: Wide Grand Staircases & Spacious Hidden Stairway (with solid side balustrades!) ---
+      // --- ROUTE 1 & 2: Wide Grand Staircases & Spacious Hidden Stairway (Zero coplanar overlap on treads & carpets!) ---
       const buildStairVisual = (r: LinearRamp, carpet: boolean) => {
         const w = r.maxX - r.minX;
         const cx = (r.minX + r.maxX) * 0.5;
         const steps = 14;
         const dz = (r.endCoord - r.startCoord) / steps;
         const dy = (r.endY - r.startY) / steps;
+        const stepDepth = Math.abs(dz) + 0.015;
+        const stepHeight = dy + 0.04;
+        const treadWidth = w - 0.32; // Sits cleanly between the two side stringer beams!
         for (let s = 0; s < steps; s++) {
           const sy = r.startY + (s + 0.5) * dy;
           const sz = r.startCoord + (s + 0.5) * dz;
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(w, dy + 0.16, Math.abs(dz) + 0.12), cx, sy, sz));
+          const stepTopY = sy + stepHeight * 0.5;
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(treadWidth, stepHeight, stepDepth), cx, sy, sz));
           if (carpet) {
-            bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(w * 0.62, 0.06, Math.abs(dz) + 0.08), cx, sy + dy * 0.5 + 0.05, sz));
+            // Raised cleanly above stepTopY (+0.006 bottom clearance, +0.056 top) so carpet NEVER Z-fights with treads!
+            bm.add(
+              matAccentRed,
+              transformGeo(new THREE.BoxGeometry(w * 0.62, 0.05, Math.abs(dz) - 0.015), cx, stepTopY + 0.031, sz),
+            );
           }
           // Vertical stair balusters along both handrails every 2 steps
           if (s % 2 === 0) {
@@ -2281,10 +2482,10 @@ export function createGrandHareLodge(
           const sx = cx + side * (w * 0.48);
           bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.28, 0.44, hyp), sx, midY, midZ, pitch));
           bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.22, 0.2, hyp), sx, midY + 1.12, midZ, pitch));
-          // Bottom & top carved newel posts with golden caps
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.36, 1.38, 0.36), sx, r.startY + 0.69, r.startCoord));
+          // Bottom & top carved newel posts (wider than stringers so faces never coplanar-overlap!)
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.4, 1.38, 0.4), sx, r.startY + 0.69, r.startCoord));
           bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.2, 7, 6), sx, r.startY + 1.48, r.startCoord));
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.36, 1.38, 0.36), sx, r.endY + 0.69, r.endCoord));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.4, 1.38, 0.4), sx, r.endY + 0.69, r.endCoord));
           bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.2, 7, 6), sx, r.endY + 1.48, r.endCoord));
         }
       };
@@ -2294,17 +2495,17 @@ export function createGrandHareLodge(
       buildStairVisual(INTERIOR_RAMPS[3], false); // Hidden Stair A
       buildStairVisual(INTERIOR_RAMPS[4], false); // Hidden Stair B
 
-      // --- ROUTE 3: CRYSTAL-CLEAR EAST HARE-EAR TOWER SPIRAL RAMP (Wide, Safe, Unmistakable Archway!) ---
+      // --- ROUTE 3: CRYSTAL-CLEAR EAST HARE-EAR TOWER SPIRAL RAMP (Wide, Safe, Zero Z-Fighting!) ---
       // Central carved oak tower mast & stone plinth
       bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(1.12, 1.22, 17.5, 12), TOWER_CX, 8.75, TOWER_CZ));
       bm.add(stoneMat, transformGeo(new THREE.CylinderGeometry(1.42, 1.52, 1.4, 12), TOWER_CX, 0.7, TOWER_CZ));
 
-      // 48 wide overlapping ramp planks spiraling smoothly Ground (0) -> Level 1 (5.4) -> Level 2 (10.8)
+      // 48 wide spiral ramp treads spiraling smoothly Ground (0) -> Level 1 (5.4) -> Level 2 (10.8)
       const totalSegs = 48;
-      const rampWidth = TOWER_OUTER_R - TOWER_INNER_R + 0.35;
+      const rampWidth = TOWER_OUTER_R - TOWER_INNER_R + 0.25;
       const rMid = (TOWER_INNER_R + TOWER_OUTER_R) * 0.5;
       for (let i = 0; i < totalSegs; i++) {
-        const u0 = i / totalSegs;
+        const u0 = (i + 0.5) / totalSegs;
         const turnAngle = Math.PI * 0.5 + u0 * Math.PI * 4;
         const ySeg = u0 * LEVEL2_Y;
         const px = TOWER_CX + Math.cos(turnAngle) * rMid;
@@ -2312,9 +2513,9 @@ export function createGrandHareLodge(
         bm.add(
           matInteriorArch,
           transformGeo(
-            new THREE.BoxGeometry(rampWidth, 0.36, 1.65),
+            new THREE.BoxGeometry(rampWidth, 0.26, 1.48),
             px,
-            ySeg - 0.16,
+            ySeg - 0.13,
             pz,
             0,
             -turnAngle,
@@ -2325,13 +2526,13 @@ export function createGrandHareLodge(
             UV_BL,
           ),
         );
-        // Crimson trail runner hugging the middle of the spiral ramp so the path is unmistakable!
+        // Crimson trail runner cleanly raised above plank top (+0.01 bottom clearance, +0.06 top)
         bm.add(
           matAccentRed,
           transformGeo(
-            new THREE.BoxGeometry(rampWidth * 0.42, 0.05, 1.55),
+            new THREE.BoxGeometry(rampWidth * 0.42, 0.05, 1.4),
             px,
-            ySeg + 0.04,
+            ySeg + 0.035,
             pz,
             0,
             -turnAngle,
@@ -2342,10 +2543,10 @@ export function createGrandHareLodge(
         const oz = TOWER_CZ + Math.sin(turnAngle) * (TOWER_OUTER_R - 0.06);
         const isSouthMouth = Math.sin(turnAngle) > 0.88 && Math.abs(Math.cos(turnAngle)) < 0.44;
         if (!isSouthMouth) {
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.24, 1.55), ox, ySeg + 1.1, oz, 0, -turnAngle));
-          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.18, 0.65, 1.52), ox, ySeg + 0.36, oz, 0, -turnAngle));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.24, 0.22, 1.42), ox, ySeg + 1.1, oz, 0, -turnAngle));
+          bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.18, 0.55, 1.38), ox, ySeg + 0.34, oz, 0, -turnAngle));
           if (i % 2 === 0) {
-            bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.08, 0.09, 1.15, 6), ox, ySeg + 0.58, oz));
+            bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.08, 0.09, 1.12, 6), ox, ySeg + 0.58, oz));
           }
         }
         // Warm brass lantern beacons guiding every quarter-turn!
@@ -2359,7 +2560,7 @@ export function createGrandHareLodge(
       // Grand Stone & Timber South Entrance Archway framing the East Tower Mouth (z = -8.6, x = 22.0) on ALL 3 floors!
       for (const side of [-1, 1]) {
         bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(0.95, 16.2, 0.95), TOWER_CX + side * 2.45, 8.1, -8.65));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.45, 16.2, 1.08), TOWER_CX + side * 2.25, 8.1, -8.65));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.36, 15.9, 1.1), TOWER_CX + side * 1.88, 7.95, -8.65));
         // Warm flanking brass lanterns at Ground, Level 1 & Level 2 tower archways
         for (const ly of [3.2, LEVEL1_Y + 3.0, LEVEL2_Y + 3.0]) {
           bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.2, 0.2, 0.55), TOWER_CX + side * 2.75, ly + 0.2, -8.2));
@@ -2374,8 +2575,8 @@ export function createGrandHareLodge(
       bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(3.8, 0.92, 0.16), TOWER_CX, LEVEL1_Y + 4.32, -8.12, 0, 0, 0, 1, 1, 1, UV_PLAQUE_TOWER));
       // Stone corner seal buttress closing dead pocket east of South Tower Archway (x: 24.5..28.0, z = -8.8)
       bm.add(matInteriorArch, transformGeo(new THREE.BoxGeometry(3.6, 16.0, 2.2), 26.2, 8.0, -9.8, 0, 0, 0, 1, 1, 1, UV_BR));
-      // Ground-floor red entry carpet & subtle right-side timber guide rail funneling cleanly onto ascending Turn 0!
-      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(2.1, 0.05, 4.4), TOWER_CX - 1.1, 0.03, -7.2));
+      // Ground-floor red entry carpet (stops cleanly clear of spiral start!) & right-side timber guide rail
+      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(2.1, 0.05, 3.6), TOWER_CX - 1.1, 0.035, -6.7));
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.22, 1.1, 3.6), TOWER_CX + 1.05, 0.55, -10.7));
       bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.18, 7, 6), TOWER_CX + 1.05, 1.2, -8.95));
 
@@ -2409,9 +2610,9 @@ export function createGrandHareLodge(
       // Carved Wooden "EXIT TO PINECREST" Plaque crowning the door arch!
       addSouthDoorPart(timberMat, transformGeo(new THREE.BoxGeometry(5.2, 1.18, 0.22), 0, 9.25, 19.65));
       addSouthDoorPart(matDecorAtlas, transformGeo(new THREE.BoxGeometry(4.8, 0.96, 0.14), 0, 9.25, 19.5, 0, Math.PI, 0, 1, 1, 1, UV_PLAQUE_EXIT));
-      // Rich woven crimson-and-gold lodge welcome mat
-      bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(5.0, 0.05, 2.3), 0, 0.025, 18.2));
-      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(4.4, 0.06, 1.85), 0, 0.04, 18.2));
+      // Rich woven crimson-and-gold lodge welcome mat (cleanly layered with zero Z-fighting)
+      bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(5.0, 0.04, 2.3), 0, 0.025, 18.2));
+      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(4.4, 0.035, 1.85), 0, 0.068, 18.2));
 
       // --- 4 ARCHED CLOSED DOORS FOR FUTURE WINGS (Kitchen, Library, Guest Rooms, Cellar — backface-culled from outside!) ---
       const addWingDoor = (
@@ -2445,6 +2646,9 @@ export function createGrandHareLodge(
         addP(timberMat, transformGeo(new THREE.BoxGeometry(2.85, 0.94, 0.18), ...push(0, 5.95, 0.18), 0, rotY));
         addP(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.6, 0.78, 0.12), ...push(0, 5.95, 0.28), 0, rotY, 0, 1, 1, 1, plaqueUv));
         addP(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.24, 7, 6), ...push(0, 6.62, 0.42)));
+        // Welcoming gold-trimmed crimson doorway mat cleanly layered above floor!
+        bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(3.3, 0.04, 1.45), ...push(0, 0.025, 1.15), 0, rotY));
+        bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(2.85, 0.035, 1.1), ...push(0, 0.068, 1.15), 0, rotY));
       };
 
       // 1. Kitchen (Ground Floor East Wall)
@@ -2470,15 +2674,15 @@ export function createGrandHareLodge(
         };
         const frameD = 0.22;
         const barW = 0.34;
-        addW(timberMat, transformGeo(new THREE.BoxGeometry(w + barW * 2, barW, frameD), x, y + h * 0.5 + barW * 0.4, z, 0, rotY));
-        addW(timberMat, transformGeo(new THREE.BoxGeometry(w + barW * 2, barW, frameD), x, y - h * 0.5 - barW * 0.4, z, 0, rotY));
-        addW(timberMat, transformGeo(new THREE.BoxGeometry(barW, h, frameD), x - cos * (w * 0.5 + barW * 0.4), y, z + sin * (w * 0.5 + barW * 0.4), 0, rotY));
-        addW(timberMat, transformGeo(new THREE.BoxGeometry(barW, h, frameD), x + cos * (w * 0.5 + barW * 0.4), y, z - sin * (w * 0.5 + barW * 0.4), 0, rotY));
-        addW(timberMat, transformGeo(new THREE.BoxGeometry(0.14, h, 0.14), x + sin * 0.08, y, z + cos * 0.08, 0, rotY));
-        addW(timberMat, transformGeo(new THREE.BoxGeometry(w, 0.14, 0.14), x + sin * 0.08, y, z + cos * 0.08, 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(w + barW * 2, barW, frameD), x, y + h * 0.5 + barW * 0.5, z, 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(w + barW * 2, barW, frameD), x, y - h * 0.5 - barW * 0.5, z, 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(barW, h, frameD), x - cos * (w * 0.5 + barW * 0.5), y, z + sin * (w * 0.5 + barW * 0.5), 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(barW, h, frameD), x + cos * (w * 0.5 + barW * 0.5), y, z - sin * (w * 0.5 + barW * 0.5), 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(0.14, h, 0.14), x + sin * 0.1, y, z + cos * 0.1, 0, rotY));
+        addW(timberMat, transformGeo(new THREE.BoxGeometry(w, 0.14, 0.14), x + sin * 0.13, y, z + cos * 0.13, 0, rotY));
         bm.add(
           matWindowVista,
-          transformGeo(new THREE.PlaneGeometry(w, h), x + sin * 0.05, y, z + cos * 0.05, 0, rotY),
+          transformGeo(new THREE.PlaneGeometry(w, h), x + sin * 0.06, y, z + cos * 0.06, 0, rotY),
         );
       };
       // Towering South windows flanking the entrance (2 storeys tall!)
@@ -2493,26 +2697,30 @@ export function createGrandHareLodge(
       addPaintedWindow(27.84, 9.2, 4.5, 5.4, 6.4, -Math.PI * 0.5);
       addPaintedWindow(27.84, 13.8, -3.0, 4.8, 4.6, -Math.PI * 0.5);
 
-      // --- Two-Storey Carved Oak Bookshelves (Moved to x = -21.6 for spacious 5.8m secret stair gallery!) ---
-      const addTwoStoreyBookshelf = (x: number, z: number, lenZ: number, rotY: number) => {
+      // --- Carved Oak Bookshelves (Ground-only under Level 1 so stair landings & Guest Rooms door are 100% open!) ---
+      const addBookshelfUnit = (x: number, baseY: number, z: number, lenZ: number, height: number, rotY: number, withLadder = false) => {
         const cos = Math.cos(rotY);
         const sin = Math.sin(rotY);
         const px = (lx: number, lz: number): [number, number] => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.15, 10.3, lenZ), x, 5.15, z, 0, rotY));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.15, height, lenZ), x, baseY + height * 0.5, z, 0, rotY));
         const [fx, fz] = px(0.61, 0);
-        bm.add(matDecorAtlas, transformGeo(new THREE.PlaneGeometry(lenZ - 0.5, 9.6), fx, 5.1, fz, 0, rotY + Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.45, 0.45, lenZ + 0.35), x, 10.35, z, 0, rotY));
-        const [rx, rz] = px(0.76, 0);
-        bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, lenZ - 0.4, 6), rx, 4.75, rz, Math.PI * 0.5, rotY));
-        const [lx1, lz1] = px(0.82, 1.6);
-        const [lx2, lz2] = px(0.82, 2.25);
-        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, 4.85, 6), lx1, 2.42, lz1, 0, rotY, -0.05));
-        bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, 4.85, 6), lx2, 2.42, lz2, 0, rotY, -0.05));
+        bm.add(matDecorAtlas, transformGeo(new THREE.PlaneGeometry(lenZ - 0.5, height - 0.55), fx, baseY + height * 0.5, fz, 0, rotY + Math.PI * 0.5, 0, 1, 1, 1, UV_TL));
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.42, 0.36, lenZ + 0.32), x, baseY + height + 0.08, z, 0, rotY));
+        if (withLadder) {
+          const [rx, rz] = px(0.76, 0);
+          bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, lenZ - 0.4, 6), rx, baseY + height - 0.45, rz, Math.PI * 0.5, rotY));
+          const [lx1, lz1] = px(0.82, 1.4);
+          const [lx2, lz2] = px(0.82, 2.05);
+          bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, height - 0.35, 6), lx1, baseY + (height - 0.35) * 0.5, lz1, 0, rotY, -0.05));
+          bm.add(timberMat, transformGeo(new THREE.CylinderGeometry(0.06, 0.06, height - 0.35, 6), lx2, baseY + (height - 0.35) * 0.5, lz2, 0, rotY, -0.05));
+        }
       };
-      // Main two-storey bookshelf concealing the wide Secret Stairway (x = -21.6!)
-      addTwoStoreyBookshelf(-21.6, -1.1, 10.8, 0);
-      // Companion SW two-storey bookshelf flush along west wall
-      addTwoStoreyBookshelf(-26.8, 12.0, 8.8, 0);
+      // Secret bookshelf concealing the Ground-floor Hidden Stair A (stops cleanly under Level 1 slab at y=5.1!)
+      addBookshelfUnit(-21.6, 0, -0.5, 9.6, 5.1, 0, true);
+      // Companion SW ground-floor bookshelf flush along west wall (clear of Level 1 Guest Rooms door at z=8.5!)
+      addBookshelfUnit(-27.0, 0, 14.4, 7.8, 5.1, 0, false);
+      // Level 2 West Wall Gallery Bookshelf (flush on west wall, clear of Hidden Stair B!)
+      addBookshelfUnit(-27.0, LEVEL2_Y, 0.2, 7.8, 4.6, 0, false);
 
       bm.flush(interiorGroup, trackGeo);
 
@@ -2592,19 +2800,19 @@ export function createGrandHareLodge(
       // STEP 3: Furniture & All 8 Rich Lived-In Vignettes + Painted Soft Shadows & Light Pools!
       const bm = new MaterialBucketMerger();
 
-      // --- Woven Mountain Rugs (Sheet 2 TR) ---
+      // --- Woven Mountain Rugs (Sheet 2 TR — cleanly raised above floors, no duplicate Guest Rooms mat!) ---
       // Grand Hearth Rug (15m x 10m)
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(15.2, 0.05, 10.4), 0, 0.025, -6.2, 0, 0, 0, 1, 1, 1, UV_TR));
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(15.2, 0.06, 10.4), 0, 0.035, -6.2, 0, 0, 0, 1, 1, 1, UV_TR));
       // Entrance Runner Rug
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(5.6, 0.05, 12.8), 0, 0.025, 10.2, 0, 0, 0, 1, 1, 1, UV_TR));
-      // Banquet Hall Rug under dining table
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(7.2, 0.05, 13.0), 11.0, 0.025, 5.0, 0, 0, 0, 1, 1, 1, UV_TR));
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(5.6, 0.06, 12.8), 0, 0.035, 10.2, 0, 0, 0, 1, 1, 1, UV_TR));
+      // Banquet Hall Rug under relocated East-South dining table (clear of NE Grand Stairs!)
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(10.8, 0.06, 7.6), 10.8, 0.035, 11.8, 0, 0, 0, 1, 1, 1, UV_TR));
       // Reading Nook Rug
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(6.0, 0.05, 6.2), -17.8, 0.025, 2.8, 0, 0, 0, 1, 1, 1, UV_TR));
-      // Level 1 Portrait Gallery Runner
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(14.0, 0.05, 3.8), 0, LEVEL1_Y + 0.025, 15.8, 0, 0, 0, 1, 1, 1, UV_TR));
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(6.0, 0.06, 6.2), -17.8, 0.035, 2.8, 0, 0, 0, 1, 1, 1, UV_TR));
+      // Level 1 Portrait Gallery Runner (widened South Bridge!)
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(15.0, 0.06, 4.2), 0, LEVEL1_Y + 0.035, 15.2, 0, 0, 0, 1, 1, 1, UV_TR));
       // Level 2 Sky Overlook Rug
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(12.0, 0.05, 3.6), 0, LEVEL2_Y + 0.025, 16.4, 0, 0, 0, 1, 1, 1, UV_TR));
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(12.8, 0.06, 4.0), 0, LEVEL2_Y + 0.035, 15.8, 0, 0, 0, 1, 1, 1, UV_TR));
 
       // --- VIGNETTE 1: Hearthside Cocoa Lounge (Deep Sofas, Folded Blankets, Coffee Table) ---
       const addDeepSofa = (x: number, y: number, z: number, len: number, rotY: number, fabricMat: THREE.Material) => {
@@ -2624,8 +2832,8 @@ export function createGrandHareLodge(
         bm.add(fabricMat, transformGeo(new THREE.BoxGeometry(len - 0.5, 1.05, 0.56), ...p(0, 1.18, -0.58), 0, rotY));
         // Cozy folded plaid throw blanket draped over one arm (Sheet 2 TR)
         bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(0.85, 0.62, 1.55), ...p(len * 0.36, 0.95, 0.1), 0, rotY, 0.12, 1, 1, 1, UV_TR));
-        // Soft painted shadow underneath sofa
-        bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(len + 1.2, 2.8), ...p(0, 0.06, 0), -Math.PI * 0.5, rotY, 0, 1, 1, 1, UV_TL));
+        // Soft painted shadow underneath sofa (clearly above rug top at 0.065)
+        bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(len + 1.2, 2.8), ...p(0, 0.088, 0), -Math.PI * 0.5, rotY, 0, 1, 1, 1, UV_TL));
       };
       addDeepSofa(-6.8, 0, -5.3, 5.4, Math.PI * 0.5, matAccentRed);
       addDeepSofa(6.8, 0, -5.3, 5.4, -Math.PI * 0.5, matAccentRed);
@@ -2638,30 +2846,33 @@ export function createGrandHareLodge(
         }
       }
       bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.32, 9, 7), -0.6, 1.04, -5.3));
-      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(5.2, 3.0), 0, 0.06, -5.4, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
+      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(5.2, 3.0), 0, 0.094, -5.4, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
 
       // --- VIGNETTE 2: Firewood & Kindling Stack (beside West Hearth Pier) ---
       bm.add(matIron, transformGeo(new THREE.BoxGeometry(1.9, 1.6, 0.12), -9.2, 0.85, -16.4));
       bm.add(matIron, transformGeo(new THREE.BoxGeometry(1.9, 1.6, 0.12), -9.2, 0.85, -13.6));
       bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.45, 0.35, 0.65, 10), -9.0, 0.35, -12.7)); // kindling basket
-      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(3.2, 4.4), -9.2, 0.06, -15.0, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
+      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(3.2, 4.4), -9.2, 0.088, -15.0, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
 
-      // --- VIGNETTE 3: Long Harvest Banquet Dining Table (East Hall, x=+11.0, z=+5.0) ---
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(3.2, 0.26, 10.6), 11.0, 1.18, 5.0));
-      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(1.25, 0.05, 9.8), 11.0, 1.33, 5.0)); // harvest runner
-      for (const tz of [0.8, 5.0, 9.2]) {
-        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(2.4, 1.15, 0.36), 11.0, 0.58, tz));
+      // --- VIGNETTE 3: Long Harvest Banquet Dining Table (Moved to East-South Hall x=+10.8, z=+11.8, East-West — 9.3m clear of NE Stairs!) ---
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(8.6, 0.26, 2.8), 10.8, 1.18, 11.8));
+      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(7.9, 0.05, 1.15), 10.8, 1.33, 11.8)); // harvest runner
+      for (const tx of [7.6, 10.8, 14.0]) {
+        bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.36, 1.15, 2.2), tx, 0.58, 11.8));
         // Golden candlesticks & glowing candles down the feast centerpiece
-        bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.14, 0.2, 0.42, 8), 11.0, 1.54, tz));
-        bm.add(matWarmGlow, transformGeo(new THREE.CylinderGeometry(0.07, 0.07, 0.32, 6), 11.0, 1.88, tz));
+        bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.14, 0.2, 0.42, 8), tx, 1.54, 11.8));
+        bm.add(matWarmGlow, transformGeo(new THREE.CylinderGeometry(0.07, 0.07, 0.32, 6), tx, 1.88, 11.8));
       }
       // Golden carrot platters & crusty loaves on table
-      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.65, 0.55, 0.12, 12), 11.0, 1.38, 2.9));
-      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.65, 0.55, 0.12, 12), 11.0, 1.38, 7.1));
-      // Long flanking wooden dining benches
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.72, 0.62, 9.6), 8.7, 0.32, 5.0));
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(0.72, 0.62, 9.6), 13.3, 0.32, 5.0));
-      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(5.6, 11.8), 11.0, 0.06, 5.0, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
+      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.62, 0.52, 0.12, 12), 9.2, 1.38, 11.8));
+      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.62, 0.52, 0.12, 12), 12.4, 1.38, 11.8));
+      // Long flanking wooden dining benches (north & south of table)
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(7.8, 0.62, 0.72), 10.8, 0.32, 9.6));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(7.8, 0.62, 0.72), 10.8, 0.32, 14.0));
+      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(9.6, 5.4), 10.8, 0.088, 11.8, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
+      // Banquet Sideboard Credenza on East-South Wall
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.5, 1.8, 3.2), 27.0, 0.9, 13.6));
+      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.45, 0.35, 0.45, 10), 27.0, 2.02, 13.6));
 
       // --- VIGNETTE 4: Secret Library Reading Nook (West Alcove by Ajar Bookshelf) ---
       addDeepSofa(-18.0, 0, 2.8, 2.4, -0.55, matAccentPine);
@@ -2675,7 +2886,7 @@ export function createGrandHareLodge(
       bm.add(matCarvedGold, transformGeo(new THREE.SphereGeometry(0.22, 8, 6), -10.2, 1.62, 12.7)); // brass bell
       bm.add(matWarmPlaster, transformGeo(new THREE.BoxGeometry(1.8, 0.06, 1.15), -13.0, 1.54, 12.3, 0, 0.12)); // guest trail map
       bm.add(matWarmGlow, transformGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.48, 8), -9.2, 1.74, 12.2));
-      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(8.0, 3.0), -12.0, 0.06, 12.4, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
+      bm.add(matContactShadowDecal, transformGeo(new THREE.PlaneGeometry(8.0, 3.0), -12.0, 0.088, 12.4, -Math.PI * 0.5, 0, 0, 1, 1, 1, UV_TL));
 
       // --- VIGNETTE 6: Royal Bunny Portrait Gallery (Level 1 South Mezzanine — backface-culled from outside!) ---
       const portraitXs = [-6.6, -2.2, 2.2, 6.6];
@@ -2688,13 +2899,13 @@ export function createGrandHareLodge(
         bm.add(matWarmGlow, keepOnlyInwardFaces(transformGeo(new THREE.BoxGeometry(1.1, 0.18, 0.22), px, LEVEL1_Y + 4.5, 19.55), 0, 0, -1));
       });
       // Velvet gallery bench overlooking the Great Hall
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(5.2, 0.35, 1.3), 0, LEVEL1_Y + 0.24, 15.9));
-      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(4.9, 0.32, 1.15), 0, LEVEL1_Y + 0.55, 15.9));
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(5.2, 0.35, 1.3), 0, LEVEL1_Y + 0.24, 15.3));
+      bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(4.9, 0.32, 1.15), 0, LEVEL1_Y + 0.55, 15.3));
 
-      // --- VIGNETTE 7: Upper Tea & Blanket Mezzanine Alcove (Level 1 SW Balcony, clear of Hidden Stair A!) ---
-      addDeepSofa(-25.4, LEVEL1_Y, 12.2, 4.2, Math.PI * 0.5, matAccentRed);
-      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.3, 0.72, 2.0), -23.1, LEVEL1_Y + 0.36, 12.2));
-      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(1.1, 0.45, 1.1), -25.4, LEVEL1_Y + 0.24, 15.2, 0, 0.3, 0, 1, 1, 1, UV_TR)); // stacked quilts
+      // --- VIGNETTE 7: Upper Tea & Blanket Mezzanine Alcove (Level 1 SW Balcony, clear of Guest Rooms door at z=8.5!) ---
+      addDeepSofa(-25.4, LEVEL1_Y, 15.2, 4.0, Math.PI * 0.5, matAccentRed);
+      bm.add(timberMat, transformGeo(new THREE.BoxGeometry(1.3, 0.72, 1.9), -23.1, LEVEL1_Y + 0.36, 15.2));
+      bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(1.1, 0.45, 1.1), -25.4, LEVEL1_Y + 0.24, 18.0, 0, 0.3, 0, 1, 1, 1, UV_TR)); // stacked quilts
 
       // --- VIGNETTE 8: Sky-Balcony Stargazer & Trophy Overlook (Level 2 South Top Balcony!) ---
       bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(2.1, 0.95, 1.35), -6.2, LEVEL2_Y + 0.48, 16.4, 0, 0.2));
@@ -2702,21 +2913,21 @@ export function createGrandHareLodge(
       bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(1.2, 0.35, 0.9), 6.2, LEVEL2_Y + 0.95, 16.2, 0, -0.25, 0, 1, 1, 1, UV_TR));
       bm.add(timberMat, transformGeo(new THREE.BoxGeometry(2.0, 0.8, 1.3), 6.2, LEVEL2_Y + 0.4, 16.2, 0, -0.1));
       // Brass telescope overlooking the Giant Carrot Chandelier & Fireplace!
-      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), 2.8, LEVEL2_Y + 0.7, 14.3, 0.2, 0, 0.15));
-      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), 3.4, LEVEL2_Y + 0.7, 14.3, 0.2, 0, -0.15));
-      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.14, 0.22, 1.85, 10), 3.1, LEVEL2_Y + 1.48, 14.1, 1.38, -0.22));
+      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), 2.8, LEVEL2_Y + 0.7, 13.8, 0.2, 0, 0.15));
+      bm.add(matIron, transformGeo(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6), 3.4, LEVEL2_Y + 0.7, 13.8, 0.2, 0, -0.15));
+      bm.add(matCarvedGold, transformGeo(new THREE.CylinderGeometry(0.14, 0.22, 1.85, 10), 3.1, LEVEL2_Y + 1.48, 13.6, 1.38, -0.22));
 
-      // --- Subtle Painted Warm Golden Light Pools (No dark corners, no whiteout!) ---
+      // --- Subtle Painted Warm Golden Light Pools (Stepped Y per pool + polygonOffset => zero Z-fighting!) ---
       const lightPools: Array<[number, number, number, number]> = [
-        [0, 0.07, -11.5, 14.5], // Warm hearth glow spilling out of walk-in fireplace
-        [0, 0.07, -1.2, 18.0], // Giant chandelier warm downward pool
-        [11.0, 0.07, 5.0, 12.0], // Banquet hall candlelight pool
-        [-16.5, 0.07, 2.5, 10.5], // Library nook warm pool
-        [-12.0, 0.07, 12.5, 10.5], // Reception counter pool
-        [TOWER_CX, 0.07, -7.8, 9.5], // East Tower Ramp archway welcome glow
-        [0, LEVEL1_Y + 0.07, 15.8, 13.0], // Level 1 portrait gallery pool
-        [-24.2, LEVEL1_Y + 0.07, 12.2, 10.0], // Level 1 tea nook pool
-        [0, LEVEL2_Y + 0.07, 16.2, 13.5], // Level 2 sky overlook pool
+        [0, 0.11, -11.5, 14.5], // Warm hearth glow spilling out of walk-in fireplace
+        [0, 0.122, -1.2, 18.0], // Giant chandelier warm downward pool
+        [10.8, 0.134, 11.8, 12.0], // Banquet hall candlelight pool
+        [-16.5, 0.146, 2.5, 10.5], // Library nook warm pool
+        [-12.0, 0.158, 12.5, 10.5], // Reception counter pool
+        [TOWER_CX, 0.17, -7.8, 9.5], // East Tower Ramp archway welcome glow
+        [0, LEVEL1_Y + 0.11, 15.2, 13.0], // Level 1 portrait gallery pool
+        [-24.2, LEVEL1_Y + 0.122, 15.2, 10.0], // Level 1 tea nook pool
+        [0, LEVEL2_Y + 0.11, 15.8, 13.5], // Level 2 sky overlook pool
       ];
       for (const [lx, ly, lz, ls] of lightPools) {
         bm.add(
@@ -2731,7 +2942,7 @@ export function createGrandHareLodge(
       // Only 4 extra draw calls total for ~140 rich repeated objects!!
       const dummy = new THREE.Object3D();
 
-      // 1. Instanced Balcony Balusters (72 carved vertical posts across Level 1 & Level 2!)
+      // 1. Instanced Balcony Balusters (aligned 1:1 with widened Level 1 & Level 2 railings!)
       const balusterPositions: Array<[number, number, number]> = [];
       const pushSpan = (x0: number, z0: number, x1: number, z1: number, y: number, stepDist = 1.8) => {
         const len = Math.hypot(x1 - x0, z1 - z0);
@@ -2741,22 +2952,22 @@ export function createGrandHareLodge(
           balusterPositions.push([x0 + (x1 - x0) * t, y + 0.58, z0 + (z1 - z0) * t]);
         }
       };
-      pushSpan(-18.48, -11.8, -18.48, 11.7, LEVEL1_Y, 2.1);
+      pushSpan(-14.88, -11.8, -14.88, 7.1, LEVEL1_Y, 2.0);
       pushSpan(-22.6, -5.8, -22.6, 4.4, LEVEL1_Y, 2.0);
       pushSpan(-27.4, 4.6, -22.8, 4.6, LEVEL1_Y, 1.8);
-      pushSpan(-18.2, 11.88, 18.2, 11.88, LEVEL1_Y, 2.2);
-      pushSpan(18.48, 0.6, 18.48, 11.7, LEVEL1_Y, 2.1);
-      pushSpan(14.05, -2.2, 14.05, 0.4, LEVEL1_Y, 1.4);
-      pushSpan(14.2, -2.35, 18.3, -2.35, LEVEL1_Y, 1.6);
-      pushSpan(14.6, -11.8, 14.6, -6.4, LEVEL1_Y, 1.8);
-      pushSpan(14.8, -6.2, 18.3, -6.2, LEVEL1_Y, 1.6);
-      pushSpan(-19.08, -12.8, -19.08, 12.5, LEVEL2_Y, 2.2);
+      pushSpan(-14.6, 7.28, 14.6, 7.28, LEVEL1_Y, 2.1);
+      pushSpan(14.88, -0.8, 14.88, 7.1, LEVEL1_Y, 2.0);
+      pushSpan(10.25, -3.0, 10.25, -0.9, LEVEL1_Y, 1.4);
+      pushSpan(10.4, -3.15, 14.7, -3.15, LEVEL1_Y, 1.6);
+      pushSpan(14.45, -11.8, 14.45, -6.0, LEVEL1_Y, 1.8);
+      pushSpan(-15.08, -10.0, -15.08, 8.5, LEVEL2_Y, 2.0);
       pushSpan(-22.6, -17.2, -22.6, -8.0, LEVEL2_Y, 2.0);
       pushSpan(-27.4, -7.8, -22.8, -7.8, LEVEL2_Y, 1.8);
-      pushSpan(-18.8, 12.68, 14.0, 12.68, LEVEL2_Y, 2.2);
-      pushSpan(19.08, -6.0, 19.08, 12.5, LEVEL2_Y, 2.2);
-      pushSpan(14.6, -12.8, 14.6, -6.4, LEVEL2_Y, 1.8);
-      pushSpan(14.8, -6.2, 18.8, -6.2, LEVEL2_Y, 1.6);
+      pushSpan(-14.8, 8.68, 10.2, 8.68, LEVEL2_Y, 2.1);
+      pushSpan(15.08, -5.6, 15.08, 8.5, LEVEL2_Y, 2.0);
+      pushSpan(-14.8, -10.22, -8.8, -10.22, LEVEL2_Y, 1.8);
+      pushSpan(8.8, -10.22, 14.3, -10.22, LEVEL2_Y, 1.8);
+      pushSpan(14.45, -10.0, 14.45, -6.0, LEVEL2_Y, 1.8);
 
       const balusterGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.05, 6));
       const balusterInst = new THREE.InstancedMesh(balusterGeo, timberMat, balusterPositions.length);
@@ -2818,15 +3029,15 @@ export function createGrandHareLodge(
       const mugCoords: Array<[number, number, number]> = [
         // Hearth coffee table
         [-1.1, 0.96, -5.6], [0.8, 0.96, -5.1], [1.3, 0.96, -5.7],
-        // Long dining table
-        [10.1, 1.44, 1.8], [11.9, 1.44, 2.2], [10.1, 1.44, 4.2], [11.9, 1.44, 5.6],
-        [10.1, 1.44, 6.8], [11.9, 1.44, 8.2],
+        // Relocated East-West banquet dining table (x=10.8, z=11.8)
+        [8.2, 1.44, 11.0], [9.8, 1.44, 12.6], [11.2, 1.44, 11.0], [12.0, 1.44, 12.6],
+        [13.4, 1.44, 11.0], [14.1, 1.44, 12.5],
         // Reading nook side table
         [-16.1, 0.98, 1.3],
         // Reception desk
         [-11.2, 1.64, 12.6],
-        // Level 1 Upper Tea Nook (SW balcony)
-        [-22.9, LEVEL1_Y + 0.84, 11.8], [-23.2, LEVEL1_Y + 0.84, 12.6],
+        // Level 1 Upper Tea Nook (SW balcony z=15.2)
+        [-22.9, LEVEL1_Y + 0.84, 14.8], [-23.2, LEVEL1_Y + 0.84, 15.6],
         // Level 2 Sky Overlook trunk
         [-6.3, LEVEL2_Y + 1.8, 16.4],
       ];
@@ -2842,15 +3053,70 @@ export function createGrandHareLodge(
       mugInst.instanceMatrix.needsUpdate = true;
       mugInst.computeBoundingSphere();
       interiorGroup.add(mugInst);
+
+      // 5. Hall Keepsake Display Shelf beside the Great Hearth (8 Keepsakes + Outlines!)
+      if (!keepsakeShelf) {
+        keepsakeShelf = buildHallKeepsakeShelf(sharedLodgeMats, trackGeo, trackMat);
+        interiorGroup.add(keepsakeShelf.group);
+      }
+
+      // 6. All 8 Grand Hall Searchable Spots across Ground, Level 1 & Level 2!
+      mountSearchSpotsForRoom(GRAND_LODGE_ID, interiorGroup);
+      if (lastSyncedLodge) {
+        syncLodgeSaveVisuals(lastSyncedLodge);
+      }
     } else if (step === 5) {
       // STEP 5: Pre-compile interior materials once while hidden/unhidden briefly so entering has ZERO hitch!
       if (!isSoftwareGl) {
+        const prevRoot = lodgeInteriorsRoot.visible;
         const prevVis = interiorGroup.visible;
+        lodgeInteriorsRoot.visible = true;
         interiorGroup.visible = true;
         renderer.compile(scene, camera);
         interiorGroup.visible = prevVis;
+        lodgeInteriorsRoot.visible = prevRoot;
       }
       interiorReady = true;
+    }
+  };
+
+  const syncLodgeSaveVisuals = (lodgeState: LodgeSaveState) => {
+    lastSyncedLodge = lodgeState;
+    if (keepsakeShelf) {
+      keepsakeShelf.sync(lodgeState.foundKeepsakes);
+    }
+    const cellar = wingRooms.get(GRAND_LODGE_CELLAR_ID);
+    if (cellar && cellar.goldenCarrotGroup) {
+      cellar.goldenCarrotGroup.visible = !lodgeState.cellarGoldenCarrotFound;
+    }
+    const nowMs = Date.now();
+    for (const rig of searchRigById.values()) {
+      rig.sparkle.visible = rig.animTimer <= 0 && isSearchSpotReady(rig.def.id, lodgeState, nowMs);
+    }
+  };
+
+  const ensureWingRoomBuilt = (
+    wingId: LodgeWingRoomId,
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+  ) => {
+    if (wingRooms.has(wingId)) return;
+    const built = buildWingRoom(wingId, sharedLodgeMats, trackGeo, trackMat);
+    mountSearchSpotsForRoom(wingId, built.group);
+    lodgeInteriorsRoot.add(built.group);
+    wingRooms.set(wingId, built);
+    if (lastSyncedLodge) {
+      syncLodgeSaveVisuals(lastSyncedLodge);
+    }
+    if (!isSoftwareGl) {
+      const prevRoot = lodgeInteriorsRoot.visible;
+      const prevWing = built.group.visible;
+      lodgeInteriorsRoot.visible = true;
+      built.group.visible = true;
+      renderer.compile(scene, camera);
+      built.group.visible = prevWing;
+      lodgeInteriorsRoot.visible = prevRoot;
     }
   };
 
@@ -2858,18 +3124,31 @@ export function createGrandHareLodge(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
+    roomId: string = GRAND_LODGE_ID,
   ) => {
+    if (isLodgeWingRoomId(roomId)) {
+      ensureWingRoomBuilt(roomId, renderer, scene, camera);
+      return;
+    }
     while (buildStep <= 5) {
       runInteriorBuildStep(buildStep, renderer, scene, camera);
       buildStep++;
     }
   };
 
+  const getRoomCenter = (roomId: string): { x: number; z: number } => {
+    if (isLodgeWingRoomId(roomId)) {
+      const cfg = LODGE_WING_ROOM_MAP[roomId];
+      return { x: cfg.centerX, z: cfg.centerZ };
+    }
+    return GRAND_LODGE_INTERIOR_CENTER;
+  };
+
   let isFarLod = false;
 
   return {
     exteriorGroup,
-    interiorGroup,
+    interiorGroup: lodgeInteriorsRoot,
 
     updateOutdoor: (camPos, playerPos, renderer, scene, camera) => {
       // Swap Near (<132m) vs Far (>142m) exterior LOD with 10m hysteresis (no popping!)
@@ -2895,28 +3174,166 @@ export function createGrandHareLodge(
       }
     },
 
-    updateInterior: (time) => {
-      for (let i = 0; i < animatedFlames.length; i++) {
-        const fl = animatedFlames[i];
-        const s = 0.9 + Math.sin(time * 8.6 + i * 2.1) * 0.16;
-        fl.scale.set(1 + Math.cos(time * 6.5 + i) * 0.08, s, 1 + Math.sin(time * 7.4 + i) * 0.08);
-        fl.rotation.y = time * 1.3 + i;
+    updateInterior: (time, dt, activeRoomId, lodgeState) => {
+      if (activeRoomId === GRAND_LODGE_ID) {
+        for (let i = 0; i < animatedFlames.length; i++) {
+          const fl = animatedFlames[i];
+          const s = 0.9 + Math.sin(time * 8.6 + i * 2.1) * 0.16;
+          fl.scale.set(1 + Math.cos(time * 6.5 + i) * 0.08, s, 1 + Math.sin(time * 7.4 + i) * 0.08);
+          fl.rotation.y = time * 1.3 + i;
+        }
+        if (chandelierPivot) {
+          chandelierPivot.rotation.y = Math.sin(time * 0.32) * 0.05;
+        }
+      } else if (isLodgeWingRoomId(activeRoomId)) {
+        const wing = wingRooms.get(activeRoomId);
+        if (wing) {
+          // Kitchen bubbling stew pots
+          for (let i = 0; i < wing.animatedBubbles.length; i++) {
+            const b = wing.animatedBubbles[i];
+            const phase = (time * 1.9 + i * 0.37) % 1;
+            const baseY = (b.userData.baseY as number | undefined) ?? b.position.y;
+            b.userData.baseY = baseY;
+            b.position.y = baseY + phase * 0.34;
+            const sc = Math.sin(phase * Math.PI) * 1.15;
+            b.scale.setScalar(Math.max(0.05, sc));
+          }
+          // Cellar one-time Golden Carrot gentle levitation
+          if (wing.goldenCarrotGroup && wing.goldenCarrotGroup.visible) {
+            wing.goldenCarrotGroup.rotation.y = time * 1.65;
+            wing.goldenCarrotGroup.position.y = 1.52 + Math.sin(time * 3.1) * 0.12;
+          }
+        }
       }
-      if (chandelierPivot) {
-        chandelierPivot.rotation.y = Math.sin(time * 0.32) * 0.05;
+
+      // Active room searchable spots: ready sparkle pulse & <0.72s open + item-pop animations!
+      const rigs = searchRigsByRoom.get(activeRoomId);
+      if (rigs) {
+        const nowMs = Date.now();
+        for (let i = 0; i < rigs.length; i++) {
+          const rig = rigs[i];
+          if (rig.animTimer > 0) {
+            rig.animTimer = Math.max(0, rig.animTimer - dt);
+            const prog = 1 - rig.animTimer / rig.animDuration; // 0 -> 1
+            // Smooth open-and-close envelope (snaps open quickly, settles smoothly by end)
+            const openAmt = Math.sin(Math.min(1, prog) * Math.PI);
+            rig.animPart.position.copy(rig.basePartPos);
+            rig.animPart.rotation.copy(rig.basePartRot);
+            if (rig.def.kind === 'trunk') {
+              rig.animPart.rotation.x = rig.basePartRot.x - openAmt * 1.12;
+            } else if (rig.def.kind === 'drawer') {
+              rig.animPart.position.z = rig.basePartPos.z + openAmt * 0.48;
+            } else if (rig.def.kind === 'cupboard') {
+              rig.animPart.rotation.y = rig.basePartRot.y - openAmt * 1.25;
+            } else if (rig.def.kind === 'barrel') {
+              rig.animPart.position.y = rig.basePartPos.y + openAmt * 0.24;
+              rig.animPart.rotation.z = rig.basePartRot.z + Math.sin(prog * Math.PI * 3) * 0.22;
+            } else if (rig.def.kind === 'floorboard') {
+              rig.animPart.rotation.x = rig.basePartRot.x - openAmt * 0.78;
+            } else if (rig.def.kind === 'click_book') {
+              rig.animPart.rotation.x = rig.basePartRot.x + openAmt * 0.56;
+            }
+
+            // Item pop arc upward & joyful spin!
+            rig.popGroup.visible = true;
+            const popArc = Math.sin(prog * Math.PI);
+            rig.popGroup.position.y = 0.75 + popArc * 0.98;
+            rig.popGroup.rotation.y = prog * Math.PI * 3.5;
+            const popScale = prog < 0.18 ? prog / 0.18 : prog > 0.8 ? (1 - prog) / 0.2 : 1.08;
+            rig.popGroup.scale.setScalar(Math.max(0.05, popScale));
+
+            if (rig.animTimer <= 0) {
+              rig.animPart.position.copy(rig.basePartPos);
+              rig.animPart.rotation.copy(rig.basePartRot);
+              rig.popGroup.visible = false;
+            }
+            rig.sparkle.visible = false;
+          } else {
+            const ready = isSearchSpotReady(rig.def.id, lodgeState, nowMs);
+            rig.sparkle.visible = ready;
+            if (ready) {
+              rig.sparkle.rotation.y = time * 2.4 + i;
+              const pulse = 0.85 + Math.sin(time * 4.2 + i * 1.7) * 0.22;
+              rig.sparkle.scale.setScalar(pulse);
+            }
+          }
+        }
       }
     },
 
     ensureInteriorBuilt,
 
-    setInteriorVisible: (visible) => {
-      interiorGroup.visible = visible;
+    setInteriorVisible: (visible, activeRoomId = null) => {
+      const targetId = activeRoomId ?? GRAND_LODGE_ID;
+      const showAny = visible && isGrandLodgeInteriorId(targetId);
+      lodgeInteriorsRoot.visible = showAny;
+      interiorGroup.visible = showAny && targetId === GRAND_LODGE_ID;
+      for (const [wid, wing] of wingRooms.entries()) {
+        wing.group.visible = showAny && targetId === wid;
+      }
+    },
+
+    syncLodgeSaveVisuals,
+
+    findNearbySearchSpot: (roomId, worldPos) => {
+      if (!isGrandLodgeInteriorId(roomId)) return null;
+      const center = getRoomCenter(roomId);
+      const lx = worldPos.x - center.x;
+      const lz = worldPos.z - center.z;
+      let best: LodgeSearchSpotDef | null = null;
+      let bestDist = 2.55;
+      for (let i = 0; i < LODGE_SEARCH_SPOTS.length; i++) {
+        const s = LODGE_SEARCH_SPOTS[i];
+        if (s.roomId !== roomId) continue;
+        // Strict height check so a spot NEVER triggers from another floor!
+        if (Math.abs(worldPos.y - s.localY) > 1.85) continue;
+        const d = Math.hypot(lx - s.localX, lz - s.localZ);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      return best;
+    },
+
+    triggerSearchSpotAnim: (spotId, popKind) => {
+      const rig = searchRigById.get(spotId);
+      if (!rig) return;
+      rig.activePopKind = popKind;
+      rig.animTimer = rig.animDuration;
+      rig.sparkle.visible = false;
+      rig.popGroup.visible = true;
+      for (const k of ['carrot', 'berry', 'clover', 'keepsake'] as LodgeSearchPopKind[]) {
+        rig.popMeshes[k].visible = k === popKind;
+      }
+    },
+
+    isNearCellarGoldenCarrot: (roomId, worldPos) => {
+      if (roomId !== GRAND_LODGE_CELLAR_ID) return false;
+      const cfg = LODGE_WING_ROOM_MAP[GRAND_LODGE_CELLAR_ID];
+      const lx = worldPos.x - cfg.centerX;
+      const lz = worldPos.z - cfg.centerZ;
+      return (
+        Math.abs(worldPos.y - CELLAR_GOLDEN_CARROT_LOCAL.y) <= 1.8 &&
+        Math.hypot(lx - CELLAR_GOLDEN_CARROT_LOCAL.x, lz - CELLAR_GOLDEN_CARROT_LOCAL.z) <= 2.35
+      );
+    },
+
+    isNearKeepsakeShelf: (roomId, worldPos) => {
+      if (roomId !== GRAND_LODGE_ID) return false;
+      const lx = worldPos.x - GRAND_LODGE_INTERIOR_CENTER.x;
+      const lz = worldPos.z - GRAND_LODGE_INTERIOR_CENTER.z;
+      return (
+        worldPos.y <= 2.0 &&
+        Math.hypot(lx - HALL_KEEPSAKE_SHELF_LOCAL.x, lz - (HALL_KEEPSAKE_SHELF_LOCAL.z + 0.9)) <= 2.95
+      );
     },
 
     getExteriorWalkableHeight,
     resolveExteriorCollisions,
 
-    getInteriorFloorHeight: (worldX, worldZ, actorY) => {
+    getInteriorFloorHeight: (worldX, worldZ, actorY, roomId = GRAND_LODGE_ID) => {
+      if (isLodgeWingRoomId(roomId)) return 0;
       return evaluateInteriorFloorLocal(
         worldX - GRAND_LODGE_INTERIOR_CENTER.x,
         worldZ - GRAND_LODGE_INTERIOR_CENTER.z,
@@ -2924,10 +3341,76 @@ export function createGrandHareLodge(
       );
     },
 
-    resolveInteriorCollisions: (pos, radius) => {
+    tryVaultBalconyRailing: (worldPos, playerYaw, moveDirX, moveDirZ) => {
+      const hasMove = Math.hypot(moveDirX, moveDirZ) > 0.12;
+      const faceX = Math.sin(playerYaw);
+      const faceZ = Math.cos(playerYaw);
+      let bestDist = 1.65;
+      let bestVault: { vx: number; vz: number } | null = null;
+
+      for (let i = 0; i < interiorBoxes.length; i++) {
+        const box = interiorBoxes[i];
+        const vr = box.vaultRail;
+        if (!vr) continue;
+        if (Math.abs(worldPos.y - vr.floorY) > 1.15) continue;
+
+        const cx = THREE.MathUtils.clamp(worldPos.x, box.minX, box.maxX);
+        const cz = THREE.MathUtils.clamp(worldPos.z, box.minZ, box.maxZ);
+        const toRailX = cx - worldPos.x;
+        const toRailZ = cz - worldPos.z;
+        const dist = Math.hypot(toRailX, toRailZ);
+        if (dist > bestDist) continue;
+
+        // Player must be on the balcony side of the rail (rail lies in the inward direction toward Great Hall)
+        const sideDot = toRailX * vr.inwardX + toRailZ * vr.inwardZ;
+        if (sideDot < -0.18) continue;
+
+        // If actively steering away from the railing, do a normal hop on the balcony instead of vaulting!
+        if (hasMove) {
+          const moveDot = moveDirX * vr.inwardX + moveDirZ * vr.inwardZ;
+          if (moveDot < -0.15) continue;
+        } else {
+          // Standing still: require facing toward the railing/main room (or right up against it)
+          const faceDot = faceX * vr.inwardX + faceZ * vr.inwardZ;
+          if (faceDot < (dist <= 1.05 ? -0.15 : 0.15)) continue;
+        }
+
+        bestDist = dist;
+        const launchSpeed = vr.floorY >= LEVEL2_Y - 0.5 ? 8.2 : 6.8;
+        bestVault = {
+          vx: vr.inwardX * launchSpeed,
+          vz: vr.inwardZ * launchSpeed,
+        };
+      }
+      return bestVault;
+    },
+
+    resolveInteriorCollisions: (pos, radius, roomId = GRAND_LODGE_ID, allowVaultPass = false) => {
+      if (isLodgeWingRoomId(roomId)) {
+        const cfg = LODGE_WING_ROOM_MAP[roomId];
+        const wing = wingRooms.get(roomId);
+        if (wing) {
+          for (let i = 0; i < wing.colliders.length; i++) {
+            resolveCircleVsBox3D(pos, radius, wing.colliders[i]);
+          }
+        }
+        pos.x = THREE.MathUtils.clamp(
+          pos.x,
+          cfg.centerX - cfg.halfW + radius + 0.2,
+          cfg.centerX + cfg.halfW - radius - 0.2,
+        );
+        pos.z = THREE.MathUtils.clamp(
+          pos.z,
+          cfg.centerZ - cfg.halfD + radius + 0.2,
+          cfg.centerZ + cfg.halfD - radius - 0.2,
+        );
+        return;
+      }
+
       for (let i = 0; i < interiorBoxes.length; i++) {
         const box = interiorBoxes[i];
         if (box.cameraOnly) continue;
+        if (allowVaultPass && box.vaultRail) continue;
         resolveCircleVsBox3D(pos, radius, box);
       }
 
@@ -2997,7 +3480,24 @@ export function createGrandHareLodge(
       }
     },
 
-    clampInteriorCamera: (target, desiredPos) => {
+    clampInteriorCamera: (target, desiredPos, roomId = GRAND_LODGE_ID) => {
+      if (isLodgeWingRoomId(roomId)) {
+        const cfg = LODGE_WING_ROOM_MAP[roomId];
+        // Wing room perimeter walls are single-sided inward-facing so camera glides cleanly outside for an airy view!
+        desiredPos.x = THREE.MathUtils.clamp(
+          desiredPos.x,
+          cfg.centerX - (cfg.halfW + 3.8),
+          cfg.centerX + (cfg.halfW + 3.8),
+        );
+        desiredPos.z = THREE.MathUtils.clamp(
+          desiredPos.z,
+          cfg.centerZ - (cfg.halfD + 3.8),
+          cfg.centerZ + (cfg.halfD + 3.8),
+        );
+        desiredPos.y = THREE.MathUtils.clamp(desiredPos.y, 1.15, cfg.height + 1.4);
+        return;
+      }
+
       // 1. Perimeter walls & cathedral roof are single-sided inward-facing (backface-culled from outside!),
       //    so allow the camera to glide cleanly outside them for an open, airy, non-claustrophobic view!
       desiredPos.x = THREE.MathUtils.clamp(

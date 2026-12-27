@@ -18,7 +18,18 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
     font-family: var(--font-sans);
+  }
+
+  .overflow-y-auto {
+    touch-action: pan-y;
+    overscroll-behavior-x: none;
   }
 }
 

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { QuestCost, RegionId, ThemedCarId } from './types';
-import { getTerrainHeight } from './worldData';
+import {
+  getTerrainHeight,
+  MECHANIC_DRIVEWAY_POS,
+  MECHANIC_SHOP_POS,
+  MECHANIC_SHOP_ROT,
+} from './worldData';
 
-// Well-spaced Downtown Cloverfield location for Wrench & Whiskers Mechanic Shop
-// >= 14.5m clear of every cottage, stall, playground, bakery patio, arcade booth, and river!
-export const MECHANIC_SHOP_POS = { x: -6.5, z: -29.5 };
-export const MECHANIC_SHOP_ROT = Math.PI * 0.36;
-export const MECHANIC_DRIVEWAY_POS = { x: -0.2, z: -27.0, yaw: 0.42 };
+export { MECHANIC_DRIVEWAY_POS, MECHANIC_SHOP_POS, MECHANIC_SHOP_ROT };
 
 export const MAX_CAR_UPGRADE_LEVEL = 5;
 

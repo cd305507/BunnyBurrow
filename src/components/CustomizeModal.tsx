@@ -15,6 +15,7 @@ import {
   FurColorId,
   GlassesStyleId,
   HatStyleId,
+  LODGE_ALPINE_OUTFIT_UNLOCK_KEY,
   OutfitStyleId,
   PackStyleId,
   SCARF_PALETTES,
@@ -41,8 +42,19 @@ const TABS: Array<{ id: WardrobeTab; label: string }> = [
   { id: 'glasses', label: 'Glasses' },
 ];
 
-const OUTFIT_OPTIONS: Array<{ id: OutfitStyleId; label: string; badge?: string }> = [
+const OUTFIT_OPTIONS: Array<{
+  id: OutfitStyleId;
+  label: string;
+  badge?: string;
+  unlockNote?: string;
+}> = [
   { id: 'none', label: 'Natural Plush' },
+  {
+    id: 'lodge_alpine',
+    label: 'Grand Lodge Alpine Coat',
+    badge: 'Lodge',
+    unlockNote: 'Find all 8 Lodge Keepsakes',
+  },
   { id: 'ugly_xmas', label: 'Sparkly Ugly Xmas Sweater', badge: 'Holiday' },
   { id: 'hanukkah_festive', label: 'Hanukkah Festival Sweater', badge: 'Holiday' },
   { id: 'kwanzaa_kente', label: 'Kwanzaa Kente Tunic', badge: 'Holiday' },
@@ -186,6 +198,16 @@ function OutfitIcon({ style }: { style: OutfitStyleId }) {
           <rect x="14" y="19.5" width="16" height="3.5" fill="#eab308" />
           <rect x="14" y="24" width="16" height="4.5" fill="#15803d" />
           <rect x="20.5" y="9" width="3" height="12" fill="#facc15" />
+        </>
+      )}
+      {style === 'lodge_alpine' && (
+        <>
+          <path d="M12 10 L17 7 L27 7 L32 10 L38 19 L32 23 L30 19 L30 34 L14 34 L14 19 L12 23 L6 19 Z" fill="#24563c" stroke="#133322" strokeWidth="1.5" strokeLinejoin="round" />
+          <ellipse cx="22" cy="9" rx="8" ry="3" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
+          <rect x="14" y="24" width="16" height="3.5" fill="#a62c34" />
+          <rect x="20.5" y="10" width="3" height="16" fill="#a62c34" />
+          <circle cx="22" cy="17" r="2.2" fill="#f5c542" />
+          <rect x="13" y="31" width="18" height="3.5" rx="1.8" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
         </>
       )}
     </svg>
@@ -885,6 +907,15 @@ export function BunnyPortraitSvg({
           <rect x="52.5" y="79" width="5" height="14" rx="1.5" fill="#facc15" />
         </g>
       )}
+      {outfit === 'lodge_alpine' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#24563c" stroke="#133322" strokeWidth="2" />
+          <rect x="35" y="93" width="40" height="4.5" fill="#a62c34" />
+          <rect x="52.5" y="79" width="5" height="17" rx="1.5" fill="#a62c34" />
+          <ellipse cx="55" cy="79" rx="16" ry="4.2" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="1.4" />
+          <circle cx="55" cy="87" r="2.8" fill="#f5c542" />
+        </g>
+      )}
 
       {/* Head */}
       <ellipse cx="55" cy="58" rx="24" ry="20.5" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
@@ -1379,15 +1410,21 @@ export function CustomizeModal({
                 <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {OUTFIT_OPTIONS.map((opt) => {
                     const active = outfitStyle === opt.id;
+                    const locked =
+                      opt.id === 'lodge_alpine' &&
+                      !unlockedCostumes.includes(LODGE_ALPINE_OUTFIT_UNLOCK_KEY);
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => onChange({ ...appearance, outfit: opt.id })}
+                        disabled={locked}
+                        onClick={() => !locked && onChange({ ...appearance, outfit: opt.id })}
                         className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
-                          active
-                            ? 'border-[#ec4880] bg-[#fff2f7]'
-                            : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                          locked
+                            ? 'cursor-not-allowed border-[#e6ede8] bg-[#f7faf8] opacity-70'
+                            : active
+                              ? 'border-[#ec4880] bg-[#fff2f7]'
+                              : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                         }`}
                       >
                         {opt.badge && (
@@ -1395,7 +1432,12 @@ export function CustomizeModal({
                             {opt.badge}
                           </span>
                         )}
-                        {active && (
+                        {locked && (
+                          <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#64748b] text-white">
+                            <Lock className="h-2.5 w-2.5" />
+                          </span>
+                        )}
+                        {!locked && active && (
                           <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#ec4880] text-white">
                             <Check className="h-2.5 w-2.5" />
                           </span>
@@ -1404,6 +1446,11 @@ export function CustomizeModal({
                         <span className="text-center text-[11px] font-bold text-[#1d3526]">
                           {opt.label}
                         </span>
+                        {locked && opt.unlockNote && (
+                          <span className="text-center text-[9px] font-bold text-[#64748b]">
+                            {opt.unlockNote}
+                          </span>
+                        )}
                       </button>
                     );
                   })}

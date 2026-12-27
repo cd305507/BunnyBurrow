@@ -331,14 +331,19 @@ export interface BurrowActivitySpot {
   cooldownSec: number;
 }
 
+/** Local room offsets for starter burrow activities (shared with interiors.ts). */
+export const BURROW_MIRROR_LOCAL = { x: -2.8, z: -1.6 };
+export const BURROW_BED_LOCAL = { x: 2.6, z: -3.0 };
+export const BURROW_TEA_LOCAL = { x: 2.2, z: -0.8 };
+
 /** Exact world positions of the working burrow activities inside their new mansion rooms. */
 export const BURROW_ACTIVITY_SPOTS: BurrowActivitySpot[] = [
   {
     id: 'burrow_mirror',
     roomId: 'bedroom',
     label: 'Wardrobe Mirror (Customize)',
-    x: BURROW_ROOMS.bedroom.centerX - 2.8,
-    z: BURROW_ROOMS.bedroom.centerZ - 1.6,
+    x: BURROW_ROOMS.bedroom.centerX + BURROW_MIRROR_LOCAL.x,
+    z: BURROW_ROOMS.bedroom.centerZ + BURROW_MIRROR_LOCAL.z,
     kind: 'customize',
     cooldownSec: 0,
   },
@@ -346,8 +351,8 @@ export const BURROW_ACTIVITY_SPOTS: BurrowActivitySpot[] = [
     id: 'burrow_bed',
     roomId: 'bedroom',
     label: 'Take a Cozy Nap (+Speed)',
-    x: BURROW_ROOMS.bedroom.centerX + 2.6,
-    z: BURROW_ROOMS.bedroom.centerZ - 3.0,
+    x: BURROW_ROOMS.bedroom.centerX + BURROW_BED_LOCAL.x,
+    z: BURROW_ROOMS.bedroom.centerZ + BURROW_BED_LOCAL.z,
     kind: 'nap',
     cooldownSec: 18,
   },
@@ -355,8 +360,8 @@ export const BURROW_ACTIVITY_SPOTS: BurrowActivitySpot[] = [
     id: 'burrow_tea',
     roomId: 'kitchen',
     label: 'Sip Warm Carrot Tea',
-    x: BURROW_ROOMS.kitchen.centerX + 2.2,
-    z: BURROW_ROOMS.kitchen.centerZ - 0.8,
+    x: BURROW_ROOMS.kitchen.centerX + BURROW_TEA_LOCAL.x,
+    z: BURROW_ROOMS.kitchen.centerZ + BURROW_TEA_LOCAL.z,
     kind: 'tea',
     cooldownSec: 12,
   },
@@ -769,6 +774,332 @@ function createArchSignTexture(title: string, subtitle: string, bgHex: string, b
   return tex;
 }
 
+function createBrickHearthTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  // Warm cream mortar base
+  ctx.fillStyle = '#d6c5ad';
+  ctx.fillRect(0, 0, 256, 256);
+  const rows = 8;
+  const cols = 4;
+  const rh = 256 / rows;
+  const cw = 256 / cols;
+  const palette = ['#b6533c', '#a84733', '#c46046', '#9a402e', '#bd5940'];
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 0 ? 0 : cw * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cw + offset;
+      const y = r * rh;
+      ctx.fillStyle = palette[(r * 7 + c * 3 + 16) % palette.length];
+      ctx.fillRect(x + 3, y + 3, cw - 6, rh - 6);
+      // Subtle top highlight & bottom shade for masonry depth
+      ctx.fillStyle = 'rgba(255,226,195,0.18)';
+      ctx.fillRect(x + 3, y + 3, cw - 6, 4);
+      ctx.fillStyle = 'rgba(54,20,12,0.18)';
+      ctx.fillRect(x + 3, y + rh - 7, cw - 6, 4);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
+function createMantelClockFaceTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff7e4';
+  ctx.beginPath();
+  ctx.arc(64, 64, 60, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#6b4222';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.strokeStyle = '#3b2414';
+    ctx.lineWidth = i % 3 === 0 ? 4 : 2;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44);
+    ctx.lineTo(64 + Math.cos(a) * 53, 64 + Math.sin(a) * 53);
+    ctx.stroke();
+  }
+  // Cozy 10:10 clock hands
+  ctx.strokeStyle = '#24170f';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(64, 64);
+  ctx.lineTo(42, 46);
+  ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(64, 64);
+  ctx.lineTo(88, 42);
+  ctx.stroke();
+  ctx.fillStyle = '#d9a038';
+  ctx.beginPath();
+  ctx.arc(64, 64, 5, 0, Math.PI * 2);
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createExitDoorCanvasTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich honey-oak wooden door body with vertical plank seams
+  const woodGrad = ctx.createLinearGradient(0, 0, 512, 0);
+  woodGrad.addColorStop(0, '#9c5f2c');
+  woodGrad.addColorStop(0.5, '#b67338');
+  woodGrad.addColorStop(1, '#945727');
+  ctx.fillStyle = woodGrad;
+  ctx.fillRect(0, 0, 512, 640);
+
+  for (let i = 1; i < 6; i++) {
+    ctx.fillStyle = 'rgba(70, 36, 14, 0.32)';
+    ctx.fillRect((512 / 6) * i - 2, 0, 4, 640);
+  }
+
+  // Outer carved oak border frame
+  ctx.strokeStyle = '#6c3d18';
+  ctx.lineWidth = 22;
+  ctx.strokeRect(11, 11, 490, 618);
+
+  // Upper 6-pane SUNLIT SKY & MEADOW WINDOW (bright unmistakable daylight outside!)
+  const wx = 58;
+  const wy = 56;
+  const ww = 396;
+  const wh = 248;
+
+  // Cream painted window casing
+  ctx.fillStyle = '#fff5e0';
+  ctx.fillRect(wx - 14, wy - 14, ww + 28, wh + 28);
+
+  // Bright blue sky gradient inside glass panes
+  const skyGrad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+  skyGrad.addColorStop(0, '#5ec7ff');
+  skyGrad.addColorStop(0.55, '#a8e6ff');
+  skyGrad.addColorStop(0.8, '#e8fbff');
+  skyGrad.addColorStop(1, '#c9f3a8');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(wx, wy, ww, wh);
+
+  // Warm golden sun in top-right window pane
+  const sunGrad = ctx.createRadialGradient(wx + 318, wy + 56, 8, wx + 318, wy + 56, 78);
+  sunGrad.addColorStop(0, '#fff9c4');
+  sunGrad.addColorStop(0.4, '#ffe169');
+  sunGrad.addColorStop(1, 'rgba(255, 225, 105, 0)');
+  ctx.fillStyle = sunGrad;
+  ctx.fillRect(wx, wy, ww, wh);
+
+  // Fluffy white clouds
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  const drawCloud = (cx: number, cy: number, s: number) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 22 * s, cy - 8 * s, 26 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 46 * s, cy, 20 * s, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawCloud(wx + 66, wy + 72, 1.0);
+  drawCloud(wx + 205, wy + 92, 0.72);
+
+  // Rolling sunlit green Cloverfield hills at the bottom of the window
+  ctx.fillStyle = '#73c75a';
+  ctx.beginPath();
+  ctx.moveTo(wx, wy + wh);
+  ctx.quadraticCurveTo(wx + ww * 0.28, wy + wh - 66, wx + ww * 0.62, wy + wh - 34);
+  ctx.quadraticCurveTo(wx + ww * 0.85, wy + wh - 56, wx + ww, wy + wh - 24);
+  ctx.lineTo(wx + ww, wy + wh);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#5ab346';
+  ctx.beginPath();
+  ctx.moveTo(wx, wy + wh);
+  ctx.quadraticCurveTo(wx + ww * 0.45, wy + wh - 38, wx + ww, wy + wh - 10);
+  ctx.lineTo(wx + ww, wy + wh);
+  ctx.closePath();
+  ctx.fill();
+
+  // Diagonal sunlit glass reflections
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.beginPath();
+  ctx.moveTo(wx + 22, wy);
+  ctx.lineTo(wx + 74, wy);
+  ctx.lineTo(wx + 12, wy + wh);
+  ctx.lineTo(wx, wy + wh);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp cream 6-pane mullions (3 columns x 2 rows)
+  ctx.fillStyle = '#fff4de';
+  ctx.fillRect(wx + ww / 3 - 7, wy, 14, wh);
+  ctx.fillRect(wx + (ww * 2) / 3 - 7, wy, 14, wh);
+  ctx.fillRect(wx, wy + wh / 2 - 7, ww, 14);
+  ctx.strokeStyle = '#784822';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(wx - 14, wy - 14, ww + 28, wh + 28);
+
+  // Lower recessed cottage door panels (2 crisp beveled panels)
+  const drawPanel = (px: number, py: number, pw: number, ph: number) => {
+    ctx.fillStyle = '#8b4e21';
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = '#5e3212';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(px, py, pw, ph);
+    ctx.strokeStyle = '#ca8648';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(px + 10, py + 10, pw - 20, ph - 20);
+  };
+  drawPanel(54, 360, 182, 224);
+  drawPanel(276, 360, 182, 224);
+
+  // Dark wrought-iron strap hinges on the left edge
+  ctx.fillStyle = '#2d2826';
+  for (const hy of [140, 470]) {
+    ctx.fillRect(14, hy, 96, 22);
+    ctx.beginPath();
+    ctx.arc(110, hy + 11, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6c6560';
+    ctx.beginPath();
+    ctx.arc(46, hy + 11, 4, 0, Math.PI * 2);
+    ctx.arc(82, hy + 11, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2d2826';
+  }
+
+  // Gleaming brass doorknob escutcheon plate on the right side
+  ctx.fillStyle = '#e5b242';
+  ctx.beginPath();
+  ctx.roundRect(416, 336, 42, 92, 16);
+  ctx.fill();
+  ctx.strokeStyle = '#8a5d14';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = '#3b2412';
+  ctx.beginPath();
+  ctx.arc(437, 404, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(434, 404, 6, 13);
+
+  // Cozy clover wreath centered on the middle cross rail
+  const rx = 256;
+  const ry = 342;
+  ctx.strokeStyle = '#357a3c';
+  ctx.lineWidth = 22;
+  ctx.beginPath();
+  ctx.arc(rx, ry, 42, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.fillStyle = i % 2 === 0 ? '#4ca850' : '#65c460';
+    ctx.beginPath();
+    ctx.arc(rx + Math.cos(a) * 42, ry + Math.sin(a) * 42, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Red berry ribbon bow at bottom of wreath
+  ctx.fillStyle = '#e2465e';
+  ctx.beginPath();
+  ctx.arc(rx - 14, ry + 40, 12, 0, Math.PI * 2);
+  ctx.arc(rx + 14, ry + 40, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff6b80';
+  ctx.beginPath();
+  ctx.arc(rx, ry + 39, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createExitSignTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 512, 160);
+
+  // Rich meadow-emerald plaque with golden sunlit border (stands out instantly from cream room signs!)
+  const grad = ctx.createLinearGradient(0, 10, 0, 150);
+  grad.addColorStop(0, '#2e8b47');
+  grad.addColorStop(1, '#1d6634');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 492, 140, 28);
+  ctx.fill();
+
+  ctx.strokeStyle = '#ffd966';
+  ctx.lineWidth = 10;
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(22, 22, 468, 116, 20);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff9dc';
+  ctx.font = 'bold 46px "Trebuchet MS", "Nunito", sans-serif';
+  ctx.fillText('☀ EXIT OUTSIDE ☀', 256, 62);
+
+  ctx.fillStyle = '#ffe588';
+  ctx.font = 'bold 28px "Trebuchet MS", "Nunito", sans-serif';
+  ctx.fillText('TO CLOVERFIELD MEADOW', 256, 114);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createExitDoormatTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  // Warm woven coir base with bright emerald outer border
+  ctx.fillStyle = '#2c7e42';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = '#e7c17c';
+  ctx.beginPath();
+  ctx.roundRect(18, 18, 476, 220, 22);
+  ctx.fill();
+  ctx.strokeStyle = '#b47a38';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  // Subtle woven fiber lines
+  ctx.fillStyle = 'rgba(130, 82, 32, 0.14)';
+  for (let y = 32; y < 226; y += 12) {
+    ctx.fillRect(28, y, 456, 3);
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#1f5e31';
+  ctx.font = 'bold 54px "Trebuchet MS", "Nunito", sans-serif';
+  ctx.fillText('☀ EXIT OUTSIDE ☀', 256, 108);
+  ctx.fillStyle = '#6c3e16';
+  ctx.font = 'bold 30px "Trebuchet MS", "Nunito", sans-serif';
+  ctx.fillText('STEP HERE TO LEAVE', 256, 174);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function formatCostShort(cost?: BurrowRoomCost): string {
   if (!cost) return 'Open';
   const parts = [`${cost.carrots} Carrots`];
@@ -879,11 +1210,50 @@ export function createBurrowMansionSystem(
   const matMushroomMint = trackMat(
     new THREE.MeshLambertMaterial({ color: 0x8ef2d2, emissive: 0x3ed6a4, emissiveIntensity: 0.52 }),
   );
+  const brickHearthTex = trackTex(createBrickHearthTexture());
+  const clockFaceTex = trackTex(createMantelClockFaceTexture());
+  const exitDoorTex = trackTex(createExitDoorCanvasTexture());
+  const exitSignTex = trackTex(createExitSignTexture());
+  const exitMatTex = trackTex(createExitDoormatTexture());
+
+  const matBrickHearth = trackMat(
+    new THREE.MeshLambertMaterial({ map: brickHearthTex, color: 0xffe4d6, emissive: 0x3b1a10, emissiveIntensity: 0.2 }),
+  );
+  const matStoneDark = trackMat(
+    new THREE.MeshLambertMaterial({ color: 0x8f8578, emissive: 0x26221d, emissiveIntensity: 0.16 }),
+  );
+  const matFireboxDark = trackMat(
+    new THREE.MeshLambertMaterial({ color: 0x221714, emissive: 0x331208, emissiveIntensity: 0.35 }),
+  );
+  const matIron = trackMat(
+    new THREE.MeshLambertMaterial({ color: 0x2a2c30, emissive: 0x0e0f12, emissiveIntensity: 0.15 }),
+  );
+  const matEmberBed = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0xff4c1a }),
+  );
+  const matFireDeep = trackMat(
+    new THREE.MeshBasicMaterial({ color: 0xff5a1f }),
+  );
   const matFireGlow = trackMat(
     new THREE.MeshBasicMaterial({ color: 0xff9a36 }),
   );
   const matFireCore = trackMat(
-    new THREE.MeshBasicMaterial({ color: 0xffe478 }),
+    new THREE.MeshBasicMaterial({ color: 0xffec88 }),
+  );
+  const matClockFace = trackMat(
+    new THREE.MeshBasicMaterial({ map: clockFaceTex }),
+  );
+  const matExitDoorFace = trackMat(
+    new THREE.MeshBasicMaterial({ map: exitDoorTex }),
+  );
+  const matExitSignFace = trackMat(
+    new THREE.MeshBasicMaterial({ map: exitSignTex, transparent: true, alphaTest: 0.05 }),
+  );
+  const matExitDoormat = trackMat(
+    new THREE.MeshLambertMaterial({ map: exitMatTex, emissive: 0x223820, emissiveIntensity: 0.22 }),
+  );
+  const matMeadowTrim = trackMat(
+    new THREE.MeshLambertMaterial({ color: 0x2f8546, emissive: 0x10361b, emissiveIntensity: 0.26 }),
   );
   const matSunbeam = trackMat(
     new THREE.MeshBasicMaterial({
@@ -927,9 +1297,6 @@ export function createBurrowMansionSystem(
   );
   const matTileFloor = trackMat(
     new THREE.MeshLambertMaterial({ map: kitchenTileTex, emissive: 0x363628, emissiveIntensity: 0.2 }),
-  );
-  const matDoorWood = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x9a6234, emissive: 0x2b1a0e, emissiveIntensity: 0.16 }),
   );
   const matMetal = trackMat(
     new THREE.MeshLambertMaterial({ color: 0x7e8d96, emissive: 0x23292e, emissiveIntensity: 0.2 }),
@@ -1003,7 +1370,25 @@ export function createBurrowMansionSystem(
 
   // Animated elements while inside a room
   let chandelierGroup: THREE.Group | null = null;
-  let hearthFlameMesh: THREE.Mesh | null = null;
+  const animatedFlames: Array<{
+    roomId: BurrowRoomId;
+    mesh: THREE.Mesh;
+    baseY: number;
+    baseSx: number;
+    baseSy: number;
+    baseSz: number;
+    phase: number;
+    speed: number;
+  }> = [];
+  const animatedSparks: Array<{
+    roomId: BurrowRoomId;
+    mesh: THREE.Mesh;
+    originX: number;
+    originY: number;
+    originZ: number;
+    phase: number;
+    riseH: number;
+  }> = [];
   let feastRingMesh: THREE.Mesh | null = null;
   let feastSpreadGroup: THREE.Group | null = null;
   const activityVisuals = new Map<
@@ -1330,68 +1715,308 @@ export function createBurrowMansionSystem(
     rg.add(chandelier);
     chandelierGroup = chandelier;
 
-    // --- Main Outdoor Exit Archway (0 deg / +Z south — inward-facing FrontSide so camera culls cleanly!) ---
+    // --- Main Outdoor Exit Door (0 deg / +Z south — inward-facing FrontSide so camera culls cleanly!) ---
+    // Distinct rectangular gabled cottage front door with sunlit 6-pane sky window, white trim, emerald EXIT sign & woven exit mat!
     {
       const ez = def.radiusZ - 0.55;
-      const topRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.85, 2.45, 24, 1, 0, Math.PI)), matWoodDark);
-      topRing.position.set(0, 2.7, ez);
-      topRing.rotation.y = Math.PI;
-      const jambL = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.6, 2.72)), matWoodDark);
-      jambL.position.set(-2.15, 1.36, ez);
-      jambL.rotation.y = Math.PI;
-      const jambR = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.6, 2.72)), matWoodDark);
-      jambR.position.set(2.15, 1.36, ez);
-      jambR.rotation.y = Math.PI;
-      const doorTop = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(1.88, 22, 0, Math.PI)), matDoorWood);
-      doorTop.position.set(0, 2.68, ez + 0.08);
-      doorTop.rotation.y = Math.PI;
-      const doorRect = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.76, 2.7)), matDoorWood);
-      doorRect.position.set(0, 1.35, ez + 0.08);
-      doorRect.rotation.y = Math.PI;
-      const knob = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.2, 12)), matGold);
-      knob.position.set(1.05, 1.45, ez + 0.04);
-      knob.rotation.y = Math.PI;
-      rg.add(topRing, jambL, jambR, doorTop, doorRect, knob);
-      bm.add(matRugCozy, txGeo(new THREE.CylinderGeometry(1.6, 1.65, 0.05, 20), 0, 0.025, ez - 1.1));
-      addWallSign(rg, 'Outside Meadow', 'Exit Door', 0, 5.25, ez - 0.05, Math.PI, 2.7, 0.85, '#fff3db', '#8f5b34');
-      cols.push({ x: def.centerX - 2.3, z: def.centerZ + ez, r: 0.55 });
-      cols.push({ x: def.centerX + 2.3, z: def.centerZ + ez, r: 0.55 });
+      const doorW = 3.65;
+      const doorH = 4.35;
+
+      // Crisp cream cottage pilasters & top cornice trim (inward-facing FrontSide planes)
+      const trimLeft = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.46, doorH + 0.35)), matCream);
+      trimLeft.position.set(-(doorW * 0.5 + 0.22), (doorH + 0.35) * 0.5, ez - 0.01);
+      trimLeft.rotation.y = Math.PI;
+      const trimRight = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.46, doorH + 0.35)), matCream);
+      trimRight.position.set(doorW * 0.5 + 0.22, (doorH + 0.35) * 0.5, ez - 0.01);
+      trimRight.rotation.y = Math.PI;
+      const trimHeader = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(doorW + 1.25, 0.52)), matCream);
+      trimHeader.position.set(0, doorH + 0.22, ez - 0.02);
+      trimHeader.rotation.y = Math.PI;
+
+      // Meadow-green accent outer molding & peaked storybook gable pediment above the door
+      const greenBorderTop = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(doorW + 1.48, 0.18)), matMeadowTrim);
+      greenBorderTop.position.set(0, doorH + 0.52, ez - 0.03);
+      greenBorderTop.rotation.y = Math.PI;
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-(doorW * 0.5 + 0.78), 0);
+      gableShape.lineTo(0, 1.38);
+      gableShape.lineTo(doorW * 0.5 + 0.78, 0);
+      gableShape.closePath();
+      const gablePediment = new THREE.Mesh(trackGeo(new THREE.ShapeGeometry(gableShape)), matCream);
+      gablePediment.position.set(0, doorH + 0.58, ez - 0.01);
+      gablePediment.rotation.y = Math.PI;
+      // Gable roof trim chevrons in meadow-green
+      const roofLeft = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.15, 0.22)), matMeadowTrim);
+      roofLeft.position.set(-1.35, doorH + 1.28, ez - 0.03);
+      roofLeft.rotation.y = Math.PI;
+      roofLeft.rotation.z = -0.49;
+      const roofRight = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.15, 0.22)), matMeadowTrim);
+      roofRight.position.set(1.35, doorH + 1.28, ez - 0.03);
+      roofRight.rotation.y = Math.PI;
+      roofRight.rotation.z = 0.49;
+
+      // Detailed sunlit 6-pane sky-window honey-oak cottage front door (inward-facing FrontSide!)
+      const doorFace = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(doorW, doorH)), matExitDoorFace);
+      doorFace.position.set(0, doorH * 0.5, ez + 0.04);
+      doorFace.rotation.y = Math.PI;
+
+      // Gleaming raised 3D brass doorknob highlight (FrontSide hemisphere/disc facing inward)
+      const knobPlate = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.19, 14)), matGold);
+      knobPlate.position.set(-1.3, 1.72, ez - 0.02);
+      knobPlate.rotation.y = Math.PI;
+
+      // Bold emerald-green & gold EXIT OUTSIDE sign centered right over the lintel (impossible to confuse with room signs!)
+      const exitSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.45, 1.08)), matExitSignFace);
+      exitSign.position.set(0, doorH + 0.92, ez - 0.08);
+      exitSign.rotation.y = Math.PI;
+
+      // Flanking warm daylight carriage lantern sconces (FrontSide facing inward)
+      for (const side of [-1, 1]) {
+        const sconceGlow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.28, 12)), matLanternGlow);
+        sconceGlow.position.set(side * (doorW * 0.5 + 0.72), 3.15, ez - 0.03);
+        sconceGlow.rotation.y = Math.PI;
+        const sconceCap = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.46, 0.14)), matMeadowTrim);
+        sconceCap.position.set(side * (doorW * 0.5 + 0.72), 3.46, ez - 0.04);
+        sconceCap.rotation.y = Math.PI;
+        rg.add(sconceGlow, sconceCap);
+      }
+
+      rg.add(
+        trimLeft,
+        trimRight,
+        trimHeader,
+        greenBorderTop,
+        gablePediment,
+        roofLeft,
+        roofRight,
+        doorFace,
+        knobPlate,
+        exitSign,
+      );
+
+      // Stone threshold sill + distinctive rectangular woven "☀ EXIT OUTSIDE ☀" welcome mat
+      bm.add(matStone, txGeo(new THREE.BoxGeometry(doorW + 0.9, 0.12, 0.55), 0, 0.06, ez - 0.2));
+      const exitMatMesh = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(3.7, 0.055, 1.95)),
+        matExitDoormat,
+      );
+      exitMatMesh.position.set(0, 0.03, ez - 1.45);
+      exitMatMesh.rotation.y = Math.PI;
+      rg.add(exitMatMesh);
+
+      // Soft sunlit pool spilling onto the floor in front of the glass-paned exit door
+      const exitSunPool = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(3.4, 24)), matSunPool);
+      exitSunPool.rotation.x = -Math.PI * 0.5;
+      exitSunPool.position.set(0, 0.04, ez - 2.65);
+      rg.add(exitSunPool);
+
+      // Flanking cheerful potted clover & daisy welcome planters beside the exit trim
+      for (const side of [-1, 1]) {
+        const px = side * (doorW * 0.5 + 0.85);
+        const pz = ez - 0.85;
+        bm.add(matBrick, txGeo(new THREE.CylinderGeometry(0.44, 0.34, 0.56, 12), px, 0.28, pz));
+        bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.46, 10, 8), px, 0.72, pz, 0, 0, 0, 1.05, 0.82, 1.05));
+        bm.add(matCream, txGeo(new THREE.SphereGeometry(0.14, 8, 6), px - 0.18, 1.02, pz + 0.1));
+        bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.13, 8, 6), px + 0.16, 1.06, pz - 0.08));
+      }
+
+      cols.push({ x: def.centerX - 2.45, z: def.centerZ + ez - 0.45, r: 0.65 });
+      cols.push({ x: def.centerX + 2.45, z: def.centerZ + ez - 0.45, r: 0.65 });
     }
 
-    // --- Giant Cozy Stone Hearth (180 deg / -Z north center) ---
+    // --- Grand Storybook Brick & Stone Fireplace (180 deg / -Z north center) ---
+    // Unmistakable squat brick hearth, deep soot firebox, iron grate, stacked logs, roaring multi-tongue fire, mantel clock & tapered stone chimney!
     {
       const hz = -(def.radiusZ - 2.1);
-      // Curved rounded hearth apron & fireplace arch
-      bm.add(matStone, txGeo(new THREE.CylinderGeometry(3.6, 4.1, 0.34, 20), 0, 0.17, hz + 0.6));
-      bm.add(matStone, txGeo(new THREE.CylinderGeometry(3.2, 3.6, 5.2, 18, 1, false, Math.PI * 0.5, Math.PI), 0, 2.6, hz + 0.4));
-      bm.add(matStone, txGeo(new THREE.TorusGeometry(1.85, 0.55, 10, 18, Math.PI), 0, 1.85, hz + 0.9));
-      // Thick sweeping curved wooden mantel beam
-      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.45, 0.45, 6.2, 10), 0, 3.9, hz + 1.0, 0, 0, Math.PI * 0.5));
-      // Cozy chimney taper curving up into dome
-      bm.add(matStone, txGeo(new THREE.CylinderGeometry(1.3, 2.6, 6.8, 14), 0, 7.6, hz - 0.2));
-      // Fire logs & glowing core
-      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.24, 0.24, 2.2, 7), 0, 0.55, hz + 0.55, 0, 0.3, Math.PI * 0.5));
-      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.22, 0.22, 2.0, 7), 0.1, 0.65, hz + 0.35, 0.2, -0.4, Math.PI * 0.5));
-      // Mantel lanterns
-      addLanternPendant(bm, -2.2, 4.5, hz + 1.15, 0.45, 0.26);
-      addLanternPendant(bm, 2.2, 4.5, hz + 1.15, 0.45, 0.26);
-      // Warm animated hearth flame
-      const flame = new THREE.Mesh(
-        trackGeo(new THREE.SphereGeometry(0.95, 12, 10)),
-        matFireGlow,
-      );
-      flame.scale.set(1.15, 1.45, 0.85);
-      flame.position.set(0, 1.25, hz + 0.55);
-      rg.add(flame);
-      hearthFlameMesh = flame;
-      const core = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.55, 10, 8)), matFireCore);
-      core.scale.set(0.9, 1.2, 0.7);
-      core.position.set(0, 1.05, hz + 0.65);
-      rg.add(core);
-      // Soft glowing firelight floor pool
-      const pool = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4.8, 22)), matSunPool);
+
+      // 1. Wide double-tiered raised flagstone hearth base & front curb blocks (unmistakably a hearth, not a doorway!)
+      bm.add(matStoneDark, txGeo(new THREE.BoxGeometry(6.8, 0.24, 3.3), 0, 0.12, hz + 0.45));
+      bm.add(matStone, txGeo(new THREE.BoxGeometry(6.2, 0.22, 2.75), 0, 0.34, hz + 0.25));
+      for (let i = -3; i <= 3; i++) {
+        bm.add(
+          i % 2 === 0 ? matStone : matStoneDark,
+          txGeo(new THREE.BoxGeometry(0.84, 0.16, 0.42), i * 0.9, 0.36, hz + 1.88),
+        );
+      }
+
+      // 2. Squat red-brick fireplace surround piers & heavy stone lintel (wide & low — NEVER tall like a door!)
+      bm.add(matBrickHearth, txGeo(new THREE.BoxGeometry(1.38, 2.52, 1.95), -2.02, 1.7, hz + 0.05));
+      bm.add(matBrickHearth, txGeo(new THREE.BoxGeometry(1.38, 2.52, 1.95), 2.02, 1.7, hz + 0.05));
+      // Brick header course & carved limestone lintel + keystone across top of firebox
+      bm.add(matBrickHearth, txGeo(new THREE.BoxGeometry(5.5, 0.72, 2.02), 0, 2.62, hz + 0.08));
+      bm.add(matStone, txGeo(new THREE.BoxGeometry(3.4, 0.34, 0.36), 0, 2.24, hz + 1.02));
+      bm.add(matStoneDark, txGeo(new THREE.BoxGeometry(0.56, 0.48, 0.44), 0, 2.26, hz + 1.06));
+      // Decorative corner stone quoins on left & right brick piers
+      for (const side of [-1, 1]) {
+        for (let q = 0; q < 4; q++) {
+          bm.add(
+            q % 2 === 0 ? matStone : matStoneDark,
+            txGeo(new THREE.BoxGeometry(0.36, 0.42, 0.34), side * 2.66, 0.78 + q * 0.56, hz + 0.94),
+          );
+        }
+      }
+
+      // 3. Deep recessed soot-darkened firebox chamber (back wall + angled brick inner cheeks + hearth firebed)
+      bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(2.9, 2.0, 0.32), 0, 1.38, hz - 0.78));
+      bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(0.28, 2.0, 1.75), -1.35, 1.38, hz + 0.04, 0, 0.16));
+      bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(0.28, 2.0, 1.75), 1.35, 1.38, hz + 0.04, 0, -0.16));
+      bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(2.85, 0.12, 1.72), 0, 0.47, hz + 0.04));
+
+      // 4. Tapered cobblestone chimney breast soaring up into the burrow dome + brick cornice + river-stone reliefs
+      bm.add(matStone, txGeo(new THREE.CylinderGeometry(1.45, 2.55, 8.2, 4), 0, 7.1, hz - 0.12, 0, Math.PI * 0.25));
+      bm.add(matBrickHearth, txGeo(new THREE.BoxGeometry(4.2, 0.42, 2.35), 0, 3.35, hz - 0.05));
+      bm.add(matStoneDark, txGeo(new THREE.BoxGeometry(2.75, 0.36, 1.85), 0, 9.6, hz - 0.15));
+      // Scattered protruding cobbles on chimney breast for handcrafted masonry texture
+      const cobbles: Array<[number, number, number, number, number]> = [
+        [-1.1, 4.4, 0.62, 0.36, 0.24],
+        [0.95, 4.9, 0.56, 0.34, 0.22],
+        [-0.55, 5.7, 0.68, 0.38, 0.24],
+        [1.15, 6.2, 0.52, 0.34, 0.2],
+        [-0.92, 6.9, 0.58, 0.34, 0.22],
+        [0.45, 7.6, 0.62, 0.36, 0.2],
+      ];
+      for (const [cx, cy, cw, ch, cd] of cobbles) {
+        const zFace = hz + 1.05 - (cy - 3.2) * 0.14;
+        bm.add(matStoneDark, txGeo(new THREE.BoxGeometry(cw, ch, cd), cx, cy, zFace));
+      }
+
+      // 5. Heavy carved oak mantelpiece shelf + supporting wood corbels + cozy mantel treasures!
+      bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(6.0, 0.32, 1.32), 0, 3.08, hz + 0.68));
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(5.6, 0.14, 1.12), 0, 2.88, hz + 0.62));
+      for (const side of [-1, 1]) {
+        bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(0.36, 0.58, 0.68), side * 2.15, 2.62, hz + 0.92, 0.25));
+      }
+      // Antique wooden & brass mantel clock centered on shelf
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(0.96, 0.88, 0.42), 0, 3.68, hz + 0.82));
+      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.46, 0.5, 0.44, 14), 0, 4.08, hz + 0.82, Math.PI * 0.5));
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.34, 0.045, 8, 18), 0, 3.84, hz + 1.05));
+      const clockDial = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.32, 18)), matClockFace);
+      clockDial.position.set(0, 3.84, hz + 1.06);
+      rg.add(clockDial);
+
+      // Pair of glowing brass mantel candlesticks + ceramic teapot & tiny potted ivy
+      for (const side of [-1, 1]) {
+        const cx = side * 1.65;
+        bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.14, 0.2, 0.1, 10), cx, 3.29, hz + 0.88));
+        bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.05, 0.07, 0.36, 8), cx, 3.5, hz + 0.88));
+        bm.add(matCream, txGeo(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 8), cx, 3.84, hz + 0.88));
+        const cFlame = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.065, 0.19, 8)), matFireCore);
+        cFlame.position.set(cx, 4.11, hz + 0.88);
+        rg.add(cFlame);
+        animatedFlames.push({
+          roomId: 'grand_hall',
+          mesh: cFlame,
+          baseY: 4.11,
+          baseSx: 1,
+          baseSy: 1,
+          baseSz: 1,
+          phase: side * 1.9,
+          speed: 9.5,
+        });
+      }
+      // Small green potted fern on left mantel edge & copper kettle on right
+      bm.add(matBrick, txGeo(new THREE.CylinderGeometry(0.22, 0.17, 0.32, 10), -2.42, 3.4, hz + 0.86));
+      bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.28, 9, 7), -2.42, 3.68, hz + 0.86));
+      bm.add(matCopper, txGeo(new THREE.SphereGeometry(0.26, 10, 8), 2.38, 3.48, hz + 0.86));
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.22, 0.035, 6, 12, Math.PI), 2.38, 3.62, hz + 0.86));
+
+      // 6. Wrought-iron fire grate, brass-knobbed andirons, spark-guard fender & hanging iron soup cauldron!
+      for (const side of [-1, 1]) {
+        // Andiron upright & brass finial ball
+        bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.055, 0.07, 0.72, 8), side * 0.92, 0.82, hz + 0.65));
+        bm.add(matIron, txGeo(new THREE.BoxGeometry(0.12, 0.1, 0.95), side * 0.92, 0.56, hz + 0.22));
+        bm.add(matGold, txGeo(new THREE.SphereGeometry(0.11, 10, 8), side * 0.92, 1.22, hz + 0.65));
+      }
+      // Horizontal iron grate bars across andirons
+      for (let g = 0; g < 4; g++) {
+        bm.add(matIron, txGeo(new THREE.BoxGeometry(1.92, 0.055, 0.06), 0, 0.62, hz - 0.1 + g * 0.24));
+      }
+      // Low wrought-iron & brass hearth fender rail across front of firebox opening
+      bm.add(matIron, txGeo(new THREE.BoxGeometry(2.65, 0.06, 0.06), 0, 0.84, hz + 1.02));
+      bm.add(matGold, txGeo(new THREE.BoxGeometry(2.72, 0.05, 0.07), 0, 0.88, hz + 1.02));
+      for (let p = -5; p <= 5; p++) {
+        bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 6), p * 0.24, 0.64, hz + 1.02));
+      }
+      // Cast-iron cauldron hanging over the left edge of the fire
+      bm.add(matIron, txGeo(new THREE.BoxGeometry(0.75, 0.05, 0.05), -0.95, 1.88, hz + 0.05));
+      bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.46, 5), -0.68, 1.65, hz + 0.05));
+      bm.add(matIron, txGeo(new THREE.SphereGeometry(0.28, 10, 8), -0.68, 1.32, hz + 0.05, 0, 0, 0, 1.05, 0.85, 1.05));
+
+      // 7. Glowing red-orange ember bed + stacked split firewood logs + multi-tongue roaring animated flames!
+      bm.add(matEmberBed, txGeo(new THREE.SphereGeometry(0.95, 12, 8), 0, 0.56, hz + 0.15, 0, 0, 0, 1.15, 0.26, 0.72));
+      // 4 crossed split firewood logs resting on the iron grate
+      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.16, 0.18, 1.95, 8), 0, 0.74, hz + 0.24, 0, 0.18, Math.PI * 0.5));
+      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.15, 0.16, 1.8, 8), 0.05, 0.76, hz - 0.08, 0, -0.22, Math.PI * 0.5));
+      bm.add(matWoodDark, txGeo(new THREE.CylinderGeometry(0.13, 0.15, 1.45, 8), -0.32, 0.94, hz + 0.08, 0.25, 0.45, Math.PI * 0.36));
+      bm.add(matWoodDark, txGeo(new THREE.CylinderGeometry(0.13, 0.15, 1.45, 8), 0.34, 0.95, hz + 0.1, -0.22, -0.42, -Math.PI * 0.36));
+
+      // Multi-tongue sculpted flickering flame cluster (5 layered cones!)
+      const flameSpecs: Array<[number, number, number, number, number, THREE.Material, number, number]> = [
+        [0, 1.32, hz + 0.12, 0.52, 1.25, matFireDeep, 0.0, 7.2],
+        [-0.44, 1.18, hz + 0.16, 0.34, 0.92, matFireGlow, 1.4, 8.6],
+        [0.42, 1.2, hz + 0.14, 0.35, 0.96, matFireGlow, 2.7, 8.1],
+        [0.05, 1.16, hz + 0.22, 0.34, 0.88, matFireCore, 0.8, 10.4],
+        [-0.18, 1.1, hz + 0.24, 0.24, 0.68, matFireCore, 3.6, 11.2],
+      ];
+      for (const [fx, fy, fz, rad, fh, fMat, phase, spd] of flameSpecs) {
+        const tongue = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(rad, fh, 9)), fMat);
+        tongue.position.set(fx, fy, fz);
+        rg.add(tongue);
+        animatedFlames.push({
+          roomId: 'grand_hall',
+          mesh: tongue,
+          baseY: fy,
+          baseSx: 1,
+          baseSy: 1,
+          baseSz: 1,
+          phase,
+          speed: spd,
+        });
+      }
+      // Rising glowing ember sparks inside the firebox
+      const sparkGeo = trackGeo(new THREE.OctahedronGeometry(0.055, 0));
+      for (let sp = 0; sp < 5; sp++) {
+        const spark = new THREE.Mesh(sparkGeo, sp % 2 === 0 ? matFireCore : matFireGlow);
+        const sx = (sp - 2) * 0.26;
+        const sy = 1.05;
+        const sz = hz + 0.15 + (sp % 2) * 0.12;
+        spark.position.set(sx, sy, sz);
+        rg.add(spark);
+        animatedSparks.push({
+          roomId: 'grand_hall',
+          mesh: spark,
+          originX: sx,
+          originY: sy,
+          originZ: sz,
+          phase: sp * 1.25,
+          riseH: 0.95,
+        });
+      }
+
+      // 8. Fireside props on the left & right hearth wings: stacked firewood rack & wrought-iron poker tool stand!
+      // Left wing: curved iron log cradle stacked with split firewood logs
+      const lwx = -2.42;
+      const lwz = hz + 1.32;
+      bm.add(matIron, txGeo(new THREE.TorusGeometry(0.46, 0.045, 7, 14, Math.PI), lwx, 0.78, lwz - 0.22, 0, 0, Math.PI));
+      bm.add(matIron, txGeo(new THREE.TorusGeometry(0.46, 0.045, 7, 14, Math.PI), lwx, 0.78, lwz + 0.22, 0, 0, Math.PI));
+      for (const [ox, oy] of [[-0.18, 0.62], [0.18, 0.62], [0, 0.84], [-0.14, 0.84], [0.14, 0.84]]) {
+        bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.11, 0.12, 0.82, 7), lwx + ox, oy, lwz, Math.PI * 0.5));
+      }
+      // Right wing: wrought-iron fireplace tool stand (poker, shovel, tongs)
+      const rwx = 2.48;
+      const rwz = hz + 1.36;
+      bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.28, 0.34, 0.09, 12), rwx, 0.49, rwz));
+      bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.035, 0.045, 1.35, 7), rwx, 1.18, rwz));
+      bm.add(matGold, txGeo(new THREE.SphereGeometry(0.09, 8, 6), rwx, 1.88, rwz));
+      for (const [ox, oz] of [[-0.14, 0.08], [0.14, 0.08], [0, -0.14]]) {
+        bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.022, 0.022, 1.05, 6), rwx + ox, 1.06, rwz + oz));
+        bm.add(matGold, txGeo(new THREE.SphereGeometry(0.045, 6, 5), rwx + ox, 1.6, rwz + oz));
+      }
+
+      // Soft warm firelight floor pool spilling across the hearth rug
+      const pool = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(5.1, 24)), matSunPool);
       pool.rotation.x = -Math.PI * 0.5;
-      pool.position.set(0, 0.04, hz + 3.0);
+      pool.position.set(0, 0.04, hz + 3.2);
       rg.add(pool);
 
       // Quest showcase for 'burrow_feast' right in front of the Grand Hearth!
@@ -1420,7 +2045,7 @@ export function createBurrowMansionSystem(
       rg.add(spread);
       feastSpreadGroup = spread;
 
-      cols.push({ x: def.centerX, z: def.centerZ + hz, r: 3.1 });
+      cols.push({ x: def.centerX, z: def.centerZ + hz + 0.15, r: 3.15 });
     }
 
     // --- 8 Perimeter Archways (3 Open Starter + 5 Diggable Dirt Mounds!) ---
@@ -1680,14 +2305,53 @@ export function createBurrowMansionSystem(
       rug.rotation.x = -Math.PI * 0.5;
       rug.position.set(0, 0.025, 0.2);
       rg.add(rug);
-      // Curved rounded hearth on north wall
-      bm.add(matStone, txGeo(new THREE.TorusGeometry(1.4, 0.45, 9, 16, Math.PI), 0, 1.4, -7.8));
-      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.32, 0.32, 4.4, 9), 0, 3.0, -7.6, 0, 0, Math.PI * 0.5));
-      const f = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.68, 10, 8)), matFireGlow);
-      f.scale.set(1.1, 1.3, 0.8);
-      f.position.set(0, 0.9, -7.9);
-      rg.add(f);
-      cols.push({ x: def.centerX, z: def.centerZ - 7.6, r: 2.0 });
+      // Cozy Brick & Stone Cottage Fireplace on north wall (raised hearth, recessed firebox, grate, logs, mantel & chimney!)
+      {
+        const lhz = -7.85;
+        bm.add(matStoneDark, txGeo(new THREE.BoxGeometry(4.4, 0.26, 1.95), 0, 0.13, lhz + 0.35));
+        bm.add(matBrickHearth, txGeo(new THREE.BoxGeometry(0.95, 2.0, 1.28), -1.35, 1.24, lhz));
+        bm.add(matBrickHearth, txGeo(new THREE.BoxGeometry(0.95, 2.0, 1.28), 1.35, 1.24, lhz));
+        bm.add(matBrickHearth, txGeo(new THREE.BoxGeometry(3.75, 0.56, 1.34), 0, 1.98, lhz + 0.03));
+        bm.add(matStone, txGeo(new THREE.BoxGeometry(2.15, 0.24, 0.28), 0, 1.68, lhz + 0.65));
+        bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(1.9, 1.46, 0.22), 0, 1.0, lhz - 0.48));
+        bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(0.2, 1.46, 1.1), -0.88, 1.0, lhz));
+        bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(0.2, 1.46, 1.1), 0.88, 1.0, lhz));
+        // Tapered chimney breast & thick oak mantel with candlesticks
+        bm.add(matStone, txGeo(new THREE.CylinderGeometry(0.92, 1.65, 5.8, 4), 0, 5.15, lhz - 0.1, 0, Math.PI * 0.25));
+        bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(4.2, 0.24, 0.96), 0, 2.34, lhz + 0.42));
+        for (const side of [-1, 1]) {
+          bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.08, 0.12, 0.28, 8), side * 1.35, 2.6, lhz + 0.58));
+          bm.add(matCream, txGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 7), side * 1.35, 2.86, lhz + 0.58));
+          bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.04, 0.05, 0.5, 6), side * 0.56, 0.54, lhz + 0.35));
+          bm.add(matGold, txGeo(new THREE.SphereGeometry(0.075, 7, 6), side * 0.56, 0.82, lhz + 0.35));
+        }
+        // Embers, stacked logs & multi-tongue animated fire
+        bm.add(matEmberBed, txGeo(new THREE.SphereGeometry(0.62, 10, 7), 0, 0.36, lhz + 0.05, 0, 0, 0, 1.1, 0.26, 0.72));
+        bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.12, 0.13, 1.32, 7), 0, 0.5, lhz + 0.12, 0, 0.22, Math.PI * 0.5));
+        bm.add(matWoodDark, txGeo(new THREE.CylinderGeometry(0.11, 0.12, 1.18, 7), 0, 0.54, lhz - 0.1, 0, -0.25, Math.PI * 0.5));
+        const lrFlames: Array<[number, number, number, number, number, THREE.Material, number]> = [
+          [0, 0.94, lhz + 0.05, 0.38, 0.92, matFireDeep, 0.4],
+          [-0.28, 0.84, lhz + 0.1, 0.24, 0.68, matFireGlow, 1.8],
+          [0.26, 0.86, lhz + 0.08, 0.25, 0.72, matFireGlow, 3.1],
+          [0.02, 0.82, lhz + 0.14, 0.22, 0.62, matFireCore, 2.2],
+        ];
+        for (const [fx, fy, fz, rad, fh, fMat, phase] of lrFlames) {
+          const fl = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(rad, fh, 8)), fMat);
+          fl.position.set(fx, fy, fz);
+          rg.add(fl);
+          animatedFlames.push({
+            roomId: 'living_room',
+            mesh: fl,
+            baseY: fy,
+            baseSx: 1,
+            baseSy: 1,
+            baseSz: 1,
+            phase,
+            speed: 8.4,
+          });
+        }
+        cols.push({ x: def.centerX, z: def.centerZ - 7.6, r: 2.0 });
+      }
       // Cozy curved plush sofa & round coffee table
       bm.add(matFabricSage, txGeo(new THREE.SphereGeometry(1.9, 14, 10), 0, 0.65, -2.5, 0, 0, 0, 1.65, 0.42, 0.68));
       bm.add(matFabricSage, txGeo(new THREE.SphereGeometry(1.85, 14, 10), 0, 1.3, -3.35, 0, 0, 0, 1.65, 0.55, 0.38));
@@ -2187,10 +2851,6 @@ export function createBurrowMansionSystem(
       if (chandelierGroup) {
         chandelierGroup.rotation.y = Math.sin(time * 0.25) * 0.04;
       }
-      if (hearthFlameMesh) {
-        const pulse = 1 + Math.sin(time * 6.8) * 0.08 + Math.sin(time * 11.2) * 0.04;
-        hearthFlameMesh.scale.set(1.15 * pulse, 1.45 * (0.95 + (pulse - 1) * 1.6), 0.85 * pulse);
-      }
       const feastDone = completedQuests.includes('burrow_feast');
       if (feastRingMesh) {
         feastRingMesh.visible = !feastDone;
@@ -2202,6 +2862,33 @@ export function createBurrowMansionSystem(
       if (feastSpreadGroup) {
         feastSpreadGroup.visible = feastDone;
       }
+    }
+
+    // Animate multi-tongue flickering fireplace flames & rising ember sparks in the active room
+    for (const fl of animatedFlames) {
+      if (fl.roomId !== activeRoomId) continue;
+      const flicker =
+        1 +
+        Math.sin(time * fl.speed + fl.phase) * 0.1 +
+        Math.sin(time * (fl.speed * 1.65) + fl.phase * 1.7) * 0.055;
+      fl.mesh.scale.set(
+        fl.baseSx * (0.94 + (flicker - 1) * 0.7),
+        fl.baseSy * (0.96 + (flicker - 1) * 1.75),
+        fl.baseSz * (0.94 + (flicker - 1) * 0.7),
+      );
+      fl.mesh.position.y = fl.baseY + (flicker - 1) * 0.22;
+      fl.mesh.rotation.z = Math.sin(time * (fl.speed * 0.7) + fl.phase) * 0.08;
+    }
+    for (const sp of animatedSparks) {
+      if (sp.roomId !== activeRoomId) continue;
+      const cycle = (time * 0.55 + sp.phase) % 1;
+      sp.mesh.position.set(
+        sp.originX + Math.sin(time * 4.2 + sp.phase * 3) * 0.14,
+        sp.originY + cycle * sp.riseH,
+        sp.originZ + Math.cos(time * 3.6 + sp.phase * 2) * 0.08,
+      );
+      const s = Math.sin(cycle * Math.PI) * 1.15;
+      sp.mesh.scale.setScalar(Math.max(0.01, s));
     }
 
     // Gentle sunbeam shimmer

@@ -79,6 +79,9 @@ export const BottomBar = React.memo(function BottomBar({
       nearby.kind === 'tackle_shop' ||
       nearby.kind === 'pie_ferry' ||
       nearby.kind === 'land_chest' ||
+      nearby.kind === 'lodge_search' ||
+      nearby.kind === 'lodge_golden_carrot' ||
+      nearby.kind === 'lodge_keepsake_shelf' ||
       nearby.kind === 'windmill' ||
       nearby.kind === 'celebration_cake' ||
       nearby.kind === 'village_project');
@@ -179,7 +182,11 @@ export const BottomBar = React.memo(function BottomBar({
               <Anchor className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'tackle_shop' ? (
               <ShoppingBag className="h-5 w-5 md:h-7 md:w-7" />
-            ) : nearby.kind === 'sunken_chest' || nearby.kind === 'land_chest' ? (
+            ) : nearby.kind === 'sunken_chest' ||
+              nearby.kind === 'land_chest' ||
+              nearby.kind === 'lodge_search' ||
+              nearby.kind === 'lodge_golden_carrot' ||
+              nearby.kind === 'lodge_keepsake_shelf' ? (
               <Gift className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'apple_tree' ? (
               <Apple className="h-5 w-5 md:h-7 md:w-7" />

@@ -1009,6 +1009,40 @@ export function createBunnyRig(
   outfitKwanzaaGroup.visible = false;
   bodyPivot.add(outfitKwanzaaGroup);
 
+  // Grand Hare Lodge Alpine Coat (unlocked by finding all 8 Lodge Keepsakes!)
+  const outfitLodgeAlpineGroup = new THREE.Group();
+  outfitLodgeAlpineGroup.position.set(0, 0.53, 0);
+  const lodgeCoatMat = new THREE.MeshStandardMaterial({
+    color: 0x24563c,
+    roughness: 0.72,
+    metalness: 0.05,
+  });
+  const lodgeTrimRedMat = new THREE.MeshStandardMaterial({
+    color: 0xa62c34,
+    roughness: 0.68,
+  });
+  const lodgeBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.388, 22, 16, 0, Math.PI * 2, Math.PI * 0.16, Math.PI * 0.68),
+    lodgeCoatMat,
+  );
+  lodgeBody.scale.set(1.01, 1.16, 1.1);
+  const lodgeCollar = new THREE.Mesh(new THREE.TorusGeometry(0.248, 0.064, 10, 22), holidaySnowMat);
+  lodgeCollar.rotation.x = Math.PI / 2;
+  lodgeCollar.position.y = 0.28;
+  const lodgeBelt = new THREE.Mesh(new THREE.TorusGeometry(0.365, 0.044, 8, 24), lodgeTrimRedMat);
+  lodgeBelt.rotation.x = Math.PI / 2;
+  lodgeBelt.position.y = -0.05;
+  const lodgeHem = new THREE.Mesh(new THREE.TorusGeometry(0.362, 0.054, 10, 24), holidaySnowMat);
+  lodgeHem.rotation.x = Math.PI / 2;
+  lodgeHem.position.y = -0.19;
+  const lodgeCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.058, 0), sparkleMatGold);
+  lodgeCrest.position.set(0, 0.14, 0.4);
+  const lodgePlacket = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.34, 0.05), lodgeTrimRedMat);
+  lodgePlacket.position.set(0, 0.04, 0.385);
+  outfitLodgeAlpineGroup.add(lodgeBody, lodgeCollar, lodgeBelt, lodgeHem, lodgePlacket, lodgeCrest);
+  outfitLodgeAlpineGroup.visible = false;
+  bodyPivot.add(outfitLodgeAlpineGroup);
+
   // 3. Customizable Explorer / Toadstool / Honeybee Backpack + Hip Satchel
   const packGroup = new THREE.Group();
   packGroup.position.set(0, 0.56, -0.29);
@@ -1836,6 +1870,7 @@ export function createBunnyRig(
     outfitCloakGroup.visible = outfit === 'starlight_cloak';
     outfitHanukkahGroup.visible = outfit === 'hanukkah_festive';
     outfitKwanzaaGroup.visible = outfit === 'kwanzaa_kente';
+    outfitLodgeAlpineGroup.visible = outfit === 'lodge_alpine';
 
     const earAcc = appearance.earAccessory ?? 'none';
     earBowsGroup.visible = earAcc === 'ribbon_bows';
