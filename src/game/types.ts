@@ -721,6 +721,7 @@ export type LodgeHuntCarrotId =
 export interface LodgeHuntHudState {
   mode: 'kitchen_rush' | 'slippers';
   title: string;
+  progressText?: string;
   detail: string;
   timeText?: string;
 }
@@ -925,6 +926,7 @@ export interface HudToast {
   title: string;
   subtitle?: string;
   lines?: string[];
+  sticky?: boolean;
   createdAt: number;
 }
 

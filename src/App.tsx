@@ -472,6 +472,9 @@ export default function App() {
           return toast;
         });
       },
+      onDismissToast: () => {
+        setActiveToast((prev) => (prev?.sticky ? null : prev));
+      },
       onShortcut: (action) => {
         if (action === 'pause') {
           if (activeNpcChatRef.current) {
@@ -874,9 +877,9 @@ export default function App() {
     }
   }, [activeModal, horseScorecard, brigadeActive, hopRunActive, hareVesterActive, rootLootActive]);
 
-  // Auto-expire single HUD toast cleanly
+  // Auto-expire single HUD toast cleanly (sticky hint cards stay open until tapped or walked away)
   useEffect(() => {
-    if (!activeToast) return;
+    if (!activeToast || activeToast.sticky) return;
     const isMilestone =
       activeToast.kind === 'level' ||
       activeToast.kind === 'discovery' ||
@@ -1435,7 +1438,11 @@ export default function App() {
               />
             </div>
           ) : (
-            <ToastFeed toast={activeToast} viewport={viewport} />
+            <ToastFeed
+              toast={activeToast}
+              viewport={viewport}
+              onDismiss={() => setActiveToast(null)}
+            />
           )}
         </div>
       )}

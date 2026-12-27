@@ -13,9 +13,10 @@ import {
 interface ToastFeedProps {
   toast: HudToast | null;
   viewport?: ViewportLayout;
+  onDismiss?: () => void;
 }
 
-export function ToastFeed({ toast, viewport }: ToastFeedProps) {
+export function ToastFeed({ toast, viewport, onDismiss }: ToastFeedProps) {
   if (!toast) return null;
 
   const isLandscape = Boolean(viewport?.isCompactLandscape);
@@ -122,8 +123,11 @@ export function ToastFeed({ toast, viewport }: ToastFeedProps) {
   if (toast.lines && toast.lines.length > 0) {
     return (
       <div className="pointer-events-none flex w-full justify-center">
-        <div
-          className={`animate-toast-in flex w-fit max-w-full items-start border-2 border-[#f3cd72] border-l-[5px] border-l-[#d97706] bg-[#fffdf5]/98 shadow-xl ${
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss hints"
+          className={`animate-toast-in pointer-events-auto flex w-fit max-w-full cursor-pointer items-start border-2 border-[#f3cd72] border-l-[5px] border-l-[#d97706] bg-[#fffdf5]/98 text-left shadow-xl transition-transform active:scale-[0.99] ${
             isLandscape
               ? 'max-w-[460px] gap-2 rounded-xl px-3 py-1.5'
               : isDesktop
@@ -133,13 +137,22 @@ export function ToastFeed({ toast, viewport }: ToastFeedProps) {
         >
           <GoldenCarrotIcon className={`${iconClass} mt-0.5`} />
           <div className="min-w-0 flex-1 leading-snug">
-            <p
-              className={`font-display font-extrabold text-[#1d3526] ${
-                isLandscape ? 'text-[11px]' : isDesktop ? 'text-[14.5px]' : 'text-[12.5px]'
-              }`}
-            >
-              {toast.title}
-            </p>
+            <div className="flex items-baseline justify-between gap-2">
+              <p
+                className={`font-display font-extrabold text-[#1d3526] ${
+                  isLandscape ? 'text-[11px]' : isDesktop ? 'text-[14.5px]' : 'text-[12.5px]'
+                }`}
+              >
+                {toast.title}
+              </p>
+              <span
+                className={`shrink-0 font-semibold text-[#8a6a2f] ${
+                  isLandscape ? 'text-[9px]' : isDesktop ? 'text-[11px]' : 'text-[10px]'
+                }`}
+              >
+                Tap to close
+              </span>
+            </div>
             <ul
               className={`mt-1 space-y-0.5 font-semibold text-[#476855] ${
                 isLandscape ? 'text-[10px]' : isDesktop ? 'text-[12.5px]' : 'text-[11px]'
@@ -152,7 +165,7 @@ export function ToastFeed({ toast, viewport }: ToastFeedProps) {
               ))}
             </ul>
           </div>
-        </div>
+        </button>
       </div>
     );
   }

@@ -52,6 +52,7 @@ interface ActiveAlertItem {
   id: string;
   kind: 'trial' | 'farm_game' | 'hide_seek' | 'world_event' | 'river_race' | 'pie_ferry' | 'lodge_hunt';
   title: string;
+  progressText?: string;
   detail: string;
   timeText: string;
   onClick?: () => void;
@@ -174,6 +175,7 @@ export const TopHud = React.memo(function TopHud({
       id: 'lodge_hunt',
       kind: 'lodge_hunt',
       title: hud.lodgeHuntHud.title,
+      progressText: hud.lodgeHuntHud.progressText,
       detail: hud.lodgeHuntHud.detail,
       timeText: hud.lodgeHuntHud.timeText ?? '',
     });
@@ -390,6 +392,11 @@ export const TopHud = React.memo(function TopHud({
                       <span className="truncate text-[9.5px] font-extrabold leading-tight sm:text-[10.5px]">
                         {primaryAlert.title}
                       </span>
+                      {primaryAlert.progressText && (
+                        <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white tabular-nums sm:text-[10.5px]">
+                          {primaryAlert.progressText}
+                        </span>
+                      )}
                       {primaryAlert.timeText && (
                         <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white/95 tabular-nums sm:text-[10.5px]">
                           · {primaryAlert.timeText}
@@ -439,6 +446,7 @@ export const TopHud = React.memo(function TopHud({
                             <div className="min-w-0 flex-1 leading-tight">
                               <p className="truncate text-[10px] font-extrabold text-[#1d3526] sm:text-[11px]">
                                 {alert.title}
+                                {alert.progressText ? ` · ${alert.progressText}` : ''}
                               </p>
                               <p className="truncate text-[9px] font-semibold text-[#5b6f62] sm:text-[10px]">
                                 {alert.detail}

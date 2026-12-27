@@ -287,6 +287,7 @@ export type SaveMilestoneReason =
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onToast: (toast: HudToast) => void;
+  onDismissToast?: () => void;
   onShortcut: (action: EngineShortcutAction) => void;
   onContextLost: (lost: boolean) => void;
   onDoorTransition?: (fadingOut: boolean) => void;
@@ -1967,6 +1968,7 @@ export function mountBunnyburrowEngine(
       else if (kind === 'carrot') bunnyAudio.playCarrotCollect();
       else bunnyAudio.playInteract();
     },
+    onDismissHintCard: () => callbacks.onDismissToast?.(),
     onStateChanged: (persistImmediate) => {
       grandLodge.syncLodgeSaveVisuals(saveState.lodge);
       hudStateVersion += 1;

@@ -110,6 +110,7 @@ export interface LodgeHuntCallbacks {
   onPlaySound: (
     kind: 'golden' | 'quest' | 'bell' | 'chime' | 'carrot' | 'interact',
   ) => void;
+  onDismissHintCard?: () => void;
   onStateChanged: (persistImmediate: boolean) => void;
 }
 
@@ -746,6 +747,8 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   let currentRoomId: string | null = null;
   let bellWobbleTimer = 0;
   let slipperHudPulseTimer = 0;
+  let hintCardOpen = false;
+  let lastHintCallbacks: LodgeHuntCallbacks | null = null;
 
   let kitchenRush: {
     timeLeft: number;
@@ -915,6 +918,10 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
       kitchenRush = null;
       hideKitchenIngredients();
     }
+    if (hintCardOpen) {
+      hintCardOpen = false;
+      lastHintCallbacks?.onDismissHintCard?.();
+    }
   };
 
   const startKitchenRush = (callbacks: LodgeHuntCallbacks) => {
@@ -1063,6 +1070,10 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
     if (currentRoomId === GRAND_LODGE_KITCHEN_ID && roomId !== GRAND_LODGE_KITCHEN_ID) {
       cancelActiveRun();
     }
+    if (hintCardOpen && roomId !== GRAND_LODGE_ID) {
+      hintCardOpen = false;
+      lastHintCallbacks?.onDismissHintCard?.();
+    }
     currentRoomId = roomId;
     const inAnyLodgeRoom =
       roomId === GRAND_LODGE_ID ||
@@ -1110,6 +1121,20 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
       burstInst.instanceMatrix.needsUpdate = true;
       if (burstTimer <= 0) {
         burstInst.visible = false;
+      }
+    }
+
+    if (hintCardOpen) {
+      const stillAtDisplay =
+        activeRoomId === GRAND_LODGE_ID &&
+        playerPos.y <= 2.2 &&
+        Math.hypot(
+          playerPos.x - (GRAND_LODGE_INTERIOR_CENTER.x + HUNT_DISPLAY_LOCAL.x),
+          playerPos.z - (GRAND_LODGE_INTERIOR_CENTER.z + HUNT_DISPLAY_LOCAL.z + 0.55),
+        ) <= 3.5;
+      if (!stillAtDisplay) {
+        hintCardOpen = false;
+        callbacks.onDismissHintCard?.();
       }
     }
 
@@ -1351,16 +1376,20 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
             callbacks.onPlaySound('interact');
             const missingHints = getMissingHuntCarrotHints(lodgeState);
             if (missingHints.length === 0) {
+              hintCardOpen = false;
               callbacks.onToast({
                 kind: 'discovery',
                 title: 'Golden Carrot Hunt Complete! (6/6)',
                 subtitle: 'The Golden Hare Statue shines proudly in the Grand Hall!',
               });
             } else {
+              hintCardOpen = true;
+              lastHintCallbacks = callbacks;
               callbacks.onToast({
                 kind: 'info',
-                title: `Grand Hare Lodge Hunt (${foundCount}/6 Found)`,
+                title: `Lodge Hunt (${foundCount}/6 Found)`,
                 lines: missingHints,
+                sticky: true,
               });
             }
           },
@@ -1479,7 +1508,8 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
     if (activeRoomId === GRAND_LODGE_KITCHEN_ID && kitchenRush) {
       return {
         mode: 'kitchen_rush',
-        title: `Kitchen Rush · ${kitchenRush.collectedIds.size}/${LODGE_HUNT_KITCHEN_INGREDIENTS.length}`,
+        title: 'Rush',
+        progressText: `${kitchenRush.collectedIds.size}/${LODGE_HUNT_KITCHEN_INGREDIENTS.length}`,
         detail: 'Grab glowing ingredients!',
         timeText: `${kitchenRush.timeLeft.toFixed(1)}s`,
       };
@@ -1496,7 +1526,8 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
     if (foundCount > 0 && foundCount < total && (inSlipperRoom || slipperHudPulseTimer > 0)) {
       return {
         mode: 'slippers',
-        title: `Lost Slippers · ${foundCount}/${total}`,
+        title: 'Slippers',
+        progressText: `${foundCount}/${total}`,
         detail: 'Library, Guest Rooms & Cellar',
       };
     }
