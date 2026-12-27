@@ -93,6 +93,9 @@ const HopRunOverlay = lazy(() =>
 const RootLootOverlay = lazy(() =>
   import('./components/RootLootOverlay').then((m) => ({ default: m.RootLootOverlay })),
 );
+const DecorStorePanel = lazy(() =>
+  import('./components/DecorStorePanel').then((m) => ({ default: m.DecorStorePanel })),
+);
 
 type ActiveModal =
   | 'none'
@@ -110,6 +113,7 @@ type ActiveModal =
   | 'tackle_shop'
   | 'mechanic_shop'
   | 'minigames_hub'
+  | 'decor_store'
   | 'upgrade_map';
 
 export default function App() {
@@ -262,6 +266,14 @@ export default function App() {
     isSprinting: false,
     isAirborne: false,
     isPointerLocked: false,
+    decor: initialSaveRef.current.decor,
+    activeBurrowRoom: null,
+    decorMode: false,
+    selectedDecorSpotId: null,
+    previewDecorItemId: null,
+    decorSelectedPlacement: null,
+    decorPreviewPlacement: null,
+    decorCanUndo: false,
     lastSavedAt: initialSaveRef.current.lastSavedAt,
   }));
 
@@ -1421,8 +1433,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Desktop radar & keyboard bar OR Mobile touch thumbstick & buttons */}
+      {/* Desktop radar & keyboard bar OR Mobile touch thumbstick & buttons (hidden while decorating so the room & swipe bar stay unobstructed) */}
       {!fullScreenMiniGame &&
+        !hud.decorMode &&
         (isTouchMode ? (
           activeModal === 'none' && (
             <TouchControls
@@ -1453,6 +1466,68 @@ export default function App() {
             />
           </>
         ))}
+
+      {/* Home Burrow Mansion: unobtrusive Decorate button (bottom-left, safe from TopHud on all viewports) */}
+      {activeModal === 'none' &&
+        !fullScreenMiniGame &&
+        !hud.activeFishing &&
+        hud.activeBurrowRoom &&
+        !hud.decorMode && (
+          <button
+            type="button"
+            data-testid="burrow-decorate-btn"
+            onClick={() => engineRef.current?.setDecorMode(true)}
+            className={`pointer-events-auto fixed z-30 flex items-center gap-2 rounded-2xl border-2 border-[#e3cfa9] bg-[#fffaf0] px-4 py-2.5 text-sm font-black text-[#3b2c20] shadow-[0_6px_18px_rgba(38,24,10,0.22)] transition hover:bg-[#fff2d4] active:scale-95 ${
+              isTouchMode ? 'bottom-[152px] right-4' : 'bottom-5 left-5'
+            }`}
+          >
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#4c9a63]" />
+            Decorate
+          </button>
+        )}
+
+      {/* ONE Furniture Store — opened indoors via Decorate OR outdoors via Carpenter's Workshop sign */}
+      {!fullScreenMiniGame &&
+        !hud.activeFishing &&
+        ((hud.decorMode && hud.activeBurrowRoom) || activeModal === 'decor_store') && (
+          <Suspense fallback={null}>
+            <DecorStorePanel
+              hud={hud}
+              activeRoom={hud.decorMode ? hud.activeBurrowRoom : null}
+              selectedPlacement={hud.decorSelectedPlacement}
+              previewPlacement={hud.decorPreviewPlacement}
+              canUndo={hud.decorCanUndo}
+              onStartPreview={(itemId) => engineRef.current?.startDecorPreview(itemId)}
+              onBuyPreview={() => engineRef.current?.buyDecorPreview() ?? false}
+              onCancelPreview={() => engineRef.current?.cancelDecorPreview()}
+              onRotateSelected={(deg) => engineRef.current?.rotateDecorSelected(deg)}
+              onScaleSelected={(delta) => engineRef.current?.scaleDecorSelected(delta)}
+              onColorSelected={(idx) => engineRef.current?.colorDecorSelected(idx)}
+              onDuplicateSelected={() => engineRef.current?.duplicateDecorSelected() ?? false}
+              onPutAwaySelected={() => engineRef.current?.putAwayDecorSelected()}
+              onSellSelected={() => engineRef.current?.sellDecorSelected()}
+              onUpgradeItem={(itemId) => engineRef.current?.upgradeDecorItem(itemId) ?? false}
+              onSetItemVariant={(itemId, lv) => engineRef.current?.setDecorItemVariant(itemId, lv)}
+              onTriggerSelectedFun={() => engineRef.current?.triggerSelectedDecorFun()}
+              onUndo={() => engineRef.current?.undoDecor()}
+              onToggleSnap={() => engineRef.current?.toggleDecorSnap()}
+              onSetWallpaper={(wallId) => {
+                if (hud.activeBurrowRoom) engineRef.current?.setRoomWallpaper(hud.activeBurrowRoom, wallId);
+              }}
+              onSetFlooring={(floorId) => {
+                if (hud.activeBurrowRoom) engineRef.current?.setRoomFlooring(hud.activeBurrowRoom, floorId);
+              }}
+              onOpenMysteryCrate={() =>
+                engineRef.current?.openMysteryCrate() ?? { ok: false, reason: 'Engine not ready' }
+              }
+              onDeselect={() => engineRef.current?.selectDecorUid(null)}
+              onClose={() => {
+                if (hud.decorMode) engineRef.current?.setDecorMode(false);
+                if (activeModal === 'decor_store') setActiveModal('none');
+              }}
+            />
+          </Suspense>
+        )}
 
       {/* Active Fishing HUD Overlay & Catch Card */}
       {activeModal === 'none' && !fullScreenMiniGame && hud.activeFishing && (
@@ -1594,6 +1669,7 @@ export default function App() {
           onCancelHideAndSeek={handleCancelHideAndSeek}
           onTriggerWorldEvent={handleTriggerWorldEvent}
           onTrackWorldPoint={(goalId) => engineRef.current?.setTrackedGoal(goalId)}
+          onOpenFurnitureStore={() => setActiveModal('decor_store')}
           onClose={() => setActiveModal('none')}
         />
       )}

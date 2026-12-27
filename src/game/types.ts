@@ -657,6 +657,115 @@ export interface FishingHotspotMapPin {
   waterBody: 'river' | 'pond' | 'pinecrest_lake' | 'sunbeam_lake';
 }
 
+export type BurrowRoomId =
+  | 'grand_hall'
+  | 'bedroom'
+  | 'kitchen'
+  | 'living_room'
+  | 'sunroom'
+  | 'library'
+  | 'craft_studio'
+  | 'trophy_room'
+  | 'treehouse_loft';
+
+export type BurrowDiggableRoomId =
+  | 'sunroom'
+  | 'library'
+  | 'craft_studio'
+  | 'trophy_room'
+  | 'treehouse_loft';
+
+export interface BurrowSaveData {
+  dugRooms: BurrowDiggableRoomId[];
+}
+
+export type DecorSetId = 'cozy_cottage' | 'mountain_lodge' | 'garden_party' | 'starry_night';
+
+export type DecorSlotType =
+  | 'bed'
+  | 'seating'
+  | 'table'
+  | 'rug'
+  | 'lamp'
+  | 'wall_art'
+  | 'shelf'
+  | 'plant'
+  | 'window'
+  | 'hanging'
+  | 'tabletop'
+  | 'special';
+
+export type DecorTier = 'cozy' | 'fancy' | 'silly' | 'ridiculous' | 'unhinged';
+
+export type DecorRoomTag =
+  | 'bedroom'
+  | 'kitchen'
+  | 'living_room'
+  | 'bathroom'
+  | 'garden'
+  | 'anything';
+
+export type DecorTypeTag =
+  | 'seating'
+  | 'beds'
+  | 'tables'
+  | 'lights'
+  | 'plants'
+  | 'wall'
+  | 'ceiling'
+  | 'rugs'
+  | 'clutter'
+  | 'weird';
+
+/** Mount surface: 'f'=floor, 'w'=wall, 'c'=ceiling, 'o'=stacked on another object. */
+export type DecorMount = 'f' | 'w' | 'c' | 'o';
+
+/** Ultra-compact placement record (~65-85 bytes each; 80 items ≈ 5.5 KB). */
+export interface FreeDecorPlacement {
+  /** Short unique instance id */
+  u: string;
+  /** Catalog item id */
+  i: string;
+  /** Local room X */
+  x: number;
+  /** Local room Y */
+  y: number;
+  /** Local room Z */
+  z: number;
+  /** Yaw rotation in degrees (0..359) */
+  r: number;
+  /** Uniform scale (0.45..2.4) */
+  s: number;
+  /** Free color swatch index */
+  c?: number;
+  /** Active visual upgrade level (0=Normal, 1=Fancy, 2=Ridiculous) */
+  v?: number;
+  /** Optional parent instance uid (moving a parent moves all children stacked on it) */
+  p?: string;
+  /** Mount surface ('f'|'w'|'c'|'o') */
+  m?: DecorMount;
+}
+
+export interface DecorSaveData {
+  ownedItemIds: string[];
+  /** Legacy fixed-spot map preserved only for safe migration of older saves */
+  placements: Partial<Record<BurrowRoomId, Record<string, string>>>;
+  /** New free-form placements per room */
+  freePlacements?: Partial<Record<BurrowRoomId, FreeDecorPlacement[]>>;
+  /** Max unlocked upgrade tier (0..2) per itemId */
+  upgrades?: Record<string, number>;
+  /** Pity counter: after 8 finds without Silly+, next find guarantees Silly+ */
+  findsWithoutSilly?: number;
+  /** Timestamp per land chestId when it last granted a decor item chance (24h refill) */
+  chestRefillAt?: Record<string, number>;
+  /** Gentle grid/angle snap preference */
+  snapEnabled?: boolean;
+  roomWallpapers: Partial<Record<BurrowRoomId, string>>;
+  roomFloorings: Partial<Record<BurrowRoomId, string>>;
+  lodgeKeepsakes: string[];
+  claimedSetBonuses: DecorSetId[];
+}
+
 export interface SaveData {
   version: number;
   slotId: string;
@@ -692,6 +801,8 @@ export interface SaveData {
   garden: GardenSaveState;
   boating: BoatingSaveState;
   fishing: FishingSaveState;
+  burrow: BurrowSaveData;
+  decor: DecorSaveData;
   exploredCells: string[];
   trailPoints: TrailPoint[];
   activeOrder: CountrysideOrder | null;
@@ -886,6 +997,14 @@ export interface HudSnapshot {
   garden: GardenSaveState;
   boating: BoatingSaveState;
   fishing: FishingSaveState;
+  decor: DecorSaveData;
+  activeBurrowRoom: BurrowRoomId | null;
+  decorMode: boolean;
+  selectedDecorSpotId: string | null;
+  previewDecorItemId: string | null;
+  decorSelectedPlacement: FreeDecorPlacement | null;
+  decorPreviewPlacement: FreeDecorPlacement | null;
+  decorCanUndo: boolean;
   activeBoat: ActiveBoatHudState | null;
   activeMount: ActiveMountHudState | null;
   activeRiverRace: ActiveRiverRaceState | null;

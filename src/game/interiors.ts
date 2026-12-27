@@ -78,6 +78,16 @@ export interface InteriorWorld {
   update: (time: number, completedQuests: string[]) => void;
   /** Shows only this room's sub-group and moves the shared ceiling light into it, or hides all rooms and parks the light when null (outdoors). */
   setActiveInterior: (interiorId: string | null) => void;
+  /** Reposition/recolor the single shared PointLight for multi-room custom interiors (adds zero lights). */
+  setRoomLightOverride: (cfg: {
+    x: number;
+    y: number;
+    z: number;
+    color: number;
+    intensity?: number;
+    distance?: number;
+    decay?: number;
+  }) => void;
   dispose: () => void;
 }
 
@@ -1457,6 +1467,13 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
         sharedRoomLight.distance = DEFAULT_LIGHT_DISTANCE;
         sharedRoomLight.decay = DEFAULT_LIGHT_DECAY;
       }
+    },
+    setRoomLightOverride: (cfg) => {
+      sharedRoomLight.position.set(cfg.x, cfg.y, cfg.z);
+      sharedRoomLight.color.setHex(cfg.color);
+      sharedRoomLight.intensity = cfg.intensity ?? DEFAULT_LIGHT_INTENSITY;
+      sharedRoomLight.distance = cfg.distance ?? DEFAULT_LIGHT_DISTANCE;
+      sharedRoomLight.decay = cfg.decay ?? DEFAULT_LIGHT_DECAY;
     },
     getColliders: (interiorId: string) => collidersByHouse.get(interiorId) ?? [],
     getRoomHalfSize: () => roomHalf - 0.65,

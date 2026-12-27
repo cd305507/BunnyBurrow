@@ -394,6 +394,42 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
       completedGoals: unionStringLists(primary.fishing?.completedGoals, secondary.fishing?.completedGoals, 24),
       tutorialSeen: Boolean(local.fishing?.tutorialSeen || cloud.fishing?.tutorialSeen),
     },
+    burrow: {
+      dugRooms: unionStringLists(
+        primary.burrow?.dugRooms,
+        secondary.burrow?.dugRooms,
+        12,
+      ) as SaveData['burrow']['dugRooms'],
+    },
+    decor: {
+      ownedItemIds: unionStringLists(
+        primary.decor?.ownedItemIds,
+        secondary.decor?.ownedItemIds,
+        120,
+      ),
+      placements: {
+        ...(secondary.decor?.placements ?? {}),
+        ...(primary.decor?.placements ?? {}),
+      },
+      roomWallpapers: {
+        ...(secondary.decor?.roomWallpapers ?? {}),
+        ...(primary.decor?.roomWallpapers ?? {}),
+      },
+      roomFloorings: {
+        ...(secondary.decor?.roomFloorings ?? {}),
+        ...(primary.decor?.roomFloorings ?? {}),
+      },
+      lodgeKeepsakes: unionStringLists(
+        primary.decor?.lodgeKeepsakes,
+        secondary.decor?.lodgeKeepsakes,
+        24,
+      ),
+      claimedSetBonuses: unionStringLists(
+        primary.decor?.claimedSetBonuses,
+        secondary.decor?.claimedSetBonuses,
+        8,
+      ) as SaveData['decor']['claimedSetBonuses'],
+    },
     lastSavedAt: Math.max(local.lastSavedAt || 0, cloud.lastSavedAt || 0, Date.now()),
   });
 
@@ -676,6 +712,22 @@ function buildEmbeddedSavePayload(
       islandBabyRescued: Boolean(save.boating?.islandBabyRescued),
     },
     fishing: sanitizeFishing(save.fishing),
+    burrow: {
+      dugRooms: safeStringList(save.burrow?.dugRooms, 12),
+    },
+    decor: {
+      ownedItemIds: safeStringList(save.decor?.ownedItemIds, 240),
+      placements: save.decor?.placements ?? {},
+      freePlacements: save.decor?.freePlacements ?? {},
+      upgrades: save.decor?.upgrades ?? {},
+      findsWithoutSilly: safeInt(save.decor?.findsWithoutSilly, 0, 20),
+      chestRefillAt: save.decor?.chestRefillAt ?? {},
+      snapEnabled: save.decor?.snapEnabled ?? true,
+      roomWallpapers: save.decor?.roomWallpapers ?? {},
+      roomFloorings: save.decor?.roomFloorings ?? {},
+      lodgeKeepsakes: safeStringList(save.decor?.lodgeKeepsakes, 24),
+      claimedSetBonuses: safeStringList(save.decor?.claimedSetBonuses, 8),
+    },
     bouncedMushrooms: safeStringList(save.bouncedMushrooms, 100),
     exploredCells: safeStringList(save.exploredCells, 1500),
     trailPoints: (save.trailPoints ?? []).slice(-85).map((pt) => ({

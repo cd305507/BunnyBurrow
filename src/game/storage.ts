@@ -4,7 +4,13 @@ import {
   BoatPaintId,
   BoatingSaveState,
   BoatTypeId,
+  BurrowDiggableRoomId,
+  BurrowRoomId,
+  BurrowSaveData,
   CountrysideOrder,
+  DecorSaveData,
+  DecorSetId,
+  FreeDecorPlacement,
   FishSpeciesRecord,
   FishingBaitId,
   FishingRodId,
@@ -19,6 +25,7 @@ import {
   getLevelInfo,
   getMinXpForLevel,
 } from './types';
+import { LEGACY_TO_CATALOG_MAP } from './decorCatalog';
 
 const STORAGE_KEY = 'bunnyburrow_save_v2';
 const LEGACY_STORAGE_KEY = 'bunnyburrow_save_v1';
@@ -407,6 +414,283 @@ export function normalizeFishingState(
   };
 }
 
+const VALID_DIGGABLE_BURROW_ROOMS = new Set<BurrowDiggableRoomId>([
+  'sunroom',
+  'library',
+  'craft_studio',
+  'trophy_room',
+  'treehouse_loft',
+]);
+
+export function createDefaultBurrowState(): BurrowSaveData {
+  return { dugRooms: [] };
+}
+
+export function normalizeBurrowState(
+  raw: Partial<BurrowSaveData> | null | undefined,
+): BurrowSaveData {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.dugRooms)) {
+    return createDefaultBurrowState();
+  }
+  const dugRooms = Array.from(
+    new Set(
+      raw.dugRooms.filter((r): r is BurrowDiggableRoomId =>
+        typeof r === 'string' && VALID_DIGGABLE_BURROW_ROOMS.has(r as BurrowDiggableRoomId),
+      ),
+    ),
+  );
+  return { dugRooms };
+}
+
+const VALID_BURROW_ROOMS = new Set<BurrowRoomId>([
+  'grand_hall',
+  'bedroom',
+  'kitchen',
+  'living_room',
+  'sunroom',
+  'library',
+  'craft_studio',
+  'trophy_room',
+  'treehouse_loft',
+]);
+
+const VALID_DECOR_SETS = new Set<DecorSetId>([
+  'cozy_cottage',
+  'mountain_lodge',
+  'garden_party',
+  'starry_night',
+]);
+
+/** 8 free starter items so first rooms look charming right away (legacy + new catalog). */
+export const STARTER_DECOR_ITEM_IDS: string[] = [
+  'plush_sofa',
+  'tea_table',
+  'carrot_teapot',
+  'cc_bed',
+  'cc_seating',
+  'cc_table',
+  'cc_rug',
+  'cc_lamp',
+  'cc_wall_art',
+  'cc_plant',
+  'cc_top_teapot',
+];
+
+export function createDefaultDecorState(): DecorSaveData {
+  return {
+    ownedItemIds: [...STARTER_DECOR_ITEM_IDS],
+    placements: {},
+    freePlacements: {
+      bedroom: [
+        { u: 'st_br_sofa', i: 'plush_sofa', x: -5.2, y: 0, z: 1.6, r: 72, s: 0.9, c: 0, v: 0, m: 'f' },
+      ],
+      kitchen: [
+        { u: 'st_kt_tbl', i: 'tea_table', x: -4.8, y: 0, z: 1.4, r: 0, s: 1.0, c: 0, m: 'f' },
+        { u: 'st_kt_pot', i: 'carrot_teapot', x: -4.8, y: 0.94, z: 1.4, r: 20, s: 1.0, c: 0, p: 'st_kt_tbl', m: 'o' },
+      ],
+    },
+    upgrades: {},
+    findsWithoutSilly: 0,
+    chestRefillAt: {},
+    snapEnabled: true,
+    roomWallpapers: {},
+    roomFloorings: {},
+    lodgeKeepsakes: [],
+    claimedSetBonuses: [],
+  };
+}
+
+function sanitizeStringRecord(
+  raw: unknown,
+  allowedKeys?: Set<string>,
+  maxEntries = 32,
+): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= maxEntries) break;
+    if (allowedKeys && !allowedKeys.has(k)) continue;
+    if (typeof k === 'string' && typeof v === 'string' && k.length <= 48 && v.length <= 48) {
+      out[k] = v;
+      count += 1;
+    }
+  }
+  return out;
+}
+
+function sanitizeNumberRecord(raw: unknown, maxEntries = 64): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, number> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= maxEntries) break;
+    if (typeof k === 'string' && k.length <= 48 && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+      out[k] = Math.round(v);
+      count += 1;
+    }
+  }
+  return out;
+}
+
+function sanitizeFreePlacement(raw: unknown): FreeDecorPlacement | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.u !== 'string' || typeof o.i !== 'string' || o.u.length === 0 || o.i.length === 0) {
+    return null;
+  }
+  const n = (val: unknown, fb: number, lo: number, hi: number, dec = 2) =>
+    typeof val === 'number' && Number.isFinite(val)
+      ? Number(Math.max(lo, Math.min(hi, val)).toFixed(dec))
+      : fb;
+  const out: FreeDecorPlacement = {
+    u: o.u.slice(0, 24),
+    i: o.i.slice(0, 40),
+    x: n(o.x, 0, -24, 24, 2),
+    y: n(o.y, 0, 0, 14, 2),
+    z: n(o.z, 0, -24, 24, 2),
+    r: n(o.r, 0, -360, 720, 0),
+    s: n(o.s, 1, 0.45, 2.4, 2),
+  };
+  if (typeof o.c === 'number' && Number.isFinite(o.c) && o.c >= 0 && o.c <= 15) {
+    out.c = Math.round(o.c);
+  }
+  if (typeof o.v === 'number' && Number.isFinite(o.v) && o.v >= 0 && o.v <= 2) {
+    out.v = Math.round(o.v);
+  }
+  if (typeof o.p === 'string' && o.p.length > 0 && o.p.length <= 24) {
+    out.p = o.p;
+  }
+  if (o.m === 'f' || o.m === 'w' || o.m === 'c' || o.m === 'o') {
+    out.m = o.m;
+  }
+  return out;
+}
+
+const LEGACY_SPOT_FALLBACK_POS: Record<string, { x: number; y: number; z: number; r: number; m: 'f' | 'w' | 'c' | 'o' }> = {
+  br_bed: { x: 2.6, y: 0, z: -3.0, r: 0, m: 'f' },
+  br_seat: { x: -5.6, y: 0, z: 2.0, r: 72, m: 'f' },
+  br_table: { x: 6.1, y: 0, z: -2.4, r: -20, m: 'f' },
+  kt_table: { x: -5.3, y: 0, z: 1.8, r: 45, m: 'f' },
+  kt_top: { x: -5.3, y: 0.94, z: 1.8, r: 45, m: 'o' },
+  kt_seat: { x: -5.8, y: 0, z: -2.2, r: 68, m: 'f' },
+  kt_hang: { x: 0, y: 6.8, z: 0.5, r: 0, m: 'c' },
+  lr_seat: { x: -5.4, y: 0, z: -1.4, r: 65, m: 'f' },
+  lr_seat_r: { x: 5.4, y: 0, z: -1.4, r: -65, m: 'f' },
+  lr_table: { x: 5.2, y: 0, z: 2.6, r: -28, m: 'f' },
+  lr_top: { x: 5.2, y: 0.94, z: 2.6, r: -28, m: 'o' },
+  gh_seat_l: { x: -5.4, y: 0, z: 2.0, r: 65, m: 'f' },
+  gh_seat_r: { x: 5.4, y: 0, z: 2.0, r: -65, m: 'f' },
+  gh_table: { x: -6.2, y: 0, z: 6.2, r: 28, m: 'f' },
+  gh_top: { x: -6.2, y: 0.94, z: 6.2, r: 28, m: 'o' },
+};
+
+export function normalizeDecorState(
+  raw: Partial<DecorSaveData> | null | undefined,
+): DecorSaveData {
+  const defaults = createDefaultDecorState();
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const ownedSet = new Set<string>(STARTER_DECOR_ITEM_IDS);
+  if (Array.isArray(raw.ownedItemIds)) {
+    for (const id of raw.ownedItemIds) {
+      if (typeof id === 'string' && id.length > 0 && id.length <= 48) {
+        ownedSet.add(id);
+        const mapped = LEGACY_TO_CATALOG_MAP[id];
+        if (mapped) ownedSet.add(mapped);
+      }
+    }
+  }
+
+  const placements: DecorSaveData['placements'] = {};
+  if (raw.placements && typeof raw.placements === 'object' && !Array.isArray(raw.placements)) {
+    for (const [roomKey, roomMap] of Object.entries(raw.placements)) {
+      if (!VALID_BURROW_ROOMS.has(roomKey as BurrowRoomId)) continue;
+      const cleaned = sanitizeStringRecord(roomMap, undefined, 20);
+      if (Object.keys(cleaned).length > 0) {
+        placements[roomKey as BurrowRoomId] = cleaned;
+      }
+    }
+  }
+
+  // Free-form placements per room (keep up to 120 items per room safely under Firestore 1 MB cap)
+  const freePlacements: Partial<Record<BurrowRoomId, FreeDecorPlacement[]>> = {};
+  if (raw.freePlacements && typeof raw.freePlacements === 'object' && !Array.isArray(raw.freePlacements)) {
+    for (const [roomKey, list] of Object.entries(raw.freePlacements)) {
+      if (!VALID_BURROW_ROOMS.has(roomKey as BurrowRoomId) || !Array.isArray(list)) continue;
+      const cleaned = list
+        .slice(0, 120)
+        .map(sanitizeFreePlacement)
+        .filter((x): x is FreeDecorPlacement => x !== null);
+      if (cleaned.length > 0) {
+        freePlacements[roomKey as BurrowRoomId] = cleaned;
+      }
+    }
+  } else if (Object.keys(placements).length > 0) {
+    // One-time seamless migration of legacy fixed-spot placements into free-form coordinates
+    for (const [roomKey, roomMap] of Object.entries(placements)) {
+      const migrated: FreeDecorPlacement[] = [];
+      for (const [spotId, oldItemId] of Object.entries(roomMap ?? {})) {
+        const mapped = LEGACY_TO_CATALOG_MAP[oldItemId];
+        const pos = LEGACY_SPOT_FALLBACK_POS[spotId];
+        if (!mapped || !pos) continue;
+        migrated.push({
+          u: `mig_${spotId}`,
+          i: mapped,
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+          r: pos.r,
+          s: 1,
+          c: 0,
+          m: pos.m,
+        });
+      }
+      if (migrated.length > 0) {
+        freePlacements[roomKey as BurrowRoomId] = migrated;
+      }
+    }
+  } else {
+    // Truly brand-new player or legacy save with zero placed decor yet
+    freePlacements.bedroom = defaults.freePlacements?.bedroom ?? [];
+    freePlacements.kitchen = defaults.freePlacements?.kitchen ?? [];
+  }
+
+  const roomWallpapers = sanitizeStringRecord(raw.roomWallpapers, VALID_BURROW_ROOMS, 12) as DecorSaveData['roomWallpapers'];
+  const roomFloorings = sanitizeStringRecord(raw.roomFloorings, VALID_BURROW_ROOMS, 12) as DecorSaveData['roomFloorings'];
+
+  const lodgeKeepsakes = Array.isArray(raw.lodgeKeepsakes)
+    ? Array.from(new Set(raw.lodgeKeepsakes.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 48))).slice(0, 24)
+    : [];
+
+  const claimedSetBonuses = Array.isArray(raw.claimedSetBonuses)
+    ? Array.from(
+        new Set(
+          raw.claimedSetBonuses.filter(
+            (s): s is DecorSetId => typeof s === 'string' && VALID_DECOR_SETS.has(s as DecorSetId),
+          ),
+        ),
+      )
+    : [];
+
+  return {
+    ownedItemIds: Array.from(ownedSet).slice(0, 240),
+    placements,
+    freePlacements,
+    upgrades: sanitizeNumberRecord(raw.upgrades, 80),
+    findsWithoutSilly:
+      typeof raw.findsWithoutSilly === 'number' && Number.isFinite(raw.findsWithoutSilly) && raw.findsWithoutSilly >= 0
+        ? Math.min(20, Math.round(raw.findsWithoutSilly))
+        : 0,
+    chestRefillAt: sanitizeNumberRecord(raw.chestRefillAt, 50),
+    snapEnabled: typeof raw.snapEnabled === 'boolean' ? raw.snapEnabled : true,
+    roomWallpapers,
+    roomFloorings,
+    lodgeKeepsakes,
+    claimedSetBonuses,
+  };
+}
+
 const ROTATING_ORDERS: Array<Omit<CountrysideOrder, 'id' | 'seedIndex'>> = [
   {
     title: "Hazel's Morning Pastry Batch",
@@ -587,6 +871,8 @@ export function createDefaultSave(
     garden: createDefaultGarden(),
     boating: createDefaultBoatingState(),
     fishing: createDefaultFishingState(),
+    burrow: createDefaultBurrowState(),
+    decor: createDefaultDecorState(),
     exploredCells: ['0,1', '0,2'],
     trailPoints: [{ x: 0, z: 5.2 }],
     activeOrder: createOrderForIndex(0),
@@ -624,6 +910,17 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     ...defaults.playerPos,
     ...(raw.playerPos ?? {}),
   };
+  // Safely migrate saves made inside the old player_burrow (x=400, z=0) to the new Grand Hall entrance
+  if (
+    loadedPos.x >= 388 &&
+    loadedPos.x <= 412 &&
+    loadedPos.z >= -12 &&
+    loadedPos.z <= 12
+  ) {
+    loadedPos.x = 1400;
+    loadedPos.y = 0;
+    loadedPos.z = 13.6;
+  }
 
   const mergedAppearance = {
     ...defaults.appearance,
@@ -753,6 +1050,8 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     garden: normalizeGardenState(raw.garden),
     boating: normalizeBoatingState(raw.boating),
     fishing: normalizeFishingState(raw.fishing),
+    burrow: normalizeBurrowState(raw.burrow),
+    decor: normalizeDecorState(raw.decor),
     apples:
       typeof raw.apples === 'number' && Number.isFinite(raw.apples) && raw.apples >= 0
         ? Math.round(raw.apples)

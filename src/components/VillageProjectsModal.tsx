@@ -36,6 +36,7 @@ interface VillageProjectsModalProps {
   onCancelHideAndSeek: () => void;
   onTriggerWorldEvent: (kind?: WorldEventKind) => void;
   onTrackWorldPoint: (goalId: string) => void;
+  onOpenFurnitureStore?: () => void;
   onClose: () => void;
 }
 
@@ -129,6 +130,7 @@ export function VillageProjectsModal({
   onCancelHideAndSeek,
   onTriggerWorldEvent,
   onTrackWorldPoint,
+  onOpenFurnitureStore,
   onClose,
 }: VillageProjectsModalProps) {
   const [tab, setTab] = useState<'projects' | 'events'>('projects');
@@ -196,30 +198,39 @@ export function VillageProjectsModal({
         </div>
 
         {/* Tab Strip */}
-        <div className="flex items-center gap-2 border-b border-[#e2f2e7] bg-[#f7fcf9] px-5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#e2f2e7] bg-[#f7fcf9] px-4 py-2.5 sm:px-5">
           <button
             type="button"
             onClick={() => setTab('projects')}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
+            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
               tab === 'projects'
                 ? 'bg-[#2eb85c] text-white shadow-sm'
                 : 'bg-white text-[#3d614b] hover:bg-[#eaf7ef]'
             }`}
           >
             <Hammer className="h-3.5 w-3.5" />
-            Valley Projects ({builtCount}/{totalProjects})
+            Projects ({builtCount}/{totalProjects})
           </button>
+          {onOpenFurnitureStore && (
+            <button
+              type="button"
+              onClick={onOpenFurnitureStore}
+              className="flex items-center gap-1.5 rounded-xl bg-[#fff3e2] px-3 py-1.5 text-xs font-extrabold text-[#8c4b1f] hover:bg-[#ffe7c7]"
+            >
+              Open Furniture Store
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setTab('events')}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
+            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
               tab === 'events'
                 ? 'bg-[#e87924] text-white shadow-sm'
                 : 'bg-white text-[#3d614b] hover:bg-[#fff3e6]'
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Hide &amp; Seek + Valley Events
+            Hide &amp; Seek + Events
           </button>
         </div>
 
