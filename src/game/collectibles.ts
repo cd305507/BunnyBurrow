@@ -3,11 +3,26 @@ import { ProceduralMaterialSet } from './materials';
 import { CollectibleDef, CollectibleType } from './types';
 import { getWalkableHeight } from './worldData';
 
+interface InstancedPartRef {
+  mesh: THREE.Mesh;
+  batchIndex: number;
+}
+
+interface InstancedBatch {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  castShadow: boolean;
+  capacity: number;
+  instancedMesh: THREE.InstancedMesh;
+  count: number;
+}
+
 interface ActiveCollectible {
   def: CollectibleDef;
   group: THREE.Group;
   model: THREE.Group;
   ring: THREE.Mesh;
+  parts: InstancedPartRef[];
   baseY: number;
   originX: number;
   originZ: number;
@@ -218,6 +233,38 @@ export function createCollectiblesSystem(
 
   const items: ActiveCollectible[] = [];
   const bursts: BurstParticle[] = [];
+  const batchBuilders: Array<{
+    geometry: THREE.BufferGeometry;
+    material: THREE.Material;
+    castShadow: boolean;
+    capacity: number;
+  }> = [];
+  const batchLookup = new Map<THREE.BufferGeometry, Map<THREE.Material, number>>();
+
+  const registerOutdoorPart = (mesh: THREE.Mesh): number => {
+    const geo = mesh.geometry;
+    const mat = mesh.material as THREE.Material;
+    let byMat = batchLookup.get(geo);
+    if (!byMat) {
+      byMat = new Map<THREE.Material, number>();
+      batchLookup.set(geo, byMat);
+    }
+    let idx = byMat.get(mat);
+    if (idx === undefined) {
+      idx = batchBuilders.length;
+      batchBuilders.push({
+        geometry: geo,
+        material: mat,
+        castShadow: mesh.castShadow,
+        capacity: 0,
+      });
+      byMat.set(mat, idx);
+    } else if (mesh.castShadow) {
+      batchBuilders[idx].castShadow = true;
+    }
+    batchBuilders[idx].capacity += 1;
+    return idx;
+  };
 
   const buildCarrotModel = (isGolden: boolean): THREE.Group => {
     const m = new THREE.Group();
@@ -378,6 +425,7 @@ export function createCollectiblesSystem(
 
     const isCollected = collectedSet.has(def.id);
     itemGroup.visible = !isCollected;
+    const parts: InstancedPartRef[] = [];
     if (def.interiorId) {
       let roomColGroup = indoorGroups.get(def.interiorId);
       if (!roomColGroup) {
@@ -389,7 +437,11 @@ export function createCollectiblesSystem(
       }
       roomColGroup.add(itemGroup);
     } else {
-      outdoorGroup.add(itemGroup);
+      itemGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          parts.push({ mesh: obj, batchIndex: registerOutdoorPart(obj) });
+        }
+      });
     }
 
     // Returning players with already-picked items get staggered 3-9 min regrowth timers
@@ -400,6 +452,7 @@ export function createCollectiblesSystem(
       group: itemGroup,
       model,
       ring,
+      parts,
       baseY,
       originX: def.x,
       originZ: def.z,
@@ -409,6 +462,23 @@ export function createCollectiblesSystem(
       magnetActive: false,
       phase: idx * 0.7,
     });
+  });
+
+  const instancedBatches: InstancedBatch[] = batchBuilders.map((b) => {
+    const instancedMesh = new THREE.InstancedMesh(b.geometry, b.material, Math.max(1, b.capacity));
+    instancedMesh.castShadow = b.castShadow;
+    instancedMesh.frustumCulled = false;
+    instancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    instancedMesh.count = 0;
+    outdoorGroup.add(instancedMesh);
+    return {
+      geometry: b.geometry,
+      material: b.material,
+      castShadow: b.castShadow,
+      capacity: b.capacity,
+      instancedMesh,
+      count: 0,
+    };
   });
 
   const spawnBurst = (
@@ -538,6 +608,13 @@ export function createCollectiblesSystem(
 
     const VIS_DIST_SQ = 105 * 105;
     const ANIM_DIST_SQ = 82 * 82;
+    const isOutdoors = activeInteriorId === null;
+
+    if (isOutdoors) {
+      for (let i = 0; i < instancedBatches.length; i++) {
+        instancedBatches[i].count = 0;
+      }
+    }
 
     for (const item of items) {
       if (item.collected) {
@@ -617,6 +694,27 @@ export function createCollectiblesSystem(
           onCollect(item.def);
         }
       }
+
+      if (isOutdoors && !item.collected && item.group.visible && item.parts.length > 0) {
+        item.group.updateMatrixWorld(true);
+        const parts = item.parts;
+        for (let p = 0; p < parts.length; p++) {
+          const part = parts[p];
+          const batch = instancedBatches[part.batchIndex];
+          batch.instancedMesh.setMatrixAt(batch.count++, part.mesh.matrixWorld);
+        }
+      }
+    }
+
+    if (isOutdoors) {
+      for (let i = 0; i < instancedBatches.length; i++) {
+        const batch = instancedBatches[i];
+        const im = batch.instancedMesh;
+        im.count = batch.count;
+        if (batch.count > 0) {
+          im.instanceMatrix.needsUpdate = true;
+        }
+      }
     }
 
     if (newlyRegrown && newlyRegrown.length > 0 && onAutoRegrow) {
@@ -646,6 +744,9 @@ export function createCollectiblesSystem(
     spawnEffectBurst: spawnBurst,
     update,
     dispose: () => {
+      for (let i = 0; i < instancedBatches.length; i++) {
+        instancedBatches[i].instancedMesh.dispose();
+      }
       [
         carrotBodyGeo,
         frondGeo,
