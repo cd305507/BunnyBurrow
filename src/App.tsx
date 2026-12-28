@@ -4,6 +4,7 @@ import { BackpackModal } from './components/BackpackModal';
 import { BottomBar } from './components/BottomBar';
 import { CostumeUnlockToast } from './components/CostumeUnlockToast';
 import { CustomizeModal } from './components/CustomizeModal';
+import { DecorUnlockToast } from './components/DecorUnlockToast';
 import { GardenModal } from './components/GardenModal';
 import { HorseScorecardModal } from './components/HorseScorecardModal';
 import { JournalModal } from './components/JournalModal';
@@ -60,6 +61,7 @@ import {
   CloudSaveSlotMeta,
   CostumeUnlockEvent,
   CountrysideOrder,
+  DecorUnlockEvent,
   FishingBaitId,
   FishingRodId,
   GameSettings,
@@ -95,6 +97,9 @@ const RootLootOverlay = lazy(() =>
 const DecorStorePanel = lazy(() =>
   import('./components/DecorStorePanel').then((m) => ({ default: m.DecorStorePanel })),
 );
+const DecorCollectionModal = lazy(() =>
+  import('./components/DecorCollectionModal').then((m) => ({ default: m.DecorCollectionModal })),
+);
 
 type ActiveModal =
   | 'none'
@@ -112,7 +117,8 @@ type ActiveModal =
   | 'tackle_shop'
   | 'mechanic_shop'
   | 'minigames_hub'
-  | 'upgrade_map';
+  | 'upgrade_map'
+  | 'decor_collection';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -136,6 +142,7 @@ export default function App() {
   const [doorFading, setDoorFading] = useState(false);
   const [activeToast, setActiveToast] = useState<HudToast | null>(null);
   const [activeCostumeUnlock, setActiveCostumeUnlock] = useState<CostumeUnlockEvent | null>(null);
+  const [activeDecorUnlock, setActiveDecorUnlock] = useState<DecorUnlockEvent | null>(null);
   const [activeNpcChat, setActiveNpcChat] = useState<ActiveNpcChat | null>(null);
   const [horseScorecard, setHorseScorecard] = useState<HorseScorecardResult | null>(null);
   const [brigadeActive, setBrigadeActive] = useState(false);
@@ -540,7 +547,13 @@ export default function App() {
       },
       onCostumeUnlock: (event) => {
         setActiveToast(null);
+        setActiveDecorUnlock(null);
         setActiveCostumeUnlock(event);
+      },
+      onDecorUnlock: (event) => {
+        setActiveToast(null);
+        setActiveCostumeUnlock(null);
+        setActiveDecorUnlock(event);
       },
       onSaveChange: (save, regionName, reason: SaveMilestoneReason) => {
         lastRegionNameRef.current = regionName;
@@ -911,6 +924,15 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [activeCostumeUnlock]);
 
+  // Auto-expire furniture/decor unlock celebration popup cleanly
+  useEffect(() => {
+    if (!activeDecorUnlock) return;
+    const timer = window.setTimeout(() => {
+      setActiveDecorUnlock(null);
+    }, 7500);
+    return () => clearTimeout(timer);
+  }, [activeDecorUnlock]);
+
   const handleChangeAppearance = (next: BunnyAppearance) => {
     setAppearance(next);
     engineRef.current?.setAppearance(next);
@@ -919,6 +941,19 @@ export default function App() {
   const handleWearUnlockedCostume = (next: BunnyAppearance) => {
     handleChangeAppearance(next);
     setActiveCostumeUnlock(null);
+  };
+
+  const handlePlaceUnlockedDecor = (itemId: string) => {
+    setActiveDecorUnlock(null);
+    if (!hud.decorMode) {
+      engineRef.current?.setDecorMode(true);
+    }
+    engineRef.current?.startDecorPreview(itemId);
+  };
+
+  const handleOpenDecorCollection = () => {
+    setActiveDecorUnlock(null);
+    setActiveModal('decor_collection');
   };
 
   const handleChangeSettings = (next: GameSettings) => {
@@ -938,6 +973,7 @@ export default function App() {
     setSettings(fresh.settings);
     setActiveToast(null);
     setActiveCostumeUnlock(null);
+    setActiveDecorUnlock(null);
     const u = userRef.current;
     if (u) {
       resetAutosaveTimer();
@@ -1418,34 +1454,47 @@ export default function App() {
           - Desktop: larger centered banner at top-[76px] (high enough not to block view, low enough to be super noticeable)
           - Horizontal iPhone (compact landscape): slim centered toast tucked cleanly into top-center gap
           - Mobile Portrait: centered below TopHud so it NEVER overlaps top-right buttons */}
-      {activeModal === 'none' && !fullScreenMiniGame && (activeCostumeUnlock || activeToast) && (
-        <div
-          className={`pointer-events-none fixed inset-x-0 z-35 flex justify-center ${
-            viewport.isCompactLandscape
-              ? 'top-[max(0.45rem,env(safe-area-inset-top))] px-24'
-              : viewport.isDesktop
-                ? 'top-[76px] px-4'
-                : 'top-[106px] px-3'
-          }`}
-        >
-          {activeCostumeUnlock ? (
-            <div className="pointer-events-auto max-w-[360px]">
-              <CostumeUnlockToast
-                event={activeCostumeUnlock}
-                appearance={appearance}
-                onWearNow={handleWearUnlockedCostume}
-                onDismiss={() => setActiveCostumeUnlock(null)}
+      {activeModal === 'none' &&
+        !fullScreenMiniGame &&
+        (activeCostumeUnlock || activeDecorUnlock || activeToast) && (
+          <div
+            className={`pointer-events-none fixed inset-x-0 z-35 flex justify-center ${
+              viewport.isCompactLandscape
+                ? 'top-[max(0.45rem,env(safe-area-inset-top))] px-24'
+                : viewport.isDesktop
+                  ? 'top-[76px] px-4'
+                  : 'top-[106px] px-3'
+            }`}
+          >
+            {activeCostumeUnlock ? (
+              <div className="pointer-events-auto max-w-[360px]">
+                <CostumeUnlockToast
+                  event={activeCostumeUnlock}
+                  appearance={appearance}
+                  onWearNow={handleWearUnlockedCostume}
+                  onDismiss={() => setActiveCostumeUnlock(null)}
+                />
+              </div>
+            ) : activeDecorUnlock ? (
+              <div className="pointer-events-auto w-full max-w-[340px] sm:max-w-[456px]">
+                <DecorUnlockToast
+                  event={activeDecorUnlock}
+                  inBurrowMansion={Boolean(hud.activeBurrowRoom)}
+                  isCompactLandscape={viewport.isCompactLandscape}
+                  onPlaceNow={handlePlaceUnlockedDecor}
+                  onOpenCollection={handleOpenDecorCollection}
+                  onDismiss={() => setActiveDecorUnlock(null)}
+                />
+              </div>
+            ) : (
+              <ToastFeed
+                toast={activeToast}
+                viewport={viewport}
+                onDismiss={() => setActiveToast(null)}
               />
-            </div>
-          ) : (
-            <ToastFeed
-              toast={activeToast}
-              viewport={viewport}
-              onDismiss={() => setActiveToast(null)}
-            />
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
 
       {/* Desktop radar & keyboard bar OR Mobile touch thumbstick & buttons (hidden while decorating so the room & swipe bar stay unobstructed) */}
       {!fullScreenMiniGame &&
@@ -1695,6 +1744,12 @@ export default function App() {
             setUpgradedProjectPopup(null);
           }}
         />
+      )}
+
+      {activeModal === 'decor_collection' && (
+        <Suspense fallback={null}>
+          <DecorCollectionModal hud={hud} onClose={() => setActiveModal('none')} />
+        </Suspense>
       )}
 
       {activeModal === 'tackle_shop' && (

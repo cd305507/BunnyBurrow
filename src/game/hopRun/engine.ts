@@ -806,7 +806,7 @@ export class HopRunEngine {
       const ox = entry.mesh.position.x;
       const relZ = o.dist - this.distanceM;
       const dx = Math.abs(this.playerX - ox);
-      const hitZ = o.halfDepth + 0.42;
+      const hitZ = o.isSpring ? o.halfDepth + 0.15 : o.halfDepth + 0.42;
 
       // Track last-second dodge eligibility
       if (relZ > 0 && relZ < 6.0 && dx < o.halfWidth + 0.55) {
@@ -815,42 +815,56 @@ export class HopRunEngine {
 
       if (!o.hit && Math.abs(relZ) <= hitZ && dx < o.halfWidth + 0.34) {
         if (o.isSpring) {
-          o.hit = true;
-          this.isGrounded = false;
-          this.playerVy = 20.5;
-          this.jumpBufferTimer = 0;
-          this.squashMode = 'takeoff';
-          this.squashTimer = 0.22;
-          this.lastJumpTime = this.globalTime;
-          const pts = this.bumpCombo(250, 'clean');
-          this.stats.cleanJumpCount += 1;
-          this.stats.cleanJumpPoints += pts;
-          this.spawnBurst(ox, 0.7, 0, 'coral', 12, 5.2);
-          this.spawnBurst(ox, 0.85, 0, 'gold', 8, 4.4);
-          if (!this.muted) bunnyAudio.playRunnerCleanJump(Math.max(4, this.combo));
-          this.pushCallout('BOING!', 'gold', `+${pts}`);
-          this.pushJudgeReaction('clean', this.combo);
+          if (this.playerY <= 2.4) {
+            o.hit = true;
+            const startY = Math.max(this.playerY, 0.82);
+            const targetApex = 4.35;
+            this.playerY = startY;
+            this.isGrounded = false;
+            this.playerVy = Math.sqrt(2 * 33.5 * Math.max(2.0, targetApex - startY));
+            this.mudTimer = 0;
+            this.stumbleTimer = 0;
+            this.speedMps = Math.max(this.speedMps, 16.2 + progressRatio * 10.5);
+            this.jumpBufferTimer = 0;
+            this.squashMode = 'takeoff';
+            this.squashTimer = 0.22;
+            this.lastJumpTime = this.globalTime;
+            const pts = this.bumpCombo(250, 'clean');
+            this.stats.cleanJumpCount += 1;
+            this.stats.cleanJumpPoints += pts;
+            this.spawnBurst(ox, 0.85, 0, 'coral', 12, 5.2);
+            this.spawnBurst(ox, 1.0, 0, 'gold', 8, 4.4);
+            if (!this.muted) bunnyAudio.playRunnerCleanJump(Math.max(4, this.combo));
+            this.pushCallout('BOING!', 'gold', `+${pts}`);
+            this.pushJudgeReaction('clean', this.combo);
+          }
         } else if (o.isBoost) {
-          o.hit = true;
-          this.boostTimer = 2.2;
-          this.mudTimer = 0;
-          this.invulnTimer = Math.max(this.invulnTimer, 2.2);
-          const pts = this.bumpCombo(180, 'collect');
-          this.spawnBurst(ox, 0.35, 0, 'cyan', 14, 5.6);
-          this.spawnBurst(ox, 0.45, 0, 'gold', 8, 4.5);
-          if (!this.muted) bunnyAudio.playRunnerCloseCall();
-          this.pushCallout('TURBO BOOST!', 'teal', `+${pts}`);
-          this.pushJudgeReaction('combo_up', this.combo);
-        } else if (o.jumpable && this.playerY >= o.height - 0.14) {
-          // Safely airborne above obstacle!
+          if (this.playerY <= 1.4) {
+            o.hit = true;
+            this.boostTimer = 2.2;
+            this.mudTimer = 0;
+            this.invulnTimer = Math.max(this.invulnTimer, 2.2);
+            const pts = this.bumpCombo(180, 'collect');
+            this.spawnBurst(ox, 0.35, 0, 'cyan', 14, 5.6);
+            this.spawnBurst(ox, 0.45, 0, 'gold', 8, 4.5);
+            if (!this.muted) bunnyAudio.playRunnerCloseCall();
+            this.pushCallout('TURBO BOOST!', 'teal', `+${pts}`);
+            this.pushJudgeReaction('combo_up', this.combo);
+          }
+        } else if (this.playerY >= o.height - 0.18) {
+          // Safely airborne above obstacle (including tall carts/hedges/banners cleared via spring vault)!
           if (!o.cleared) {
             o.cleared = true;
-            const pts = this.bumpCombo(o.isMud ? 80 : 120, 'clean');
+            const pts = this.bumpCombo(o.isMud ? 80 : !o.jumpable ? 180 : 120, 'clean');
             this.stats.cleanJumpCount += 1;
             this.stats.cleanJumpPoints += pts;
             if (!this.muted) bunnyAudio.playRunnerCleanJump(this.combo);
             this.spawnBurst(this.playerX, this.playerY, 0, 'gold', 6, 3.0);
-            this.pushCallout(o.isMud ? 'HOPPED MUD!' : 'CLEAN!', 'emerald', `+${pts}`);
+            this.pushCallout(
+              o.isMud ? 'HOPPED MUD!' : !o.jumpable ? 'SKY VAULT!' : 'CLEAN!',
+              !o.jumpable ? 'gold' : 'emerald',
+              `+${pts}`,
+            );
           }
         } else {
           this.handleObstacleHit(o, ox);
@@ -952,9 +966,9 @@ export class HopRunEngine {
       this.camera.updateProjectionMatrix();
     }
     const camX = this.playerX * 0.62 + sxOff;
-    const camY = 4.2 + Math.min(0.65, this.playerY * 0.28) + syOff;
+    const camY = 4.2 + Math.min(2.1, this.playerY * 0.45) + syOff;
     this.camera.position.lerp(new THREE.Vector3(camX, camY, 7.6), 1 - Math.exp(-9 * dt));
-    this.camera.lookAt(this.playerX * 0.42, 1.55 + this.playerY * 0.18, -26);
+    this.camera.lookAt(this.playerX * 0.42, 1.55 + this.playerY * 0.28, -26);
     const targetRoll = Math.max(-0.038, Math.min(0.038, (this.playerX - targetX) * 0.016));
     this.cameraRoll += (targetRoll - this.cameraRoll) * (1 - Math.exp(-9 * dt));
     this.camera.rotation.z += this.cameraRoll;

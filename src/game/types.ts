@@ -970,6 +970,21 @@ export interface CostumeUnlockEvent {
   createdAt: number;
 }
 
+export interface DecorUnlockEvent {
+  id: string;
+  itemId: string;
+  itemName: string;
+  tier: 'cozy' | 'fancy' | 'silly' | 'ridiculous' | 'unhinged';
+  tierLabel: string;
+  sourceLabel: string;
+  hint?: string;
+  totalOwned: number;
+  totalCatalog: number;
+  isFirstTime: boolean;
+  wasPityGuaranteed?: boolean;
+  createdAt: number;
+}
+
 export interface LevelInfo {
   level: number;
   title: string;

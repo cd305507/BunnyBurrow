@@ -486,6 +486,68 @@ export const DecorCatalogThumbExtra: React.FC<DecorCatalogThumbExtraProps> = ({
         </g>
       );
 
+    case 'bath_duck_lamp':
+      return (
+        <g stroke={locked ? '#6b6375' : '#855814'} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="16" ry="4" fill="#000" opacity="0.14" stroke="none" />
+          <ellipse cx="32" cy="50" rx="13" ry="4.5" fill={locked ? '#cfc9d6' : '#76d6cc'} />
+          <circle cx="32" cy="30" r="17" fill={locked ? '#e3dfe8' : '#fff5c2'} opacity="0.55" stroke="none" />
+          <ellipse cx="30" cy="39" rx="13" ry="9" fill={locked ? '#dfdbe4' : '#ffe04b'} />
+          <circle cx="37" cy="25" r="8" fill={locked ? '#e6e2eb' : '#ffe55c'} />
+          <ellipse cx="45" cy="26.5" rx="4.5" ry="2.2" fill={locked ? '#c9c4d1' : '#f58436'} />
+          <circle cx="40" cy="23.5" r="1.4" fill="#2b241d" stroke="none" />
+          <path d="M32 16 L35 12 L38 16 L41 13 L42 18 H31 Z" fill={locked ? '#d2cdd9' : '#f2c144'} />
+        </g>
+      );
+
+    case 'bath_towel_warmer':
+      return (
+        <g stroke={locked ? '#6b6375' : '#7a5228'} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="18" ry="4" fill="#000" opacity="0.14" stroke="none" />
+          <rect x="17" y="13" width="4" height="40" rx="2" fill={locked ? '#c9c4d1' : '#e6ba53'} />
+          <rect x="43" y="13" width="4" height="40" rx="2" fill={locked ? '#c9c4d1' : '#e6ba53'} />
+          <rect x="15" y="17" width="34" height="10" rx="4" fill={locked ? '#dfdbe4' : '#7ad8cf'} />
+          <rect x="15" y="29" width="34" height="10" rx="4" fill={locked ? '#d5d0dc' : '#f7a992'} />
+          <rect x="15" y="41" width="34" height="9" rx="4" fill={locked ? '#e5e1ea' : '#fff2cf'} />
+          <path d="M24 10 Q27 6 24 4 M38 10 Q41 6 38 4" fill="none" stroke={locked ? '#bbb' : '#a8e9f0'} strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      );
+
+    case 'bath_bubble_fountain':
+      return (
+        <g stroke={locked ? '#6b6375' : '#2d6870'} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="55" rx="20" ry="4.5" fill="#000" opacity="0.14" stroke="none" />
+          <path d="M13 42 H51 Q50 53 32 53 Q14 53 13 42 Z" fill={locked ? '#d8d4de' : '#85ded6'} />
+          <ellipse cx="32" cy="42" rx="19" ry="5" fill={locked ? '#e6e2eb' : '#d8fbff'} />
+          <rect x="28" y="27" width="8" height="16" rx="3" fill={locked ? '#c9c4d1' : '#e6ba53'} />
+          <ellipse cx="32" cy="24" rx="10" ry="6.5" fill={locked ? '#dfdbe4' : '#ffe04b'} />
+          <circle cx="37" cy="17" r="5" fill={locked ? '#e6e2eb' : '#ffe55c'} />
+          <ellipse cx="42" cy="18" rx="3" ry="1.6" fill={locked ? '#c9c4d1' : '#f58436'} stroke="none" />
+          <circle cx="19" cy="18" r="4.5" fill={locked ? '#ece9f0' : '#d2f8ff'} />
+          <circle cx="46" cy="26" r="4" fill={locked ? '#ece9f0' : '#d2f8ff'} />
+          <circle cx="24" cy="10" r="3" fill={locked ? '#ece9f0' : '#e8fcff'} />
+        </g>
+      );
+
+    case 'bath_royal_clawfoot_tub':
+      return (
+        <g stroke={locked ? '#6b6375' : '#574635'} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="55" rx="23" ry="4.5" fill="#000" opacity="0.14" stroke="none" />
+          <circle cx="16" cy="51" r="3.5" fill={locked ? '#c9c4d1' : '#e8bc52'} />
+          <circle cx="48" cy="51" r="3.5" fill={locked ? '#c9c4d1' : '#e8bc52'} />
+          <path d="M8 31 H56 V40 Q56 51 32 51 Q8 51 8 40 Z" fill={locked ? '#dfdbe4' : '#fbfaf6'} />
+          <path d="M9 31 H55" stroke={locked ? '#bbb' : '#e8bc52'} strokeWidth="3" />
+          <circle cx="18" cy="27" r="6" fill={locked ? '#e6e2eb' : '#ffffff'} stroke={locked ? '#b5b0bd' : '#a8e4ea'} strokeWidth="1.6" />
+          <circle cx="28" cy="25" r="7" fill={locked ? '#e6e2eb' : '#ffffff'} stroke={locked ? '#b5b0bd' : '#a8e4ea'} strokeWidth="1.6" />
+          <circle cx="40" cy="26" r="6.5" fill={locked ? '#e6e2eb' : '#ffffff'} stroke={locked ? '#b5b0bd' : '#a8e4ea'} strokeWidth="1.6" />
+          <circle cx="49" cy="28" r="5" fill={locked ? '#e6e2eb' : '#ffffff'} stroke={locked ? '#b5b0bd' : '#a8e4ea'} strokeWidth="1.6" />
+          <ellipse cx="33" cy="23" rx="6.5" ry="4.8" fill={locked ? '#dfdbe4' : '#ffe04b'} />
+          <circle cx="36" cy="17" r="4" fill={locked ? '#e6e2eb' : '#ffe55c'} />
+          <path d="M32 13 L34 9 L36 12 L38 9 L40 13 Z" fill={locked ? '#d2cdd9' : '#f2c144'} strokeWidth="1.4" />
+          <path d="M51 31 V17 Q51 11 45 14" fill="none" stroke={locked ? '#c9c4d1' : '#e8bc52'} strokeWidth="3.2" strokeLinecap="round" />
+        </g>
+      );
+
     default:
       return (
         <DecorCatalogThumbCatalog100

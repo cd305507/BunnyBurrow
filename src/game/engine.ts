@@ -63,6 +63,7 @@ import {
 } from './burrowDecor';
 import {
   CHEST_DECOR_REFILL_MS,
+  DECOR_CATALOG,
   DECOR_CATALOG_BY_ID,
   DECOR_TIERS,
   DecorCatalogItem,
@@ -168,6 +169,7 @@ import {
   CostumeUnlockEvent,
   CountrysideOrder,
   CountrysideQuestDef,
+  DecorUnlockEvent,
   FreeDecorPlacement,
   FishingBaitId,
   FishingCatchResult,
@@ -296,6 +298,7 @@ export interface EngineCallbacks {
   onDoorTransition?: (fadingOut: boolean) => void;
   onNpcChat?: (chat: ActiveNpcChat | null) => void;
   onCostumeUnlock?: (event: CostumeUnlockEvent) => void;
+  onDecorUnlock?: (event: DecorUnlockEvent) => void;
   onOpenGardenPatch?: (patchId: number) => void;
   onHorseScorecard?: (result: HorseScorecardResult) => void;
   onSaveChange?: (save: SaveData, regionName: string, reason: SaveMilestoneReason) => void;
@@ -776,17 +779,44 @@ export function mountBunnyburrowEngine(
     freeDecor.syncRoom(roomId, saveState.decor, saveState.fishing, decorSelectedUid, decorPreviewPlacement);
   };
 
+  const emitDecorUnlock = (
+    item: DecorCatalogItem,
+    sourceLabel: string,
+    isFirstTime: boolean,
+    wasPityGuaranteed = false,
+  ) => {
+    callbacks.onDecorUnlock?.({
+      id: `decor_unlock_${item.id}_${Date.now()}`,
+      itemId: item.id,
+      itemName: item.name,
+      tier: item.tier,
+      tierLabel: DECOR_TIERS[item.tier].label,
+      sourceLabel,
+      hint: item.hint,
+      totalOwned: saveState.decor.ownedItemIds.length,
+      totalCatalog: DECOR_CATALOG.length,
+      isFirstTime,
+      wasPityGuaranteed,
+      createdAt: Date.now(),
+    });
+  };
+
   const grantSpecificDecorItem = (item: DecorCatalogItem, sourceLabel: string): string => {
-    if (!saveState.decor.ownedItemIds.includes(item.id)) {
+    const isFirstTime = !saveState.decor.ownedItemIds.includes(item.id);
+    if (isFirstTime) {
       saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, item.id];
     }
     addStoredDecorCount(item.id, 1);
     decorAudio.playCrateOpen();
-    emitToast({
-      kind: 'discovery',
-      title: `Signature Find: ${item.name}!`,
-      subtitle: `${DECOR_TIERS[item.tier].label} tier · from ${sourceLabel}`,
-    });
+    if (callbacks.onDecorUnlock) {
+      emitDecorUnlock(item, sourceLabel, isFirstTime);
+    } else {
+      emitToast({
+        kind: 'discovery',
+        title: `Signature Find: ${item.name}!`,
+        subtitle: `${DECOR_TIERS[item.tier].label} tier · from ${sourceLabel}`,
+      });
+    }
     return item.id;
   };
 
@@ -816,11 +846,15 @@ export function mountBunnyburrowEngine(
     saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, roll.item.id];
     addStoredDecorCount(roll.item.id, 1);
     decorAudio.playCrateOpen();
-    emitToast({
-      kind: 'discovery',
-      title: `${roll.wasPityGuaranteed ? 'Pity Jackpot: ' : 'Found '}${roll.item.name}!`,
-      subtitle: `${DECOR_TIERS[roll.item.tier].label} tier · from ${sourceLabel}`,
-    });
+    if (callbacks.onDecorUnlock) {
+      emitDecorUnlock(roll.item, sourceLabel, true, roll.wasPityGuaranteed);
+    } else {
+      emitToast({
+        kind: 'discovery',
+        title: `${roll.wasPityGuaranteed ? 'Pity Jackpot: ' : 'Found '}${roll.item.name}!`,
+        subtitle: `${DECOR_TIERS[roll.item.tier].label} tier · from ${sourceLabel}`,
+      });
+    }
     return roll.item.id;
   };
 
@@ -11912,11 +11946,15 @@ export function mountBunnyburrowEngine(
       if (saveState.carrots < needC || saveState.goldenCarrots < needG) return false;
       saveState.carrots -= needC;
       saveState.goldenCarrots -= needG;
-      if (!saveState.decor.ownedItemIds.includes(itemId)) {
+      const isFirstTime = !saveState.decor.ownedItemIds.includes(itemId);
+      if (isFirstTime) {
         saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, itemId];
       }
       addStoredDecorCount(itemId, 1);
       decorAudio.playBuySparkle();
+      if (isFirstTime) {
+        emitDecorUnlock(item, 'Burrow Decor Shop', true);
+      }
       hudStateVersion += 1;
       persistProgress(true);
       pushHudSnapshot(false);
@@ -12019,7 +12057,10 @@ export function mountBunnyburrowEngine(
         saveState.carrots -= spentC;
         saveState.goldenCarrots -= spentG;
       }
-      if (!isOwned) saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, item.id];
+      if (!isOwned) {
+        saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, item.id];
+        emitDecorUnlock(item, 'Burrow Decor Shop', true);
+      }
       const placed = { ...decorPreviewPlacement };
       ensureRoomFreeList(activeBurrowRoom).push(placed);
       decorPreviewPlacement = null;
@@ -12298,11 +12339,15 @@ export function mountBunnyburrowEngine(
       }
       saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, roll.item.id];
       addStoredDecorCount(roll.item.id, 1);
-      emitToast({
-        kind: 'discovery',
-        title: `Mystery Crate: ${roll.item.name}!`,
-        subtitle: `${DECOR_TIERS[roll.item.tier].label}${roll.wasPityGuaranteed ? ' · Silly+ Pity Guarantee!' : ''}`,
-      });
+      if (callbacks.onDecorUnlock) {
+        emitDecorUnlock(roll.item, 'Mystery Crate', true, roll.wasPityGuaranteed);
+      } else {
+        emitToast({
+          kind: 'discovery',
+          title: `Mystery Crate: ${roll.item.name}!`,
+          subtitle: `${DECOR_TIERS[roll.item.tier].label}${roll.wasPityGuaranteed ? ' · Silly+ Pity Guarantee!' : ''}`,
+        });
+      }
       hudStateVersion += 1;
       persistProgress(true);
       pushHudSnapshot(false);

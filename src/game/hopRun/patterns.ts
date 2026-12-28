@@ -250,20 +250,25 @@ export class HopRunPatternSpawner {
         // Spring Mushroom Sky-Vault! Bounce OVER a tall carrot cart & collect a high golden arc!
         const lane = randLane();
         const sideLane = ((lane + 1) % 3) as 0 | 1 | 2;
+        const estSpeed = 16.2 + difficulty * 10.5;
+        const cartOffset = 6.8 + difficulty * 3.8;
         this.pushObs(obstacles, 'spring_pad', lane, startDist);
-        this.pushObs(obstacles, 'carrot_cart', lane, startDist + 6.5);
-        this.pushObs(obstacles, 'hedge_wall', sideLane, startDist + 6.5);
-        // Tall aerial rainbow ribbon sweep above the cart!
-        for (let i = 0; i < 4; i++) {
+        this.pushObs(obstacles, 'carrot_cart', lane, startDist + cartOffset);
+        this.pushObs(obstacles, 'hedge_wall', sideLane, startDist + cartOffset);
+        // Align aerial rewards to the exact spring parabola: y(t) = 0.82 + 15.38*t - 16.75*t^2
+        const arcTimes = [0.24, 0.4, 0.56, 0.72];
+        arcTimes.forEach((t, i) => {
+          const arcY = 0.82 + 15.38 * t - 16.75 * t * t;
           this.pushCol(
             collectibles,
             i === 2 ? 'ribbon' : 'golden_carrot',
             lane,
-            startDist + 2.8 + i * 2.4,
-            3.1 + Math.sin((i / 3) * Math.PI) * 1.45,
+            startDist - 0.9 + estSpeed * t,
+            arcY + 0.55,
           );
-        }
-        return { obstacles, collectibles, nextDist: startDist + step * 1.65 };
+        });
+        // Guarantee a clean, open landing runway well past the vault touchdown (even while boosted)
+        return { obstacles, collectibles, nextDist: startDist + 30 + difficulty * 14 };
       }
 
       case 11: {
@@ -289,20 +294,34 @@ export class HopRunPatternSpawner {
         // Spring + Boost Double-Thrill Gauntlet!
         const sLane: 0 | 2 = Math.random() < 0.5 ? 0 : 2;
         const bLane: 0 | 2 = sLane === 0 ? 2 : 0;
+        const estSpeed = 16.2 + difficulty * 10.5;
+        const midOffset = 6.8 + difficulty * 3.8;
         this.pushObs(obstacles, 'spring_pad', sLane, startDist);
         this.pushObs(obstacles, 'boost_pad', bLane, startDist);
-        this.pushObs(obstacles, 'trophy_banner', 1, startDist + 6.5);
-        this.pushObs(obstacles, 'crate_stack', sLane, startDist + 6.5);
-        this.pushCol(collectibles, 'ribbon', sLane, startDist + 6.5, 4.1);
+        this.pushObs(obstacles, 'trophy_banner', 1, startDist + midOffset);
+        this.pushObs(obstacles, 'crate_stack', sLane, startDist + midOffset);
+        const vaultTimes = [0.3, 0.48, 0.66];
+        vaultTimes.forEach((t, i) => {
+          const arcY = 0.82 + 15.38 * t - 16.75 * t * t;
+          this.pushCol(
+            collectibles,
+            i === 1 ? 'ribbon' : 'golden_carrot',
+            sLane,
+            startDist - 0.9 + estSpeed * t,
+            arcY + 0.55,
+          );
+        });
         this.pushCol(collectibles, 'golden_carrot', bLane, startDist + 4.0, 0.9);
         this.pushCol(collectibles, 'golden_carrot', bLane, startDist + 7.2, 0.9);
-        this.pushObs(obstacles, 'rolling_wheel', 1, startDist + step * 1.05, {
+        // Place the rolling wheel cleanly past the mushroom jump landing zone
+        const wheelDist = startDist + 30 + difficulty * 14;
+        this.pushObs(obstacles, 'rolling_wheel', 1, wheelDist, {
           moveAmp: 1.75,
           moveSpeed: 2.1 + difficulty * 0.8,
           movePhase: Math.random() * Math.PI * 2,
         });
-        this.pushCol(collectibles, 'ribbon', 1, startDist + step * 1.05, 2.35);
-        return { obstacles, collectibles, nextDist: startDist + step * 2.15 };
+        this.pushCol(collectibles, 'ribbon', 1, wheelDist, 2.35);
+        return { obstacles, collectibles, nextDist: wheelDist + step * 1.15 };
       }
 
       default: {
