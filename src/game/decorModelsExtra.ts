@@ -1043,6 +1043,83 @@ function wrapDynamicDisposal(tpl: DecorModelTemplate): DecorModelTemplate {
   };
 }
 
+function buildBathDuckLamp(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('glossy', new THREE.CylinderGeometry(0.24, 0.28, 0.09, 14), 0xe6b84c, 0, 0.045, 0);
+  b.add('emissive', new THREE.SphereGeometry(0.21, 14, 10), 0xffe26a, 0, 0.25, 0, 0, 0, 0, 1.0, 0.85, 1.18);
+  b.add('emissive', new THREE.SphereGeometry(0.14, 12, 10), 0xffea82, 0, 0.44, 0.12);
+  b.add('glossy', new THREE.ConeGeometry(0.06, 0.13, 8), 0xff8c2b, 0, 0.43, 0.27, Math.PI / 2, 0, 0);
+  b.add('glossy', new THREE.SphereGeometry(0.024, 6, 6), 0x222222, -0.055, 0.48, 0.22);
+  b.add('glossy', new THREE.SphereGeometry(0.024, 6, 6), 0x222222, 0.055, 0.48, 0.22);
+  b.add('glossy', new THREE.CylinderGeometry(0.07, 0.05, 0.07, 6), 0xf4c430, 0, 0.58, 0.12);
+  return { key: 'bath_duck_lamp_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildBathTowelWarmer(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.BoxGeometry(0.92, 0.1, 0.56), 0xd8a872, 0, 0.08, 0);
+  for (const sx of [-0.4, 0.4]) {
+    for (const sz of [-0.22, 0.22]) {
+      b.add('glossy', new THREE.CylinderGeometry(0.036, 0.042, 0.88, 8), 0xdfb255, sx, 0.46, sz);
+    }
+  }
+  b.add('glossy', new THREE.BoxGeometry(0.98, 0.09, 0.62), 0xf7f5ee, 0, 0.91, 0);
+  b.add('matte', new THREE.BoxGeometry(0.86, 0.06, 0.5), 0x7ad8cf, 0, 0.5, 0);
+  const tCols = [0x7ad8cf, 0xf7a992, 0xfff0c2, 0xc8a9f2];
+  for (let i = 0; i < 4; i++) {
+    b.add('matte', new THREE.CylinderGeometry(0.09, 0.09, 0.44, 10), tCols[i], -0.28 + i * 0.19, 0.62, 0, Math.PI / 2, 0, 0);
+  }
+  b.add('glossy', new THREE.CylinderGeometry(0.08, 0.09, 0.2, 10), 0xc8a9f2, -0.22, 1.04, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.07, 0.08, 0.16, 10), 0x82e2d8, 0.18, 1.02, 0);
+  return { key: 'bath_towel_warmer_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildBathBubbleFountain(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('glossy', new THREE.CylinderGeometry(0.76, 0.62, 0.34, 18), 0x72d4cc, 0, 0.18, 0);
+  b.add('glossy', new THREE.TorusGeometry(0.74, 0.075, 8, 18), 0xf6fbfa, 0, 0.35, 0, Math.PI / 2, 0, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.24, 0.34, 0.48, 12), 0xe6b84c, 0, 0.56, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.46, 0.32, 0.22, 16), 0x82e2d8, 0, 0.84, 0);
+  const bSpots: Array<[number, number, number, number]> = [
+    [-0.36, 0.48, 0.24, 0.14], [0.35, 0.46, -0.2, 0.15], [0.18, 0.5, 0.36, 0.13],
+    [-0.22, 0.96, 0.14, 0.14], [0.24, 0.95, -0.14, 0.13], [0, 1.02, -0.22, 0.12],
+  ];
+  for (const [bx, by, bz, br] of bSpots) {
+    b.add('emissive', new THREE.SphereGeometry(br, 10, 8), 0xe8fbff, bx, by, bz);
+  }
+  b.add('glossy', new THREE.SphereGeometry(0.18, 12, 10), 0xffd844, 0, 1.12, 0, 0, 0, 0, 1.0, 0.85, 1.18);
+  b.add('glossy', new THREE.SphereGeometry(0.12, 10, 8), 0xffde59, 0, 1.3, 0.11);
+  b.add('glossy', new THREE.ConeGeometry(0.05, 0.11, 8), 0xff8c2b, 0, 1.29, 0.24, Math.PI / 2, 0, 0);
+  return { key: 'bath_bubble_fountain_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildBathRoyalClawfootTub(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('glossy', new THREE.CylinderGeometry(1.05, 0.88, 0.72, 18), 0xf9fbfb, 0, 0.48, 0, 0, 0, 0, 1.25, 1.0, 0.76);
+  b.add('glossy', new THREE.TorusGeometry(0.98, 0.085, 10, 22), 0xffffff, 0, 0.84, 0, Math.PI / 2, 0, 0, 1.28, 0.78, 1.0);
+  b.add('glossy', new THREE.TorusGeometry(0.98, 0.032, 8, 22), 0xe5b84c, 0, 0.9, 0, Math.PI / 2, 0, 0, 1.28, 0.78, 1.0);
+  for (const sx of [-0.95, 0.95]) {
+    for (const sz of [-0.52, 0.52]) {
+      b.add('glossy', new THREE.SphereGeometry(0.13, 10, 8), 0xe5b84c, sx, 0.12, sz, 0, 0, 0, 1.1, 0.85, 1.1);
+    }
+  }
+  b.add('glossy', new THREE.CylinderGeometry(0.045, 0.06, 0.52, 10), 0xe5b84c, -1.24, 1.06, 0);
+  b.add('glossy', new THREE.TorusGeometry(0.16, 0.042, 8, 14, Math.PI), 0xe5b84c, -1.08, 1.3, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.92, 0.92, 0.06, 16), 0x62d5dc, 0, 0.8, 0, 0, 0, 0, 1.22, 1.0, 0.72);
+  const foam: Array<[number, number, number, number]> = [
+    [-0.65, 0.9, 0.15, 0.24], [-0.25, 0.95, -0.18, 0.28], [0.22, 0.94, 0.22, 0.26],
+    [0.68, 0.91, -0.12, 0.24], [0.0, 0.98, 0.02, 0.3], [0.48, 0.92, 0.3, 0.2], [-0.48, 0.9, -0.28, 0.2],
+  ];
+  for (const [fx, fy, fz, fr] of foam) {
+    b.add('emissive', new THREE.SphereGeometry(fr, 10, 8), 0xf0fdff, fx, fy, fz);
+  }
+  b.add('glossy', new THREE.SphereGeometry(0.19, 12, 10), 0xffd740, 0.18, 1.22, 0, 0, 0, 0, 1.0, 0.84, 1.2);
+  b.add('glossy', new THREE.SphereGeometry(0.13, 10, 8), 0xffe055, 0.18, 1.4, 0.12);
+  b.add('glossy', new THREE.ConeGeometry(0.055, 0.12, 8), 0xff8c2b, 0.18, 1.38, 0.26, Math.PI / 2, 0, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.075, 0.055, 0.075, 6), 0xffc425, 0.18, 1.54, 0.12);
+  return { key: 'bath_royal_clawfoot_tub_0', staticGeos: b.build(), hasDynamic: false };
+}
+
 export function buildExtraDecorTemplate(itemId: string): DecorModelTemplate | null {
   let tpl: DecorModelTemplate | null = null;
   switch (itemId) {
@@ -1078,6 +1155,10 @@ export function buildExtraDecorTemplate(itemId: string): DecorModelTemplate | nu
     case 'dino_sweater': tpl = buildDinoSweater(); break;
     case 'moon_aquarium': tpl = buildMoonAquarium(); break;
     case 'cheese_throne': tpl = buildCheeseThrone(); break;
+    case 'bath_duck_lamp': tpl = buildBathDuckLamp(); break;
+    case 'bath_towel_warmer': tpl = buildBathTowelWarmer(); break;
+    case 'bath_bubble_fountain': tpl = buildBathBubbleFountain(); break;
+    case 'bath_royal_clawfoot_tub': tpl = buildBathRoyalClawfootTub(); break;
     default: return null;
   }
   return tpl ? wrapDynamicDisposal(tpl) : null;

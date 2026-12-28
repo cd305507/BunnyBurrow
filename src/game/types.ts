@@ -837,10 +837,13 @@ export interface LodgeSaveState {
   huntCarrots: LodgeHuntCarrotId[];
   litLanterns: string[];
   foundSlippers: string[];
+  roomTreasures: Record<string, string[]>;
+  completedRoomChallenges: string[];
+  discoveredRooms: string[];
 }
 
 export interface LodgeHuntHudState {
-  mode: 'kitchen_rush' | 'slippers';
+  mode: 'kitchen_rush' | 'slippers' | 'room_challenge';
   title: string;
   progressText: string;
   detail: string;

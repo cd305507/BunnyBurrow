@@ -481,6 +481,32 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
           secondary.lodge?.foundSlippers,
           8,
         ),
+        roomTreasures: (() => {
+          const mergedTreasures: Record<string, string[]> = {};
+          const keys = new Set<string>([
+            ...Object.keys(primary.lodge?.roomTreasures ?? {}),
+            ...Object.keys(secondary.lodge?.roomTreasures ?? {}),
+          ]);
+          for (const roomId of keys) {
+            const list = unionStringLists(
+              primary.lodge?.roomTreasures?.[roomId],
+              secondary.lodge?.roomTreasures?.[roomId],
+              12,
+            );
+            if (list.length > 0) mergedTreasures[roomId] = list;
+          }
+          return mergedTreasures;
+        })(),
+        completedRoomChallenges: unionStringLists(
+          primary.lodge?.completedRoomChallenges,
+          secondary.lodge?.completedRoomChallenges,
+          16,
+        ),
+        discoveredRooms: unionStringLists(
+          primary.lodge?.discoveredRooms,
+          secondary.lodge?.discoveredRooms,
+          16,
+        ),
       };
     })(),
     burrow: {
@@ -825,6 +851,14 @@ function buildEmbeddedSavePayload(
       huntCarrots: safeStringList(save.lodge?.huntCarrots, 12),
       litLanterns: safeStringList(save.lodge?.litLanterns, 8),
       foundSlippers: safeStringList(save.lodge?.foundSlippers, 8),
+      roomTreasures: Object.fromEntries(
+        Object.entries(save.lodge?.roomTreasures ?? {})
+          .slice(0, 16)
+          .map(([roomId, list]) => [clampString(roomId, '', 48), safeStringList(list, 12)])
+          .filter(([roomId, list]) => (roomId as string).length > 0 && (list as string[]).length > 0),
+      ),
+      completedRoomChallenges: safeStringList(save.lodge?.completedRoomChallenges, 16),
+      discoveredRooms: safeStringList(save.lodge?.discoveredRooms, 16),
     },
     burrow: {
       dugRooms: safeStringList(save.burrow?.dugRooms, 12),

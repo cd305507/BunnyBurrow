@@ -92,6 +92,8 @@ export interface DecorCatalogItem {
   findSource?: DecorFindSource;
   /** Optional Burrow room ID whose excavation guarantees this signature centerpiece. */
   digRoomId?: BurrowRoomId;
+  /** Optional Grand Hare Lodge room ID that exclusively awards this item. */
+  lodgeRoomId?: string;
   /** Hint shown in store for found-only items (or extra flavor). */
   hint: string;
   /** Can other items be stacked on top of this item? */
@@ -958,6 +960,86 @@ export const DECOR_CATALOG: DecorCatalogItem[] = [
     },
   },
   ...DECOR_CATALOG_100,
+
+  // --- GRAND HARE LODGE: BUBBLE BATHHOUSE (4 Lodge-Only Mansion Items) ---
+  {
+    id: 'bath_duck_lamp',
+    name: 'Rubber Duck Nightlight',
+    tier: 'cozy',
+    rooms: ['bathroom', 'bedroom', 'anything'],
+    type: 'lights',
+    mount: 'o',
+    foundOnly: true,
+    findSource: 'lodge',
+    lodgeRoomId: 'grand_lodge_bathhouse',
+    hint: 'Found in the Grand Hare Lodge Bubble Bathhouse (2/6 Bathhouse treasures).',
+    radius: 0.42,
+    height: 0.62,
+    accentHex: '#ffd84d',
+    secondaryHex: '#ff9636',
+  },
+  {
+    id: 'bath_towel_warmer',
+    name: 'Plush Spa Towel Caddy',
+    tier: 'fancy',
+    rooms: ['bathroom', 'bedroom', 'anything'],
+    type: 'tables',
+    mount: 'f',
+    foundOnly: true,
+    findSource: 'lodge',
+    lodgeRoomId: 'grand_lodge_bathhouse',
+    hint: 'Found in the Grand Hare Lodge Bubble Bathhouse (4/6 Bathhouse treasures).',
+    canSupportStack: true,
+    stackTopY: 0.92,
+    radius: 0.72,
+    height: 1.05,
+    accentHex: '#7ad8cf',
+    secondaryHex: '#dfb255',
+  },
+  {
+    id: 'bath_bubble_fountain',
+    name: 'Squeaky Duck Bubble Fountain',
+    tier: 'silly',
+    rooms: ['bathroom', 'living_room', 'anything'],
+    type: 'weird',
+    mount: 'f',
+    foundOnly: true,
+    findSource: 'lodge',
+    lodgeRoomId: 'grand_lodge_bathhouse',
+    hint: 'Reward for finding all 5 hiding ducks in the Bubble Bathhouse!',
+    radius: 0.85,
+    height: 1.38,
+    accentHex: '#72d4cc',
+    secondaryHex: '#ffd84d',
+    fun: {
+      label: 'Splash & Squeak',
+      anim: 'wiggle_wave',
+      sound: 'duck_squeak',
+      toastLine: 'SQUEAK-SPLASH! Soap bubbles drift everywhere!',
+    },
+  },
+  {
+    id: 'bath_royal_clawfoot_tub',
+    name: 'Royal Bubble Clawfoot Tub',
+    tier: 'ridiculous',
+    rooms: ['bathroom', 'anything'],
+    type: 'weird',
+    mount: 'f',
+    foundOnly: true,
+    findSource: 'lodge',
+    lodgeRoomId: 'grand_lodge_bathhouse',
+    hint: 'Complete all 6 treasures in the Grand Hare Lodge Bubble Bathhouse!',
+    radius: 1.42,
+    height: 1.35,
+    accentHex: '#f6fbfb',
+    secondaryHex: '#e6b84c',
+    fun: {
+      label: 'Bubble Cascade!',
+      anim: 'duck_salute',
+      sound: 'splash_fountain',
+      toastLine: 'SPLISH-SPLASH! Admiral Duck salutes from a mountain of bubbles!',
+    },
+  },
 ];
 
 export const DECOR_CATALOG_BY_ID = new Map<string, DecorCatalogItem>(
@@ -1074,7 +1156,7 @@ export function rollUnownedDecorFind(
   preferredSource?: DecorFindSource,
 ): { item: DecorCatalogItem | null; nextFindsWithoutSilly: number; wasPityGuaranteed: boolean } {
   const owned = new Set(ownedIds);
-  const allUnowned = DECOR_CATALOG.filter((item) => !owned.has(item.id));
+  const allUnowned = DECOR_CATALOG.filter((item) => !owned.has(item.id) && !item.lodgeRoomId);
   if (allUnowned.length === 0) {
     return { item: null, nextFindsWithoutSilly: 0, wasPityGuaranteed: false };
   }

@@ -9,12 +9,42 @@ export const GRAND_LODGE_KITCHEN_ID = 'grand_lodge_kitchen';
 export const GRAND_LODGE_LIBRARY_ID = 'grand_lodge_library';
 export const GRAND_LODGE_GUESTS_ID = 'grand_lodge_guests';
 export const GRAND_LODGE_CELLAR_ID = 'grand_lodge_cellar';
+export const GRAND_LODGE_BATHHOUSE_ID = 'grand_lodge_bathhouse';
+// Reserved IDs for the remaining 5 rooms (unlocked in next milestone)
+export const GRAND_LODGE_SECRET_DEN_ID = 'grand_lodge_secret_den';
+export const GRAND_LODGE_GAME_ROOM_ID = 'grand_lodge_game_room';
+export const GRAND_LODGE_OBSERVATORY_ID = 'grand_lodge_observatory';
+export const GRAND_LODGE_COSTUME_ATTIC_ID = 'grand_lodge_costume_attic';
+export const GRAND_LODGE_TOY_WORKSHOP_ID = 'grand_lodge_toy_workshop';
+
+export interface LodgeDirectoryRoomMeta {
+  id: string;
+  name: string;
+  floor: 'Ground' | 'First Balcony' | 'Top Balcony';
+  isSecret?: boolean;
+  totalTreasures: number;
+  built: boolean;
+}
+
+export const LODGE_DIRECTORY_ROOMS: readonly LodgeDirectoryRoomMeta[] = [
+  { id: GRAND_LODGE_KITCHEN_ID, name: 'Kitchen', floor: 'Ground', totalTreasures: 6, built: true },
+  { id: GRAND_LODGE_LIBRARY_ID, name: 'Library', floor: 'Ground', totalTreasures: 6, built: true },
+  { id: GRAND_LODGE_CELLAR_ID, name: 'Cellar', floor: 'Ground', totalTreasures: 6, built: true },
+  { id: GRAND_LODGE_SECRET_DEN_ID, name: 'Secret Den', floor: 'Ground', isSecret: true, totalTreasures: 6, built: false },
+  { id: GRAND_LODGE_GUESTS_ID, name: 'Guest Rooms', floor: 'First Balcony', totalTreasures: 6, built: true },
+  { id: GRAND_LODGE_BATHHOUSE_ID, name: 'Bubble Bathhouse', floor: 'First Balcony', totalTreasures: 6, built: true },
+  { id: GRAND_LODGE_GAME_ROOM_ID, name: 'Game Room', floor: 'First Balcony', totalTreasures: 6, built: false },
+  { id: GRAND_LODGE_OBSERVATORY_ID, name: 'Observatory', floor: 'Top Balcony', totalTreasures: 6, built: false },
+  { id: GRAND_LODGE_COSTUME_ATTIC_ID, name: 'Costume Attic', floor: 'Top Balcony', totalTreasures: 6, built: false },
+  { id: GRAND_LODGE_TOY_WORKSHOP_ID, name: 'Toy Workshop', floor: 'Top Balcony', totalTreasures: 6, built: false },
+];
 
 export type LodgeWingRoomId =
   | typeof GRAND_LODGE_KITCHEN_ID
   | typeof GRAND_LODGE_LIBRARY_ID
   | typeof GRAND_LODGE_GUESTS_ID
-  | typeof GRAND_LODGE_CELLAR_ID;
+  | typeof GRAND_LODGE_CELLAR_ID
+  | typeof GRAND_LODGE_BATHHOUSE_ID;
 
 export interface LodgeWingRoomConfig {
   id: LodgeWingRoomId;
@@ -109,6 +139,24 @@ export const GRAND_LODGE_WING_ROOMS: LodgeWingRoomConfig[] = [
     lightIntensity: 18,
     lightDistance: 34,
     lightHeight: 5.2,
+  },
+  {
+    id: GRAND_LODGE_BATHHOUSE_ID,
+    name: 'Bubble Bathhouse',
+    description: 'A sunlit pastel mosaic spa with a giant bubble tub, rubber duck fleet, cedar steam sauna, and squeaky surprises.',
+    centerX: 2200,
+    centerZ: 0,
+    halfW: 14,
+    halfD: 11,
+    height: 9,
+    hallDoorX: 1000 + 27.6,
+    hallDoorY: 5.4,
+    hallDoorZ: 10.5,
+    returnYaw: -Math.PI * 0.5,
+    lightColor: 0xdff8ff,
+    lightIntensity: 24,
+    lightDistance: 44,
+    lightHeight: 7.4,
   },
 ];
 
@@ -355,6 +403,48 @@ export const LODGE_SEARCH_SPOTS: LodgeSearchSpotDef[] = [
     localY: 0,
     localZ: -5.3,
     rotY: 0,
+  },
+
+  // --- BUBBLE BATHHOUSE (4 Spots — refill every 20 min) ---
+  {
+    id: 'bath_linen_cupboard',
+    roomId: GRAND_LODGE_BATHHOUSE_ID,
+    label: 'Spa Linen Cupboard',
+    kind: 'cupboard',
+    localX: -12.0,
+    localY: 0,
+    localZ: 5.2,
+    rotY: Math.PI * 0.5,
+  },
+  {
+    id: 'bath_vanity_drawer',
+    roomId: GRAND_LODGE_BATHHOUSE_ID,
+    label: 'Pearl Vanity Drawer',
+    kind: 'drawer',
+    localX: -8.6,
+    localY: 0,
+    localZ: -9.8,
+    rotY: 0,
+  },
+  {
+    id: 'bath_salt_barrel',
+    roomId: GRAND_LODGE_BATHHOUSE_ID,
+    label: 'Lavender Bath-Salt Barrel',
+    kind: 'barrel',
+    localX: 9.8,
+    localY: 0,
+    localZ: -8.6,
+    rotY: -Math.PI * 0.35,
+  },
+  {
+    id: 'bath_towel_trunk',
+    roomId: GRAND_LODGE_BATHHOUSE_ID,
+    label: 'Fluffy Towel Trunk',
+    kind: 'trunk',
+    localX: 11.4,
+    localY: 0,
+    localZ: 5.6,
+    rotY: -Math.PI * 0.5,
   },
 ];
 
@@ -828,6 +918,8 @@ export interface BuiltWingRoom {
   /** Optional subtle animated props (e.g., Kitchen stew bubbles, Cellar Golden Carrot) */
   animatedBubbles: THREE.Mesh[];
   goldenCarrotGroup: THREE.Group | null;
+  /** Optional custom per-frame animation hook for themed wing rooms (zero allocations!) */
+  updateCustom?: (time: number, dt: number, lodgeState: LodgeSaveState) => void;
 }
 
 /** Shared single-sided inward-facing 20x16 room shell with arched South Exit Door back to Grand Hall. */

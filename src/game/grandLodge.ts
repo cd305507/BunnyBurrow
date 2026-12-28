@@ -9,6 +9,7 @@ import {
   CELLAR_GOLDEN_CARROT_LOCAL,
   createSearchSpotRig,
   getSearchSpotRemainingMinutes,
+  GRAND_LODGE_BATHHOUSE_ID,
   GRAND_LODGE_CELLAR_ID,
   GRAND_LODGE_GUESTS_ID,
   GRAND_LODGE_KITCHEN_ID,
@@ -28,10 +29,12 @@ import {
   SearchSpotRuntime,
   SharedLodgeMaterials,
 } from './grandLodgeRooms';
+import type { LodgeRoomsExtraSystem } from './lodgeRoomsExtra';
 
 export {
   CELLAR_GOLDEN_CARROT_LOCAL,
   getSearchSpotRemainingMinutes,
+  GRAND_LODGE_BATHHOUSE_ID,
   GRAND_LODGE_CELLAR_ID,
   GRAND_LODGE_GUESTS_ID,
   GRAND_LODGE_KITCHEN_ID,
@@ -1222,6 +1225,7 @@ export function createGrandHareLodge(
   isMobile: boolean,
   maxAniso: number,
   isSoftwareGl: boolean,
+  lodgeRoomsExtra?: Pick<LodgeRoomsExtraSystem, 'buildBubbleBathhouse' | 'createBathhousePlaqueTexture'>,
 ): GrandLodgeSystem {
   const disposableGeos: THREE.BufferGeometry[] = [];
   const disposableMats: THREE.Material[] = [];
@@ -2256,6 +2260,8 @@ export function createGrandHareLodge(
     addInteriorBox(25.8, 27.9, 0, 2.4, 11.8, 15.4, false);
     // Lodge Reception & Trail-Map Counter (SW Entry, x=-12.0, z=+12.5)
     addInteriorBox(-15.5, -8.5, 0, 1.45, 11.4, 13.4, false);
+    // Framed 10-Room Lodge Directory Map Easel beside Reception Counter (x=-6.8, z=+12.6)
+    addInteriorBox(-7.55, -6.05, 0, 2.5, 11.95, 13.25, false);
     // Firewood & Kindling Stack beside Hearth (NW Hearth shoulder)
     addInteriorBox(-10.0, -8.4, 0, 1.8, -16.8, -13.4, false);
     // Secret Library Reading Armchair & Side Table (West Alcove, clear aisle!)
@@ -2620,7 +2626,9 @@ export function createGrandHareLodge(
         y: number,
         z: number,
         rotY: number,
-        plaqueUv: [number, number, number, number],
+        plaqueUv: [number, number, number, number] | null,
+        customPlaqueMat?: THREE.Material,
+        compact = false,
       ) => {
         const cos = Math.cos(rotY);
         const sin = Math.sin(rotY);
@@ -2632,20 +2640,36 @@ export function createGrandHareLodge(
           y + ly,
           z - lx * sin + lz * cos,
         ];
-        addP(timberMat, transformGeo(new THREE.BoxGeometry(3.6, 4.4, 0.42), ...push(0, 2.2, 0), 0, rotY));
-        bm.add(timberMat, transformGeo(new THREE.RingGeometry(1.36, 1.8, 14, 1, 0, Math.PI), ...push(0, 4.05, 0.26), 0, rotY));
-        bm.add(matWarmGlow, transformGeo(new THREE.CircleGeometry(1.38, 14, 0, Math.PI), ...push(0, 4.05, 0.22), 0, rotY));
-        addP(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.8, 3.95, 0.28), ...push(0, 1.98, 0.14), 0, rotY, 0, 1, 1, 1, UV_DOOR_WOOD));
-        addP(matIron, transformGeo(new THREE.BoxGeometry(0.12, 3.95, 0.32), ...push(0, 1.98, 0.16), 0, rotY));
-        for (const hy of [1.1, 2.95]) {
+        const frameH = compact ? 3.55 : 4.4;
+        const leafH = compact ? 3.2 : 3.95;
+        const plaqueY = compact ? 4.28 : 5.95;
+        addP(timberMat, transformGeo(new THREE.BoxGeometry(3.6, frameH, 0.42), ...push(0, frameH * 0.5, 0), 0, rotY));
+        if (!compact) {
+          bm.add(timberMat, transformGeo(new THREE.RingGeometry(1.36, 1.8, 14, 1, 0, Math.PI), ...push(0, 4.05, 0.26), 0, rotY));
+          bm.add(matWarmGlow, transformGeo(new THREE.CircleGeometry(1.38, 14, 0, Math.PI), ...push(0, 4.05, 0.22), 0, rotY));
+        }
+        addP(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.8, leafH, 0.28), ...push(0, leafH * 0.5, 0.14), 0, rotY, 0, 1, 1, 1, UV_DOOR_WOOD));
+        addP(matIron, transformGeo(new THREE.BoxGeometry(0.12, leafH, 0.32), ...push(0, leafH * 0.5, 0.16), 0, rotY));
+        for (const hy of compact ? [0.95, 2.35] : [1.1, 2.95]) {
           addP(matIron, transformGeo(new THREE.BoxGeometry(0.9, 0.16, 0.08), ...push(-0.92, hy, 0.29), 0, rotY));
           addP(matIron, transformGeo(new THREE.BoxGeometry(0.9, 0.16, 0.08), ...push(0.92, hy, 0.29), 0, rotY));
         }
-        addP(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.18, 0.055, 7, 12), ...push(-0.34, 1.85, 0.32), 0, rotY));
-        addP(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.18, 0.055, 7, 12), ...push(0.34, 1.85, 0.32), 0, rotY));
-        addP(timberMat, transformGeo(new THREE.BoxGeometry(2.85, 0.94, 0.18), ...push(0, 5.95, 0.18), 0, rotY));
-        addP(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.6, 0.78, 0.12), ...push(0, 5.95, 0.28), 0, rotY, 0, 1, 1, 1, plaqueUv));
-        addP(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.24, 7, 6), ...push(0, 6.62, 0.42)));
+        addP(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.18, 0.055, 7, 12), ...push(-0.34, 1.65, 0.32), 0, rotY));
+        addP(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.18, 0.055, 7, 12), ...push(0.34, 1.65, 0.32), 0, rotY));
+        addP(timberMat, transformGeo(new THREE.BoxGeometry(2.95, 0.88, 0.18), ...push(0, plaqueY, 0.18), 0, rotY));
+        if (plaqueUv) {
+          addP(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.6, 0.78, 0.12), ...push(0, plaqueY, 0.28), 0, rotY, 0, 1, 1, 1, plaqueUv));
+        } else if (customPlaqueMat) {
+          const faceGeo = trackGeo(new THREE.PlaneGeometry(2.75, 0.72));
+          const faceMesh = new THREE.Mesh(faceGeo, customPlaqueMat);
+          const [fx, fy, fz] = push(0, plaqueY, 0.345);
+          faceMesh.position.set(fx, fy, fz);
+          faceMesh.rotation.y = rotY;
+          interiorGroup.add(faceMesh);
+        }
+        if (!compact) {
+          addP(matWarmGlow, transformGeo(new THREE.SphereGeometry(0.24, 7, 6), ...push(0, 6.62, 0.42)));
+        }
         // Welcoming gold-trimmed crimson doorway mat cleanly layered above floor!
         bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(3.3, 0.04, 1.45), ...push(0, 0.025, 1.15), 0, rotY));
         bm.add(matAccentRed, transformGeo(new THREE.BoxGeometry(2.85, 0.035, 1.1), ...push(0, 0.068, 1.15), 0, rotY));
@@ -2659,6 +2683,15 @@ export function createGrandHareLodge(
       addWingDoor(-27.72, LEVEL1_Y, 8.5, Math.PI * 0.5, UV_PLAQUE_GUESTS);
       // 4. Cellar (Ground Floor North-East Wall)
       addWingDoor(15.2, 0, -19.72, 0, UV_PLAQUE_CELLAR);
+      // 5. Bubble Bathhouse (Level 1 East Balcony — compact height stays cleanly under Level 2 ceiling!)
+      const bathPlaqueMat = lodgeRoomsExtra
+        ? trackMat(
+            new THREE.MeshBasicMaterial({
+              map: trackTex(lodgeRoomsExtra.createBathhousePlaqueTexture(maxAniso)),
+            }),
+          )
+        : undefined;
+      addWingDoor(27.72, LEVEL1_Y, 10.5, -Math.PI * 0.5, null, bathPlaqueMat, true);
 
       bm.flush(interiorGroup, trackGeo);
     } else if (step === 2) {
@@ -3102,7 +3135,10 @@ export function createGrandHareLodge(
     camera: THREE.Camera,
   ) => {
     if (wingRooms.has(wingId)) return;
-    const built = buildWingRoom(wingId, sharedLodgeMats, trackGeo, trackMat);
+    const built =
+      wingId === GRAND_LODGE_BATHHOUSE_ID && lodgeRoomsExtra
+        ? lodgeRoomsExtra.buildBubbleBathhouse(maxAniso, trackGeo, trackMat, trackTex)
+        : buildWingRoom(wingId, sharedLodgeMats, trackGeo, trackMat);
     mountSearchSpotsForRoom(wingId, built.group);
     lodgeInteriorsRoot.add(built.group);
     wingRooms.set(wingId, built);
@@ -3203,6 +3239,8 @@ export function createGrandHareLodge(
             wing.goldenCarrotGroup.rotation.y = time * 1.65;
             wing.goldenCarrotGroup.position.y = 1.52 + Math.sin(time * 3.1) * 0.12;
           }
+          // Custom themed wing room animations (e.g. Bubble Bathhouse ducks, bubbles, steam)
+          wing.updateCustom?.(time, dt, lodgeState);
         }
       }
 

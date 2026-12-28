@@ -886,6 +886,9 @@ export function createDefaultLodgeState(): LodgeSaveState {
     huntCarrots: [],
     litLanterns: [],
     foundSlippers: [],
+    roomTreasures: {},
+    completedRoomChallenges: [],
+    discoveredRooms: [],
   };
 }
 
@@ -940,6 +943,39 @@ export function normalizeLodgeState(
         ),
       )
     : [];
+  const roomTreasures: Record<string, string[]> = {};
+  if (raw.roomTreasures && typeof raw.roomTreasures === 'object' && !Array.isArray(raw.roomTreasures)) {
+    for (const [roomId, list] of Object.entries(raw.roomTreasures)) {
+      if (typeof roomId === 'string' && roomId.length > 0 && roomId.length <= 48 && Array.isArray(list)) {
+        const clean = Array.from(
+          new Set(
+            list
+              .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 48)
+              .slice(0, 12),
+          ),
+        );
+        if (clean.length > 0) roomTreasures[roomId] = clean;
+      }
+    }
+  }
+  const completedRoomChallenges = Array.isArray(raw.completedRoomChallenges)
+    ? Array.from(
+        new Set(
+          raw.completedRoomChallenges
+            .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 48)
+            .slice(0, 16),
+        ),
+      )
+    : [];
+  const discoveredRooms = Array.isArray(raw.discoveredRooms)
+    ? Array.from(
+        new Set(
+          raw.discoveredRooms
+            .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 48)
+            .slice(0, 16),
+        ),
+      )
+    : [];
   return {
     foundKeepsakes,
     spotCooldowns,
@@ -947,6 +983,9 @@ export function normalizeLodgeState(
     huntCarrots: Array.from(huntCarrotsSet),
     litLanterns,
     foundSlippers,
+    roomTreasures,
+    completedRoomChallenges,
+    discoveredRooms,
   };
 }
 
