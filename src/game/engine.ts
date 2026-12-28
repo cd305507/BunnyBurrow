@@ -47,7 +47,7 @@ import {
   isSearchSpotReady,
 } from './grandLodgeRooms';
 import { createLodgeHuntSystem, LodgeHuntCallbacks } from './lodgeHunt';
-import { createOutdoorPerf } from './outdoorPerf';
+import { createOutdoorPerf, skipUpdatesWhileHidden } from './outdoorPerf';
 import {
   BURROW_ACTIVITY_SPOTS,
   BURROW_MANSION_ID,
@@ -1630,6 +1630,18 @@ export function mountBunnyburrowEngine(
     babyBunnies.group,
     costumeBubbles.group,
     farmMiniGames.group,
+  ]);
+
+  skipUpdatesWhileHidden([
+    ...outdoorScenery,
+    babyBunnies.group,
+    costumeBubbles.group,
+    farmMiniGames.group,
+    ...interiors.group.children,
+    grandLodge.interiorGroup,
+    burrowMansion.group,
+    villageProjects.burrowInteriorGroup,
+    lodgeHunt.group,
   ]);
 
   const setWorldVisibility = (interiorId: string | null) => {

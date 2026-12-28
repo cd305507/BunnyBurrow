@@ -194,3 +194,17 @@ export function createOutdoorPerf(
     },
   };
 }
+
+/**
+ * Three.js recalculates the position of every object each frame, even in rooms that are hidden.
+ * This makes a group skip that work while it is not visible. Rendering refreshes it on the first
+ * frame it is shown again, before it is drawn.
+ */
+export function skipUpdatesWhileHidden(objects: THREE.Object3D[]): void {
+  for (const obj of objects) {
+    obj.updateMatrixWorld = function (this: THREE.Object3D, force?: boolean) {
+      if (!this.visible) return;
+      THREE.Object3D.prototype.updateMatrixWorld.call(this, force);
+    };
+  }
+}
