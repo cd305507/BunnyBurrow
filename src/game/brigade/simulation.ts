@@ -7,6 +7,10 @@ import {
 } from '../types';
 import { BABY_BUNNIES } from '../worldData';
 import {
+  BossDefeatAnim,
+  BossHazard,
+  BossKind,
+  BossWarningZone,
   BrigadeBunnyMember,
   BrigadeBurstEvent,
   BrigadeFinalStats,
@@ -23,8 +27,11 @@ import {
   PausedBrigadeRun,
   STAGE_CHAPTERS,
   STAGE_LENGTH,
+  getBossKindForStage,
+  getBossMeta,
   getGateSwayOffset,
   getStageDifficultyLabel,
+  isBossKind,
 } from './types';
 
 let pausedRunMemory: PausedBrigadeRun | null = null;
@@ -276,9 +283,23 @@ export class BrigadeSimulation {
 
   public gates: GatePair[] = [];
   public enemies: EnemyEntity[] = [];
+  public bossHazards: BossHazard[] = [];
   public shots: CarrotShot[] = [];
   public floats: BrigadeFloatText[] = [];
   public pendingBursts: BrigadeBurstEvent[] = [];
+  public bossDefeatAnim: BossDefeatAnim | null = null;
+  public bossWarningText: string | null = null;
+  public bossWarningZone: BossWarningZone = {
+    active: false,
+    kind: 'badger',
+    centerU: 0,
+    halfWidthU: 0.25,
+    zStart: 0.1,
+    zEnd: PLAYER_Z + 0.04,
+    progress: 0,
+    isStriking: false,
+    sweepDir: 0,
+  };
 
   public bannerText: string | null = null;
   public bannerTimer = 0;
@@ -286,6 +307,7 @@ export class BrigadeSimulation {
   public endReason: 'victory' | 'defeat' = 'victory';
   public finalStats: BrigadeFinalStats;
   private nextFloatId = 1;
+  private snailBonkCooldown = 0;
 
   constructor(config: BrigadeSimulationConfig) {
     this.rescuedBabies = config.rescuedBabies;
@@ -407,6 +429,7 @@ export class BrigadeSimulation {
         right: { ...g.right },
       })),
       enemies: this.enemies.map((e) => ({ ...e })),
+      bossHazards: this.bossHazards.map((h) => ({ ...h })),
       nextId: this.nextId,
     };
     savePausedBrigadeRun(snap);
@@ -459,7 +482,29 @@ export class BrigadeSimulation {
       left: { ...g.left },
       right: { ...g.right },
     }));
-    this.enemies = snap.enemies.map((e) => ({ ...e }));
+    // Backwards-compatible hydration for runs paused before the 4-boss update
+    const resumedCycle = Math.floor(Math.max(0, snap.stage - 1) / STAGE_CHAPTERS.length);
+    this.enemies = snap.enemies.map((raw) => {
+      const e: EnemyEntity = { ...raw };
+      if (isBossKind(e.kind)) {
+        if (!e.bossPhase) {
+          e.bossPhase = 'idle';
+          e.bossTimer = 1.6;
+          e.bossPhaseDuration = 1.6;
+        }
+        if (e.bossCycle === undefined) e.bossCycle = resumedCycle;
+        if (e.bossAge === undefined) e.bossAge = 2.0;
+        if (e.bossHomeZ === undefined) e.bossHomeZ = Math.min(0.45, e.z);
+        if (e.bossActionDir === undefined) e.bossActionDir = 1;
+      }
+      return e;
+    });
+    this.bossHazards = Array.isArray(snap.bossHazards)
+      ? snap.bossHazards.map((h) => ({ ...h }))
+      : [];
+    this.bossDefeatAnim = null;
+    this.bossWarningText = null;
+    this.bossWarningZone.active = false;
     this.nextId = snap.nextId;
     this.shots = [];
     this.floats = [];
@@ -582,6 +627,10 @@ export class BrigadeSimulation {
         speed: 0.16,
       },
     ];
+    this.bossHazards = [];
+    this.bossDefeatAnim = null;
+    this.bossWarningText = null;
+    this.bossWarningZone.active = false;
     this.shots = [];
     this.floats = [];
     this.pendingBursts = [];
@@ -606,6 +655,10 @@ export class BrigadeSimulation {
     this.floats = [];
     this.pendingBursts = [];
     this.enemies = [];
+    this.bossHazards = [];
+    this.bossDefeatAnim = null;
+    this.bossWarningText = null;
+    this.bossWarningZone.active = false;
     this.gates = [];
     this.herdU = 0;
     this.targetU = 0;
@@ -679,9 +732,490 @@ export class BrigadeSimulation {
   public getActiveBoss(): EnemyEntity | null {
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
-      if (!e.defeated && e.kind === 'badger') return e;
+      if (!e.defeated && isBossKind(e.kind)) return e;
     }
     return null;
+  }
+
+  private applyAvoidableBossHit(u: number, label: string, color: string): boolean {
+    const loss = Math.max(2, Math.min(Math.max(3, Math.round(this.squad * 0.24)), 6 + this.stage));
+    this.squad = Math.max(0, this.squad - loss);
+    this.syncVisualMembers(this.squad);
+    this.shake = 0.42;
+    bunnyAudio.playBrigadeHit();
+    this.emitBurst(u, PLAYER_Z, 1.0, color, 12);
+    this.emitFloat(u, PLAYER_Z, 2.0, `${label} -${loss}`, color, 1.15);
+    return this.squad <= 0;
+  }
+
+  private updateBossBehavior(
+    e: EnemyEntity,
+    dt: number,
+    timeSec: number,
+  ): { hitDefeat: boolean; advanceNormal: boolean } {
+    const kind = e.kind as BossKind;
+    const cycle = e.bossCycle ?? Math.floor(Math.max(0, this.stage - 1) / STAGE_CHAPTERS.length);
+    e.bossCycle = cycle;
+    e.bossAge = (e.bossAge ?? 0) + dt;
+    if (!e.bossPhase) {
+      e.bossPhase = 'idle';
+      e.bossTimer = 1.6;
+      e.bossPhaseDuration = 1.6;
+    }
+    if (e.bossHomeZ === undefined) e.bossHomeZ = Math.min(0.45, e.z);
+    if (e.bossActionDir === undefined) e.bossActionDir = 1;
+
+    // 1. Unique Entrance Phase (all 4 bosses)
+    if (e.bossPhase === 'entrance') {
+      e.bossTimer = Math.max(0, (e.bossTimer ?? 0.9) - dt);
+      e.u = 0;
+      if (e.bossTimer <= 0) {
+        e.bossPhase = 'idle';
+        const firstIdle = Math.max(0.45, 0.7 - cycle * 0.12);
+        e.bossTimer = firstIdle;
+        e.bossPhaseDuration = firstIdle;
+        e.bossHomeZ = e.z;
+      }
+      return { hitDefeat: false, advanceNormal: false };
+    }
+
+    // 2. Boss Badger (Clover Brook Bridge) — Classic sway + telegraphed cute Belly-Stomp Shockwave
+    if (kind === 'badger') {
+      const swaySpeed = 1.2 + (this.stage - 1) * 0.18;
+      const swayAmp = Math.min(0.42, 0.26 + (this.stage - 1) * 0.035);
+      e.bossTimer = (e.bossTimer ?? 2.2) - dt;
+
+      if (e.bossPhase === 'idle') {
+        e.u = Math.sin(timeSec * swaySpeed) * swayAmp;
+        e.z += dt * e.speed;
+        if (e.bossTimer <= 0 && e.z < PLAYER_Z - 0.18) {
+          const warnDur = Math.max(0.82, 1.15 - cycle * 0.12);
+          const warnU = Math.max(-0.48, Math.min(0.48, this.herdU));
+          e.bossPhase = 'warning';
+          e.bossTimer = warnDur;
+          e.bossPhaseDuration = warnDur;
+          e.bossWarnU = warnU;
+          e.bossWarnHalfWidth = 0.26;
+          e.bossSubMovesLeft = cycle >= 1 ? 1 : 0;
+          bunnyAudio.playInteract();
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'warning') {
+        const warnU = e.bossWarnU ?? 0;
+        e.u += (warnU - e.u) * Math.min(1, dt * 6);
+        e.z += dt * e.speed * 0.25;
+        const dur = Math.max(0.01, e.bossPhaseDuration ?? 1.1);
+        const prog = Math.max(0, Math.min(1, 1 - e.bossTimer / dur));
+        this.bossWarningText = warnU > 0.15 ? 'BADGER STOMP! STEER LEFT!' : warnU < -0.15 ? 'BADGER STOMP! STEER RIGHT!' : 'BADGER STOMP! STEER TO SIDE!';
+        this.bossWarningZone = {
+          active: true,
+          kind: 'badger',
+          centerU: warnU,
+          halfWidthU: e.bossWarnHalfWidth ?? 0.26,
+          zStart: e.z,
+          zEnd: PLAYER_Z + 0.04,
+          progress: prog,
+          isStriking: false,
+          sweepDir: 0,
+        };
+        if (e.bossTimer <= 0) {
+          e.bossPhase = 'action';
+          e.bossTimer = 0.45;
+          e.bossPhaseDuration = 0.45;
+          this.shake = Math.max(this.shake, 0.26);
+          bunnyAudio.playHop(true);
+          this.emitBurst(warnU, e.z + 0.04, 0.4, '#ffd966', 10);
+          this.bossHazards.push({
+            id: this.nextId++,
+            kind: 'shock',
+            u: warnU,
+            z: e.z + 0.05,
+            vz: 0.62 + cycle * 0.08,
+            radiusU: 0.24,
+            phase: 0,
+          });
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'action') {
+        e.z += dt * e.speed * 0.2;
+        if (e.bossTimer <= 0) {
+          if ((e.bossSubMovesLeft ?? 0) > 0 && e.z < PLAYER_Z - 0.2) {
+            e.bossSubMovesLeft = (e.bossSubMovesLeft ?? 1) - 1;
+            const prevU = e.bossWarnU ?? 0;
+            const nextU = prevU >= 0 ? Math.max(-0.48, prevU - 0.56) : Math.min(0.48, prevU + 0.56);
+            const warnDur = Math.max(0.76, 0.96 - cycle * 0.08);
+            e.bossPhase = 'warning';
+            e.bossTimer = warnDur;
+            e.bossPhaseDuration = warnDur;
+            e.bossWarnU = nextU;
+            e.bossWarnHalfWidth = 0.26;
+          } else {
+            const idleDur = Math.max(1.75, 2.75 - cycle * 0.35);
+            e.bossPhase = 'idle';
+            e.bossTimer = idleDur;
+            e.bossPhaseDuration = idleDur;
+          }
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+    }
+
+    // 3. Grumpy Goose (Blossom Crossing) — Sweeps side to side across a warned lane, leaving an open safe side!
+    if (kind === 'goose') {
+      e.bossTimer = (e.bossTimer ?? 2.0) - dt;
+
+      if (e.bossPhase === 'idle') {
+        e.z += dt * e.speed;
+        e.u = Math.sin(timeSec * (1.8 + cycle * 0.25)) * 0.44;
+        if (e.bossTimer <= 0 && e.z < PLAYER_Z - 0.16) {
+          const dir = (e.bossActionDir ?? 1) * -1;
+          e.bossActionDir = dir;
+          // Sweep covers one side + center (width ~0.92 U), leaving the far opposite lane (0.56 U wide!) completely safe!
+          const warnCenterU = dir > 0 ? -0.28 : 0.28;
+          const warnDur = Math.max(0.84, 1.2 - cycle * 0.13);
+          e.bossPhase = 'warning';
+          e.bossTimer = warnDur;
+          e.bossPhaseDuration = warnDur;
+          e.bossWarnU = warnCenterU;
+          e.bossWarnHalfWidth = 0.44;
+          e.bossStartU = dir > 0 ? -0.7 : 0.7;
+          e.bossTargetU = dir > 0 ? 0.16 : -0.16;
+          e.bossHomeZ = e.z;
+          e.bossHitDealt = false;
+          e.bossSubMovesLeft = cycle >= 1 ? 1 : 0;
+          bunnyAudio.playInteract();
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'warning') {
+        const startU = e.bossStartU ?? -0.7;
+        e.u += (startU - e.u) * Math.min(1, dt * 7);
+        const dur = Math.max(0.01, e.bossPhaseDuration ?? 1.2);
+        const prog = Math.max(0, Math.min(1, 1 - e.bossTimer / dur));
+        const dir = e.bossActionDir ?? 1;
+        this.bossWarningText = dir > 0 ? 'GRUMPY GOOSE SWEEP! STEER RIGHT!' : 'GRUMPY GOOSE SWEEP! STEER LEFT!';
+        this.bossWarningZone = {
+          active: true,
+          kind: 'goose',
+          centerU: e.bossWarnU ?? -0.28,
+          halfWidthU: e.bossWarnHalfWidth ?? 0.44,
+          zStart: e.z,
+          zEnd: PLAYER_Z + 0.04,
+          progress: prog,
+          isStriking: false,
+          sweepDir: dir,
+        };
+        if (e.bossTimer <= 0) {
+          const sweepDur = Math.max(0.72, 0.96 - cycle * 0.08);
+          e.bossPhase = 'action';
+          e.bossTimer = sweepDur;
+          e.bossPhaseDuration = sweepDur;
+          e.bossHitDealt = false;
+          bunnyAudio.playHop(true);
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'action') {
+        const dur = Math.max(0.01, e.bossPhaseDuration ?? 0.9);
+        const t = Math.max(0, Math.min(1, 1 - e.bossTimer / dur));
+        const dir = e.bossActionDir ?? 1;
+        const startU = e.bossStartU ?? -0.7;
+        const targetU = e.bossTargetU ?? 0.16;
+        const homeZ = e.bossHomeZ ?? 0.25;
+        // Goose swoops out to player depth mid-sweep while gliding sideways across the warned half, then pulls back!
+        const arcZ = Math.sin(t * Math.PI);
+        e.u = startU + (targetU - startU) * t;
+        e.z = homeZ + (PLAYER_Z - 0.02 - homeZ) * arcZ;
+
+        this.bossWarningText = dir > 0 ? 'GOOSE SWEEPING! STAY RIGHT!' : 'GOOSE SWEEPING! STAY LEFT!';
+        this.bossWarningZone = {
+          active: true,
+          kind: 'goose',
+          centerU: e.bossWarnU ?? -0.28,
+          halfWidthU: e.bossWarnHalfWidth ?? 0.44,
+          zStart: homeZ,
+          zEnd: PLAYER_Z + 0.04,
+          progress: 1,
+          isStriking: true,
+          sweepDir: dir,
+        };
+
+        // Check avoidable sweep hit only when Goose skims player depth inside the warned zone
+        if (!e.bossHitDealt && t > 0.34 && t < 0.72) {
+          const warnU = e.bossWarnU ?? 0;
+          const halfW = e.bossWarnHalfWidth ?? 0.44;
+          if (Math.abs(this.herdU - warnU) < halfW - 0.04) {
+            e.bossHitDealt = true;
+            if (this.applyAvoidableBossHit(this.herdU, 'HONK!', '#ffae63')) {
+              return { hitDefeat: true, advanceNormal: false };
+            }
+          }
+        }
+
+        if (e.bossTimer <= 0) {
+          e.z = Math.min(PLAYER_Z - 0.14, homeZ + 0.03);
+          e.bossHomeZ = e.z;
+          if ((e.bossSubMovesLeft ?? 0) > 0 && e.z < PLAYER_Z - 0.2) {
+            // Repeat-visit double sweep: flip to opposite side with fresh telegraph!
+            e.bossSubMovesLeft = (e.bossSubMovesLeft ?? 1) - 1;
+            const nextDir = dir * -1;
+            e.bossActionDir = nextDir;
+            const warnDur = Math.max(0.78, 0.98 - cycle * 0.08);
+            e.bossPhase = 'warning';
+            e.bossTimer = warnDur;
+            e.bossPhaseDuration = warnDur;
+            e.bossWarnU = nextDir > 0 ? -0.28 : 0.28;
+            e.bossWarnHalfWidth = 0.44;
+            e.bossStartU = nextDir > 0 ? -0.7 : 0.7;
+            e.bossTargetU = nextDir > 0 ? 0.16 : -0.16;
+            e.bossHitDealt = false;
+          } else {
+            const idleDur = Math.max(1.55, 2.35 - cycle * 0.3);
+            e.bossPhase = 'idle';
+            e.bossTimer = idleDur;
+            e.bossPhaseDuration = idleDur;
+          }
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+    }
+
+    // 4. Giant Snail (Mushroom Causeway) — Hides in glossy shell (bonking shots + rolling avoidable slime orbs), then opens up!
+    if (kind === 'snail') {
+      e.bossTimer = (e.bossTimer ?? 2.2) - dt;
+
+      if (e.bossPhase === 'idle') {
+        e.bossShelled = false;
+        e.bossOpened = false;
+        e.z += dt * e.speed;
+        e.u = Math.sin(timeSec * 0.95) * 0.3;
+        if (e.bossTimer <= 0 && e.z < PLAYER_Z - 0.16) {
+          const warnDur = Math.max(0.78, 1.05 - cycle * 0.1);
+          const slimeU = Math.max(-0.5, Math.min(0.5, this.herdU));
+          e.bossPhase = 'warning';
+          e.bossTimer = warnDur;
+          e.bossPhaseDuration = warnDur;
+          e.bossWarnU = slimeU;
+          e.bossWarnHalfWidth = 0.24;
+          e.bossSubMovesLeft = cycle >= 1 ? 1 : 0;
+          bunnyAudio.playInteract();
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'warning') {
+        e.z += dt * e.speed * 0.3;
+        const dur = Math.max(0.01, e.bossPhaseDuration ?? 1.05);
+        const prog = Math.max(0, Math.min(1, 1 - e.bossTimer / dur));
+        const warnU = e.bossWarnU ?? 0;
+        this.bossWarningText = 'SNAIL HIDING IN SHELL! DODGE SLIME!';
+        this.bossWarningZone = {
+          active: true,
+          kind: 'snail',
+          centerU: warnU,
+          halfWidthU: e.bossWarnHalfWidth ?? 0.24,
+          zStart: e.z,
+          zEnd: PLAYER_Z + 0.04,
+          progress: prog,
+          isStriking: false,
+          sweepDir: 0,
+        };
+        if (e.bossTimer <= 0) {
+          const shellDur = 2.3 + Math.min(0.45, cycle * 0.15);
+          e.bossPhase = 'action';
+          e.bossTimer = shellDur;
+          e.bossPhaseDuration = shellDur;
+          e.bossShelled = true;
+          e.bossOpened = false;
+          e.bossHitDealt = false;
+          this.emitBurst(e.u, e.z, 1.4, '#a7f3d0', 10);
+          this.bossHazards.push({
+            id: this.nextId++,
+            kind: 'slime',
+            u: warnU,
+            z: e.z + 0.06,
+            vz: 0.48 + cycle * 0.07,
+            radiusU: 0.21,
+            phase: Math.random() * 6,
+          });
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'action') {
+        // Shelled! Advances gently, carrots bonk off shell, repeat visits launch one extra staggered slime orb!
+        e.bossShelled = true;
+        e.z += dt * e.speed * 0.45;
+        this.bossWarningText = 'SHELL ARMOR UP! WAIT FOR IT TO OPEN!';
+        const dur = Math.max(0.01, e.bossPhaseDuration ?? 2.3);
+        const elapsed = dur - e.bossTimer;
+
+        if ((e.bossSubMovesLeft ?? 0) > 0 && elapsed >= dur * 0.45) {
+          e.bossSubMovesLeft = 0;
+          const prevU = e.bossWarnU ?? 0;
+          const altU = prevU >= 0 ? Math.max(-0.52, prevU - 0.58) : Math.min(0.52, prevU + 0.58);
+          this.bossHazards.push({
+            id: this.nextId++,
+            kind: 'slime',
+            u: altU,
+            z: e.z + 0.06,
+            vz: 0.5 + cycle * 0.07,
+            radiusU: 0.21,
+            phase: Math.random() * 6,
+          });
+        }
+
+        if (e.bossTimer <= 0) {
+          const openDur = Math.max(2.3, 3.0 - cycle * 0.22);
+          e.bossPhase = 'recover';
+          e.bossTimer = openDur;
+          e.bossPhaseDuration = openDur;
+          e.bossShelled = false;
+          e.bossOpened = true;
+          bunnyAudio.playUnlock();
+          this.emitBurst(e.u, e.z, 1.8, '#fef08a', 12);
+          this.emitFloat(e.u, e.z, 2.7, 'OPENED UP!', '#fef08a', 1.2);
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'recover') {
+        e.bossShelled = false;
+        e.bossOpened = true;
+        e.z += dt * e.speed * 0.65;
+        this.bossWarningText = 'SNAIL OPENED UP! BLAST IT!';
+        if (e.bossTimer <= 0) {
+          e.bossOpened = false;
+          const idleDur = Math.max(1.5, 2.15 - cycle * 0.25);
+          e.bossPhase = 'idle';
+          e.bossTimer = idleDur;
+          e.bossPhaseDuration = idleDur;
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+    }
+
+    // 5. Sleepy Owl (Starlight Viaduct) — Swoops fast down a warned lane on the bridge, then loops back up!
+    if (kind === 'owl') {
+      e.bossTimer = (e.bossTimer ?? 2.1) - dt;
+
+      if (e.bossPhase === 'idle') {
+        e.z += dt * e.speed * 0.88;
+        e.bossHomeZ = e.z;
+        e.u = Math.sin(timeSec * (1.35 + cycle * 0.22)) * 0.42;
+        if (e.bossTimer <= 0 && e.z < PLAYER_Z - 0.16) {
+          const warnDur = Math.max(0.82, 1.18 - cycle * 0.12);
+          const swoopU = Math.max(-0.5, Math.min(0.5, this.herdU));
+          e.bossPhase = 'warning';
+          e.bossTimer = warnDur;
+          e.bossPhaseDuration = warnDur;
+          e.bossWarnU = swoopU;
+          e.bossWarnHalfWidth = 0.27;
+          e.bossHomeZ = e.z;
+          e.bossHitDealt = false;
+          e.bossSubMovesLeft = cycle >= 1 ? 1 : 0;
+          bunnyAudio.playInteract();
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'warning') {
+        const swoopU = e.bossWarnU ?? 0;
+        e.u += (swoopU - e.u) * Math.min(1, dt * 6.5);
+        const dur = Math.max(0.01, e.bossPhaseDuration ?? 1.18);
+        const prog = Math.max(0, Math.min(1, 1 - e.bossTimer / dur));
+        this.bossWarningText =
+          swoopU > 0.14
+            ? 'SLEEPY OWL SWOOP! STEER LEFT!'
+            : swoopU < -0.14
+              ? 'SLEEPY OWL SWOOP! STEER RIGHT!'
+              : 'SLEEPY OWL SWOOP! STEER TO SIDE!';
+        this.bossWarningZone = {
+          active: true,
+          kind: 'owl',
+          centerU: swoopU,
+          halfWidthU: e.bossWarnHalfWidth ?? 0.27,
+          zStart: e.z,
+          zEnd: PLAYER_Z + 0.06,
+          progress: prog,
+          isStriking: false,
+          sweepDir: 0,
+        };
+        if (e.bossTimer <= 0) {
+          const swoopDur = Math.max(0.88, 1.16 - cycle * 0.1);
+          e.bossPhase = 'action';
+          e.bossTimer = swoopDur;
+          e.bossPhaseDuration = swoopDur;
+          e.bossHitDealt = false;
+          bunnyAudio.playHop(true);
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+
+      if (e.bossPhase === 'action') {
+        const dur = Math.max(0.01, e.bossPhaseDuration ?? 1.16);
+        const t = Math.max(0, Math.min(1, 1 - e.bossTimer / dur));
+        const swoopU = e.bossWarnU ?? 0;
+        const homeZ = e.bossHomeZ ?? 0.2;
+        e.u = swoopU;
+        // Dive down fast along the locked lane to player Z, then swoop smoothly back up!
+        const diveArc = Math.sin(t * Math.PI);
+        e.z = homeZ + (PLAYER_Z + 0.03 - homeZ) * diveArc;
+
+        this.bossWarningText = 'OWL SWOOPING! STAY OUT OF LANE!';
+        this.bossWarningZone = {
+          active: true,
+          kind: 'owl',
+          centerU: swoopU,
+          halfWidthU: e.bossWarnHalfWidth ?? 0.27,
+          zStart: homeZ,
+          zEnd: PLAYER_Z + 0.06,
+          progress: 1,
+          isStriking: true,
+          sweepDir: 0,
+        };
+
+        if (!e.bossHitDealt && t > 0.38 && t < 0.68) {
+          if (Math.abs(this.herdU - swoopU) < (e.bossWarnHalfWidth ?? 0.27) - 0.02) {
+            e.bossHitDealt = true;
+            if (this.applyAvoidableBossHit(this.herdU, 'SWOOP!', '#c4b5fd')) {
+              return { hitDefeat: true, advanceNormal: false };
+            }
+          }
+        }
+
+        if (e.bossTimer <= 0) {
+          e.z = Math.min(PLAYER_Z - 0.14, homeZ + 0.03);
+          e.bossHomeZ = e.z;
+          if ((e.bossSubMovesLeft ?? 0) > 0 && e.z < PLAYER_Z - 0.2) {
+            // Repeat-visit double swoop: aim at a fresh shifted lane!
+            e.bossSubMovesLeft = (e.bossSubMovesLeft ?? 1) - 1;
+            const nextU = swoopU >= 0 ? Math.max(-0.5, swoopU - 0.58) : Math.min(0.5, swoopU + 0.58);
+            const warnDur = Math.max(0.76, 0.96 - cycle * 0.08);
+            e.bossPhase = 'warning';
+            e.bossTimer = warnDur;
+            e.bossPhaseDuration = warnDur;
+            e.bossWarnU = nextU;
+            e.bossWarnHalfWidth = 0.27;
+            e.bossHitDealt = false;
+          } else {
+            const idleDur = Math.max(1.5, 2.25 - cycle * 0.28);
+            e.bossPhase = 'idle';
+            e.bossTimer = idleDur;
+            e.bossPhaseDuration = idleDur;
+          }
+        }
+        return { hitDefeat: false, advanceNormal: false };
+      }
+    }
+
+    return { hitDefeat: false, advanceNormal: true };
   }
 
   public step(dt: number, timeSec: number, input: BrigadeStepInput): void {
@@ -726,6 +1260,18 @@ export class BrigadeSimulation {
     this.herdU += Math.max(-maxStep, Math.min(maxStep, rawStep));
     this.herdVelU = dt > 0.0001 ? (this.herdU - prevU) / dt : 0;
 
+    if (this.snailBonkCooldown > 0) {
+      this.snailBonkCooldown = Math.max(0, this.snailBonkCooldown - dt);
+    }
+    if (this.bossDefeatAnim) {
+      this.bossDefeatAnim.age += dt;
+      if (this.bossDefeatAnim.age >= this.bossDefeatAnim.duration) {
+        this.bossDefeatAnim = null;
+      }
+    }
+    this.bossWarningText = null;
+    this.bossWarningZone.active = false;
+
     // Stage clear transition timer (1.05s breather)
     if (this.stageClearCooldown > 0) {
       this.stageClearCooldown -= dt;
@@ -733,6 +1279,8 @@ export class BrigadeSimulation {
         this.stage += 1;
         this.stageDist = 0;
         this.bossSpawned = false;
+        this.bossHazards = [];
+        this.bossDefeatAnim = null;
         this.bossSummonTimer = Math.max(2.0, 3.4 - this.stage * 0.22);
         this.bossGateTimer = 4.2;
         this.waveTimer = 0.15;
@@ -751,15 +1299,18 @@ export class BrigadeSimulation {
       const hpScale = stageMult * squadPowerScale;
       const speedMult = Math.min(1.85, 1 + (st - 1) * 0.11);
 
-      // Spawn waves & Boss Badger
+      // Spawn waves & Stage World Boss (same HP & rewards as Boss Badger!)
       if (!this.bossSpawned && this.stageDist >= STAGE_LENGTH) {
         this.bossSpawned = true;
         this.bossSummonTimer = Math.max(2.1, 3.3 - st * 0.22);
         this.bossGateTimer = 4.0;
+        const bossKind = getBossKindForStage(st);
+        const bossMeta = getBossMeta(bossKind);
+        const bossCycle = Math.floor(Math.max(0, st - 1) / STAGE_CHAPTERS.length);
         const bossHp = Math.round(920 * hpScale);
         this.enemies.push({
           id: this.nextId++,
-          kind: 'badger',
+          kind: bossKind,
           u: 0,
           z: 0.08,
           hp: bossHp,
@@ -769,6 +1320,15 @@ export class BrigadeSimulation {
           defeated: false,
           rewardCarrots: 170 + st * 90,
           speed: Math.min(0.082, 0.056 + (st - 1) * 0.006),
+          bossPhase: 'entrance',
+          bossTimer: 0.9,
+          bossPhaseDuration: 0.9,
+          bossHomeZ: 0.08,
+          bossActionDir: 1,
+          bossCycle,
+          bossAge: 0,
+          bossShelled: false,
+          bossOpened: false,
         });
         const guardHp = Math.round(95 * hpScale);
         for (const side of [-0.52, 0.52]) {
@@ -786,7 +1346,8 @@ export class BrigadeSimulation {
             speed: 0.145 * speedMult,
           });
         }
-        this.showBanner(`BOSS BADGER · STAGE ${st}!`, 1.5);
+        const repeatTag = bossCycle >= 1 ? ' (ENCORE!)' : '';
+        this.showBanner(`${bossMeta.name.toUpperCase()}${repeatTag} · STAGE ${st}!`, 1.5);
       } else if (this.bossSpawned) {
         this.bossSummonTimer -= dt;
         if (this.bossSummonTimer <= 0) {
@@ -970,26 +1531,41 @@ export class BrigadeSimulation {
       for (let j = 0; j < this.enemies.length; j++) {
         const e = this.enemies[j];
         if (e.defeated) continue;
+        const bossEnemy = isBossKind(e.kind);
         const hitU =
-          e.kind === 'badger'
+          bossEnemy
             ? 0.34
             : e.kind === 'brute'
               ? 0.22
               : e.kind === 'mole' || e.kind === 'barrel'
                 ? 0.2
                 : 0.16;
-        const hitZ = e.kind === 'badger' ? 0.09 : 0.068;
+        const hitZ = bossEnemy ? 0.095 : 0.068;
         if (Math.abs(s.u - e.u) < hitU && Math.abs(s.z - e.z) < hitZ) {
           hit = true;
-          e.hp -= s.damage;
+          let dealtDamage = s.damage;
+          if (e.kind === 'snail' && e.bossShelled) {
+            // Giant Snail's glossy shell deflects most damage while tucked in!
+            dealtDamage = s.damage * 0.18;
+            this.emitBurst(s.u, s.z, 1.0, '#d9f99d', 3);
+            if (this.snailBonkCooldown <= 0) {
+              this.snailBonkCooldown = 0.42;
+              this.emitFloat(e.u, e.z, 2.3, 'BONK!', '#e2f5b8', 0.92);
+            }
+          } else {
+            if (e.kind === 'snail' && e.bossOpened) {
+              dealtDamage = s.damage * 1.45;
+            }
+            this.emitBurst(s.u, s.z, 0.9, '#ffd452', 4);
+          }
+          e.hp -= dealtDamage;
           e.hitFlash = 0.11;
-          this.emitBurst(s.u, s.z, 0.9, '#ffd452', 4);
           if (e.hp <= 0) {
             e.defeated = true;
             this.defeatedCount += 1;
             this.carrots += e.rewardCarrots;
             this.xp +=
-              e.kind === 'badger'
+              bossEnemy
                 ? 105
                 : e.kind === 'brute'
                   ? 24
@@ -1001,9 +1577,9 @@ export class BrigadeSimulation {
             this.emitBurst(
               e.u,
               e.z,
-              e.kind === 'badger' ? 1.8 : 1.0,
+              bossEnemy ? 1.8 : 1.0,
               e.kind === 'barrel' ? '#7ef7ff' : '#ffe26a',
-              e.kind === 'badger' ? 24 : 11,
+              bossEnemy ? 24 : 11,
             );
             if (e.kind === 'barrel') {
               this.squad = Math.min(80, this.squad + 2);
@@ -1022,15 +1598,25 @@ export class BrigadeSimulation {
               this.emitFloat(
                 e.u,
                 e.z,
-                e.kind === 'badger' ? 2.6 : 1.6,
+                bossEnemy ? 2.6 : 1.6,
                 `+${e.rewardCarrots} Carrots`,
                 '#fff082',
-                e.kind === 'badger' ? 1.35 : 0.95,
+                bossEnemy ? 1.35 : 0.95,
               );
             }
-            if (e.kind === 'badger') {
+            if (bossEnemy) {
               bunnyAudio.playBrigadeVictory();
               this.shake = 0.55;
+              this.bossHazards = [];
+              this.bossWarningText = null;
+              this.bossWarningZone.active = false;
+              this.bossDefeatAnim = {
+                kind: e.kind as BossKind,
+                u: e.u,
+                z: e.z,
+                age: 0,
+                duration: 1.05,
+              };
               this.showBanner(`STAGE ${this.stage} CLEARED! +${e.rewardCarrots} CARROTS`, 1.1);
               this.stageClearCooldown = 1.05;
               for (const other of this.enemies) other.defeated = true;
@@ -1120,28 +1706,40 @@ export class BrigadeSimulation {
       return;
     }
 
-    // Update enemies advancing down bridge
+    // Update enemies advancing down bridge (and custom world boss moves!)
     const activeEnemies: EnemyEntity[] = [];
     let defeatedPlayer = false;
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
       if (e.defeated) continue;
-      e.z += dt * e.speed;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
-      if (e.kind === 'badger') {
-        const swaySpeed = 1.2 + (this.stage - 1) * 0.18;
-        const swayAmp = Math.min(0.42, 0.26 + (this.stage - 1) * 0.035);
-        e.u = Math.sin(timeSec * swaySpeed) * swayAmp;
+
+      const bossEnemy = isBossKind(e.kind);
+      let isBossActionDive = false;
+      if (bossEnemy) {
+        const res = this.updateBossBehavior(e, dt, timeSec);
+        if (res.hitDefeat) {
+          defeatedPlayer = true;
+          break;
+        }
+        if (res.advanceNormal) {
+          e.z += dt * e.speed;
+        }
+        // Goose sweep & Owl swoop dive handle their own avoidable collision instead of instant end-of-bridge wipe
+        isBossActionDive =
+          (e.kind === 'goose' || e.kind === 'owl') && e.bossPhase === 'action';
+      } else {
+        e.z += dt * e.speed;
       }
 
-      if (e.z >= PLAYER_Z - 0.04) {
+      if (!isBossActionDive && e.z >= PLAYER_Z - 0.04) {
         if (e.kind === 'barrel') {
           continue;
         }
-        const collideDist = e.kind === 'badger' ? 0.52 : e.kind === 'brute' ? 0.28 : 0.24;
-        if (Math.abs(e.u - this.herdU) < collideDist || e.kind === 'badger') {
+        const collideDist = bossEnemy ? 0.52 : e.kind === 'brute' ? 0.28 : 0.24;
+        if (Math.abs(e.u - this.herdU) < collideDist || bossEnemy) {
           const loss =
-            e.kind === 'badger'
+            bossEnemy
               ? this.squad
               : e.kind === 'brute'
                 ? Math.max(4, Math.ceil(e.hp / 24) + this.stage)
@@ -1165,6 +1763,30 @@ export class BrigadeSimulation {
     if (defeatedPlayer) {
       this.finishGame('defeat');
       return;
+    }
+
+    // Update avoidable boss hazards (Snail slime orbs & Badger stomp ripples)
+    if (this.bossHazards.length > 0) {
+      const nextHazards: BossHazard[] = [];
+      for (let i = 0; i < this.bossHazards.length; i++) {
+        const h = this.bossHazards[i];
+        h.z += h.vz * dt;
+        h.phase += dt * 7;
+        if (h.z >= PLAYER_Z - 0.05 && h.z <= PLAYER_Z + 0.05) {
+          if (Math.abs(this.herdU - h.u) < h.radiusU) {
+            const label = h.kind === 'slime' ? 'SLIMED!' : 'STOMPED!';
+            const col = h.kind === 'slime' ? '#86efac' : '#fde047';
+            if (this.applyAvoidableBossHit(h.u, label, col)) {
+              this.bossHazards = [];
+              this.finishGame('defeat');
+              return;
+            }
+            continue;
+          }
+        }
+        if (h.z < 1.04) nextHazards.push(h);
+      }
+      this.bossHazards = nextHazards;
     }
 
     // Age floating texts

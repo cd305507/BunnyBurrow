@@ -85,6 +85,10 @@ function createInitialHud(
     stageProgress: paused ? Math.min(1, paused.stageDist / 100) : 0,
     bossActive: false,
     bossHpRatio: 0,
+    bossName: 'Boss Badger',
+    bossKind: null,
+    bossWarningText: null,
+    bossShelled: false,
     fireBoostActive: false,
     bannerText: null,
     endReason: 'victory',
@@ -302,12 +306,16 @@ export function BunnyBrigadeOverlay({
 
           <div className="flex max-w-[230px] flex-1 items-center gap-2 rounded-xl border border-white/25 bg-[#1e2e20]/80 px-2.5 py-1">
             <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wide text-white/90">
-              {hud.bossActive ? 'Boss Badger' : hud.chapterName}
+              {hud.bossActive ? hud.bossName : hud.chapterName}
             </span>
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/45">
               <div
                 className={`h-full transition-[width] duration-100 ${
-                  hud.bossActive ? 'bg-[#ef4444]' : 'bg-[#4ade80]'
+                  hud.bossActive
+                    ? hud.bossShelled
+                      ? 'bg-[#94a3b8]'
+                      : 'bg-[#ef4444]'
+                    : 'bg-[#4ade80]'
                 }`}
                 style={{
                   width: `${Math.round(
@@ -419,12 +427,16 @@ export function BunnyBrigadeOverlay({
 
             <div className="flex items-center gap-2 rounded-lg border border-white/25 bg-[#1e2e20]/78 px-2.5 py-1">
               <span className="text-[11px] font-extrabold text-white/95">
-                {hud.bossActive ? 'Boss Badger' : hud.chapterName}
+                {hud.bossActive ? hud.bossName : hud.chapterName}
               </span>
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/45">
                 <div
                   className={`h-full transition-[width] duration-100 ${
-                    hud.bossActive ? 'bg-[#ef4444]' : 'bg-[#4ade80]'
+                    hud.bossActive
+                      ? hud.bossShelled
+                        ? 'bg-[#94a3b8]'
+                        : 'bg-[#ef4444]'
+                      : 'bg-[#4ade80]'
                   }`}
                   style={{
                     width: `${Math.round(
@@ -489,7 +501,13 @@ export function BunnyBrigadeOverlay({
           {/* Center stage / boss progress */}
           <div className="flex w-full max-w-[300px] flex-col gap-1 rounded-2xl border border-white/25 bg-[#1c2c1e]/82 px-3.5 py-2 shadow-md">
             <div className="flex items-center justify-between text-[11px] font-extrabold text-white">
-              <span>{hud.bossActive ? 'Boss Badger King' : 'Bridge Progress'}</span>
+              <span>
+                {hud.bossActive
+                  ? hud.bossShelled
+                    ? `${hud.bossName} (Shelled)`
+                    : hud.bossName
+                  : 'Bridge Progress'}
+              </span>
               <span className="tabular-nums text-[#ffe699]">
                 {hud.bossActive
                   ? `${Math.round(hud.bossHpRatio * 100)}% HP`
@@ -499,7 +517,11 @@ export function BunnyBrigadeOverlay({
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/45">
               <div
                 className={`h-full transition-[width] duration-100 ${
-                  hud.bossActive ? 'bg-[#ef4444]' : 'bg-[#4ade80]'
+                  hud.bossActive
+                    ? hud.bossShelled
+                      ? 'bg-[#94a3b8]'
+                      : 'bg-[#ef4444]'
+                    : 'bg-[#4ade80]'
                 }`}
                 style={{
                   width: `${Math.round(
@@ -1123,10 +1145,10 @@ export function BunnyBrigadeOverlay({
         </div>
       )}
 
-      {/* Stage / Boss announcement banner */}
-      {hud.phase === 'playing' && hud.bannerText && (
+      {/* Stage / Boss announcement banner or active Boss special-move warning */}
+      {hud.phase === 'playing' && (hud.bannerText || hud.bossWarningText) && (
         <div
-          className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4"
+          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1.5 px-4"
           style={{
             top: viewport.isCompactLandscape
               ? 'max(46px, calc(env(safe-area-inset-top) + 42px))'
@@ -1135,9 +1157,16 @@ export function BunnyBrigadeOverlay({
                 : '82px',
           }}
         >
-          <div className="rounded-xl border-2 border-[#ffe592] bg-[#36220e]/88 px-4 py-1.5 text-center text-sm font-black tracking-wide text-[#fff3c4] shadow-lg">
-            {hud.bannerText}
-          </div>
+          {hud.bannerText && (
+            <div className="rounded-xl border-2 border-[#ffe592] bg-[#36220e]/88 px-4 py-1.5 text-center text-sm font-black tracking-wide text-[#fff3c4] shadow-lg">
+              {hud.bannerText}
+            </div>
+          )}
+          {hud.bossWarningText && (
+            <div className="rounded-xl border-2 border-[#ffd166] bg-[#7a1d1d]/92 px-3.5 py-1 text-center text-xs font-black tracking-wide text-[#fff6d6] shadow-lg sm:text-sm">
+              {hud.bossWarningText}
+            </div>
+          )}
         </div>
       )}
 

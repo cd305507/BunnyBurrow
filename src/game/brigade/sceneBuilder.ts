@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BunnyRig, createBunnyRig, createCurvedBunnyEarGeometries } from '../bunnyModel';
 import { BunnyAppearance } from '../types';
+import { createBrigadeBossManager } from './bossModels';
 import {
   PooledHeroGnome,
   createGnomeSharedAssets,
@@ -13,17 +14,20 @@ import {
   drawCarvedGateSignCanvas,
 } from './materialsAndTextures';
 import {
+  BossDefeatAnim,
+  BossHazard,
+  BossWarningZone,
   BrigadeBunnyMember,
   BrigadeBurstEvent,
   CarrotShot,
   EnemyEntity,
-  EnemyKind,
   GateOption,
   GatePair,
   MAX_VISUAL_SQUAD,
   PLAYER_Z,
   STAGE_CHAPTERS,
   getGateSwayOffset,
+  isBossKind,
 } from './types';
 
 export const BRIDGE_HALF_WIDTH = 4.6;
@@ -218,12 +222,19 @@ function buildThornVineWrapGeometry(): THREE.BufferGeometry {
   return mergeNormalized(parts);
 }
 
+type MinorOtherKind = 'mole' | 'brute' | 'barrel';
+
 interface PooledGatePortal {
   root: THREE.Group;
   frameMesh: THREE.Mesh;
   cloverWrapMesh: THREE.Mesh;
   thornWrapMesh: THREE.Mesh;
   signMesh: THREE.Mesh;
+  posFrameMat: THREE.MeshStandardMaterial;
+  negFrameMat: THREE.MeshStandardMaterial;
+  cloverMat: THREE.MeshStandardMaterial;
+  thornMat: THREE.MeshStandardMaterial;
+  signMat: THREE.MeshBasicMaterial;
   signCanvas: HTMLCanvasElement;
   signCtx: CanvasRenderingContext2D;
   signTex: THREE.CanvasTexture;
@@ -231,7 +242,7 @@ interface PooledGatePortal {
 }
 
 interface PooledOtherEnemyVisual {
-  kind: Exclude<EnemyKind, 'gnome'>;
+  kind: MinorOtherKind;
   root: THREE.Group;
   bodyGroup: THREE.Group;
   flashTargets: Array<{ mat: THREE.MeshStandardMaterial; baseHex: number }>;
@@ -278,6 +289,9 @@ export interface BrigadeSceneAssets {
     members: BrigadeBunnyMember[];
     gates: GatePair[];
     enemies: EnemyEntity[];
+    bossDefeatAnim: BossDefeatAnim | null;
+    bossWarningZone: BossWarningZone;
+    bossHazards: BossHazard[];
     shots: CarrotShot[];
     pendingBursts: BrigadeBurstEvent[];
   }) => void;
@@ -1014,12 +1028,18 @@ export function buildBrigadeScene(
     const root = new THREE.Group();
     root.visible = false;
 
-    const frameMesh = new THREE.Mesh(gateArchGeo, gatePosFrameMat);
+    // Per-slot cloned materials allow smooth per-gate fade-out as each gate reaches the squad!
+    const posFrameMat = trackMat(gatePosFrameMat.clone());
+    const negFrameMat = trackMat(gateNegFrameMat.clone());
+    const cloverMat = trackMat(cloverWrapMat.clone());
+    const thornMat = trackMat(thornWrapMat.clone());
+
+    const frameMesh = new THREE.Mesh(gateArchGeo, posFrameMat);
     frameMesh.castShadow = !isSoftwareGl;
     root.add(frameMesh);
 
-    const cloverWrapMesh = new THREE.Mesh(cloverWrapGeo, cloverWrapMat);
-    const thornWrapMesh = new THREE.Mesh(thornWrapGeo, thornWrapMat);
+    const cloverWrapMesh = new THREE.Mesh(cloverWrapGeo, cloverMat);
+    const thornWrapMesh = new THREE.Mesh(thornWrapGeo, thornMat);
     root.add(cloverWrapMesh, thornWrapMesh);
 
     const signCanvas = document.createElement('canvas');
@@ -1034,6 +1054,7 @@ export function buildBrigadeScene(
       new THREE.MeshBasicMaterial({
         map: signTex,
         transparent: true,
+        opacity: 1,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -1048,6 +1069,11 @@ export function buildBrigadeScene(
       cloverWrapMesh,
       thornWrapMesh,
       signMesh,
+      posFrameMat,
+      negFrameMat,
+      cloverMat,
+      thornMat,
+      signMat,
       signCanvas,
       signCtx,
       signTex,
@@ -1058,7 +1084,7 @@ export function buildBrigadeScene(
   // --- 8. Hero Animated-Film Gnome Pool (with Walk, Hit & Defeat Animations!) ---
   const gnomeShared = createGnomeSharedAssets();
   const gnomePool: PooledHeroGnome[] = Array.from({ length: 18 }, () => {
-    const g = createPooledHeroGnome(gnomeShared, contactShadowMat, isSoftwareGl, trackMat);
+    const g = createPooledHeroGnome(gnomeShared, contactShadowMat, isSoftwareGl || isPhone, trackMat);
     scene.add(g.root);
     return g;
   });
@@ -1129,46 +1155,10 @@ export function buildBrigadeScene(
     new THREE.ConeGeometry(0.24, 0.66, 8).rotateX(Math.PI).translate(0, 0.68, 0.7),
   );
 
-  const badgerBodyGeo = trackGeo(
-    mergeNormalized([
-      new THREE.SphereGeometry(1.55, 14, 10).scale(1.16, 1.02, 0.94).translate(0, 1.55, 0),
-      new THREE.SphereGeometry(0.5, 8, 6).translate(-1.35, 1.1, 0.55),
-      new THREE.SphereGeometry(0.5, 8, 6).translate(1.35, 1.1, 0.55),
-    ]),
-  );
-  const badgerFaceGeo = trackGeo(
-    mergeNormalized([
-      new THREE.SphereGeometry(0.95, 12, 10).translate(0, 2.95, 0.24),
-      new THREE.SphereGeometry(0.28, 8, 6).translate(-0.74, 3.65, 0.12),
-      new THREE.SphereGeometry(0.28, 8, 6).translate(0.74, 3.65, 0.12),
-    ]),
-  );
-  const badgerStripesGeo = trackGeo(
-    mergeNormalized([
-      new THREE.BoxGeometry(0.32, 1.18, 0.4).translate(-0.42, 3.05, 0.96),
-      new THREE.BoxGeometry(0.32, 1.18, 0.4).translate(0.42, 3.05, 0.96),
-      new THREE.SphereGeometry(0.24, 8, 6).translate(0, 2.75, 1.16),
-    ]),
-  );
-  const badgerCrownGeo = trackGeo(
-    mergeNormalized([
-      new THREE.CylinderGeometry(0.62, 0.54, 0.36, 10).translate(0, 3.92, 0.2),
-      new THREE.ConeGeometry(0.16, 0.44, 6).translate(-0.4, 4.24, 0.2),
-      new THREE.ConeGeometry(0.18, 0.54, 6).translate(0, 4.3, 0.2),
-      new THREE.ConeGeometry(0.16, 0.44, 6).translate(0.4, 4.24, 0.2),
-    ]),
-  );
-  const badgerEyesGeo = trackGeo(
-    mergeNormalized([
-      new THREE.SphereGeometry(0.14, 7, 6).translate(-0.36, 3.06, 1.15),
-      new THREE.SphereGeometry(0.14, 7, 6).translate(0.36, 3.06, 1.15),
-    ]),
-  );
-
   const enemyShadowGeo = trackGeo(new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2));
 
   const createOtherEnemyVisual = (
-    kind: Exclude<EnemyKind, 'gnome'>,
+    kind: MinorOtherKind,
   ): PooledOtherEnemyVisual => {
     const root = new THREE.Group();
     root.visible = false;
@@ -1199,7 +1189,7 @@ export function buildBrigadeScene(
     const shadow = new THREE.Mesh(enemyShadowGeo, contactShadowMat);
     shadow.position.y = 0.025;
     shadow.scale.setScalar(
-      kind === 'badger' ? 2.4 : kind === 'brute' ? 1.3 : kind === 'mole' ? 1.25 : 0.92,
+      kind === 'brute' ? 1.3 : kind === 'mole' ? 1.25 : 0.92,
     );
     root.add(shadow);
 
@@ -1214,24 +1204,15 @@ export function buildBrigadeScene(
       addPart(bruteArmorGeo, 0x7b8c9d, true);
       addPart(bruteGoldGeo, 0xf4c44e, false, false);
       hpY = 2.75;
-    } else if (kind === 'barrel') {
+    } else {
       addPart(barrelWoodGeo, 0xc9823c, true);
       addPart(barrelGoldGeo, 0xf2c14e, false, false);
       addPart(barrelCarrotGeo, 0xff7b24, false, false);
       hpY = 1.92;
-    } else {
-      addPart(badgerBodyGeo, 0x4d4947, true);
-      addPart(badgerFaceGeo, 0xf2eee6, true);
-      addPart(badgerStripesGeo, 0x22201e, false, false);
-      addPart(badgerCrownGeo, 0xf6c43a, false, false);
-      const eyesMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff5a36 }));
-      bodyGroup.add(new THREE.Mesh(badgerEyesGeo, eyesMat));
-      hpY = 4.85;
     }
 
     const hpBarGroup = new THREE.Group();
     hpBarGroup.position.set(0, hpY, 0);
-    if (kind === 'badger') hpBarGroup.scale.set(1.9, 1.4, 1);
     const bg = new THREE.Mesh(hpBgGeo, hpBgMat);
     const hpFillMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x52e068 }));
     const hpFillMesh = new THREE.Mesh(hpFillGeo, hpFillMat);
@@ -1252,12 +1233,14 @@ export function buildBrigadeScene(
     };
   };
 
-  const otherEnemyPools: Record<Exclude<EnemyKind, 'gnome'>, PooledOtherEnemyVisual[]> = {
+  const otherEnemyPools: Record<MinorOtherKind, PooledOtherEnemyVisual[]> = {
     mole: Array.from({ length: 8 }, () => createOtherEnemyVisual('mole')),
     brute: Array.from({ length: 6 }, () => createOtherEnemyVisual('brute')),
     barrel: Array.from({ length: 5 }, () => createOtherEnemyVisual('barrel')),
-    badger: [createOtherEnemyVisual('badger')],
   };
+
+  // --- 9b. 4 Unique World Boss Rigs (Badger, Goose, Snail, Owl) + 3D Warning Strip + Hazards ---
+  const bossManager = createBrigadeBossManager(scene, contactShadowMat, isSoftwareGl);
 
   // --- 10. Sculpted 3D Carrots with Lush Leafy Crown & Short Glowing Trail (3 InstancedMeshes!) ---
   const maxShots = 96;
@@ -1427,6 +1410,9 @@ export function buildBrigadeScene(
     members,
     gates,
     enemies,
+    bossDefeatAnim,
+    bossWarningZone,
+    bossHazards,
     shots,
     pendingBursts,
   }) => {
@@ -1702,21 +1688,44 @@ export function buildBrigadeScene(
       if (squadScarfMesh.instanceColor) squadScarfMesh.instanceColor.needsUpdate = true;
     }
 
-    // 5. Sync Carved Clover & Thorn Gates
+    // 5. Sync Carved Clover & Thorn Gates (stay crisp & readable until g.z=0.72, then fade out cleanly before reaching squad!)
     let gateIdx = 0;
+    const gateFadeStartZ = 0.72;
+    const gateFadeEndZ = PLAYER_Z - 0.005;
     for (let i = 0; i < gates.length; i++) {
       const g = gates[i];
+      if (g.z >= gateFadeEndZ) continue;
       const sway = getGateSwayOffset(g, timeSec);
       const gz = simToWorldZ(g.z);
+      const rawT =
+        g.z <= gateFadeStartZ
+          ? 0
+          : Math.min(1, (g.z - gateFadeStartZ) / Math.max(0.001, gateFadeEndZ - gateFadeStartZ));
+      const smoothT = rawT * rawT * (3 - 2 * rawT);
+      const gateAlpha = Math.max(0, 1 - smoothT);
+      if (gateAlpha <= 0.02) continue;
+      const isFading = gateAlpha < 0.99;
 
       const bindPortal = (opt: GateOption, side: -1 | 1) => {
         if (gateIdx >= gatePool.length) return;
         const slot = gatePool[gateIdx++];
         slot.root.visible = true;
         slot.root.position.set(simToWorldX(side * 0.5 + sway), 0, gz);
-        slot.frameMesh.material = opt.positive ? gatePosFrameMat : gateNegFrameMat;
+
+        const activeFrameMat = opt.positive ? slot.posFrameMat : slot.negFrameMat;
+        const activeWrapMat = opt.positive ? slot.cloverMat : slot.thornMat;
+        slot.frameMesh.material = activeFrameMat;
+        slot.frameMesh.castShadow = !isSoftwareGl && !isFading;
         slot.cloverWrapMesh.visible = opt.positive;
         slot.thornWrapMesh.visible = !opt.positive;
+
+        activeFrameMat.transparent = isFading;
+        activeFrameMat.opacity = gateAlpha;
+        activeFrameMat.depthWrite = !isFading;
+        activeWrapMat.transparent = isFading;
+        activeWrapMat.opacity = gateAlpha;
+        activeWrapMat.depthWrite = !isFading;
+        slot.signMat.opacity = gateAlpha;
 
         const pulse = 0.97 + Math.sin(timeSec * 5.2 + side) * 0.035;
         slot.signMesh.scale.set(1, pulse, 1);
@@ -1805,16 +1814,20 @@ export function buildBrigadeScene(
       }
     }
 
-    // 7. Sync Other Enemies (Mole, Brute, Barrel, Boss Badger)
-    const usedOther: Record<Exclude<EnemyKind, 'gnome'>, number> = {
+    // 7. Sync Other Enemies (Mole, Brute, Barrel) + Active World Boss!
+    const usedOther: Record<MinorOtherKind, number> = {
       mole: 0,
       brute: 0,
       barrel: 0,
-      badger: 0,
     };
+    let activeBossEntity: EnemyEntity | null = null;
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.defeated || e.kind === 'gnome') continue;
+      if (isBossKind(e.kind)) {
+        activeBossEntity = e;
+        continue;
+      }
       const pool = otherEnemyPools[e.kind];
       const idx = usedOther[e.kind];
       if (idx >= pool.length) continue;
@@ -1826,11 +1839,7 @@ export function buildBrigadeScene(
       const ez = simToWorldZ(e.z);
       vis.root.position.set(ex, 0, ez);
 
-      if (e.kind === 'badger') {
-        const stomp = Math.abs(Math.sin(timeSec * 6.5)) * 0.24;
-        vis.bodyGroup.position.y = stomp;
-        vis.bodyGroup.rotation.z = Math.sin(timeSec * 4.2) * 0.06;
-      } else if (e.kind === 'barrel') {
+      if (e.kind === 'barrel') {
         vis.bodyGroup.position.y = Math.abs(Math.sin(timeSec * 5 + e.phase)) * 0.14;
         vis.bodyGroup.rotation.y = Math.sin(timeSec * 2.5 + e.phase) * 0.24;
       } else if (e.kind === 'brute') {
@@ -1847,7 +1856,7 @@ export function buildBrigadeScene(
         ft.mat.color.setHex(flashing ? 0xfff5d0 : ft.baseHex);
       }
 
-      const showHp = e.kind === 'badger' || e.hp < e.maxHp;
+      const showHp = e.hp < e.maxHp;
       vis.hpBarGroup.visible = showHp;
       if (showHp) {
         const pct = Math.max(0.02, Math.min(1, e.hp / Math.max(1, e.maxHp)));
@@ -1856,11 +1865,22 @@ export function buildBrigadeScene(
         vis.hpFillMat.color.setHex(pct > 0.45 ? 0x52e068 : pct > 0.22 ? 0xffc83d : 0xff5a52);
       }
     }
-    (Object.keys(otherEnemyPools) as Array<Exclude<EnemyKind, 'gnome'>>).forEach((kind) => {
+    (Object.keys(otherEnemyPools) as MinorOtherKind[]).forEach((kind) => {
       const pool = otherEnemyPools[kind];
       for (let i = usedOther[kind]; i < pool.length; i++) {
         pool[i].root.visible = false;
       }
+    });
+
+    bossManager.sync({
+      timeSec,
+      phase,
+      activeBoss: activeBossEntity,
+      defeatAnim: bossDefeatAnim,
+      warningZone: bossWarningZone,
+      hazards: bossHazards,
+      simToWorldX,
+      simToWorldZ,
     });
 
     // 8. Sync 3D Sculpted Carrots + Leafy Crowns + Short Glowing Motion Trails
@@ -1967,6 +1987,7 @@ export function buildBrigadeScene(
     leaderRig.dispose();
     texBundle.dispose();
     gnomeShared.dispose();
+    bossManager.dispose();
     geos.forEach((g) => g.dispose());
     mats.forEach((m) => m.dispose());
     texs.forEach((t) => t.dispose());

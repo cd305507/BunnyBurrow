@@ -300,45 +300,139 @@ export function HopRunOverlay({
 
       {/* Top HUD Bar (active during countdown, running, paused) */}
       {(hud.phase === 'countdown' || hud.phase === 'running' || hud.phase === 'paused') && (
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2.5 sm:p-4">
-          {/* Left: Hearts + Progress */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2 rounded-2xl border-2 border-white/80 bg-[#fdfaf2]/90 px-3 py-1.5 shadow-lg backdrop-blur-sm">
-              <div className="flex items-center gap-1" aria-label={`Stamina ${hud.hearts} of ${hud.maxHearts}`}>
-                {Array.from({ length: hud.maxHearts }).map((_, idx) => (
-                  <Heart
-                    key={idx}
-                    className={`h-4 w-4 transition-transform sm:h-5 sm:w-5 ${
-                      idx < hud.hearts
-                        ? 'scale-100 fill-[#f04f75] text-[#d6345d]'
-                        : 'scale-90 fill-[#e5ddd2] text-[#c4b8aa]'
-                    }`}
-                  />
-                ))}
+        <div
+          className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col gap-1.5 px-2 pt-2 sm:p-4"
+          style={{
+            paddingTop: 'max(8px, env(safe-area-inset-top))',
+            paddingLeft: 'max(8px, env(safe-area-inset-left))',
+            paddingRight: 'max(8px, env(safe-area-inset-right))',
+          }}
+        >
+          <div className="flex w-full items-start justify-between gap-1.5 sm:gap-2">
+            {/* Left: Hearts (+ Progress & Theme on >=640px) */}
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex items-center gap-1.5 rounded-2xl border-2 border-white/80 bg-[#fdfaf2]/90 px-2.5 py-2 shadow-lg backdrop-blur-sm sm:gap-2 sm:px-3 sm:py-1.5">
+                <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" aria-label={`Stamina ${hud.hearts} of ${hud.maxHearts}`}>
+                  {Array.from({ length: hud.maxHearts }).map((_, idx) => (
+                    <Heart
+                      key={idx}
+                      className={`h-4 w-4 transition-transform sm:h-5 sm:w-5 ${
+                        idx < hud.hearts
+                          ? 'scale-100 fill-[#f04f75] text-[#d6345d]'
+                          : 'scale-90 fill-[#e5ddd2] text-[#c4b8aa]'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <div className="hidden h-4 w-px bg-[#dfd6c3] sm:block" />
+                {hud.mode === 'championship' ? (
+                  <div className="hidden items-center gap-2 sm:flex">
+                    <Flag className="h-3.5 w-3.5 text-[#1f8a52]" />
+                    <div className="h-2.5 w-32 overflow-hidden rounded-full bg-[#e6dfd0]">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#29b868] to-[#f4b632] transition-[width] duration-150"
+                        style={{ width: `${Math.round(hud.progress * 100)}%` }}
+                      />
+                    </div>
+                    <span className="font-display text-sm font-extrabold text-[#1c3b27]">
+                      {hud.distanceM}m
+                    </span>
+                  </div>
+                ) : (
+                  <div className="hidden items-center gap-1.5 font-display text-sm font-extrabold text-[#1c3b27] sm:flex">
+                    <InfinityIcon className="h-4 w-4 text-[#1f8a52]" />
+                    <span>{hud.distanceM}m</span>
+                  </div>
+                )}
               </div>
-              <div className="h-4 w-px bg-[#dfd6c3]" />
+              <div
+                className={`hidden self-start rounded-xl border px-2.5 py-0.5 text-xs font-extrabold tracking-wide shadow-sm sm:block ${
+                  hud.themeId === 'starlight'
+                    ? 'border-[#ffd978]/70 bg-[#1e2a5e]/85 text-[#ffe89e]'
+                    : hud.themeId === 'orchard'
+                      ? 'border-[#f7b2c8]/85 bg-[#fff2f6]/90 text-[#8a2d4c]'
+                      : 'border-white/80 bg-[#fdfaf2]/88 text-[#245938]'
+                }`}
+              >
+                {hud.themeLabel}
+              </div>
+            </div>
+
+            {/* Center: Score & Combo Multiplier */}
+            <div className="flex min-w-0 shrink items-center gap-1.5 rounded-2xl border-2 border-white/85 bg-[#fdfaf2]/92 px-2.5 py-1 shadow-lg backdrop-blur-sm sm:gap-2 sm:px-3.5 sm:py-1.5">
+              <div className="min-w-0 text-center leading-tight">
+                <div className="truncate font-display text-sm font-extrabold tracking-tight text-[#163623] sm:text-xl">
+                  {hud.score.toLocaleString()}
+                </div>
+                <div className="text-[9px] font-bold uppercase tracking-wider text-[#4f725c] sm:text-[10px]">
+                  pts
+                </div>
+              </div>
+              <div
+                className={`flex shrink-0 items-center justify-center rounded-xl border px-2 py-0.5 font-display text-xs font-extrabold transition-all sm:px-2.5 sm:py-1 sm:text-sm ${
+                  hud.multiplier >= 5
+                    ? 'scale-105 border-[#f2a900] bg-gradient-to-r from-[#ffd44d] to-[#ff9b2e] text-[#5c3000] shadow-md'
+                    : hud.multiplier >= 3
+                      ? 'border-[#4dc27e] bg-[#dff9ea] text-[#116434] shadow-sm'
+                      : hud.multiplier === 2
+                        ? 'border-[#7ec3e6] bg-[#e6f5fd] text-[#14557a]'
+                        : 'border-[#ddd5c4] bg-[#f4efe4] text-[#5c6f62]'
+                }`}
+              >
+                x{hud.multiplier}
+              </div>
+            </div>
+
+            {/* Right: Audio & Pause Controls (44px touch targets) */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white"
+              >
+                {hud.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => engineRef.current?.togglePause()}
+                aria-label={hud.phase === 'paused' ? 'Resume run' : 'Pause run'}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white"
+              >
+                {hud.phase === 'paused' ? (
+                  <Play className="h-5 w-5 fill-current" />
+                ) : (
+                  <Pause className="h-5 w-5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Compact Phone Progress & Theme Sub-Row (<640px) */}
+          <div className="flex w-full items-center justify-between gap-2 sm:hidden">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-white/80 bg-[#fdfaf2]/88 px-2.5 py-1 shadow-sm backdrop-blur-sm">
               {hud.mode === 'championship' ? (
-                <div className="flex items-center gap-2">
-                  <Flag className="h-3.5 w-3.5 text-[#1f8a52]" />
-                  <div className="h-2.5 w-20 overflow-hidden rounded-full bg-[#e6dfd0] sm:w-32">
+                <>
+                  <Flag className="h-3.5 w-3.5 shrink-0 text-[#1f8a52]" />
+                  <div className="h-2 min-w-[48px] flex-1 overflow-hidden rounded-full bg-[#e6dfd0]">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#29b868] to-[#f4b632] transition-[width] duration-150"
                       style={{ width: `${Math.round(hud.progress * 100)}%` }}
                     />
                   </div>
-                  <span className="font-display text-xs font-extrabold text-[#1c3b27] sm:text-sm">
+                  <span className="shrink-0 font-display text-xs font-extrabold text-[#1c3b27]">
                     {hud.distanceM}m
                   </span>
-                </div>
+                </>
               ) : (
-                <div className="flex items-center gap-1.5 font-display text-xs font-extrabold text-[#1c3b27] sm:text-sm">
-                  <InfinityIcon className="h-4 w-4 text-[#1f8a52]" />
+                <div className="flex items-center gap-1.5 font-display text-xs font-extrabold text-[#1c3b27]">
+                  <InfinityIcon className="h-3.5 w-3.5 text-[#1f8a52]" />
                   <span>{hud.distanceM}m</span>
                 </div>
               )}
             </div>
             <div
-              className={`self-start rounded-xl border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide shadow-sm sm:text-xs ${
+              className={`shrink-0 rounded-xl border px-2 py-1 text-[10px] font-extrabold tracking-wide shadow-sm ${
                 hud.themeId === 'starlight'
                   ? 'border-[#ffd978]/70 bg-[#1e2a5e]/85 text-[#ffe89e]'
                   : hud.themeId === 'orchard'
@@ -349,61 +443,12 @@ export function HopRunOverlay({
               {hud.themeLabel}
             </div>
           </div>
-
-          {/* Center: Score & Combo Multiplier */}
-          <div className="flex items-center gap-2 rounded-2xl border-2 border-white/85 bg-[#fdfaf2]/92 px-3.5 py-1.5 shadow-lg backdrop-blur-sm">
-            <div className="text-center leading-tight">
-              <div className="font-display text-base font-extrabold tracking-tight text-[#163623] sm:text-xl">
-                {hud.score.toLocaleString()}
-              </div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#4f725c]">
-                pts
-              </div>
-            </div>
-            <div
-              className={`flex items-center justify-center rounded-xl border px-2.5 py-1 font-display text-xs font-extrabold transition-all sm:text-sm ${
-                hud.multiplier >= 5
-                  ? 'scale-105 border-[#f2a900] bg-gradient-to-r from-[#ffd44d] to-[#ff9b2e] text-[#5c3000] shadow-md'
-                  : hud.multiplier >= 3
-                    ? 'border-[#4dc27e] bg-[#dff9ea] text-[#116434] shadow-sm'
-                    : hud.multiplier === 2
-                      ? 'border-[#7ec3e6] bg-[#e6f5fd] text-[#14557a]'
-                      : 'border-[#ddd5c4] bg-[#f4efe4] text-[#5c6f62]'
-              }`}
-            >
-              x{hud.multiplier}
-            </div>
-          </div>
-
-          {/* Right: Audio & Pause Controls */}
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white sm:h-10 sm:w-10"
-            >
-              {hud.muted ? <VolumeX className="h-4 w-4 sm:h-5 sm:w-5" /> : <Volume2 className="h-4 w-4 sm:h-5 sm:w-5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => engineRef.current?.togglePause()}
-              aria-label={hud.phase === 'paused' ? 'Resume run' : 'Pause run'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white sm:h-10 sm:w-10"
-            >
-              {hud.phase === 'paused' ? (
-                <Play className="h-4 w-4 fill-current sm:h-5 sm:w-5" />
-              ) : (
-                <Pause className="h-4 w-4 sm:h-5 sm:w-5" />
-              )}
-            </button>
-          </div>
         </div>
       )}
 
       {/* Compact Live Judge Reaction Bubbles (top-right under controls) */}
       {hud.phase === 'running' && hud.liveReactions.length > 0 && (
-        <div className="pointer-events-none fixed right-2.5 top-16 z-20 flex flex-col items-end gap-1.5 sm:right-4 sm:top-20">
+        <div className="pointer-events-none fixed right-2 top-24 z-20 flex flex-col items-end gap-1.5 sm:right-4 sm:top-20">
           {hud.liveReactions.slice(-2).map((rx) => {
             const av = JUDGE_AVATAR_LABELS[rx.judgeId] ?? JUDGE_AVATAR_LABELS.willow;
             return (

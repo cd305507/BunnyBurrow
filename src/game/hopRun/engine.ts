@@ -962,10 +962,21 @@ export class HopRunEngine {
       squeakTimer: 0,
     });
 
-    // Sweep camera gracefully to face the Judges' Stand & player's bunny!
-    const sweepX = Math.sin(this.globalTime * 0.45) * 1.15;
-    this.camera.position.lerp(new THREE.Vector3(sweepX, 3.65, -2.2), 1 - Math.exp(-3.4 * dt));
-    this.camera.lookAt(0, 2.75, -14.5);
+    // Sweep camera gracefully to face the Judges' Stand & player's bunny,
+    // pulling back on narrow/portrait screens so all 3 judges & their score cards stay fully visible!
+    const halfTanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    const halfTanH = Math.max(0.2, halfTanV * this.camera.aspect);
+    const isPortrait = this.camera.aspect < 0.85;
+    const requiredHalfWidth = isPortrait ? 5.65 : 5.25;
+    const targetDist = Math.max(12.3, Math.min(28, requiredHalfWidth / halfTanH));
+    const targetZ = -14.5 + targetDist;
+    const sweepAmp = isPortrait ? 0.22 : 1.15;
+    const sweepX = Math.sin(this.globalTime * 0.45) * sweepAmp;
+    const targetY = isPortrait ? 3.85 : 3.65;
+    // In portrait, aim slightly lower so the stand sits in the open upper-middle band above the bottom score panel
+    const lookY = isPortrait ? 0.15 : 2.75;
+    this.camera.position.lerp(new THREE.Vector3(sweepX, targetY, targetZ), 1 - Math.exp(-3.4 * dt));
+    this.camera.lookAt(0, lookY, -14.5);
   }
 
   private emitHud(): void {

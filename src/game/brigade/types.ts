@@ -110,7 +110,38 @@ export interface GatePair {
   swayPhase?: number;
 }
 
-export type EnemyKind = 'gnome' | 'mole' | 'brute' | 'barrel' | 'badger';
+export type BossKind = 'badger' | 'goose' | 'snail' | 'owl';
+export type EnemyKind = 'gnome' | 'mole' | 'brute' | 'barrel' | BossKind;
+
+export type BossPhase = 'entrance' | 'idle' | 'warning' | 'action' | 'recover';
+
+export interface BossMeta {
+  kind: BossKind;
+  name: string;
+  title: string;
+}
+
+const BOSS_ORDER: ReadonlyArray<BossKind> = ['badger', 'goose', 'snail', 'owl'];
+
+const BOSS_META: Record<BossKind, BossMeta> = {
+  badger: { kind: 'badger', name: 'Boss Badger', title: 'Boss Badger King' },
+  goose: { kind: 'goose', name: 'Grumpy Goose', title: 'Grumpy Goose' },
+  snail: { kind: 'snail', name: 'Giant Snail', title: 'Giant Snail' },
+  owl: { kind: 'owl', name: 'Sleepy Owl', title: 'Sleepy Owl' },
+};
+
+export function isBossKind(kind: EnemyKind): kind is BossKind {
+  return kind === 'badger' || kind === 'goose' || kind === 'snail' || kind === 'owl';
+}
+
+export function getBossKindForStage(stage: number): BossKind {
+  const idx = Math.max(0, Math.floor(stage) - 1) % BOSS_ORDER.length;
+  return BOSS_ORDER[idx];
+}
+
+export function getBossMeta(kind: BossKind): BossMeta {
+  return BOSS_META[kind];
+}
 
 export interface EnemyEntity {
   id: number;
@@ -124,6 +155,52 @@ export interface EnemyEntity {
   defeated: boolean;
   rewardCarrots: number;
   speed: number;
+  // Optional boss AI & animation state (kept optional so pre-update paused runs load cleanly)
+  bossPhase?: BossPhase;
+  bossTimer?: number;
+  bossPhaseDuration?: number;
+  bossWarnU?: number;
+  bossWarnHalfWidth?: number;
+  bossActionDir?: number;
+  bossStartU?: number;
+  bossTargetU?: number;
+  bossHomeZ?: number;
+  bossSubMovesLeft?: number;
+  bossHitDealt?: boolean;
+  bossShelled?: boolean;
+  bossOpened?: boolean;
+  bossCycle?: number;
+  bossAge?: number;
+}
+
+export interface BossHazard {
+  id: number;
+  kind: 'slime' | 'shock';
+  u: number;
+  z: number;
+  vz: number;
+  radiusU: number;
+  phase: number;
+}
+
+export interface BossWarningZone {
+  active: boolean;
+  kind: BossKind;
+  centerU: number;
+  halfWidthU: number;
+  zStart: number;
+  zEnd: number;
+  progress: number; // 0..1 telegraph fill
+  isStriking: boolean;
+  sweepDir: number; // -1, 0, +1
+}
+
+export interface BossDefeatAnim {
+  kind: BossKind;
+  u: number;
+  z: number;
+  age: number;
+  duration: number;
 }
 
 export interface CarrotShot {
@@ -184,6 +261,7 @@ export interface PausedBrigadeRun {
   stageClearCooldown: number;
   gates: GatePair[];
   enemies: EnemyEntity[];
+  bossHazards?: BossHazard[];
   nextId: number;
 }
 
@@ -207,6 +285,10 @@ export interface BrigadeHudSnapshot {
   stageProgress: number;
   bossActive: boolean;
   bossHpRatio: number;
+  bossName: string;
+  bossKind: BossKind | null;
+  bossWarningText: string | null;
+  bossShelled: boolean;
   fireBoostActive: boolean;
   bannerText: string | null;
   endReason: 'victory' | 'defeat';

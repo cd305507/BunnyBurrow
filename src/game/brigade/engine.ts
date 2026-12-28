@@ -10,10 +10,12 @@ import {
 } from './sceneBuilder';
 import { BrigadeSimulation } from './simulation';
 import {
+  BossKind,
   BrigadeHudSnapshot,
   PLAYER_Z,
   ProjectedFloatCallout,
   STAGE_CHAPTERS,
+  getBossMeta,
   getStageDifficultyLabel,
 } from './types';
 
@@ -415,6 +417,9 @@ export class BrigadeEngine {
       members: this.sim.members,
       gates: this.sim.gates,
       enemies: this.sim.enemies,
+      bossDefeatAnim: this.sim.bossDefeatAnim,
+      bossWarningZone: this.sim.bossWarningZone,
+      bossHazards: this.sim.bossHazards,
       shots: this.sim.shots,
       pendingBursts: this.sim.pendingBursts,
     });
@@ -445,6 +450,8 @@ export class BrigadeEngine {
 
   private emitHudSnapshot(): void {
     const boss = this.sim.getActiveBoss();
+    const bossKind = boss ? (boss.kind as BossKind) : null;
+    const bossMeta = bossKind ? getBossMeta(bossKind) : null;
     const chapter = STAGE_CHAPTERS[(this.sim.stage - 1) % STAGE_CHAPTERS.length];
     this.onHudUpdate({
       phase: this.sim.phase,
@@ -457,6 +464,10 @@ export class BrigadeEngine {
       stageProgress: Math.min(1, this.sim.stageDist / 100),
       bossActive: Boolean(boss),
       bossHpRatio: boss ? Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp))) : 0,
+      bossName: bossMeta ? bossMeta.name : 'Boss',
+      bossKind,
+      bossWarningText: this.sim.bossWarningText,
+      bossShelled: Boolean(boss?.bossShelled),
       fireBoostActive: this.sim.fireBoostTimer > 0,
       bannerText: this.sim.bannerText,
       endReason: this.sim.endReason,
