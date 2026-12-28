@@ -47,6 +47,7 @@ import {
   isSearchSpotReady,
 } from './grandLodgeRooms';
 import { createLodgeHuntSystem, LodgeHuntCallbacks } from './lodgeHunt';
+import { createOutdoorPerf } from './outdoorPerf';
 import {
   BURROW_ACTIVITY_SPOTS,
   BURROW_MANSION_ID,
@@ -1611,8 +1612,29 @@ export function mountBunnyburrowEngine(
         ? burrowMansionFog
         : indoorFog;
 
+  // Smooth turning outdoors: preloads what is behind the camera and skips far specks.
+  // Lost bunnies, costume bubbles, pickups, events and farm game markers are never hidden.
+  const outdoorScenery = [
+    worldEnv.group,
+    seasonalDecor.group,
+    coursesAndCorn.group,
+    villageProjects.outdoorGroup,
+    themedCars.group,
+    burrowGarden.group,
+    npcs.group,
+    riverWorld.group,
+    boatsSystem.group,
+  ];
+  const outdoorPerf = createOutdoorPerf(outdoorScenery, [
+    ...outdoorScenery,
+    babyBunnies.group,
+    costumeBubbles.group,
+    farmMiniGames.group,
+  ]);
+
   const setWorldVisibility = (interiorId: string | null) => {
     const isOutdoors = interiorId === null;
+    if (!isOutdoors) outdoorPerf.leaveOutdoors();
     worldEnv.group.visible = isOutdoors;
     seasonalDecor.group.visible = isOutdoors;
     collectibles.setActiveInterior(interiorId);
@@ -10734,7 +10756,11 @@ export function mountBunnyburrowEngine(
       worldEnv.updateShaderUniforms(camera.position, _camTarget, elapsed);
     }
 
+    if (!currentInterior) {
+      outdoorPerf.beforeRender(camera, renderer.domElement.height, rawDt);
+    }
     renderer.render(scene, camera);
+    outdoorPerf.afterRender();
 
     scheduleNextTick();
   };
@@ -12225,6 +12251,7 @@ export function mountBunnyburrowEngine(
       interiors.dispose();
       grandLodge.dispose();
       lodgeHunt.dispose();
+      outdoorPerf.dispose();
       burrowMansion.dispose();
       freeDecor.dispose();
       seasonalDecor.dispose();
