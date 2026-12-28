@@ -5,6 +5,7 @@ import {
   EarAccessoryId,
   GlassesStyleId,
   HatStyleId,
+  OutfitStyleId,
   PackStyleId,
   ScarfColorId,
 } from '../game/types';
@@ -32,6 +33,8 @@ export function applyCostumeToAppearance(
       return { ...base, packStyle: event.itemId as PackStyleId };
     case 'glasses':
       return { ...base, glasses: event.itemId as GlassesStyleId };
+    case 'outfit':
+      return { ...base, outfit: event.itemId as OutfitStyleId };
   }
 }
 

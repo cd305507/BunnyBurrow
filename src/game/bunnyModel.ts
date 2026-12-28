@@ -7,6 +7,7 @@ import {
   FishingPhase,
   SCARF_PALETTES,
 } from './types';
+import { createExtraBunnyCosmetics } from './bunnyExtraCosmetics';
 
 export interface BunnyRig {
   root: THREE.Group;
@@ -1690,6 +1691,9 @@ export function createBunnyRig(
   glassesHolidayGroup.visible = false;
   headGroup.add(glassesHolidayGroup);
 
+  // 5e. 24 Creative Extra Outfits, Hats, Ear Accessories, Packs, Glasses & Bowtie
+  const extraCosmetics = createExtraBunnyCosmetics(bodyPivot, headGroup);
+
   // 6. Dual Articulated Sculpted Plush Bunny Ears
   const buildEar = (side: -1 | 1) => {
     const earPivot = new THREE.Group();
@@ -1799,7 +1803,7 @@ export function createBunnyRig(
     const eyePal = EYE_COLORS[appearance.eyeColor ?? 'espresso'] ?? EYE_COLORS.espresso;
     irisMat.color.set(eyePal.hex);
 
-    if (appearance.scarfColor === 'none') {
+    if (appearance.scarfColor === 'none' || appearance.scarfColor === 'carrot_bowtie') {
       scarfGroup.visible = false;
     } else {
       scarfGroup.visible = true;
@@ -1834,6 +1838,16 @@ export function createBunnyRig(
         scarfMat.map = kwanzaaScarfTex;
         scarfMat.needsUpdate = true;
         scarfStripeMat.color.set('#eab308');
+      } else if (appearance.scarfColor === 'bacon_scarf') {
+        scarfMat.color.set('#ffffff');
+        scarfMat.map = extraCosmetics.baconTex;
+        scarfMat.needsUpdate = true;
+        scarfStripeMat.color.set('#f7d8b5');
+      } else if (appearance.scarfColor === 'rainbow_boa') {
+        scarfMat.color.set('#ffffff');
+        scarfMat.map = extraCosmetics.rainbowBoaTex;
+        scarfMat.needsUpdate = true;
+        scarfStripeMat.color.set('#5cd1ff');
       } else {
         if (scarfMat.map !== null) {
           scarfMat.map = null;
@@ -1893,7 +1907,10 @@ export function createBunnyRig(
       pack === 'picnic_basket' ||
       pack === 'leaf_backpack' ||
       pack === 'gift_box' ||
-      pack === 'fishing_creel'
+      pack === 'fishing_creel' ||
+      pack === 'strawberry_bag' ||
+      pack === 'turtle_shell' ||
+      pack === 'rocket_pack'
     ) {
       packGroup.visible = false;
       satchelGroup.visible = false;
@@ -1917,6 +1934,7 @@ export function createBunnyRig(
         packSpotsGroup.visible = false;
       }
     }
+    extraCosmetics.apply(appearance);
     applyEarPose(0, 0);
   };
 
@@ -2181,6 +2199,7 @@ export function createBunnyRig(
 
     tail.rotation.y = Math.sin(time * 7) * (speed > 0.5 || actionTimer > 0 || fishing?.phase === 'caught' ? 0.3 : 0.07);
     tail.position.y = 0.36 + Math.abs(Math.sin(time * 5)) * 0.015;
+    extraCosmetics.update(time);
   };
 
   return {
@@ -2209,6 +2228,7 @@ export function createBunnyRig(
         }
       });
       shadowGeo.dispose();
+      extraCosmetics.dispose();
       knitStripeTex.dispose();
       polkaDotTex.dispose();
       candyCaneTex.dispose();

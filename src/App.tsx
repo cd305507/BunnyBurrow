@@ -1608,7 +1608,12 @@ export default function App() {
           appearance={appearance}
           rescuedCount={hud.rescuedBabies.length}
           unlockedCostumes={hud.unlockedCostumes}
+          carrots={hud.carrots}
+          goldenCarrots={hud.goldenCarrots}
+          ordersCompleted={hud.ordersCompleted}
+          level={hud.levelInfo.level}
           onChange={handleChangeAppearance}
+          onBuyCostume={(key) => engineRef.current?.buyCostume(key) ?? false}
           onClose={() => setActiveModal('none')}
         />
       )}

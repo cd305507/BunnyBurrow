@@ -10,6 +10,7 @@ import {
   createCostumeBubbleSystem,
   getCostumeUnlockEvent,
 } from './costumes';
+import { WARDROBE_META_BY_KEY } from './wardrobeCatalog';
 import {
   HORSE_ARENA_SIGN_POS,
   HORSE_ARENA_START_POS,
@@ -303,6 +304,7 @@ export interface BunnyburrowEngine {
   setPaused: (paused: boolean) => void;
   setSuspended: (suspended: boolean) => void;
   setAppearance: (appearance: BunnyAppearance) => void;
+  buyCostume: (costumeKey: string) => boolean;
   setSettings: (settings: GameSettings) => void;
   setVirtualMove: (x: number, y: number, sprint?: boolean) => void;
   setTouchBoost: (active: boolean) => void;
@@ -10949,6 +10951,26 @@ export function mountBunnyburrowEngine(
       if (paused && !suspended && !disposed) {
         renderSingleFrame();
       }
+    },
+    buyCostume: (costumeKey) => {
+      const meta = WARDROBE_META_BY_KEY.get(costumeKey);
+      if (!meta || meta.source !== 'buy') return false;
+      if (saveState.unlockedCostumes.includes(costumeKey)) return true;
+      const costC = meta.priceCarrots ?? 0;
+      const costG = meta.priceGolden ?? 0;
+      if (costC > 0 && saveState.carrots < costC) return false;
+      if (costG > 0 && saveState.goldenCarrots < costG) return false;
+      saveState.carrots -= costC;
+      saveState.goldenCarrots -= costG;
+      saveState.unlockedCostumes.push(costumeKey);
+      bunnyAudio.playUnlock();
+      bunny.triggerActionAnim('wish');
+      persistProgress(true);
+      pushHudSnapshot(false);
+      if (paused && !suspended && !disposed) {
+        renderSingleFrame();
+      }
+      return true;
     },
     setSettings: (settings) => {
       saveState.settings = { ...settings };

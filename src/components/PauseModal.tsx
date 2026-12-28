@@ -91,8 +91,9 @@ export function PauseModal({
   ];
 
   const seasonalOptions: Array<{ id: SeasonalDecorPreference; label: string }> = [
-    { id: 'auto', label: 'Auto (Dec)' },
-    { id: 'christmas', label: 'Christmas On' },
+    { id: 'auto', label: 'Auto (Holiday)' },
+    { id: 'new_years', label: 'Festive + NYE' },
+    { id: 'christmas', label: 'Christmas' },
     { id: 'none', label: 'Off' },
   ];
 
@@ -248,7 +249,7 @@ export function PauseModal({
                 {getSeasonThemeLabel(activeSeasonTheme)}
               </span>
             </div>
-            <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-xl bg-[#ecf8f0] p-1">
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-xl bg-[#ecf8f0] p-1">
               {seasonalOptions.map((opt) => {
                 const active = seasonalPref === opt.id;
                 return (

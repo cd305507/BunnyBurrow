@@ -5,9 +5,9 @@ import { createSignLabelTexture, ProceduralMaterialSet } from './materials';
 import { CollectibleType } from './types';
 import { isPointInRiverOrLake } from './riverData';
 import { VILLAGE_PROJECTS } from './villageProjects';
+import { createArcadePlaza } from './arcadePlaza';
 import {
   APPLE_ORCHARD_TREES,
-  ARCADE_BOOTH_LOCATIONS,
   BABY_HIDING_BUSHES,
   BRIDGE_X,
   BRIDGE_Z,
@@ -15,8 +15,6 @@ import {
   BUILDINGS,
   BuildingPlacement,
   CELEBRATION_CAKE_POS,
-  DOWNTOWN_ARCADE_ARCH_POS,
-  DOWNTOWN_ARCADE_GUIDE_POS,
   FARM_ANIMALS,
   FARM_BUNNY_HUT_POS,
   FARM_DUCK_POND_POS,
@@ -731,6 +729,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         metalness: 0,
       }),
     );
+    const doorMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x7c4624, map: materials.woodPlank.map, roughness: 0.72, metalness: 0.04 }),
+    );
     const doorTrimMat = trackMat(
       new THREE.MeshStandardMaterial({ color: 0x542e16, roughness: 0.76 }),
     );
@@ -813,205 +814,61 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       g.add(tuft, bloom);
     }
 
-    // 3. Unmistakable Storybook Gabled Entry Porch & Tall Arched Wooden Front Door (projects proudly past mound!)
-    const vestibuleMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xf7ecd7, roughness: 0.88 }),
-    );
-    const doorOakMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x9b5a2c,
-        map: materials.woodPlank.map,
-        roughness: 0.65,
-        metalness: 0.04,
-      }),
-    );
-    const shingleMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x8b4630, roughness: 0.82 }),
-    );
-    const ironMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.45, metalness: 0.72 }),
-    );
-
-    // Solid cream plaster & stone entry vestibule housing jutting cleanly forward past the mound skirt
-    const vestBase = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(3.05, 0.72, 1.38)),
+    // 3. Grand Recessed Round Hobbit-Burrow Entrance with Stone Arch Voussoirs, Carved Door & Floral Wreath
+    const porchHood = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.62, 1.72, 1.1, 24, 1, false, 0, Math.PI)),
       materials.stone,
     );
-    vestBase.position.set(0, 0.36, 4.08);
-    vestBase.castShadow = true;
-    vestBase.receiveShadow = true;
-    const vestWall = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(2.86, 2.38, 1.24)),
-      vestibuleMat,
-    );
-    vestWall.position.set(0, 1.66, 4.08);
-    vestWall.castShadow = true;
-    vestWall.receiveShadow = true;
-    g.add(vestBase, vestWall);
+    porchHood.rotation.z = Math.PI / 2;
+    porchHood.rotation.y = Math.PI / 2;
+    porchHood.position.set(0, 1.12, 3.65);
+    porchHood.castShadow = true;
+    g.add(porchHood);
 
-    // Timber corner posts & lintel framing the vestibule facade
-    [-1.4, 1.4].forEach((tx) => {
-      const tPost = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.18, 2.75, 0.18)),
-        materials.woodTimber,
-      );
-      tPost.position.set(tx, 1.48, 4.66);
-      tPost.castShadow = true;
-      g.add(tPost);
-    });
-    const lintelBeam = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(3.15, 0.22, 0.22)),
-      materials.woodTimber,
-    );
-    lintelBeam.position.set(0, 2.78, 4.68);
-    lintelBeam.castShadow = true;
-    g.add(lintelBeam);
-
-    // Pitched Cedar-Shingle Gable Porch Roof overhanging the doorway + twin front porch columns
-    for (const side of [-1, 1]) {
-      const slope = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(1.92, 0.16, 1.85)),
-        shingleMat,
-      );
-      slope.position.set(side * 0.82, 3.22, 4.44);
-      slope.rotation.z = -side * 0.44;
-      slope.castShadow = true;
-      g.add(slope);
+    // Individual carved stone arch voussoirs framing the front doorway
+    for (let v = 0; v < 9; v++) {
+      const va = (v / 8) * Math.PI;
+      const vous = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.36, 0.28)), materials.stone);
+      vous.position.set(Math.cos(va) * 1.48, 1.12 + Math.sin(va) * 1.48, 4.12);
+      vous.rotation.z = va - Math.PI / 2;
+      vous.castShadow = true;
+      g.add(vous);
     }
-    const ridgeCap = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 1.9, 8)),
+
+    const frame = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(1.22, 0.16, 14, 28)),
       materials.woodTimber,
     );
-    ridgeCap.rotation.x = Math.PI / 2;
-    ridgeCap.position.set(0, 3.64, 4.44);
-    g.add(ridgeCap);
+    frame.position.set(0, 1.24, 4.02);
+    frame.castShadow = true;
+    g.add(frame);
 
-    // Triangular cream gable pediment filling the front roof peak
-    const gableShape = new THREE.Shape();
-    gableShape.moveTo(-1.42, 0);
-    gableShape.lineTo(1.42, 0);
-    gableShape.lineTo(0, 0.78);
-    gableShape.closePath();
-    const gableMesh = new THREE.Mesh(
-      trackGeo(new THREE.ExtrudeGeometry(gableShape, { depth: 0.18, bevelEnabled: false })),
-      vestibuleMat,
+    const door = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.14, 1.14, 0.2, 26)),
+      doorMat,
     );
-    gableMesh.position.set(0, 2.82, 4.54);
-    g.add(gableMesh);
+    door.rotation.x = Math.PI / 2;
+    door.position.set(0, 1.24, 3.96);
+    door.castShadow = true;
+    g.add(door);
 
-    // Crisp painted "HOME BURROW" wooden nameplate above the front door
-    const plaqueCanvas = document.createElement('canvas');
-    plaqueCanvas.width = 512;
-    plaqueCanvas.height = 128;
-    const plCtx = plaqueCanvas.getContext('2d')!;
-    plCtx.fillStyle = '#4a2a14';
-    plCtx.fillRect(0, 0, 512, 128);
-    plCtx.strokeStyle = '#f2c85b';
-    plCtx.lineWidth = 10;
-    plCtx.strokeRect(10, 10, 492, 108);
-    plCtx.fillStyle = '#fff3cf';
-    plCtx.font = '900 54px "Trebuchet MS", system-ui, sans-serif';
-    plCtx.textAlign = 'center';
-    plCtx.textBaseline = 'middle';
-    plCtx.fillText('HOME BURROW', 256, 66);
-    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
-    plaqueTex.colorSpace = THREE.SRGBColorSpace;
-    const plaqueMat = trackMat(new THREE.MeshLambertMaterial({ map: plaqueTex }));
-    const plaque = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.78, 0.42, 0.08)), plaqueMat);
-    plaque.position.set(0, 2.88, 4.84);
-    g.add(plaque);
-
-    // Tall, Classic Arched Honey-Oak Front Door (mounted proud at z=4.72 — 100% unmistakable!)
-    const doorFrameLeft = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.18, 2.38, 0.18)),
-      doorTrimMat,
-    );
-    doorFrameLeft.position.set(-0.82, 1.28, 4.72);
-    const doorFrameRight = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.18, 2.38, 0.18)),
-      doorTrimMat,
-    );
-    doorFrameRight.position.set(0.82, 1.28, 4.72);
-    const doorFrameTop = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.82, 0.18, 0.18)),
-      doorTrimMat,
-    );
-    doorFrameTop.position.set(0, 2.46, 4.72);
-    const doorSill = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.9, 0.14, 0.28)),
-      materials.stone,
-    );
-    doorSill.position.set(0, 0.12, 4.76);
-    g.add(doorFrameLeft, doorFrameRight, doorFrameTop, doorSill);
-
-    // Main wooden door slab with raised horizontal rail & vertical plank grooves
-    const doorSlab = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.46, 2.24, 0.12)),
-      doorOakMat,
-    );
-    doorSlab.position.set(0, 1.28, 4.71);
-    doorSlab.castShadow = true;
-    g.add(doorSlab);
-
-    [-0.36, 0, 0.36].forEach((px) => {
-      const seam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.03, 2.18, 0.03)), doorTrimMat);
-      seam.position.set(px, 1.28, 4.77);
-      g.add(seam);
+    // Carved cross-planks, brass hinges, round center brass doorknob & festive clover wreath on door!
+    [-0.45, 0.45].forEach((dx) => {
+      const slat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 1.95, 0.05)), doorTrimMat);
+      slat.position.set(dx, 1.24, 4.08);
+      g.add(slat);
     });
-    const midRail = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.38, 0.12, 0.04)),
-      doorTrimMat,
-    );
-    midRail.position.set(0, 1.12, 4.78);
-    g.add(midRail);
-
-    // Warm glowing 4-pane cottage door window in the upper half of the door!
-    const doorWinFrame = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.82, 0.78, 0.06)),
-      doorTrimMat,
-    );
-    doorWinFrame.position.set(0, 1.78, 4.78);
-    const doorWinGlass = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(0.68, 0.64)),
-      glowMat,
-    );
-    doorWinGlass.position.set(0, 1.78, 4.815);
-    const doorWinH = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.7, 0.045, 0.03)),
-      doorTrimMat,
-    );
-    doorWinH.position.set(0, 1.78, 4.82);
-    const doorWinV = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.045, 0.66, 0.03)),
-      doorTrimMat,
-    );
-    doorWinV.position.set(0, 1.78, 4.82);
-    g.add(doorWinFrame, doorWinGlass, doorWinH, doorWinV);
-
-    // Forged iron strap hinges on left + gleaming brass handle & plate on right
-    [0.62, 1.94].forEach((hy) => {
-      const hinge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.08, 0.04)), ironMat);
-      hinge.position.set(-0.52, hy, 4.78);
-      g.add(hinge);
-    });
-    const handlePlate = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.11, 0.28, 0.04)),
-      brassMat,
-    );
-    handlePlate.position.set(0.54, 1.12, 4.78);
-    const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 12, 10)), brassMat);
-    knob.position.set(0.54, 1.12, 4.86);
-    const wreath = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry(0.24, 0.06, 8, 14)),
-      wreathLeafMat,
-    );
-    wreath.position.set(0, 1.78, 4.83);
-    const wreathBow = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.075, 8, 8)),
-      berryBowMat,
-    );
-    wreathBow.position.set(0, 1.54, 4.87);
-    g.add(handlePlate, knob, wreath, wreathBow);
+    const knobPlate = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 14)), brassMat);
+    knobPlate.rotation.x = Math.PI / 2;
+    knobPlate.position.set(0, 1.18, 4.08);
+    const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.12, 12, 10)), brassMat);
+    knob.position.set(0, 1.18, 4.16);
+    // Door clover wreath with berry bow
+    const wreath = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.36, 0.09, 8, 16)), wreathLeafMat);
+    wreath.position.set(0, 1.68, 4.1);
+    const wreathBow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 8, 8)), berryBowMat);
+    wreathBow.position.set(0, 1.32, 4.15);
+    g.add(knobPlate, knob, wreath, wreathBow);
 
     // 4. Five Unmistakably Window-Shaped Rectangular 6-Pane Cottage Windows (Raised above door height with sills, curtains & flowerboxes!)
     const curtainMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.9 }));
@@ -1103,54 +960,28 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     chimPot.position.set(-1.55, 4.42, -0.55);
     g.add(chimney, chimneyRim, chimPot);
 
-    // 6. Twin Warm Porch Lanterns Flanking Entrance + Stone Entry Stoop & Woven WELCOME Doormat!
-    [-1.42, 1.42].forEach((lx) => {
+    // 6. Twin Warm Hanging Porch Lanterns Flanking Entrance + Broad Cobblestone Porch Apron
+    [-1.85, 1.85].forEach((lx) => {
       const post = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.09, 0.11, 2.72, 10)),
+        trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 2.05, 10)),
         materials.woodTimber,
       );
-      post.position.set(lx, 1.36, 5.15);
+      post.position.set(lx, 1.02, 4.42);
       post.castShadow = true;
-      const lantern = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.3, 0.36, 0.3)), glowMat);
-      lantern.position.set(lx, 2.18, 5.28);
-      const roofCap = new THREE.Mesh(
-        trackGeo(new THREE.ConeGeometry(0.28, 0.22, 6)),
-        materials.woodTimber,
-      );
-      roofCap.position.set(lx, 2.46, 5.28);
+      const lantern = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.4, 0.32)), glowMat);
+      lantern.position.set(lx, 1.98, 4.42);
+      const roofCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.32, 0.26, 6)), materials.woodTimber);
+      roofCap.position.set(lx, 2.3, 4.42);
       g.add(post, lantern, roofCap);
     });
 
     const step = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(3.25, 0.18, 1.55)),
+      trackGeo(new THREE.CylinderGeometry(2.2, 2.45, 0.2, 20)),
       materials.stone,
     );
-    step.position.set(0, 0.08, 5.26);
+    step.position.set(0, 0.08, 4.45);
     step.receiveShadow = true;
     g.add(step);
-
-    // Crisp woven "WELCOME" doormat sitting cleanly on the stone stoop right under burrowDoor!
-    const matCanvas = document.createElement('canvas');
-    matCanvas.width = 256;
-    matCanvas.height = 128;
-    const mCtx = matCanvas.getContext('2d')!;
-    mCtx.fillStyle = '#c48349';
-    mCtx.fillRect(0, 0, 256, 128);
-    mCtx.strokeStyle = '#3b6d4a';
-    mCtx.lineWidth = 14;
-    mCtx.strokeRect(10, 10, 236, 108);
-    mCtx.fillStyle = '#2d1c10';
-    mCtx.font = '900 42px "Trebuchet MS", system-ui, sans-serif';
-    mCtx.textAlign = 'center';
-    mCtx.textBaseline = 'middle';
-    mCtx.fillText('WELCOME', 128, 66);
-    const welcomeTex = new THREE.CanvasTexture(matCanvas);
-    welcomeTex.colorSpace = THREE.SRGBColorSpace;
-    const welcomeMat = trackMat(new THREE.MeshLambertMaterial({ map: welcomeTex }));
-    const doormat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.52, 0.05, 0.86)), welcomeMat);
-    doormat.position.set(0, 0.19, 5.38);
-    doormat.receiveShadow = true;
-    g.add(doormat);
 
     // 7. Side & Rear 360° Details: Stacked Firewood Nook (West), Garden Bench & Vine Trellis (East/Back), Wheelbarrow!
     // Stacked firewood shelter on West flank
@@ -4444,494 +4275,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     else if (b.kind === 'windmill') buildWindmill(b);
   }
 
-  // --- CLOVERFIELD ARCADE PLAZA: Full 4-Booth Courtyard, Centered Marquee Arch, Perimeter Border, Booth Banners & Arcade Guide ---
-  // Unmistakably unites ALL 4 downtown mini-game stands (z = -24 to z = +17.5) into one clear, lively Arcade District!
-  {
-    const arcadeGroup = new THREE.Group();
-    arcadeGroup.name = 'cloverfield_arcade_plaza';
-
-    // 1. Full-Length Rounded-Rectangle Checkered Carnival Courtyard Pad spanning ALL 4 booths (z = -27.7..+21.2)
-    const plazaCx = -32.2;
-    const plazaCz = -3.25;
-    const plazaW = 18.6;
-    const plazaD = 49.0;
-    const plazaY = getTerrainHeight(plazaCx, plazaCz);
-    const plazaCanvas = document.createElement('canvas');
-    plazaCanvas.width = 512;
-    plazaCanvas.height = 1024;
-    const pctx = plazaCanvas.getContext('2d')!;
-    pctx.clearRect(0, 0, 512, 1024);
-
-    // Rounded carnival courtyard silhouette
-    const rr = 64;
-    pctx.save();
-    pctx.beginPath();
-    pctx.moveTo(16 + rr, 16);
-    pctx.lineTo(496 - rr, 16);
-    pctx.quadraticCurveTo(496, 16, 496, 16 + rr);
-    pctx.lineTo(496, 1008 - rr);
-    pctx.quadraticCurveTo(496, 1008, 496 - rr, 1008);
-    pctx.lineTo(16 + rr, 1008);
-    pctx.quadraticCurveTo(16, 1008, 16, 1008 - rr);
-    pctx.lineTo(16, 16 + rr);
-    pctx.quadraticCurveTo(16, 16, 16 + rr, 16);
-    pctx.closePath();
-    pctx.fillStyle = '#e6d3b3';
-    pctx.fill();
-    pctx.lineWidth = 22;
-    pctx.strokeStyle = '#b93f38';
-    pctx.stroke();
-    pctx.clip();
-
-    // Warm cream & terracotta carnival checkerboard tiles across entire arcade row
-    const tile = 32;
-    for (let ty = 0; ty < 1024; ty += tile) {
-      for (let tx = 0; tx < 512; tx += tile) {
-        const even = ((tx / tile + ty / tile) & 1) === 0;
-        pctx.fillStyle = even ? '#f0e2c8' : '#dca980';
-        pctx.fillRect(tx, ty, tile, tile);
-      }
-    }
-    // Crisp golden inner trim border
-    pctx.strokeStyle = '#f6c94c';
-    pctx.lineWidth = 10;
-    pctx.strokeRect(28, 28, 456, 968);
-
-    // Center golden star medallion directly inside the centered Arcade Archway!
-    pctx.beginPath();
-    pctx.arc(320, 512, 78, 0, Math.PI * 2);
-    pctx.fillStyle = '#c9433d';
-    pctx.fill();
-    pctx.lineWidth = 9;
-    pctx.strokeStyle = '#f6c94c';
-    pctx.stroke();
-    pctx.fillStyle = '#ffe580';
-    pctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 - Math.PI * 0.5;
-      const r = i % 2 === 0 ? 52 : 23;
-      const sx = 320 + Math.cos(a) * r;
-      const sy = 512 + Math.sin(a) * r;
-      if (i === 0) pctx.moveTo(sx, sy);
-      else pctx.lineTo(sx, sy);
-    }
-    pctx.closePath();
-    pctx.fill();
-    pctx.restore();
-
-    const plazaTex = new THREE.CanvasTexture(plazaCanvas);
-    plazaTex.colorSpace = THREE.SRGBColorSpace;
-    plazaTex.anisotropy = 4;
-    const plazaMat = trackMat(
-      new THREE.MeshLambertMaterial({
-        map: plazaTex,
-        transparent: true,
-        alphaTest: 0.15,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-      }),
-    );
-    const plazaGeo = trackGeo(new THREE.PlaneGeometry(plazaW, plazaD, 8, 18));
-    plazaGeo.rotateX(-Math.PI * 0.5);
-    const pPos = plazaGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pPos.count; i++) {
-      const wx = plazaCx + pPos.getX(i);
-      const wz = plazaCz + pPos.getZ(i);
-      pPos.setY(i, getTerrainHeight(wx, wz) - plazaY + 0.08);
-    }
-    plazaGeo.computeVertexNormals();
-    const plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
-    plazaMesh.position.set(plazaCx, plazaY, plazaCz);
-    plazaMesh.receiveShadow = true;
-    arcadeGroup.add(plazaMesh);
-
-    // 2. Grand Centered "★ CLOVERFIELD ARCADE ★" Marquee Entrance Archway facing Cloverfield Square!
-    const archGroup = new THREE.Group();
-    const ax = DOWNTOWN_ARCADE_ARCH_POS.x;
-    const az = DOWNTOWN_ARCADE_ARCH_POS.z;
-    const ay = getTerrainHeight(ax, az);
-    archGroup.position.set(ax, ay, az);
-    archGroup.rotation.y = DOWNTOWN_ARCADE_ARCH_POS.rotation;
-
-    const arcadeRedMat = trackMat(new THREE.MeshLambertMaterial({ color: 0xd93c3c }));
-    const arcadeCreamMat = trackMat(new THREE.MeshLambertMaterial({ color: 0xfff4dd }));
-    const arcadeGoldMat = trackMat(
-      new THREE.MeshLambertMaterial({ color: 0xf7c53b, emissive: 0x7c4e08, emissiveIntensity: 0.28 }),
-    );
-    const arcadeBulbMat = trackMat(
-      new THREE.MeshLambertMaterial({ color: 0xfff3b0, emissive: 0xffc13b, emissiveIntensity: 0.92 }),
-    );
-
-    // Two wide flanking stone-footed timber pillars (6.2m center-to-center => super wide walk-through!)
-    for (const side of [-1, 1]) {
-      const px = side * 3.1;
-      const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.94, 0.88, 0.94)), materials.stone);
-      plinth.position.set(px, 0.44, 0);
-      plinth.castShadow = true;
-      const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 4.9, 10)), materials.woodTimber);
-      post.position.set(px, 2.82, 0);
-      post.castShadow = true;
-      const finial = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.33, 10, 8)), arcadeGoldMat);
-      finial.position.set(px, 5.4, 0);
-      const band1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.275, 0.275, 0.36, 10)), arcadeRedMat);
-      band1.position.set(px, 2.1, 0);
-      const band2 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.27, 0.27, 0.36, 10)), arcadeCreamMat);
-      band2.position.set(px, 2.46, 0);
-      const lantern = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.27, 0)), arcadeBulbMat);
-      lantern.position.set(px - side * 0.48, 3.7, 0.32);
-      archGroup.add(plinth, post, finial, band1, band2, lantern);
-    }
-
-    const headerBacking = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.0, 1.56, 0.56)), materials.woodTimber);
-    headerBacking.position.set(0, 4.84, 0);
-    headerBacking.castShadow = true;
-    archGroup.add(headerBacking);
-
-    for (let s = -4; s <= 4; s++) {
-      const strip = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.79, 0.14, 1.5)),
-        Math.abs(s) % 2 === 0 ? arcadeRedMat : arcadeCreamMat,
-      );
-      strip.position.set(s * 0.79, 5.68, 0.18);
-      strip.rotation.x = 0.22;
-      strip.castShadow = true;
-      archGroup.add(strip);
-    }
-
-    const signCanvas = document.createElement('canvas');
-    signCanvas.width = 1024;
-    signCanvas.height = 256;
-    const sctx = signCanvas.getContext('2d')!;
-    const bgGrad = sctx.createLinearGradient(0, 0, 0, 256);
-    bgGrad.addColorStop(0, '#3a1d4f');
-    bgGrad.addColorStop(1, '#1e1033');
-    sctx.fillStyle = bgGrad;
-    sctx.fillRect(0, 0, 1024, 256);
-    sctx.strokeStyle = '#f8c948';
-    sctx.lineWidth = 14;
-    sctx.strokeRect(14, 14, 996, 228);
-    sctx.strokeStyle = '#ff6b57';
-    sctx.lineWidth = 5;
-    sctx.strokeRect(28, 28, 968, 200);
-    sctx.textAlign = 'center';
-    sctx.textBaseline = 'middle';
-    sctx.fillStyle = '#ffe56b';
-    sctx.font = '900 76px "Trebuchet MS", system-ui, sans-serif';
-    sctx.fillText('★ CLOVERFIELD ARCADE ★', 512, 104);
-    sctx.fillStyle = '#ffd6c2';
-    sctx.font = '800 38px "Trebuchet MS", system-ui, sans-serif';
-    sctx.fillText('4 MINI-GAME STANDS · PRIZES & HIGH SCORES', 512, 184);
-
-    const signTex = new THREE.CanvasTexture(signCanvas);
-    signTex.colorSpace = THREE.SRGBColorSpace;
-    signTex.anisotropy = 4;
-    const signMat = trackMat(
-      new THREE.MeshLambertMaterial({
-        map: signTex,
-        emissive: 0x3b2458,
-        emissiveIntensity: 0.35,
-      }),
-    );
-    const signFront = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(6.5, 1.36)), signMat);
-    signFront.position.set(0, 4.84, 0.3);
-    const signBack = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(6.5, 1.36)), signMat);
-    signBack.position.set(0, 4.84, -0.3);
-    signBack.rotation.y = Math.PI;
-    archGroup.add(signFront, signBack);
-
-    const crestDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.64, 0.64, 0.18, 16)), arcadeRedMat);
-    crestDisc.rotation.x = Math.PI * 0.5;
-    crestDisc.position.set(0, 6.32, 0.14);
-    const crestRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.64, 0.09, 8, 18)), arcadeGoldMat);
-    crestRing.position.set(0, 6.32, 0.24);
-    const crestStar = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.38, 0)), arcadeBulbMat);
-    crestStar.position.set(0, 6.32, 0.26);
-    archGroup.add(crestDisc, crestRing, crestStar);
-
-    const bulbGeo = trackGeo(new THREE.SphereGeometry(0.095, 7, 6));
-    const bulbPositions: Array<[number, number, number]> = [];
-    for (let i = 0; i < 11; i++) {
-      const bx = -3.1 + (i / 10) * 6.2;
-      bulbPositions.push([bx, 5.56, 0.34], [bx, 4.12, 0.34]);
-    }
-    const bulbInst = new THREE.InstancedMesh(bulbGeo, arcadeBulbMat, bulbPositions.length);
-    const bDummy = new THREE.Object3D();
-    bulbPositions.forEach(([bx, by, bz], i) => {
-      bDummy.position.set(bx, by, bz);
-      bDummy.scale.setScalar(1);
-      bDummy.updateMatrix();
-      bulbInst.setMatrixAt(i, bDummy.matrix);
-    });
-    bulbInst.instanceMatrix.needsUpdate = true;
-    archGroup.add(bulbInst);
-    arcadeGroup.add(archGroup);
-
-    // 3. Full-Span Overhead Pennant Bunting & Lantern Poles Uniting ALL 4 Booths (North End to South End!)
-    const aCos = Math.cos(DOWNTOWN_ARCADE_ARCH_POS.rotation);
-    const aSin = Math.sin(DOWNTOWN_ARCADE_ARCH_POS.rotation);
-    const leftArchTop = new THREE.Vector3(ax - 3.1 * aCos, ay + 5.05, az + 3.1 * aSin);
-    const rightArchTop = new THREE.Vector3(ax + 3.1 * aCos, ay + 5.05, az - 3.1 * aSin);
-
-    const poleCoords: Array<[number, number]> = [
-      [-24.2, -26.4], // 0: North-East entrance corner beside Hare-vester
-      [-39.8, -26.4], // 1: North-West back corner behind Hare-vester
-      [-41.2, -10.5], // 2: Mid-North back pole behind Root & Loot
-      [-40.6, 3.5],   // 3: Mid-South back pole behind Bunny Brigade
-      [-39.2, 20.4],  // 4: South-West back corner behind Hop-Run
-      [-24.2, 20.4],  // 5: South-East entrance corner beside Hop-Run
-    ];
-    const poleTops: THREE.Vector3[] = [];
-    for (const [px, pz] of poleCoords) {
-      const py = getTerrainHeight(px, pz);
-      const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 4.7, 8)), materials.woodTimber);
-      pole.position.set(px, py + 2.35, pz);
-      pole.castShadow = true;
-      const stripe = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.135, 0.135, 0.35, 8)), arcadeRedMat);
-      stripe.position.set(px, py + 2.5, pz);
-      const cap = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.22, 8, 6)), arcadeBulbMat);
-      cap.position.set(px, py + 4.82, pz);
-      arcadeGroup.add(pole, stripe, cap);
-      poleTops.push(new THREE.Vector3(px, py + 4.6, pz));
-    }
-
-    const buntingSpans: Array<[THREE.Vector3, THREE.Vector3]> = [
-      [rightArchTop, poleTops[0]],
-      [poleTops[0], poleTops[1]],
-      [poleTops[1], poleTops[2]],
-      [poleTops[2], poleTops[3]],
-      [poleTops[3], poleTops[4]],
-      [poleTops[4], poleTops[5]],
-      [poleTops[5], leftArchTop],
-    ];
-    const pennantColors = [0xff4b4b, 0xffcc29, 0x2ec4b6, 0xa855f7];
-    const pennantMats = pennantColors.map((c) => trackMat(new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide })));
-    const pennantGeo = trackGeo(new THREE.ConeGeometry(0.25, 0.58, 3));
-    pennantGeo.rotateX(Math.PI);
-    const stringBulbPositions: THREE.Vector3[] = [];
-
-    for (const [pA, pB] of buntingSpans) {
-      const spanLen = pA.distanceTo(pB);
-      const steps = Math.max(7, Math.round(spanLen / 2.2));
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps;
-        const sag = Math.sin(t * Math.PI) * 0.72;
-        const fx = THREE.MathUtils.lerp(pA.x, pB.x, t);
-        const fy = THREE.MathUtils.lerp(pA.y, pB.y, t) - sag;
-        const fz = THREE.MathUtils.lerp(pA.z, pB.z, t);
-        const flag = new THREE.Mesh(pennantGeo, pennantMats[i % pennantMats.length]);
-        flag.position.set(fx, fy - 0.25, fz);
-        flag.rotation.y = Math.atan2(pB.x - pA.x, pB.z - pA.z);
-        arcadeGroup.add(flag);
-        if (i % 2 === 1) {
-          stringBulbPositions.push(new THREE.Vector3(fx, fy, fz));
-        }
-      }
-    }
-    if (stringBulbPositions.length > 0) {
-      const strBulbInst = new THREE.InstancedMesh(bulbGeo, arcadeBulbMat, stringBulbPositions.length);
-      stringBulbPositions.forEach((pt, idx) => {
-        bDummy.position.copy(pt);
-        bDummy.scale.setScalar(1.08);
-        bDummy.updateMatrix();
-        strBulbInst.setMatrixAt(idx, bDummy.matrix);
-      });
-      strBulbInst.instanceMatrix.needsUpdate = true;
-      arcadeGroup.add(strBulbInst);
-    }
-
-    // 4. Clean Low Carnival Perimeter Rail & Lantern Bollards Along North, West & South Courtyard Edges (Front Open!)
-    const railRuns: Array<[[number, number], [number, number]]> = [
-      [[-24.2, -26.4], [-39.8, -26.4]], // North edge
-      [[-39.8, -26.4], [-41.2, -10.5]], // Back-north edge
-      [[-41.2, -10.5], [-40.6, 3.5]],   // Back-mid edge
-      [[-40.6, 3.5], [-39.2, 20.4]],    // Back-south edge
-      [[-39.2, 20.4], [-24.2, 20.4]],   // South edge
-    ];
-    for (const [[x1, z1], [x2, z2]] of railRuns) {
-      const segLen = Math.hypot(x2 - x1, z2 - z1);
-      const posts = Math.max(2, Math.round(segLen / 5.2));
-      for (let i = 0; i <= posts; i++) {
-        const t = i / posts;
-        const bx = THREE.MathUtils.lerp(x1, x2, t);
-        const bz = THREE.MathUtils.lerp(z1, z2, t);
-        const by = getTerrainHeight(bx, bz);
-        const bollard = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.05, 8)),
-          i % 2 === 0 ? arcadeCreamMat : arcadeRedMat,
-        );
-        bollard.position.set(bx, by + 0.52, bz);
-        bollard.castShadow = true;
-        const topBall = new THREE.Mesh(
-          trackGeo(new THREE.SphereGeometry(0.14, 7, 6)),
-          i % 2 === 0 ? arcadeGoldMat : arcadeBulbMat,
-        );
-        topBall.position.set(bx, by + 1.12, bz);
-        arcadeGroup.add(bollard, topBall);
-      }
-      const mx = (x1 + x2) * 0.5;
-      const mz = (z1 + z2) * 0.5;
-      const my = getTerrainHeight(mx, mz);
-      const rail = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.1, 0.12, segLen)),
-        materials.woodTimber,
-      );
-      rail.position.set(mx, my + 0.82, mz);
-      rail.rotation.y = Math.atan2(x2 - x1, z2 - z1);
-      arcadeGroup.add(rail);
-    }
-
-    // 5. Standing Interactive "ARCADE GUIDE" Directory Board right inside the Arcade Entrance!
-    {
-      const gx = DOWNTOWN_ARCADE_GUIDE_POS.x;
-      const gz = DOWNTOWN_ARCADE_GUIDE_POS.z;
-      const gy = getTerrainHeight(gx, gz);
-      const guideGroup = new THREE.Group();
-      guideGroup.position.set(gx, gy, gz);
-      guideGroup.rotation.y = DOWNTOWN_ARCADE_GUIDE_POS.rotation;
-
-      for (const sx of [-0.92, 0.92]) {
-        const leg = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 2.35, 8)),
-          materials.woodTimber,
-        );
-        leg.position.set(sx, 1.18, 0);
-        leg.castShadow = true;
-        guideGroup.add(leg);
-      }
-      const boardBack = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(2.22, 1.48, 0.14)),
-        materials.woodTimber,
-      );
-      boardBack.position.set(0, 1.72, 0);
-      boardBack.castShadow = true;
-      const awning = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(2.42, 0.14, 0.62)),
-        arcadeRedMat,
-      );
-      awning.position.set(0, 2.52, 0.14);
-      awning.rotation.x = 0.25;
-      guideGroup.add(boardBack, awning);
-
-      const gCanvas = document.createElement('canvas');
-      gCanvas.width = 512;
-      gCanvas.height = 340;
-      const gctx = gCanvas.getContext('2d')!;
-      gctx.fillStyle = '#24143a';
-      gctx.fillRect(0, 0, 512, 340);
-      gctx.strokeStyle = '#f8c948';
-      gctx.lineWidth = 10;
-      gctx.strokeRect(10, 10, 492, 320);
-      gctx.textAlign = 'center';
-      gctx.fillStyle = '#ffe56b';
-      gctx.font = '900 36px "Trebuchet MS", system-ui, sans-serif';
-      gctx.fillText('★ ARCADE GUIDE ★', 256, 52);
-
-      const guideRows: Array<[string, string, string]> = [
-        ['#f59f00', '1. HARE-VESTER', 'Corn Tractor Derby'],
-        ['#40c057', '2. ROOT & LOOT', 'Underground Adventure'],
-        ['#9775fa', '3. BUNNY BRIGADE', 'Herd Action Runner'],
-        ['#f06595', '4. HOP-RUN SHOW', 'Obstacle Championship'],
-      ];
-      gctx.textAlign = 'left';
-      guideRows.forEach(([col, name, desc], idx) => {
-        const y = 104 + idx * 48;
-        gctx.fillStyle = col;
-        gctx.fillRect(36, y - 16, 16, 26);
-        gctx.fillStyle = '#ffffff';
-        gctx.font = '900 24px "Trebuchet MS", system-ui, sans-serif';
-        gctx.fillText(name, 66, y + 4);
-        gctx.fillStyle = '#d3c4e8';
-        gctx.font = '700 18px "Trebuchet MS", system-ui, sans-serif';
-        gctx.fillText(desc, 294, y + 4);
-      });
-      gctx.textAlign = 'center';
-      gctx.fillStyle = '#8ef0a8';
-      gctx.font = '900 22px "Trebuchet MS", system-ui, sans-serif';
-      gctx.fillText('TAP OR PRESS E TO OPEN ALL GAMES', 256, 306);
-
-      const gTex = new THREE.CanvasTexture(gCanvas);
-      gTex.colorSpace = THREE.SRGBColorSpace;
-      const gMat = trackMat(new THREE.MeshLambertMaterial({ map: gTex }));
-      const gFront = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.04, 1.32)), gMat);
-      gFront.position.set(0, 1.72, 0.08);
-      guideGroup.add(gFront);
-      arcadeGroup.add(guideGroup);
-    }
-
-    // 6. Bold Overhead Color-Coded Game Banners Floating Cleanly Above Each Downtown Arcade Booth!
-    const boothMeta: Record<string, { title: string; sub: string; bg: string; accent: string }> = {
-      hare_vester: {
-        title: 'HARE-VESTER',
-        sub: 'TRACTOR DERBY',
-        bg: '#7c3f00',
-        accent: '#ffba3b',
-      },
-      root_loot: {
-        title: 'ROOT & LOOT',
-        sub: 'BURROW QUEST',
-        bg: '#1b5e2b',
-        accent: '#7bf097',
-      },
-      brigade: {
-        title: 'BUNNY BRIGADE',
-        sub: 'HERD ACTION',
-        bg: '#45247a',
-        accent: '#c7a4ff',
-      },
-      hop_run: {
-        title: 'HOP-RUN',
-        sub: 'JUMP SHOW',
-        bg: '#7a1c46',
-        accent: '#ff9bc7',
-      },
-    };
-    for (const booth of ARCADE_BOOTH_LOCATIONS) {
-      if (booth.placement !== 'downtown') continue;
-      const meta = boothMeta[booth.game];
-      if (!meta) continue;
-      const by = getTerrainHeight(booth.x, booth.z);
-      const bCanvas = document.createElement('canvas');
-      bCanvas.width = 512;
-      bCanvas.height = 144;
-      const bctx = bCanvas.getContext('2d')!;
-      bctx.fillStyle = meta.bg;
-      bctx.fillRect(0, 0, 512, 144);
-      bctx.strokeStyle = meta.accent;
-      bctx.lineWidth = 10;
-      bctx.strokeRect(8, 8, 496, 128);
-      bctx.textAlign = 'center';
-      bctx.textBaseline = 'middle';
-      bctx.fillStyle = '#ffffff';
-      bctx.font = '900 54px "Trebuchet MS", system-ui, sans-serif';
-      bctx.fillText(meta.title, 256, 56);
-      bctx.fillStyle = meta.accent;
-      bctx.font = '800 28px "Trebuchet MS", system-ui, sans-serif';
-      bctx.fillText(`★ ${meta.sub} ★`, 256, 108);
-
-      const bTex = new THREE.CanvasTexture(bCanvas);
-      bTex.colorSpace = THREE.SRGBColorSpace;
-      const bMat = trackMat(
-        new THREE.MeshLambertMaterial({
-          map: bTex,
-          emissive: 0x221a2e,
-          emissiveIntensity: 0.25,
-        }),
-      );
-      const bannerGrp = new THREE.Group();
-      bannerGrp.position.set(booth.x + 0.45, by + 5.15, booth.z);
-      bannerGrp.rotation.y = booth.rotation;
-      const bBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.45, 0.96, 0.16)), materials.woodTimber);
-      const bFace = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.32, 0.86)), bMat);
-      bFace.position.z = 0.09;
-      const bBack = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.32, 0.86)), bMat);
-      bBack.position.z = -0.09;
-      bBack.rotation.y = Math.PI;
-      bannerGrp.add(bBox, bFace, bBack);
-      arcadeGroup.add(bannerGrp);
-    }
-
-    group.add(arcadeGroup);
-  }
+  // Unified Downtown Cloverfield Arcade Concrete Plaza & Walk-Through Entrance Archway
+  const arcadePlaza = createArcadePlaza();
+  group.add(arcadePlaza.group);
 
   // Hazel's Grand Celebration Cake (unlocked & baked after rescuing 18+ babies!)
   const celebrationCakeVisual = new THREE.Group();
@@ -9830,6 +9176,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     }
 
     // Brigade Rally Pavilion & Dual-Location Arcade Booth live animations
+    arcadePlaza.update(time);
     for (let i = 0; i < brigadeEmblemPivots.length; i++) {
       brigadeEmblemPivots[i].rotation.y = time * 1.15;
     }
@@ -10102,6 +9449,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     updateShaderUniforms,
     update,
     dispose: () => {
+      arcadePlaza.dispose();
       disposableGeos.forEach((g) => g.dispose());
       disposableMats.forEach((m) => m.dispose());
       disposableTexs.forEach((t) => t.dispose());

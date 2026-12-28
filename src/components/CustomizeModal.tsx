@@ -5,6 +5,9 @@ import {
   getCostumeRegionHint,
   isCostumeItemBubbleLocked,
 } from '../game/costumes';
+import { CustomizeExtraIcon } from './CustomizeExtraIcons';
+import { CarrotIcon, GoldenCarrotIcon } from './CollectibleIcons';
+import { getWardrobeMeta, getWardrobeUnlockInfo } from '../game/wardrobeCatalog';
 import {
   BunnyAppearance,
   EYE_COLORS,
@@ -15,7 +18,6 @@ import {
   FurColorId,
   GlassesStyleId,
   HatStyleId,
-  LODGE_ALPINE_OUTFIT_UNLOCK_KEY,
   OutfitStyleId,
   PackStyleId,
   SCARF_PALETTES,
@@ -26,7 +28,12 @@ interface CustomizeModalProps {
   appearance: BunnyAppearance;
   rescuedCount: number;
   unlockedCostumes: string[];
+  carrots?: number;
+  goldenCarrots?: number;
+  ordersCompleted?: number;
+  level?: number;
   onChange: (next: BunnyAppearance) => void;
+  onBuyCostume?: (costumeKey: string) => boolean;
   onClose: () => void;
 }
 
@@ -42,19 +49,14 @@ const TABS: Array<{ id: WardrobeTab; label: string }> = [
   { id: 'glasses', label: 'Glasses' },
 ];
 
-const OUTFIT_OPTIONS: Array<{
-  id: OutfitStyleId;
-  label: string;
-  badge?: string;
-  unlockNote?: string;
-}> = [
+const OUTFIT_OPTIONS: Array<{ id: OutfitStyleId; label: string; badge?: string }> = [
   { id: 'none', label: 'Natural Plush' },
-  {
-    id: 'lodge_alpine',
-    label: 'Grand Lodge Alpine Coat',
-    badge: 'Lodge',
-    unlockNote: 'Find all 8 Lodge Keepsakes',
-  },
+  { id: 'frog_raincoat', label: 'Frog Raincoat', badge: 'Free' },
+  { id: 'bee_costume', label: 'Buzzy Bee Suit' },
+  { id: 'strawberry_dress', label: 'Strawberry Tunic' },
+  { id: 'dino_onesie', label: 'Tiny Dino Onesie' },
+  { id: 'chef_apron', label: 'Master Baker Apron' },
+  { id: 'disco_jacket', label: 'Disco Sparkle Jacket' },
   { id: 'ugly_xmas', label: 'Sparkly Ugly Xmas Sweater', badge: 'Holiday' },
   { id: 'hanukkah_festive', label: 'Hanukkah Festival Sweater', badge: 'Holiday' },
   { id: 'kwanzaa_kente', label: 'Kwanzaa Kente Tunic', badge: 'Holiday' },
@@ -73,6 +75,9 @@ const EAR_OPTIONS: Array<{ id: EarStyleId; label: string; desc: string }> = [
 
 const EAR_ACCESSORY_OPTIONS: Array<{ id: EarAccessoryId; label: string }> = [
   { id: 'none', label: 'None' },
+  { id: 'tiny_butterflies', label: 'Ear Butterflies' },
+  { id: 'jingle_bells', label: 'Golden Ear Bells' },
+  { id: 'mini_sprouts', label: 'Ear Sprouts' },
   { id: 'ribbon_bows', label: 'Berry Ribbon Bows' },
   { id: 'ear_daisy', label: 'Meadow Daisy' },
   { id: 'earmuffs', label: 'Cloud Earmuffs' },
@@ -86,6 +91,12 @@ const HAT_OPTIONS: Array<{
   badge?: string;
 }> = [
   { id: 'none', label: 'No Hat' },
+  { id: 'frog_hood', label: 'Googly Frog Hat', badge: 'Free' },
+  { id: 'dino_crown', label: 'Cardboard Crown', badge: 'Free' },
+  { id: 'rubber_duck_hat', label: 'Head Rubber Duck' },
+  { id: 'propeller_cap', label: 'Spinning Propeller Cap' },
+  { id: 'carrot_top_hat', label: 'Giant Carrot Top Hat' },
+  { id: 'pancake_hat', label: 'Pancake Stack Hat' },
   { id: 'santa_hat', label: 'Santa Hat', badge: 'Holiday' },
   { id: 'xmas_tree_hat', label: 'Christmas Tree Hat', badge: 'Holiday' },
   { id: 'reindeer_antlers', label: 'Jingle Antlers', badge: 'Holiday' },
@@ -106,6 +117,9 @@ const HAT_OPTIONS: Array<{
 
 const PACK_OPTIONS: Array<{ id: PackStyleId; label: string; badge?: string }> = [
   { id: 'explorer', label: 'Explorer Bag' },
+  { id: 'strawberry_bag', label: 'Giant Berry Bag', badge: 'Free' },
+  { id: 'turtle_shell', label: 'Cozy Turtle Shell' },
+  { id: 'rocket_pack', label: 'Carrot Rocket Pack' },
   { id: 'gift_box', label: 'Holiday Gift Box', badge: 'Holiday' },
   { id: 'fishing_creel', label: 'Angler Tackle Creel' },
   { id: 'mushroom', label: 'Toadstool Pack' },
@@ -117,6 +131,9 @@ const PACK_OPTIONS: Array<{ id: PackStyleId; label: string; badge?: string }> = 
 
 const GLASSES_OPTIONS: Array<{ id: GlassesStyleId; label: string; badge?: string }> = [
   { id: 'none', label: 'No Glasses' },
+  { id: 'googly_glasses', label: 'Mega Googly Specs' },
+  { id: 'monocle', label: 'Fancy Gold Monocle' },
+  { id: 'pixel_shades', label: 'Deal-With-It Shades' },
   { id: 'star_holiday', label: 'Sparkly Holiday Stars', badge: 'Holiday' },
   { id: 'round_specs', label: 'Cozy Round Specs' },
   { id: 'star_shades', label: 'Starlight Shades' },
@@ -200,16 +217,7 @@ function OutfitIcon({ style }: { style: OutfitStyleId }) {
           <rect x="20.5" y="9" width="3" height="12" fill="#facc15" />
         </>
       )}
-      {style === 'lodge_alpine' && (
-        <>
-          <path d="M12 10 L17 7 L27 7 L32 10 L38 19 L32 23 L30 19 L30 34 L14 34 L14 19 L12 23 L6 19 Z" fill="#24563c" stroke="#133322" strokeWidth="1.5" strokeLinejoin="round" />
-          <ellipse cx="22" cy="9" rx="8" ry="3" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
-          <rect x="14" y="24" width="16" height="3.5" fill="#a62c34" />
-          <rect x="20.5" y="10" width="3" height="16" fill="#a62c34" />
-          <circle cx="22" cy="17" r="2.2" fill="#f5c542" />
-          <rect x="13" y="31" width="18" height="3.5" rx="1.8" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
-        </>
-      )}
+      <CustomizeExtraIcon kind="outfit" id={style} />
     </svg>
   );
 }
@@ -327,6 +335,7 @@ function EarAccessoryIcon({ style, locked }: { style: EarAccessoryId; locked?: b
           <circle cx="34.5" cy="23" r="3.2" fill="#f7bdd4" />
         </>
       )}
+      <CustomizeExtraIcon kind="ear" id={style} />
     </svg>
   );
 }
@@ -484,6 +493,7 @@ function HatIcon({ style, locked }: { style: HatStyleId; locked?: boolean }) {
           <line x1="10" y1="26" x2="34" y2="26" stroke="#facc15" strokeWidth="2.2" />
         </>
       )}
+      <CustomizeExtraIcon kind="hat" id={style} />
     </svg>
   );
 }
@@ -561,6 +571,7 @@ function PackIcon({ style, locked }: { style: PackStyleId; locked?: boolean }) {
           <circle cx="25" cy="23" r="3.5" fill="#d42235" stroke="#ffffff" strokeWidth="1.1" />
         </>
       )}
+      <CustomizeExtraIcon kind="pack" id={style} />
     </svg>
   );
 }
@@ -645,6 +656,7 @@ function GlassesIcon({ style, locked }: { style: GlassesStyleId; locked?: boolea
           <line x1="20" y1="13" x2="26" y2="13" stroke="#ffd54f" strokeWidth="2.2" />
         </>
       )}
+      <CustomizeExtraIcon kind="glasses" id={style} />
     </svg>
   );
 }
@@ -665,6 +677,17 @@ function ScarfIcon({
       <span className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-[#97b8a4] text-[#6a8e78]">
         <Ban className="h-3.5 w-3.5" />
       </span>
+    );
+  }
+  if (id === 'carrot_bowtie' || id === 'bacon_scarf' || id === 'rainbow_boa') {
+    return (
+      <svg
+        viewBox="0 0 42 36"
+        className={`h-8 w-10 ${locked ? 'brightness-0 opacity-25' : ''}`}
+        aria-hidden="true"
+      >
+        <CustomizeExtraIcon kind="scarf" id={id} />
+      </svg>
     );
   }
   return (
@@ -905,15 +928,6 @@ export function BunnyPortraitSvg({
           <rect x="35" y="90" width="40" height="3.5" fill="#eab308" />
           <rect x="35" y="94" width="40" height="4.5" fill="#15803d" />
           <rect x="52.5" y="79" width="5" height="14" rx="1.5" fill="#facc15" />
-        </g>
-      )}
-      {outfit === 'lodge_alpine' && (
-        <g>
-          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#24563c" stroke="#133322" strokeWidth="2" />
-          <rect x="35" y="93" width="40" height="4.5" fill="#a62c34" />
-          <rect x="52.5" y="79" width="5" height="17" rx="1.5" fill="#a62c34" />
-          <ellipse cx="55" cy="79" rx="16" ry="4.2" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="1.4" />
-          <circle cx="55" cy="87" r="2.8" fill="#f5c542" />
         </g>
       )}
 
@@ -1242,7 +1256,12 @@ export function CustomizeModal({
   appearance,
   rescuedCount,
   unlockedCostumes,
+  carrots = 0,
+  goldenCarrots = 0,
+  ordersCompleted = 0,
+  level = 1,
   onChange,
+  onBuyCostume,
   onClose,
 }: CustomizeModalProps) {
   const [activeTab, setActiveTab] = useState<WardrobeTab>('outfit');
@@ -1254,6 +1273,31 @@ export function CustomizeModal({
   const eyeColor = appearance.eyeColor ?? 'espresso';
   const activeFur = FUR_PALETTES[appearance.furColor] ?? FUR_PALETTES.cream;
 
+  const progress = { unlockedCostumes, rescuedCount, ordersCompleted, level };
+  const canAfford = (priceCarrots?: number, priceGolden?: number) =>
+    (priceCarrots ? carrots >= priceCarrots : true) &&
+    (priceGolden ? goldenCarrots >= priceGolden : true);
+
+  const renderPriceTag = (priceCarrots?: number, priceGolden?: number, affordable = true) => (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+        affordable
+          ? 'bg-[#fff2d6] text-[#9e530e] border border-[#f0c775]'
+          : 'bg-[#edf1ee] text-[#7c8e83]'
+      }`}
+    >
+      {priceGolden ? (
+        <>
+          <GoldenCarrotIcon className="h-3 w-3" /> {priceGolden}
+        </>
+      ) : (
+        <>
+          <CarrotIcon className="h-3 w-3" /> {priceCarrots}
+        </>
+      )}
+    </span>
+  );
+
   const foundBubblesCount = COSTUME_BUBBLES.filter((b) => unlockedCostumes.includes(b.id)).length;
 
   return (
@@ -1261,16 +1305,20 @@ export function CustomizeModal({
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border-2 border-[#f7a6c0] bg-[#fcfef9] text-[#1d3526] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[#f7dce6] px-5 py-4">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Sparkles className="h-5 w-5 shrink-0 text-[#ec4880]" />
             <div className="min-w-0">
               <h2 className="font-display truncate text-xl font-bold tracking-tight text-[#1d3526]">
                 Bunny Wardrobe
               </h2>
             </div>
-            <span className="ml-1 inline-flex shrink-0 items-center gap-1 rounded-full border border-[#f5c2d4] bg-[#fff2f7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#c93469]">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#f5c2d4] bg-[#fff2f7] px-2 py-0.5 text-[11px] font-extrabold text-[#c93469]">
               <Gift className="h-3 w-3" />
               {foundBubblesCount}/{COSTUME_BUBBLES.length}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#eed49f] bg-[#fff9eb] px-2.5 py-0.5 text-[11px] font-extrabold text-[#7d4914] tabular-nums">
+              <span className="inline-flex items-center gap-0.5"><CarrotIcon className="h-3 w-3" />{carrots}</span>
+              <span className="inline-flex items-center gap-0.5"><GoldenCarrotIcon className="h-3 w-3" />{goldenCarrots}</span>
             </span>
           </div>
           <button
@@ -1401,54 +1449,85 @@ export function CustomizeModal({
                     >
                       Winter Reindeer
                     </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'frog_raincoat',
+                          hatStyle: 'frog_hood',
+                          earAccessory: 'tiny_butterflies',
+                          packStyle: 'strawberry_bag',
+                          glasses: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#43a047] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#358239]"
+                    >
+                      Frog Rainy Day (Free!)
+                    </button>
                   </div>
                 </div>
               </div>
 
               <div>
-                <h3 className="text-xs font-extrabold text-[#476855]">Sweaters, Coats &amp; Outfits</h3>
+                <h3 className="text-xs font-extrabold text-[#476855]">Sweaters, Coats &amp; Fun Outfits</h3>
                 <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {OUTFIT_OPTIONS.map((opt) => {
                     const active = outfitStyle === opt.id;
-                    const locked =
-                      opt.id === 'lodge_alpine' &&
-                      !unlockedCostumes.includes(LODGE_ALPINE_OUTFIT_UNLOCK_KEY);
+                    const extra = getWardrobeUnlockInfo('outfit', opt.id, progress);
+                    const meta = getWardrobeMeta('outfit', opt.id);
+                    const affordable = extra.buyable && canAfford(extra.priceCarrots, extra.priceGolden);
+                    const disabled = extra.locked && !affordable;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        disabled={locked}
-                        onClick={() => !locked && onChange({ ...appearance, outfit: opt.id })}
+                        disabled={disabled}
+                        onClick={() => {
+                          if (extra.buyable && meta) {
+                            if (onBuyCostume?.(meta.key)) {
+                              onChange({ ...appearance, outfit: opt.id });
+                            }
+                            return;
+                          }
+                          if (!extra.locked) onChange({ ...appearance, outfit: opt.id });
+                        }}
                         className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
-                          locked
-                            ? 'cursor-not-allowed border-[#e6ede8] bg-[#f7faf8] opacity-70'
-                            : active
-                              ? 'border-[#ec4880] bg-[#fff2f7]'
-                              : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                          extra.locked && !extra.buyable
+                            ? 'cursor-not-allowed border-[#e6ece8] bg-[#f4f7f5]'
+                            : extra.buyable
+                              ? affordable
+                                ? 'border-[#f0c775] bg-[#fffbf0] hover:bg-[#fff3d6]'
+                                : 'cursor-not-allowed border-[#e6ece8] bg-[#f8f8f5]'
+                              : active
+                                ? 'border-[#ec4880] bg-[#fff2f7]'
+                                : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                         }`}
                       >
-                        {opt.badge && (
+                        {opt.badge && !extra.locked && (
                           <span className="absolute top-1.5 left-1.5 rounded-md bg-[#ffe4e8] px-1.5 py-0.5 text-[9px] font-extrabold text-[#b81d33]">
                             {opt.badge}
                           </span>
                         )}
-                        {locked && (
-                          <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#64748b] text-white">
+                        {extra.locked && !extra.buyable ? (
+                          <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#7c9485] text-white">
                             <Lock className="h-2.5 w-2.5" />
                           </span>
-                        )}
-                        {!locked && active && (
+                        ) : active ? (
                           <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#ec4880] text-white">
                             <Check className="h-2.5 w-2.5" />
                           </span>
-                        )}
-                        <OutfitIcon style={opt.id} />
-                        <span className="text-center text-[11px] font-bold text-[#1d3526]">
+                        ) : null}
+                        <span className={extra.locked && !extra.buyable ? 'brightness-0 opacity-25' : ''}>
+                          <OutfitIcon style={opt.id} />
+                        </span>
+                        <span className={`text-center text-[11px] font-bold ${extra.locked && !extra.buyable ? 'text-[#6c8274]' : 'text-[#1d3526]'}`}>
                           {opt.label}
                         </span>
-                        {locked && opt.unlockNote && (
-                          <span className="text-center text-[9px] font-bold text-[#64748b]">
-                            {opt.unlockNote}
+                        {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
+                        {extra.earnNote && (
+                          <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
+                            {extra.earnNote}
                           </span>
                         )}
                       </button>
@@ -1535,21 +1614,37 @@ export function CustomizeModal({
                   const babyUnlockAt = id === 'sunbeam' ? 6 : 0;
                   const babyLocked = babyUnlockAt > rescuedCount;
                   const bubbleLocked = isCostumeItemBubbleLocked('scarf', id, unlockedCostumes);
-                  const locked = babyLocked || bubbleLocked;
+                  const extra = getWardrobeUnlockInfo('scarf', id, progress);
+                  const meta = getWardrobeMeta('scarf', id);
+                  const affordable = extra.buyable && canAfford(extra.priceCarrots, extra.priceGolden);
+                  const locked = babyLocked || bubbleLocked || (extra.locked && !extra.buyable);
+                  const disabled = locked || (extra.buyable && !affordable);
                   const regionHint = bubbleLocked ? getCostumeRegionHint('scarf', id) : null;
 
                   return (
                     <button
                       key={id}
                       type="button"
-                      disabled={locked}
-                      onClick={() => onChange({ ...appearance, scarfColor: id })}
+                      disabled={disabled}
+                      onClick={() => {
+                        if (extra.buyable && meta) {
+                          if (onBuyCostume?.(meta.key)) {
+                            onChange({ ...appearance, scarfColor: id });
+                          }
+                          return;
+                        }
+                        onChange({ ...appearance, scarfColor: id });
+                      }}
                       className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
                         locked
                           ? 'cursor-not-allowed border-[#e6ece8] bg-[#f4f7f5]'
-                          : active
-                            ? 'border-[#2da0e8] bg-[#eef8ff]'
-                            : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                          : extra.buyable
+                            ? affordable
+                              ? 'border-[#f0c775] bg-[#fffbf0] hover:bg-[#fff3d6]'
+                              : 'cursor-not-allowed border-[#e6ece8] bg-[#f8f8f5]'
+                            : active
+                              ? 'border-[#2da0e8] bg-[#eef8ff]'
+                              : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                       }`}
                     >
                       {locked ? (
@@ -1569,6 +1664,7 @@ export function CustomizeModal({
                       >
                         {bubbleLocked ? 'Mystery Scarf' : scarf.name}
                       </span>
+                      {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                       {babyLocked && (
                         <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
                           Rescue {babyUnlockAt} Babies
@@ -1596,21 +1692,37 @@ export function CustomizeModal({
                   const bubbleLocked = isCostumeItemBubbleLocked('hat', opt.id, unlockedCostumes);
                   const raceLocked =
                     opt.id === 'captain_hat' && !unlockedCostumes.includes('hat:captain_hat');
-                  const locked = babyLocked || bubbleLocked || raceLocked;
+                  const extra = getWardrobeUnlockInfo('hat', opt.id, progress);
+                  const meta = getWardrobeMeta('hat', opt.id);
+                  const affordable = extra.buyable && canAfford(extra.priceCarrots, extra.priceGolden);
+                  const locked = babyLocked || bubbleLocked || raceLocked || (extra.locked && !extra.buyable);
+                  const disabled = locked || (extra.buyable && !affordable);
                   const regionHint = bubbleLocked ? getCostumeRegionHint('hat', opt.id) : null;
 
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      disabled={locked}
-                      onClick={() => onChange({ ...appearance, hatStyle: opt.id })}
+                      disabled={disabled}
+                      onClick={() => {
+                        if (extra.buyable && meta) {
+                          if (onBuyCostume?.(meta.key)) {
+                            onChange({ ...appearance, hatStyle: opt.id });
+                          }
+                          return;
+                        }
+                        onChange({ ...appearance, hatStyle: opt.id });
+                      }}
                       className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
                         locked
                           ? 'cursor-not-allowed border-[#e6ece8] bg-[#f4f7f5]'
-                          : active
-                            ? 'border-[#ff8c24] bg-[#fff5eb]'
-                            : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                          : extra.buyable
+                            ? affordable
+                              ? 'border-[#f0c775] bg-[#fffbf0] hover:bg-[#fff3d6]'
+                              : 'cursor-not-allowed border-[#e6ece8] bg-[#f8f8f5]'
+                            : active
+                              ? 'border-[#ff8c24] bg-[#fff5eb]'
+                              : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                       }`}
                     >
                       {locked ? (
@@ -1630,6 +1742,12 @@ export function CustomizeModal({
                       >
                         {bubbleLocked ? 'Mystery Hat' : opt.label}
                       </span>
+                      {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
+                      {extra.earnNote && (
+                        <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
+                          {extra.earnNote}
+                        </span>
+                      )}
                       {babyLocked && (
                         <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
                           Rescue {opt.unlockAtBabies} Babies
@@ -1691,20 +1809,37 @@ export function CustomizeModal({
                 <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {EAR_ACCESSORY_OPTIONS.map((opt) => {
                     const active = earAccessory === opt.id;
-                    const locked = isCostumeItemBubbleLocked('ear', opt.id, unlockedCostumes);
-                    const regionHint = locked ? getCostumeRegionHint('ear', opt.id) : null;
+                    const bubbleLocked = isCostumeItemBubbleLocked('ear', opt.id, unlockedCostumes);
+                    const extra = getWardrobeUnlockInfo('ear', opt.id, progress);
+                    const meta = getWardrobeMeta('ear', opt.id);
+                    const affordable = extra.buyable && canAfford(extra.priceCarrots, extra.priceGolden);
+                    const locked = bubbleLocked || (extra.locked && !extra.buyable);
+                    const disabled = locked || (extra.buyable && !affordable);
+                    const regionHint = bubbleLocked ? getCostumeRegionHint('ear', opt.id) : null;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        disabled={locked}
-                        onClick={() => onChange({ ...appearance, earAccessory: opt.id })}
+                        disabled={disabled}
+                        onClick={() => {
+                          if (extra.buyable && meta) {
+                            if (onBuyCostume?.(meta.key)) {
+                              onChange({ ...appearance, earAccessory: opt.id });
+                            }
+                            return;
+                          }
+                          onChange({ ...appearance, earAccessory: opt.id });
+                        }}
                         className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
                           locked
                             ? 'cursor-not-allowed border-[#e6ece8] bg-[#f4f7f5]'
-                            : active
-                              ? 'border-[#ec4880] bg-[#fff2f7]'
-                              : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                            : extra.buyable
+                              ? affordable
+                                ? 'border-[#f0c775] bg-[#fffbf0] hover:bg-[#fff3d6]'
+                                : 'cursor-not-allowed border-[#e6ece8] bg-[#f8f8f5]'
+                              : active
+                                ? 'border-[#ec4880] bg-[#fff2f7]'
+                                : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                         }`}
                       >
                         {locked ? (
@@ -1722,8 +1857,9 @@ export function CustomizeModal({
                             locked ? 'text-[#6c8274]' : 'text-[#1d3526]'
                           }`}
                         >
-                          {locked ? 'Mystery Accessory' : opt.label}
+                          {bubbleLocked ? 'Mystery Accessory' : opt.label}
                         </span>
+                        {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                         {regionHint && (
                           <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
                             {regionHint}
@@ -1743,20 +1879,37 @@ export function CustomizeModal({
               <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {PACK_OPTIONS.map((opt) => {
                   const active = packStyle === opt.id;
-                  const locked = isCostumeItemBubbleLocked('pack', opt.id, unlockedCostumes);
-                  const regionHint = locked ? getCostumeRegionHint('pack', opt.id) : null;
+                  const bubbleLocked = isCostumeItemBubbleLocked('pack', opt.id, unlockedCostumes);
+                  const extra = getWardrobeUnlockInfo('pack', opt.id, progress);
+                  const meta = getWardrobeMeta('pack', opt.id);
+                  const affordable = extra.buyable && canAfford(extra.priceCarrots, extra.priceGolden);
+                  const locked = bubbleLocked || (extra.locked && !extra.buyable);
+                  const disabled = locked || (extra.buyable && !affordable);
+                  const regionHint = bubbleLocked ? getCostumeRegionHint('pack', opt.id) : null;
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      disabled={locked}
-                      onClick={() => onChange({ ...appearance, packStyle: opt.id })}
+                      disabled={disabled}
+                      onClick={() => {
+                        if (extra.buyable && meta) {
+                          if (onBuyCostume?.(meta.key)) {
+                            onChange({ ...appearance, packStyle: opt.id });
+                          }
+                          return;
+                        }
+                        onChange({ ...appearance, packStyle: opt.id });
+                      }}
                       className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
                         locked
                           ? 'cursor-not-allowed border-[#e6ece8] bg-[#f4f7f5]'
-                          : active
-                            ? 'border-[#7c4dff] bg-[#f4f0ff]'
-                            : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                          : extra.buyable
+                            ? affordable
+                              ? 'border-[#f0c775] bg-[#fffbf0] hover:bg-[#fff3d6]'
+                              : 'cursor-not-allowed border-[#e6ece8] bg-[#f8f8f5]'
+                            : active
+                              ? 'border-[#7c4dff] bg-[#f4f0ff]'
+                              : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                       }`}
                     >
                       {locked ? (
@@ -1774,8 +1927,9 @@ export function CustomizeModal({
                           locked ? 'text-[#6c8274]' : 'text-[#1d3526]'
                         }`}
                       >
-                        {locked ? 'Mystery Satchel' : opt.label}
+                        {bubbleLocked ? 'Mystery Satchel' : opt.label}
                       </span>
+                      {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                       {regionHint && (
                         <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
                           {regionHint}
@@ -1794,20 +1948,37 @@ export function CustomizeModal({
               <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {GLASSES_OPTIONS.map((opt) => {
                   const active = glassesStyle === opt.id;
-                  const locked = isCostumeItemBubbleLocked('glasses', opt.id, unlockedCostumes);
-                  const regionHint = locked ? getCostumeRegionHint('glasses', opt.id) : null;
+                  const bubbleLocked = isCostumeItemBubbleLocked('glasses', opt.id, unlockedCostumes);
+                  const extra = getWardrobeUnlockInfo('glasses', opt.id, progress);
+                  const meta = getWardrobeMeta('glasses', opt.id);
+                  const affordable = extra.buyable && canAfford(extra.priceCarrots, extra.priceGolden);
+                  const locked = bubbleLocked || (extra.locked && !extra.buyable);
+                  const disabled = locked || (extra.buyable && !affordable);
+                  const regionHint = bubbleLocked ? getCostumeRegionHint('glasses', opt.id) : null;
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      disabled={locked}
-                      onClick={() => onChange({ ...appearance, glasses: opt.id })}
+                      disabled={disabled}
+                      onClick={() => {
+                        if (extra.buyable && meta) {
+                          if (onBuyCostume?.(meta.key)) {
+                            onChange({ ...appearance, glasses: opt.id });
+                          }
+                          return;
+                        }
+                        onChange({ ...appearance, glasses: opt.id });
+                      }}
                       className={`relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-colors ${
                         locked
                           ? 'cursor-not-allowed border-[#e6ece8] bg-[#f4f7f5]'
-                          : active
-                            ? 'border-[#2da0e8] bg-[#eef8ff]'
-                            : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
+                          : extra.buyable
+                            ? affordable
+                              ? 'border-[#f0c775] bg-[#fffbf0] hover:bg-[#fff3d6]'
+                              : 'cursor-not-allowed border-[#e6ece8] bg-[#f8f8f5]'
+                            : active
+                              ? 'border-[#2da0e8] bg-[#eef8ff]'
+                              : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                       }`}
                     >
                       {locked ? (
@@ -1825,8 +1996,9 @@ export function CustomizeModal({
                           locked ? 'text-[#6c8274]' : 'text-[#1d3526]'
                         }`}
                       >
-                        {locked ? 'Mystery Glasses' : opt.label}
+                        {bubbleLocked ? 'Mystery Glasses' : opt.label}
                       </span>
+                      {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                       {regionHint && (
                         <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
                           {regionHint}

@@ -51,6 +51,9 @@ const INITIAL_HUD: HopRunHudSnapshot = {
   hearts: HOP_RUN_MAX_HEARTS,
   maxHearts: HOP_RUN_MAX_HEARTS,
   mudTimer: 0,
+  boostTimer: 0,
+  biomeId: 'meadow',
+  biomeLabel: 'Cloverfield Meadow',
   callouts: [],
   liveReactions: [],
   judgeCards: [],
@@ -84,8 +87,6 @@ const INITIAL_HUD: HopRunHudSnapshot = {
   isNewBest: false,
   reward: null,
   muted: false,
-  themeId: 'fairground',
-  themeLabel: 'Sunny Fairground',
 };
 
 const CALLOUT_TONE_CLASSES: Record<string, string> = {
@@ -153,14 +154,11 @@ export function HopRunOverlay({
     };
   }, []);
 
-  const lastTouchActionRef = useRef(0);
-  const showTouchButtons =
-    (isTouchMode || viewport.coarse) &&
-    (hud.phase === 'countdown' || hud.phase === 'running');
+  const showTouchButtons = (isTouchMode || viewport.coarse) && hud.phase === 'running';
   const isShortLandscape = viewport.h <= 500 && viewport.w > viewport.h;
 
-  // Native non-passive touchstart & touchmove listeners on Hop-Run buttons so taps respond in 0ms,
-  // support simultaneous steer + jump, never double-trigger, and block iOS Safari edge swipe-back!
+  // Native non-passive touchstart listeners on Hop-Run buttons so taps respond in 0ms,
+  // support simultaneous steer + jump, and never double-trigger or leak through to canvas!
   useEffect(() => {
     if (!showTouchButtons) return;
     const leftEl = leftBtnRef.current;
@@ -170,41 +168,28 @@ export function HopRunOverlay({
     const onLeftTouch = (e: TouchEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      lastTouchActionRef.current = performance.now();
       engineRef.current?.steer(-1);
     };
     const onRightTouch = (e: TouchEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      lastTouchActionRef.current = performance.now();
       engineRef.current?.steer(1);
     };
     const onJumpTouch = (e: TouchEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      lastTouchActionRef.current = performance.now();
       engineRef.current?.requestJump();
-    };
-    const swallowMove = (e: TouchEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
     };
 
     const opts: AddEventListenerOptions = { passive: false };
     leftEl?.addEventListener('touchstart', onLeftTouch, opts);
-    leftEl?.addEventListener('touchmove', swallowMove, opts);
     rightEl?.addEventListener('touchstart', onRightTouch, opts);
-    rightEl?.addEventListener('touchmove', swallowMove, opts);
     jumpEl?.addEventListener('touchstart', onJumpTouch, opts);
-    jumpEl?.addEventListener('touchmove', swallowMove, opts);
 
     return () => {
       leftEl?.removeEventListener('touchstart', onLeftTouch);
-      leftEl?.removeEventListener('touchmove', swallowMove);
       rightEl?.removeEventListener('touchstart', onRightTouch);
-      rightEl?.removeEventListener('touchmove', swallowMove);
       jumpEl?.removeEventListener('touchstart', onJumpTouch);
-      jumpEl?.removeEventListener('touchmove', swallowMove);
     };
   }, [showTouchButtons]);
 
@@ -267,7 +252,7 @@ export function HopRunOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-[#7fd2fb] select-none touch-none"
+      className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-[#4aa8eb] select-none touch-none"
       style={{ height: '100dvh', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
       role="application"
       aria-label="Grand Hop-Run Championship"
@@ -287,6 +272,17 @@ export function HopRunOverlay({
         />
       )}
 
+      {/* Turbo boost cyan-gold edge glow */}
+      {hud.phase === 'running' && hud.boostTimer > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            boxShadow: 'inset 0 0 96px rgba(34, 232, 255, 0.55)',
+          }}
+        />
+      )}
+
       {/* Mud splash screen-edge tint */}
       {hud.phase === 'running' && hud.mudTimer > 0 && (
         <div
@@ -300,68 +296,118 @@ export function HopRunOverlay({
 
       {/* Top HUD Bar (active during countdown, running, paused) */}
       {(hud.phase === 'countdown' || hud.phase === 'running' || hud.phase === 'paused') && (
-        <div
-          className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col gap-1.5 px-2 pt-2 sm:p-4"
-          style={{
-            paddingTop: 'max(8px, env(safe-area-inset-top))',
-            paddingLeft: 'max(8px, env(safe-area-inset-left))',
-            paddingRight: 'max(8px, env(safe-area-inset-right))',
-          }}
-        >
-          <div className="flex w-full items-start justify-between gap-1.5 sm:gap-2">
-            {/* Left: Hearts (+ Progress & Theme on >=640px) */}
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <div className="flex items-center gap-1.5 rounded-2xl border-2 border-white/80 bg-[#fdfaf2]/90 px-2.5 py-2 shadow-lg backdrop-blur-sm sm:gap-2 sm:px-3 sm:py-1.5">
-                <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" aria-label={`Stamina ${hud.hearts} of ${hud.maxHearts}`}>
-                  {Array.from({ length: hud.maxHearts }).map((_, idx) => (
-                    <Heart
-                      key={idx}
-                      className={`h-4 w-4 transition-transform sm:h-5 sm:w-5 ${
-                        idx < hud.hearts
-                          ? 'scale-100 fill-[#f04f75] text-[#d6345d]'
-                          : 'scale-90 fill-[#e5ddd2] text-[#c4b8aa]'
-                      }`}
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-col gap-1.5 p-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-2 sm:p-4">
+          {/* Top Row on mobile (Left + Right); Desktop spreads Left / Center / Right */}
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:flex-col sm:items-start sm:gap-1.5">
+            {/* Left: Hearts + Progress */}
+            <div className="flex min-w-0 items-center gap-1.5 rounded-2xl border-2 border-white/80 bg-[#fdfaf2]/90 px-2.5 py-1.5 shadow-lg backdrop-blur-sm sm:gap-2 sm:px-3">
+              <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" aria-label={`Stamina ${hud.hearts} of ${hud.maxHearts}`}>
+                {Array.from({ length: hud.maxHearts }).map((_, idx) => (
+                  <Heart
+                    key={idx}
+                    className={`h-3.5 w-3.5 transition-transform sm:h-5 sm:w-5 ${
+                      idx < hud.hearts
+                        ? 'scale-100 fill-[#f04f75] text-[#d6345d]'
+                        : 'scale-90 fill-[#e5ddd2] text-[#c4b8aa]'
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="h-3.5 w-px bg-[#dfd6c3] sm:h-4" />
+              {hud.mode === 'championship' ? (
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <Flag className="h-3.5 w-3.5 shrink-0 text-[#1f8a52]" />
+                  <div className="h-2 w-12 overflow-hidden rounded-full bg-[#e6dfd0] sm:h-2.5 sm:w-32">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#29b868] to-[#f4b632] transition-[width] duration-150"
+                      style={{ width: `${Math.round(hud.progress * 100)}%` }}
                     />
-                  ))}
+                  </div>
+                  <span className="font-display text-xs font-extrabold text-[#1c3b27] sm:text-sm">
+                    {hud.distanceM}m
+                  </span>
                 </div>
-                <div className="hidden h-4 w-px bg-[#dfd6c3] sm:block" />
-                {hud.mode === 'championship' ? (
-                  <div className="hidden items-center gap-2 sm:flex">
-                    <Flag className="h-3.5 w-3.5 text-[#1f8a52]" />
-                    <div className="h-2.5 w-32 overflow-hidden rounded-full bg-[#e6dfd0]">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#29b868] to-[#f4b632] transition-[width] duration-150"
-                        style={{ width: `${Math.round(hud.progress * 100)}%` }}
-                      />
-                    </div>
-                    <span className="font-display text-sm font-extrabold text-[#1c3b27]">
-                      {hud.distanceM}m
-                    </span>
-                  </div>
-                ) : (
-                  <div className="hidden items-center gap-1.5 font-display text-sm font-extrabold text-[#1c3b27] sm:flex">
-                    <InfinityIcon className="h-4 w-4 text-[#1f8a52]" />
-                    <span>{hud.distanceM}m</span>
-                  </div>
-                )}
-              </div>
-              <div
-                className={`hidden self-start rounded-xl border px-2.5 py-0.5 text-xs font-extrabold tracking-wide shadow-sm sm:block ${
-                  hud.themeId === 'starlight'
-                    ? 'border-[#ffd978]/70 bg-[#1e2a5e]/85 text-[#ffe89e]'
-                    : hud.themeId === 'orchard'
-                      ? 'border-[#f7b2c8]/85 bg-[#fff2f6]/90 text-[#8a2d4c]'
-                      : 'border-white/80 bg-[#fdfaf2]/88 text-[#245938]'
-                }`}
-              >
-                {hud.themeLabel}
-              </div>
+              ) : (
+                <div className="flex items-center gap-1 font-display text-xs font-extrabold text-[#1c3b27] sm:gap-1.5 sm:text-sm">
+                  <InfinityIcon className="h-4 w-4 shrink-0 text-[#1f8a52]" />
+                  <span>{hud.distanceM}m</span>
+                </div>
+              )}
             </div>
 
-            {/* Center: Score & Combo Multiplier */}
-            <div className="flex min-w-0 shrink items-center gap-1.5 rounded-2xl border-2 border-white/85 bg-[#fdfaf2]/92 px-2.5 py-1 shadow-lg backdrop-blur-sm sm:gap-2 sm:px-3.5 sm:py-1.5">
-              <div className="min-w-0 text-center leading-tight">
-                <div className="truncate font-display text-sm font-extrabold tracking-tight text-[#163623] sm:text-xl">
+            {/* Mobile Right Controls (hidden on sm+, shown on mobile right inside row 1) */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:hidden">
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/92 text-[#1e3d29] shadow-md transition hover:bg-white"
+              >
+                {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => engineRef.current?.togglePause()}
+                aria-label={hud.phase === 'paused' ? 'Resume run' : 'Pause run'}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/92 text-[#1e3d29] shadow-md transition hover:bg-white"
+              >
+                {hud.phase === 'paused' ? (
+                  <Play className="h-4 w-4 fill-current" />
+                ) : (
+                  <Pause className="h-4 w-4" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleExit}
+                aria-label="Exit Hop-Run"
+                className="flex h-8 items-center justify-center gap-1 rounded-xl border-2 border-white/85 bg-[#fff0f2]/95 px-2 text-[11px] font-extrabold text-[#9b1c36] shadow-md transition active:scale-95"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span>Exit</span>
+              </button>
+            </div>
+
+            {/* Desktop Biome Zone Pill under Hearts */}
+            {hud.phase === 'running' && (
+              <div
+                className={`hidden w-fit items-center gap-1.5 rounded-full border border-white/80 px-2.5 py-0.5 text-xs font-extrabold tracking-wide shadow-sm backdrop-blur-sm sm:inline-flex ${
+                  hud.biomeId === 'orchard'
+                    ? 'bg-[#ffe9f2]/92 text-[#9c2356]'
+                    : hud.biomeId === 'sunset'
+                      ? 'bg-[#fff0da]/92 text-[#8f4408]'
+                      : hud.biomeId === 'starlight'
+                        ? 'bg-[#1f2c5e]/90 text-[#ffe680]'
+                        : 'bg-[#e9fbf0]/92 text-[#146134]'
+                }`}
+              >
+                <Sparkles className="h-3 w-3 shrink-0" />
+                <span>{hud.biomeLabel}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Center Score & Multiplier (tucked cleanly under row 1 on mobile, centered on desktop) */}
+          <div className="flex w-full items-center justify-between sm:w-auto sm:justify-center">
+            {hud.phase === 'running' && (
+              <div
+                className={`inline-flex items-center gap-1 rounded-full border border-white/80 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide shadow-sm backdrop-blur-sm sm:hidden ${
+                  hud.biomeId === 'orchard'
+                    ? 'bg-[#ffe9f2]/92 text-[#9c2356]'
+                    : hud.biomeId === 'sunset'
+                      ? 'bg-[#fff0da]/92 text-[#8f4408]'
+                      : hud.biomeId === 'starlight'
+                        ? 'bg-[#1f2c5e]/90 text-[#ffe680]'
+                        : 'bg-[#e9fbf0]/92 text-[#146134]'
+                }`}
+              >
+                <Sparkles className="h-3 w-3 shrink-0" />
+                <span>{hud.biomeLabel}</span>
+              </div>
+            )}
+            <div className="ml-auto flex items-center gap-2 rounded-2xl border-2 border-white/85 bg-[#fdfaf2]/92 px-3 py-1 shadow-lg backdrop-blur-sm sm:ml-0 sm:px-3.5 sm:py-1.5">
+              <div className="text-center leading-tight">
+                <div className="font-display text-sm font-extrabold tracking-tight text-[#163623] sm:text-xl">
                   {hud.score.toLocaleString()}
                 </div>
                 <div className="text-[9px] font-bold uppercase tracking-wider text-[#4f725c] sm:text-[10px]">
@@ -369,7 +415,7 @@ export function HopRunOverlay({
                 </div>
               </div>
               <div
-                className={`flex shrink-0 items-center justify-center rounded-xl border px-2 py-0.5 font-display text-xs font-extrabold transition-all sm:px-2.5 sm:py-1 sm:text-sm ${
+                className={`flex items-center justify-center rounded-xl border px-2 py-0.5 font-display text-xs font-extrabold transition-all sm:px-2.5 sm:py-1 sm:text-sm ${
                   hud.multiplier >= 5
                     ? 'scale-105 border-[#f2a900] bg-gradient-to-r from-[#ffd44d] to-[#ff9b2e] text-[#5c3000] shadow-md'
                     : hud.multiplier >= 3
@@ -382,73 +428,46 @@ export function HopRunOverlay({
                 x{hud.multiplier}
               </div>
             </div>
-
-            {/* Right: Audio & Pause Controls (44px touch targets) */}
-            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white"
-              >
-                {hud.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => engineRef.current?.togglePause()}
-                aria-label={hud.phase === 'paused' ? 'Resume run' : 'Pause run'}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white"
-              >
-                {hud.phase === 'paused' ? (
-                  <Play className="h-5 w-5 fill-current" />
-                ) : (
-                  <Pause className="h-5 w-5" />
-                )}
-              </button>
-            </div>
           </div>
 
-          {/* Compact Phone Progress & Theme Sub-Row (<640px) */}
-          <div className="flex w-full items-center justify-between gap-2 sm:hidden">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-white/80 bg-[#fdfaf2]/88 px-2.5 py-1 shadow-sm backdrop-blur-sm">
-              {hud.mode === 'championship' ? (
-                <>
-                  <Flag className="h-3.5 w-3.5 shrink-0 text-[#1f8a52]" />
-                  <div className="h-2 min-w-[48px] flex-1 overflow-hidden rounded-full bg-[#e6dfd0]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#29b868] to-[#f4b632] transition-[width] duration-150"
-                      style={{ width: `${Math.round(hud.progress * 100)}%` }}
-                    />
-                  </div>
-                  <span className="shrink-0 font-display text-xs font-extrabold text-[#1c3b27]">
-                    {hud.distanceM}m
-                  </span>
-                </>
-              ) : (
-                <div className="flex items-center gap-1.5 font-display text-xs font-extrabold text-[#1c3b27]">
-                  <InfinityIcon className="h-3.5 w-3.5 text-[#1f8a52]" />
-                  <span>{hud.distanceM}m</span>
-                </div>
-              )}
-            </div>
-            <div
-              className={`shrink-0 rounded-xl border px-2 py-1 text-[10px] font-extrabold tracking-wide shadow-sm ${
-                hud.themeId === 'starlight'
-                  ? 'border-[#ffd978]/70 bg-[#1e2a5e]/85 text-[#ffe89e]'
-                  : hud.themeId === 'orchard'
-                    ? 'border-[#f7b2c8]/85 bg-[#fff2f6]/90 text-[#8a2d4c]'
-                    : 'border-white/80 bg-[#fdfaf2]/88 text-[#245938]'
-              }`}
+          {/* Desktop Right: Audio, Pause & Always-Visible Exit Controls */}
+          <div className="pointer-events-auto hidden shrink-0 items-center gap-1.5 sm:flex">
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white"
             >
-              {hud.themeLabel}
-            </div>
+              {hud.muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.togglePause()}
+              aria-label={hud.phase === 'paused' ? 'Resume run' : 'Pause run'}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white/80 bg-[#fdfaf2]/90 text-[#1e3d29] shadow-md transition hover:bg-white"
+            >
+              {hud.phase === 'paused' ? (
+                <Play className="h-5 w-5 fill-current" />
+              ) : (
+                <Pause className="h-5 w-5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleExit}
+              aria-label="Exit Hop-Run"
+              className="flex h-10 items-center justify-center gap-1 rounded-xl border-2 border-white/85 bg-[#fff0f2]/95 px-3 text-sm font-extrabold text-[#9b1c36] shadow-md transition hover:bg-white active:scale-95"
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              <span>Exit</span>
+            </button>
           </div>
         </div>
       )}
 
       {/* Compact Live Judge Reaction Bubbles (top-right under controls) */}
       {hud.phase === 'running' && hud.liveReactions.length > 0 && (
-        <div className="pointer-events-none fixed right-2 top-24 z-20 flex flex-col items-end gap-1.5 sm:right-4 sm:top-20">
+        <div className="pointer-events-none fixed right-2.5 top-16 z-20 flex flex-col items-end gap-1.5 sm:right-4 sm:top-20">
           {hud.liveReactions.slice(-2).map((rx) => {
             const av = JUDGE_AVATAR_LABELS[rx.judgeId] ?? JUDGE_AVATAR_LABELS.willow;
             return (
@@ -606,41 +625,41 @@ export function HopRunOverlay({
 
             <p className="text-center text-[11px] font-bold text-[#526d5a]">
               {isTouchMode
-                ? 'Swipe or tap arrows to switch lanes · Swipe up or tap Jump to leap'
+                ? 'Swipe or tap left/right to switch lanes · Swipe up or tap center to jump'
                 : 'A/D or Arrow keys to steer · Space / W / Up Arrow to jump'}
             </p>
           </div>
         </div>
       )}
 
-      {/* Touch-Friendly Lane & Jump Buttons (mounted during countdown & running so first jump never misses!) */}
+      {/* Touch-Friendly Lane & Jump Buttons while running on mobile/tablet */}
       {showTouchButtons && (
         <div
           className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between"
           style={{
             paddingLeft: isShortLandscape
-              ? 'max(28px, calc(env(safe-area-inset-left) + 20px))'
-              : 'max(26px, calc(env(safe-area-inset-left) + 18px))',
+              ? 'max(22px, calc(env(safe-area-inset-left) + 12px))'
+              : 'max(18px, calc(env(safe-area-inset-left) + 12px))',
             paddingRight: isShortLandscape
-              ? 'max(26px, calc(env(safe-area-inset-right) + 16px))'
-              : 'max(22px, calc(env(safe-area-inset-right) + 14px))',
+              ? 'max(22px, calc(env(safe-area-inset-right) + 12px))'
+              : 'max(18px, calc(env(safe-area-inset-right) + 12px))',
             paddingBottom: isShortLandscape
               ? 'max(18px, calc(env(safe-area-inset-bottom) + 12px))'
               : 'max(34px, calc(env(safe-area-inset-bottom) + 24px))',
           }}
         >
-          <div className="pointer-events-auto flex items-center gap-3.5 touch-none">
+          <div className="pointer-events-auto flex items-center gap-3 touch-none">
             <button
               ref={leftBtnRef}
               type="button"
               onMouseDown={(e) => {
-                if (e.button !== 0 || performance.now() - lastTouchActionRef.current < 500) return;
+                if (e.button !== 0) return;
                 e.stopPropagation();
                 engineRef.current?.steer(-1);
               }}
               aria-label="Steer Left"
-              className={`flex items-center justify-center rounded-full border-2 border-white/90 bg-[#fdfaf2]/88 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
-                isShortLandscape ? 'h-15 w-15' : 'h-16 w-16'
+              className={`flex items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/82 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
+                isShortLandscape ? 'h-14 w-14' : 'h-15 w-15'
               }`}
             >
               <ArrowLeft className="h-7 w-7 stroke-[2.6]" />
@@ -649,13 +668,13 @@ export function HopRunOverlay({
               ref={rightBtnRef}
               type="button"
               onMouseDown={(e) => {
-                if (e.button !== 0 || performance.now() - lastTouchActionRef.current < 500) return;
+                if (e.button !== 0) return;
                 e.stopPropagation();
                 engineRef.current?.steer(1);
               }}
               aria-label="Steer Right"
-              className={`flex items-center justify-center rounded-full border-2 border-white/90 bg-[#fdfaf2]/88 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
-                isShortLandscape ? 'h-15 w-15' : 'h-16 w-16'
+              className={`flex items-center justify-center rounded-full border-2 border-white/85 bg-[#fdfaf2]/82 text-[#1d3f29] shadow-lg active:scale-95 active:bg-white touch-none ${
+                isShortLandscape ? 'h-14 w-14' : 'h-15 w-15'
               }`}
             >
               <ArrowRight className="h-7 w-7 stroke-[2.6]" />
@@ -665,13 +684,13 @@ export function HopRunOverlay({
             ref={jumpBtnRef}
             type="button"
             onMouseDown={(e) => {
-              if (e.button !== 0 || performance.now() - lastTouchActionRef.current < 500) return;
+              if (e.button !== 0) return;
               e.stopPropagation();
               engineRef.current?.requestJump();
             }}
             aria-label="Jump"
-            className={`pointer-events-auto flex items-center justify-center rounded-full border-2 border-[#fff3bd] bg-[#22a659]/94 text-white shadow-xl active:scale-95 touch-none ${
-              isShortLandscape ? 'h-17 w-17' : 'h-[76px] w-[76px]'
+            className={`pointer-events-auto flex items-center justify-center rounded-full border-2 border-[#fff3bd] bg-[#22a659]/92 text-white shadow-xl active:scale-95 touch-none ${
+              isShortLandscape ? 'h-16 w-16' : 'h-18 w-18'
             }`}
           >
             <ArrowUp className="h-8 w-8 stroke-[2.8]" />

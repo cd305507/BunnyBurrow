@@ -6,6 +6,7 @@ import {
   WORLD_LAYOUT,
   getTerrainHeight,
 } from './worldData';
+import { createNewYearsDecorSystem, type NewYearsDecorSystem } from './newYearsDecor';
 
 /**
  * Modular, Recurring Seasonal & Holiday World Decoration System.
@@ -19,10 +20,10 @@ import {
  * - Set `FORCE_SEASON_OVERRIDE = 'none'`, OR
  * - Toggle "Holiday Decorations" Off in the in-game Menu (PauseModal).
  */
-export type SeasonalThemeId = 'none' | 'christmas';
+export type SeasonalThemeId = 'none' | 'christmas' | 'new_years';
 export type SeasonalDecorPreference = 'auto' | SeasonalThemeId;
 
-/** Set to `'none'` to force-remove all holiday decor globally, or `'christmas'` to force-enable year-round. */
+/** Set to `'none'` to force-remove all holiday decor globally, or `'christmas'` / `'new_years'` to force-enable year-round. */
 export const FORCE_SEASON_OVERRIDE: SeasonalThemeId | null = null;
 
 const PREF_STORAGE_KEY = 'bunnyburrow_seasonal_decor';
@@ -31,9 +32,13 @@ export function getScheduledSeasonTheme(now = new Date()): SeasonalThemeId {
   if (FORCE_SEASON_OVERRIDE !== null) return FORCE_SEASON_OVERRIDE;
   const month = now.getMonth() + 1; // 1-12
   const day = now.getDate(); // 1-31
-  // Christmas season: Dec 1 through Dec 26 (automatically comes down Dec 27+)
+  // Christmas season: Dec 1 through Dec 26
   if (month === 12 && day >= 1 && day <= 26) {
     return 'christmas';
+  }
+  // Festive + New Year's Eve celebration: Dec 27 through Jan 6
+  if ((month === 12 && day >= 27) || (month === 1 && day <= 6)) {
+    return 'new_years';
   }
   return 'none';
 }
@@ -41,7 +46,7 @@ export function getScheduledSeasonTheme(now = new Date()): SeasonalThemeId {
 export function loadSeasonalDecorPreference(): SeasonalDecorPreference {
   try {
     const raw = window.localStorage.getItem(PREF_STORAGE_KEY);
-    if (raw === 'auto' || raw === 'christmas' || raw === 'none') {
+    if (raw === 'auto' || raw === 'christmas' || raw === 'new_years' || raw === 'none') {
       return raw;
     }
   } catch {
@@ -63,10 +68,12 @@ export function resolveEffectiveSeasonTheme(
 ): SeasonalThemeId {
   if (pref === 'none') return 'none';
   if (pref === 'christmas') return 'christmas';
+  if (pref === 'new_years') return 'new_years';
   return getScheduledSeasonTheme();
 }
 
 export function getSeasonThemeLabel(theme: SeasonalThemeId): string {
+  if (theme === 'new_years') return "Festive & New Year's Eve";
   if (theme === 'christmas') return 'Christmas Lights & Trees';
   return 'Standard Countryside';
 }
@@ -195,6 +202,7 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
   let activeTheme: SeasonalThemeId = resolveEffectiveSeasonTheme(preference);
 
   let christmasGroup: THREE.Group | null = null;
+  let newYearsSystem: NewYearsDecorSystem | null = null;
   const bulbMatsChannelA: THREE.MeshLambertMaterial[] = [];
   const bulbMatsChannelB: THREE.MeshLambertMaterial[] = [];
   let haloMatA: THREE.PointsMaterial | null = null;
@@ -912,7 +920,10 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
   };
 
   const syncThemeVisibility = () => {
-    if (activeTheme === 'christmas') {
+    const showChristmas = activeTheme === 'christmas' || activeTheme === 'new_years';
+    const showNewYears = activeTheme === 'new_years';
+
+    if (showChristmas) {
       if (!christmasGroup) {
         christmasGroup = buildChristmasDecor();
         root.add(christmasGroup);
@@ -920,6 +931,16 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       christmasGroup.visible = true;
     } else if (christmasGroup) {
       christmasGroup.visible = false;
+    }
+
+    if (showNewYears) {
+      if (!newYearsSystem) {
+        newYearsSystem = createNewYearsDecorSystem();
+        root.add(newYearsSystem.group);
+      }
+      newYearsSystem.group.visible = true;
+    } else if (newYearsSystem) {
+      newYearsSystem.group.visible = false;
     }
   };
 
@@ -934,22 +955,27 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
   };
 
   const update = (time: number) => {
-    if (activeTheme !== 'christmas' || !christmasGroup || !christmasGroup.visible) return;
-    // Lively alternating festive Christmas twinkle across all 5 rich colored channels (zero allocations)
-    const waveA = 0.5 + 0.5 * Math.sin(time * 3.1);
-    const waveB = 0.5 + 0.5 * Math.sin(time * 3.1 + Math.PI);
-    for (let i = 0; i < bulbMatsChannelA.length; i++) {
-      const phaseShift = 0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.15);
-      bulbMatsChannelA[i].emissiveIntensity = 1.05 + waveA * 0.95 + phaseShift * 0.25;
+    const showChristmas = activeTheme === 'christmas' || activeTheme === 'new_years';
+    if (showChristmas && christmasGroup && christmasGroup.visible) {
+      // Lively alternating festive Christmas twinkle across all 5 rich colored channels (zero allocations)
+      const waveA = 0.5 + 0.5 * Math.sin(time * 3.1);
+      const waveB = 0.5 + 0.5 * Math.sin(time * 3.1 + Math.PI);
+      for (let i = 0; i < bulbMatsChannelA.length; i++) {
+        const phaseShift = 0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.15);
+        bulbMatsChannelA[i].emissiveIntensity = 1.05 + waveA * 0.95 + phaseShift * 0.25;
+      }
+      for (let i = 0; i < bulbMatsChannelB.length; i++) {
+        const phaseShift = 0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.15 + 1.4);
+        bulbMatsChannelB[i].emissiveIntensity = 1.05 + waveB * 0.95 + phaseShift * 0.25;
+      }
+      if (haloMatA) haloMatA.opacity = 0.38 + waveA * 0.42;
+      if (haloMatB) haloMatB.opacity = 0.38 + waveB * 0.42;
+      for (let i = 0; i < starToppers.length; i++) {
+        starToppers[i].rotation.y = time * 0.75 + i;
+      }
     }
-    for (let i = 0; i < bulbMatsChannelB.length; i++) {
-      const phaseShift = 0.5 + 0.5 * Math.sin(time * 2.4 + i * 1.15 + 1.4);
-      bulbMatsChannelB[i].emissiveIntensity = 1.05 + waveB * 0.95 + phaseShift * 0.25;
-    }
-    if (haloMatA) haloMatA.opacity = 0.38 + waveA * 0.42;
-    if (haloMatB) haloMatB.opacity = 0.38 + waveB * 0.42;
-    for (let i = 0; i < starToppers.length; i++) {
-      starToppers[i].rotation.y = time * 0.75 + i;
+    if (activeTheme === 'new_years' && newYearsSystem && newYearsSystem.group.visible) {
+      newYearsSystem.update(time);
     }
   };
 
@@ -960,6 +986,11 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
     if (christmasGroup) {
       root.remove(christmasGroup);
       christmasGroup = null;
+    }
+    if (newYearsSystem) {
+      root.remove(newYearsSystem.group);
+      newYearsSystem.dispose();
+      newYearsSystem = null;
     }
   };
 

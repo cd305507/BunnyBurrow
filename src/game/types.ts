@@ -30,7 +30,10 @@ export type ScarfColorId =
   | 'candy_cane'
   | 'tinsel_garland'
   | 'hanukkah_scarf'
-  | 'kwanzaa_scarf';
+  | 'kwanzaa_scarf'
+  | 'bacon_scarf'
+  | 'rainbow_boa'
+  | 'carrot_bowtie';
 
 export type HatStyleId =
   | 'none'
@@ -49,13 +52,22 @@ export type HatStyleId =
   | 'chef_toque'
   | 'angler_hat'
   | 'hanukkah_kippah'
-  | 'kwanzaa_kufi';
+  | 'kwanzaa_kufi'
+  | 'frog_hood'
+  | 'rubber_duck_hat'
+  | 'pancake_hat'
+  | 'dino_crown'
+  | 'propeller_cap'
+  | 'carrot_top_hat';
 
 export type EarAccessoryId =
   | 'none'
   | 'ribbon_bows'
   | 'ear_daisy'
-  | 'earmuffs';
+  | 'earmuffs'
+  | 'tiny_butterflies'
+  | 'jingle_bells'
+  | 'mini_sprouts';
 
 export type PackStyleId =
   | 'explorer'
@@ -65,6 +77,9 @@ export type PackStyleId =
   | 'leaf_backpack'
   | 'gift_box'
   | 'fishing_creel'
+  | 'turtle_shell'
+  | 'strawberry_bag'
+  | 'rocket_pack'
   | 'none';
 
 export type GlassesStyleId =
@@ -72,7 +87,10 @@ export type GlassesStyleId =
   | 'round_specs'
   | 'star_shades'
   | 'heart_glasses'
-  | 'star_holiday';
+  | 'star_holiday'
+  | 'monocle'
+  | 'pixel_shades'
+  | 'googly_glasses';
 
 export type OutfitStyleId =
   | 'none'
@@ -83,9 +101,13 @@ export type OutfitStyleId =
   | 'starlight_cloak'
   | 'hanukkah_festive'
   | 'kwanzaa_kente'
+  | 'frog_raincoat'
+  | 'bee_costume'
+  | 'dino_onesie'
+  | 'strawberry_dress'
+  | 'chef_apron'
+  | 'disco_jacket'
   | 'lodge_alpine';
-
-export const LODGE_ALPINE_OUTFIT_UNLOCK_KEY = 'outfit:lodge_alpine';
 
 export type EyeColorId = 'espresso' | 'amber' | 'emerald' | 'sky';
 
@@ -682,59 +704,6 @@ export interface BurrowSaveData {
   dugRooms: BurrowDiggableRoomId[];
 }
 
-export type LodgeKeepsakeId =
-  | 'pinecone_brooch'
-  | 'brass_compass'
-  | 'hearth_teacup'
-  | 'alpine_snowglobe'
-  | 'copper_ladle'
-  | 'velvet_bookmark'
-  | 'patchwork_charm'
-  | 'cellar_lantern';
-
-export interface GrandLodgeKeepsakeDef {
-  id: LodgeKeepsakeId;
-  name: string;
-  roomHint: string;
-  accentHex: string;
-}
-
-export const LODGE_KEEPSAKES: ReadonlyArray<GrandLodgeKeepsakeDef> = [
-  { id: 'pinecone_brooch', name: 'Gilded Pinecone Brooch', roomHint: 'Grand Hall', accentHex: '#d99a3a' },
-  { id: 'brass_compass', name: 'Alpine Brass Compass', roomHint: 'Grand Hall', accentHex: '#e0b84c' },
-  { id: 'hearth_teacup', name: 'Fireside Porcelain Teacup', roomHint: 'Grand Hall', accentHex: '#e66c5c' },
-  { id: 'alpine_snowglobe', name: 'Peak Snowglobe', roomHint: 'Grand Hall', accentHex: '#7cc8e8' },
-  { id: 'copper_ladle', name: 'Copper Stew Ladle', roomHint: 'Lodge Kitchen', accentHex: '#d47944' },
-  { id: 'velvet_bookmark', name: 'Velvet Ribbon Bookmark', roomHint: 'Lodge Library', accentHex: '#b83c54' },
-  { id: 'patchwork_charm', name: 'Quilt Patchwork Charm', roomHint: 'Guest Rooms', accentHex: '#68a878' },
-  { id: 'cellar_lantern', name: 'Cellar Amber Lantern', roomHint: 'Lodge Cellar', accentHex: '#f5b841' },
-];
-
-export type LodgeHuntCarrotId =
-  | 'cellar'
-  | 'balcony'
-  | 'keepsakes'
-  | 'lanterns'
-  | 'kitchen'
-  | 'slippers';
-
-export interface LodgeHuntHudState {
-  mode: 'kitchen_rush' | 'slippers';
-  title: string;
-  progressText?: string;
-  detail: string;
-  timeText?: string;
-}
-
-export interface LodgeSaveState {
-  foundKeepsakes: LodgeKeepsakeId[];
-  spotCooldowns: Record<string, number>;
-  cellarGoldenCarrotFound: boolean;
-  huntCarrots: LodgeHuntCarrotId[];
-  litLanterns: string[];
-  foundSlippers: string[];
-}
-
 export type DecorSetId = 'cozy_cottage' | 'mountain_lodge' | 'garden_party' | 'starry_night';
 
 export type DecorSlotType =
@@ -808,10 +777,10 @@ export interface DecorSaveData {
   placements: Partial<Record<BurrowRoomId, Record<string, string>>>;
   /** New free-form placements per room */
   freePlacements?: Partial<Record<BurrowRoomId, FreeDecorPlacement[]>>;
-  /** Stored copies per itemId ready to place for free (from Put Away or finds) */
-  storedCounts?: Record<string, number>;
   /** Max unlocked upgrade tier (0..2) per itemId */
   upgrades?: Record<string, number>;
+  /** Extra owned unplaced copies in storage per itemId */
+  storedCounts?: Record<string, number>;
   /** Pity counter: after 8 finds without Silly+, next find guarantees Silly+ */
   findsWithoutSilly?: number;
   /** Timestamp per land chestId when it last granted a decor item chance (24h refill) */
@@ -822,6 +791,60 @@ export interface DecorSaveData {
   roomFloorings: Partial<Record<BurrowRoomId, string>>;
   lodgeKeepsakes: string[];
   claimedSetBonuses: DecorSetId[];
+}
+
+export type LodgeKeepsakeId =
+  | 'pinecone_brooch'
+  | 'brass_compass'
+  | 'hearth_teacup'
+  | 'alpine_snowglobe'
+  | 'copper_ladle'
+  | 'velvet_bookmark'
+  | 'patchwork_charm'
+  | 'cellar_lantern';
+
+export type LodgeHuntCarrotId =
+  | 'cellar'
+  | 'balcony'
+  | 'keepsakes'
+  | 'lanterns'
+  | 'kitchen'
+  | 'slippers';
+
+export interface LodgeKeepsakeDef {
+  id: LodgeKeepsakeId;
+  name: string;
+  accentHex: string;
+}
+
+export const LODGE_KEEPSAKES: LodgeKeepsakeDef[] = [
+  { id: 'pinecone_brooch', name: 'Pinecone Brooch', accentHex: '#c98a4a' },
+  { id: 'brass_compass', name: 'Brass Compass', accentHex: '#e2b84c' },
+  { id: 'hearth_teacup', name: 'Hearth Teacup', accentHex: '#e6b89c' },
+  { id: 'alpine_snowglobe', name: 'Alpine Snowglobe', accentHex: '#9ad4f5' },
+  { id: 'copper_ladle', name: 'Copper Ladle', accentHex: '#d97b43' },
+  { id: 'velvet_bookmark', name: 'Velvet Bookmark', accentHex: '#c94c6a' },
+  { id: 'patchwork_charm', name: 'Patchwork Charm', accentHex: '#89b87c' },
+  { id: 'cellar_lantern', name: 'Cellar Lantern', accentHex: '#ffd166' },
+];
+
+export const LODGE_ALPINE_OUTFIT_UNLOCK_KEY = 'outfit:lodge_alpine';
+
+export interface LodgeSaveState {
+  foundKeepsakes: LodgeKeepsakeId[];
+  spotCooldowns: Record<string, number>;
+  cellarGoldenCarrotFound: boolean;
+  huntCarrots: LodgeHuntCarrotId[];
+  litLanterns: string[];
+  foundSlippers: string[];
+}
+
+export interface LodgeHuntHudState {
+  mode: 'kitchen_rush' | 'slippers';
+  title: string;
+  progressText: string;
+  detail: string;
+  timeText?: string;
 }
 
 export interface SaveData {
@@ -930,7 +953,7 @@ export interface HudToast {
   createdAt: number;
 }
 
-export type CostumeCategory = 'hat' | 'ear' | 'scarf' | 'pack' | 'glasses';
+export type CostumeCategory = 'outfit' | 'hat' | 'ear' | 'scarf' | 'pack' | 'glasses';
 
 export interface CostumeUnlockEvent {
   id: string;
@@ -1000,10 +1023,10 @@ export interface NearbyInteractable {
     | 'mechanic_shop'
     | 'mushroom_course'
     | 'minigames_hub'
-    | 'burrow_dig'
     | 'lodge_search'
     | 'lodge_golden_carrot'
-    | 'lodge_keepsake_shelf';
+    | 'lodge_keepsake_shelf'
+    | 'burrow_dig';
   label: string;
   actionShort: string;
   description: string;
@@ -1083,6 +1106,7 @@ export interface HudSnapshot {
   sunflowerBrigadeBonus: boolean;
   activeHideAndSeek: ActiveHideAndSeekState | null;
   activeWorldEvent: ActiveWorldEventState | null;
+  lodgeHuntHud: LodgeHuntHudState | null;
   nextEventInSec: number;
   exploredCells: string[];
   trailPoints: TrailPoint[];
@@ -1091,7 +1115,6 @@ export interface HudSnapshot {
   carUpgrades: Record<ThemedCarId, number>;
   activeTrial: ActiveTrialState | null;
   activeFarmMiniGame: ActiveFarmMiniGameHud | null;
-  lodgeHuntHud?: LodgeHuntHudState | null;
   farmHutCount: number;
   downtownBabyCount: number;
   trackedGoal: TrackedGoalInfo | null;
@@ -1192,6 +1215,9 @@ export const SCARF_PALETTES: Record<
   tinsel_garland: { name: 'Sparkly Tinsel', hex: '#1e7e46', stripe: '#ffd740' },
   hanukkah_scarf: { name: 'Hanukkah Blue & Silver', hex: '#1d4ed8', stripe: '#e2e8f0' },
   kwanzaa_scarf: { name: 'Kwanzaa Unity Ribbon', hex: '#b91c1c', stripe: '#eab308' },
+  bacon_scarf: { name: 'Crispy Bacon Strip', hex: '#b83e32', stripe: '#f7d8b5' },
+  rainbow_boa: { name: 'Fluffy Rainbow Boa', hex: '#ff6ba8', stripe: '#5cd1ff' },
+  carrot_bowtie: { name: 'Gentlebun Bowtie', hex: '#f07d2b', stripe: '#4f9e48' },
 };
 
 export const EYE_COLORS: Record<EyeColorId, { name: string; hex: string }> = {

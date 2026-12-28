@@ -4,8 +4,6 @@ export type HopRunPhase = 'ready' | 'countdown' | 'running' | 'paused' | 'ceremo
 
 export type HopRunMode = 'championship' | 'endless';
 
-export type HopRunThemeId = 'fairground' | 'orchard' | 'starlight';
-
 export type HopRunObstacleKind =
   | 'hurdle'
   | 'hay_bale'
@@ -16,9 +14,33 @@ export type HopRunObstacleKind =
   | 'trophy_banner'
   | 'rolling_wheel'
   | 'mud_patch'
-  | 'popcorn_stand'
-  | 'orchard_barrel'
-  | 'lantern_hurdle';
+  | 'spring_pad'
+  | 'boost_pad';
+
+export type HopRunBiomeId = 'meadow' | 'orchard' | 'sunset' | 'starlight';
+
+export type HopRunThemeId = 'fairground' | 'orchard' | 'starlight';
+
+export const HOP_RUN_BIOME_LABELS: Record<HopRunBiomeId, string> = {
+  meadow: 'Cloverfield Meadow',
+  orchard: 'Blossom Orchard',
+  sunset: 'Golden Harvest',
+  starlight: 'Starlight Festival',
+};
+
+export const HOP_RUN_BIOME_SEQUENCE: HopRunBiomeId[] = [
+  'meadow',
+  'orchard',
+  'sunset',
+  'starlight',
+];
+
+export const HOP_RUN_BIOME_SPAN_M = 230;
+
+export function getBiomeForDistance(distanceM: number): HopRunBiomeId {
+  const idx = Math.floor(Math.max(0, distanceM) / HOP_RUN_BIOME_SPAN_M) % HOP_RUN_BIOME_SEQUENCE.length;
+  return HOP_RUN_BIOME_SEQUENCE[idx];
+}
 
 export type HopRunCollectibleKind = 'golden_carrot' | 'ribbon';
 
@@ -73,6 +95,10 @@ export interface HopRunObstacleDef {
   jumpable: boolean;
   /** Whether it slows the runner briefly rather than taking a heart */
   isMud?: boolean;
+  /** Whether it launches the bunny high for aerial rewards */
+  isSpring?: boolean;
+  /** Whether it grants a burst of turbo speed */
+  isBoost?: boolean;
   /** For rolling_wheel: side-to-side lateral drift */
   moveAmp?: number;
   moveSpeed?: number;
@@ -155,6 +181,9 @@ export interface HopRunHudSnapshot {
   hearts: number;
   maxHearts: number;
   mudTimer: number;
+  boostTimer: number;
+  biomeId: HopRunBiomeId;
+  biomeLabel: string;
   callouts: HopRunCallout[];
   liveReactions: HopRunJudgeReaction[];
   judgeCards: HopRunJudgeCard[];
@@ -166,8 +195,6 @@ export interface HopRunHudSnapshot {
   isNewBest: boolean;
   reward: HopRunRewardPayload | null;
   muted: boolean;
-  themeId: HopRunThemeId;
-  themeLabel: string;
 }
 
 export const HOP_RUN_LANE_WIDTH = 2.65;
