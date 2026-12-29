@@ -1217,7 +1217,29 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     fishing: normalizeFishingState(raw.fishing),
     lodge: normalizedLodge,
     burrow: normalizeBurrowState(raw.burrow),
-    decor: normalizeDecorState(raw.decor),
+    decor: (() => {
+      const normalizedDecor = normalizeDecorState(raw.decor);
+      // Sync Hall Keepsakes -> decor.lodgeKeepsakes so Burrow Trophy Room & Collection always match
+      const mergedKeepsakes = Array.from(
+        new Set([...normalizedDecor.lodgeKeepsakes, ...normalizedLodge.foundKeepsakes]),
+      );
+      // Guarantee every stored or placed furniture ID is also registered in ownedItemIds
+      const mergedOwned = new Set(normalizedDecor.ownedItemIds);
+      for (const [id, count] of Object.entries(normalizedDecor.storedCounts ?? {})) {
+        if (count > 0) mergedOwned.add(id);
+      }
+      for (const placements of Object.values(normalizedDecor.freePlacements ?? {})) {
+        if (!Array.isArray(placements)) continue;
+        for (const p of placements) {
+          if (p && typeof p.i === 'string') mergedOwned.add(p.i);
+        }
+      }
+      return {
+        ...normalizedDecor,
+        lodgeKeepsakes: mergedKeepsakes,
+        ownedItemIds: Array.from(mergedOwned),
+      };
+    })(),
     apples:
       typeof raw.apples === 'number' && Number.isFinite(raw.apples) && raw.apples >= 0
         ? Math.round(raw.apples)

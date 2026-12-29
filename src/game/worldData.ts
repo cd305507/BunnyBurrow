@@ -450,31 +450,31 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: -18.0, z: 58.0, innerR: 9.8, outerR: 18.0 }, // Your Burrow Garden (expanded sunny clearing!)
   { x: -64.0, z: 2.0, innerR: 5.8, outerR: 12.0 }, // Poppy's Garden Cottage
   { x: -8.0, z: -56.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
-  { x: -46.0, z: -38.0, innerR: 5.8, outerR: 12.0 }, // Oliver's Den
-  { x: -24.0, z: -52.0, innerR: 4.0, outerR: 7.5 }, // Oliver's Seed Shop
+  { x: -46.0, z: -38.0, innerR: 7.4, outerR: 14.2 }, // Oliver's Den
+  { x: -24.0, z: -52.0, innerR: 6.2, outerR: 12.0 }, // Oliver's Seed Shop
   // Organized Downtown Cloverfield Arcade Row (4 evenly spaced booths along West Village Promenade)
-  { x: -34.0, z: -24.0, innerR: 4.4, outerR: 8.6 }, // Hare-vester Corn Derby Booth (Downtown)
-  { x: -36.5, z: -10.5, innerR: 4.4, outerR: 8.6 }, // Root & Loot Burrow Arch (Downtown)
-  { x: -35.5, z: 3.5, innerR: 4.8, outerR: 9.2 }, // Bunny Brigade Rally Arena (Downtown)
-  { x: -32.0, z: 17.5, innerR: 4.4, outerR: 8.6 }, // Hop-Run Registration Booth (Downtown)
+  { x: -34.0, z: -24.0, innerR: 5.2, outerR: 10.0 }, // Hare-vester Corn Derby Booth (Downtown)
+  { x: -36.5, z: -10.5, innerR: 5.2, outerR: 10.0 }, // Root & Loot Burrow Arch (Downtown)
+  { x: -35.5, z: 3.5, innerR: 5.6, outerR: 10.8 }, // Bunny Brigade Rally Arena (Downtown)
+  { x: -32.0, z: 17.5, innerR: 5.2, outerR: 10.0 }, // Hop-Run Registration Booth (Downtown)
   // Companion Map-Side Mini-Game Booths
-  { x: 164.5, z: 6.5, innerR: 4.4, outerR: 8.5 }, // Hare-vester Booth (Golden Cornfield)
-  { x: 112.0, z: -26.0, innerR: 4.4, outerR: 8.6 }, // Hop-Run Booth (Horse Jumping Arena)
-  { x: 106.0, z: 62.0, innerR: 4.8, outerR: 9.2 }, // Bunny Brigade Post (Buttercup Farm Bunny Hut)
-  { x: 15.5, z: 9.5, innerR: 5.2, outerR: 10.0 }, // Carpenter's Village Workshop
+  { x: 164.5, z: 6.5, innerR: 6.2, outerR: 12.0 }, // Hare-vester Booth (Golden Cornfield)
+  { x: 112.0, z: -26.0, innerR: 6.2, outerR: 12.0 }, // Hop-Run Booth (Horse Jumping Arena)
+  { x: 106.0, z: 62.0, innerR: 6.8, outerR: 13.0 }, // Bunny Brigade Post (Buttercup Farm Bunny Hut)
+  { x: 15.5, z: 9.5, innerR: 5.6, outerR: 10.8 }, // Carpenter's Village Workshop
   { x: 17.5, z: -14.5, innerR: 5.2, outerR: 10.0 }, // Delivery Market Pavilion
   // Generous Lv.1->Lv.20 Expansion Terraces for all 10 Village Projects (exact match to VILLAGE_PROJECTS!)
   { x: -21.0, z: -39.0, innerR: 7.4, outerR: 14.2 }, // Baby Bunny Playground Plot
-  { x: 14.0, z: -35.5, innerR: 7.2, outerR: 13.8 }, // Hazel's Bakery Cafe Patio Plot
+  { x: 10.0, z: -35.5, innerR: 7.5, outerR: 14.5 }, // Hazel's Bakery Cafe Patio Plot (set back from river)
   { x: -48.0, z: 28.0, innerR: 7.4, outerR: 14.2 }, // Butterfly Conservatory Plot
-  { x: 60.0, z: 26.0, innerR: 7.8, outerR: 15.0 }, // Buttercup Meadow Bandstand Plot
-  { x: -104.0, z: 18.0, innerR: 7.5, outerR: 14.5 }, // Westbank Riverside Gazebo Plot
-  { x: 86.0, z: -86.0, innerR: 7.8, outerR: 15.0 }, // Orchard Apple Cider Press Plot
-  { x: -88.0, z: 92.0, innerR: 8.0, outerR: 15.5 }, // Starlight Stargazing Pavilion Plot
+  { x: 60.0, z: 26.0, innerR: 8.0, outerR: 15.5 }, // Buttercup Meadow Bandstand Plot
+  { x: -102.0, z: 22.0, innerR: 7.8, outerR: 15.0 }, // Westbank Riverside Gazebo Plot (set back on dry bank)
+  { x: 86.0, z: -86.0, innerR: 8.0, outerR: 15.5 }, // Orchard Apple Cider Press Plot
+  { x: -82.0, z: 62.0, innerR: 8.5, outerR: 16.0 }, // Starlight Stargazing Pavilion Plot (dry ridge hilltop)
   { x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, innerR: 4.5, outerR: 9.2 }, // Toad's Tackle Shop
   { x: PINECREST_TOWN_POS.x, z: PINECREST_TOWN_POS.z, innerR: 15.0, outerR: 26.0 }, // Pinecrest Mountain Town
-  { x: 74, z: -44, innerR: 6.2, outerR: 13.0 }, // Windmill Millhouse
-  { x: -54, z: 62, innerR: 6.5, outerR: 14.5 }, // Barnaby's Observatory & front terrace
+  { x: 74, z: -44, innerR: 6.6, outerR: 13.5 }, // Windmill Millhouse
+  { x: -54, z: 62, innerR: 7.4, outerR: 15.5 }, // Barnaby's Observatory & front terrace
   { x: 116, z: -64, innerR: 6.5, outerR: 14.0 }, // Distant Windmill
   { x: 84, z: 36, innerR: 8.5, outerR: 17.0 }, // Meadow Barn & Silo
   { x: 102, z: 45, innerR: 6.5, outerR: 13.0 }, // Farm Bunny Hut
@@ -2629,38 +2629,38 @@ export const TRIAL_COURSES: TrialCourseDef[] = [
     id: 'trial_meadow',
     name: 'Buttercup Meadow Dash',
     region: 'meadows',
-    startX: 44,
-    startZ: 14,
-    timeLimitSec: 45,
+    startX: 78,
+    startZ: 122,
+    timeLimitSec: 48,
     xpReward: 85,
     scoreReward: 350,
     rings: [
-      { x: 52, z: 12, yOffset: 1.3 },
-      { x: 62, z: 10, yOffset: 1.35 },
-      { x: 70, z: 4, yOffset: 1.35 },
-      { x: 69, z: -6, yOffset: 1.35 },
-      { x: 62, z: -15, yOffset: 1.35 },
-      { x: 50, z: -15, yOffset: 1.3 },
-      { x: 42, z: -3, yOffset: 1.3 },
+      { x: 92, z: 118, yOffset: 1.3 },
+      { x: 108, z: 124, yOffset: 1.35 },
+      { x: 116, z: 138, yOffset: 1.35 },
+      { x: 108, z: 152, yOffset: 1.35 },
+      { x: 92, z: 156, yOffset: 1.35 },
+      { x: 76, z: 148, yOffset: 1.3 },
+      { x: 72, z: 134, yOffset: 1.3 },
     ],
   },
   {
     id: 'trial_orchard',
     name: 'Blossom Windmill Sprint',
     region: 'orchard',
-    startX: 52,
-    startZ: -44,
+    startX: 68,
+    startZ: -62,
     timeLimitSec: 54,
     xpReward: 95,
     scoreReward: 400,
     rings: [
-      { x: 62, z: -52, yOffset: 1.35 },
-      { x: 80, z: -56, yOffset: 1.4 },
-      { x: 98, z: -64, yOffset: 1.5 },
-      { x: 112, z: -78, yOffset: 1.5 },
-      { x: 96, z: -96, yOffset: 1.45 },
-      { x: 74, z: -84, yOffset: 1.4 },
-      { x: 60, z: -70, yOffset: 1.35 },
+      { x: 82, z: -56, yOffset: 1.35 },
+      { x: 98, z: -62, yOffset: 1.4 },
+      { x: 110, z: -76, yOffset: 1.5 },
+      { x: 104, z: -94, yOffset: 1.5 },
+      { x: 88, z: -104, yOffset: 1.45 },
+      { x: 70, z: -94, yOffset: 1.4 },
+      { x: 64, z: -76, yOffset: 1.35 },
     ],
   },
   {
@@ -2686,19 +2686,19 @@ export const TRIAL_COURSES: TrialCourseDef[] = [
     id: 'trial_woods',
     name: 'Whispering Woods Slalom',
     region: 'woods',
-    startX: -64,
-    startZ: -44,
-    timeLimitSec: 52,
+    startX: -162,
+    startZ: 58,
+    timeLimitSec: 54,
     xpReward: 115,
     scoreReward: 460,
     rings: [
-      { x: -70, z: -38, yOffset: 1.4 },
-      { x: -68, z: -26, yOffset: 1.5 },
-      { x: -58, z: -20, yOffset: 1.5 },
-      { x: -54, z: -32, yOffset: 1.4 },
-      { x: -58, z: -44, yOffset: 1.4 },
-      { x: -62, z: -50, yOffset: 1.5 },
-      { x: -68, z: -48, yOffset: 1.4 },
+      { x: -174, z: 48, yOffset: 1.4 },
+      { x: -182, z: 32, yOffset: 1.5 },
+      { x: -176, z: 16, yOffset: 1.5 },
+      { x: -160, z: 12, yOffset: 1.4 },
+      { x: -146, z: 22, yOffset: 1.4 },
+      { x: -144, z: 40, yOffset: 1.5 },
+      { x: -152, z: 54, yOffset: 1.4 },
     ],
   },
   {

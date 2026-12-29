@@ -951,7 +951,10 @@ export default function App() {
     engineRef.current?.startDecorPreview(itemId);
   };
 
+  const [decorCollectionHighlightId, setDecorCollectionHighlightId] = useState<string | null>(null);
+
   const handleOpenDecorCollection = () => {
+    setDecorCollectionHighlightId(activeDecorUnlock?.itemId ?? null);
     setActiveDecorUnlock(null);
     setActiveModal('decor_collection');
   };
@@ -1748,7 +1751,14 @@ export default function App() {
 
       {activeModal === 'decor_collection' && (
         <Suspense fallback={null}>
-          <DecorCollectionModal hud={hud} onClose={() => setActiveModal('none')} />
+          <DecorCollectionModal
+            hud={hud}
+            highlightItemId={decorCollectionHighlightId}
+            onClose={() => {
+              setActiveModal('none');
+              setDecorCollectionHighlightId(null);
+            }}
+          />
         </Suspense>
       )}
 

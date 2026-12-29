@@ -61,12 +61,15 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
       );
     case 'lodge_chaise':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <line x1="15" y1="45" x2="15" y2="54" stroke={c2} strokeWidth="3" />
-          <line x1="49" y1="45" x2="49" y2="54" stroke={c2} strokeWidth="3" />
-          <path d="M10 44 V24 Q14 14 26 24 L36 32 H54 V44 Z" fill={c1} />
-          <circle cx="14" cy="32" r="5" fill={c2} />
-          <ellipse cx="26" cy="32" rx="6" ry="4" fill="#f7e7c8" />
+        <g stroke={ink} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="23" ry="4" fill="#000" opacity="0.12" stroke="none" />
+          <path d="M14 45 L12 53 M50 45 L52 53 M32 45 V52" stroke="#6b4222" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M9 44 V23 Q9 14 18 14 Q26 14 29 24 L37 31 H53 Q56 31 56 37 V44 Z" fill={c1} />
+          <path d="M12 37 H54 V44 H12 Z" fill={c2} opacity="0.35" stroke="none" />
+          <rect x="11" y="42" width="44" height="4.5" rx="2" fill="#8b552a" />
+          <ellipse cx="16" cy="27" rx="5" ry="6.5" fill="#f7e7c8" transform="rotate(-14 16 27)" />
+          <path d="M35 32 Q43 29 51 33 L49 41 H34 Z" fill="#c94a42" />
+          <path d="M37 36 H49" stroke="#f5d278" strokeWidth="1.8" />
         </g>
       );
     case 'peacock_chair':
@@ -155,10 +158,14 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
       );
     case 'chalet_sleigh_bed':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <path d="M10 18 Q18 22 18 36 H46 Q46 28 54 28 V48 H10 Z" fill={c1} />
-          <rect x="16" y="32" width="32" height="12" rx="3" fill={c2} />
-          <rect x="18" y="28" width="12" height="6" rx="2" fill="#fff5e4" />
+        <g stroke={ink} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="53" rx="24" ry="4.5" fill="#000" opacity="0.12" stroke="none" />
+          <path d="M8 22 C8 14 14 13 17 20 L18 35 H47 L49 27 C51 22 56 23 56 30 V48 H8 Z" fill={c1} />
+          <path d="M11 16 L8 9 M11 16 L15 10" stroke="#e6d2b5" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="16" y="33" width="32" height="12" rx="3" fill="#fff6e6" />
+          <rect x="26" y="34" width="22" height="11" rx="2.5" fill={c2} />
+          <path d="M26 39 H48 M34 34 V45 M42 34 V45" stroke="#f4d482" strokeWidth="1.4" opacity="0.7" />
+          <ellipse cx="22" cy="31" rx="6.5" ry="4" fill="#fffaf0" />
         </g>
       );
     case 'treehouse_hammock':
@@ -344,10 +351,24 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
     case 'snowglobe_lamp':
       return (
         <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <rect x="20" y="44" width="24" height="9" rx="3" fill={c2} />
-          <circle cx="32" cy="29" r="17" fill={c1} />
-          <rect x="26" y="30" width="12" height="10" fill="#7d4c27" />
-          <polygon points="24,30 32,22 40,30" fill="#ffffff" />
+          {/* Turned walnut base with brass nameplate */}
+          <path d="M18 52 L22 43 H42 L46 52 Q32 55 18 52 Z" fill={c2} />
+          <rect x="26" y="46" width="12" height="4" rx="1.5" fill="#f0c869" strokeWidth="1.2" />
+          {/* Glass globe */}
+          <circle cx="32" cy="27" r="17" fill="#d9f3ff" />
+          <path d="M18 35 Q32 31 46 35 A17 17 0 0 1 18 35 Z" fill="#ffffff" stroke="none" />
+          {/* Tiny alpine cabin + pine tree inside */}
+          <polygon points="22,35 25,25 28,35" fill="#4f8f59" strokeWidth="1.3" />
+          <rect x="29" y="28" width="10" height="7" fill="#8b552c" strokeWidth="1.4" />
+          <polygon points="27,29 34,21 41,29" fill="#ffffff" strokeWidth="1.4" />
+          <rect x="33" y="30" width="3" height="3" fill="#ffe066" stroke="none" />
+          {/* Swirling snowflakes + glass highlight */}
+          <circle cx="24" cy="19" r="1.4" fill="#ffffff" stroke="none" />
+          <circle cx="38" cy="17" r="1.6" fill="#ffffff" stroke="none" />
+          <circle cx="42" cy="24" r="1.3" fill="#ffffff" stroke="none" />
+          <circle cx="29" cy="16" r="1.2" fill="#ffffff" stroke="none" />
+          <path d="M20 22 A13 13 0 0 1 28 14" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" opacity="0.85" />
+          <circle cx="32" cy="27" r="17" fill="none" stroke={ink} strokeWidth="2" />
         </g>
       );
     case 'watering_can_lamp':
@@ -364,9 +385,22 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
     case 'mossy_lantern_post':
       return (
         <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <path d="M22 54 V16 Q22 10 34 10 Q42 10 42 18" fill="none" stroke={c1} strokeWidth="3.5" />
-          <rect x="36" y="18" width="12" height="16" rx="3" fill={c2} />
-          <circle cx="22" cy="38" r="4" fill="#5ca35d" stroke="none" />
+          {/* Cobblestone & moss mound base */}
+          <ellipse cx="22" cy="53" rx="11" ry="3.5" fill="#5ca35d" />
+          {/* Wrought-iron curved lamppost with scroll bracket */}
+          <path d="M22 52 V15 Q22 9 33 9 Q42 9 42 17" fill="none" stroke={c1} strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M22 20 Q28 20 30 14" fill="none" stroke={c1} strokeWidth="1.8" />
+          {/* Hanging glass lantern with warm glowing core */}
+          <polygon points="36,20 48,20 42,15" fill={c1} />
+          <polygon points="36,20 48,20 46,35 38,35" fill={c2} />
+          <ellipse cx="42" cy="28" rx="3.2" ry="4.5" fill="#fff6bd" stroke="none" />
+          <line x1="42" y1="20" x2="42" y2="35" stroke={c1} strokeWidth="1.4" />
+          <line x1="38" y1="35" x2="46" y2="35" stroke={c1} strokeWidth="2.2" />
+          {/* Climbing moss & tiny blossoms */}
+          <circle cx="22" cy="38" r="3.6" fill="#5ca35d" strokeWidth="1.3" />
+          <circle cx="25" cy="42" r="2.6" fill="#7ac278" strokeWidth="1.2" />
+          <circle cx="19" cy="34" r="2.2" fill="#7ac278" strokeWidth="1.2" />
+          <circle cx="22" cy="37" r="1.2" fill="#ffe066" stroke="none" />
         </g>
       );
     case 'bakery_neon_lamp':
@@ -540,10 +574,31 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
       );
     case 'ski_wall_rack':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <rect x="14" y="22" width="36" height="20" rx="3" fill={c2} />
-          <line x1="16" y1="12" x2="48" y2="52" stroke={c1} strokeWidth="5.5" strokeLinecap="round" />
-          <line x1="48" y1="12" x2="16" y2="52" stroke={c1} strokeWidth="5.5" strokeLinecap="round" />
+        <g stroke={ink} strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          {/* Carved alpine pine mounting board with wood grain & brass pegs */}
+          <rect x="10" y="25" width="44" height="15" rx="4" fill="#c78d52" />
+          <path d="M13 30 H51 M15 35 H49" stroke="#9e6632" strokeWidth="1.3" opacity="0.55" />
+          <circle cx="15" cy="32.5" r="2" fill="#e6ba53" />
+          <circle cx="49" cy="32.5" r="2" fill="#e6ba53" />
+          {/* Left-leaning vintage carved wooden ski with upturned curved tip & stripe */}
+          <g transform="rotate(-32 32 32)">
+            <path d="M28.5 55 V14 Q28.5 7 32 7 Q35.5 7 35.5 14 V55 Z" fill="#b84437" />
+            <rect x="29" y="14" width="6" height="4" fill="#f7e4b4" stroke="none" />
+            <rect x="29" y="45" width="6" height="3.5" fill="#f7e4b4" stroke="none" />
+            <rect x="28" y="29" width="8" height="8" rx="1.5" fill="#40332b" />
+          </g>
+          {/* Right-leaning vintage carved wooden ski with upturned curved tip & stripe */}
+          <g transform="rotate(32 32 32)">
+            <path d="M28.5 55 V14 Q28.5 7 32 7 Q35.5 7 35.5 14 V55 Z" fill="#d96743" />
+            <rect x="29" y="14" width="6" height="4" fill="#fff0c9" stroke="none" />
+            <rect x="29" y="45" width="6" height="3.5" fill="#fff0c9" stroke="none" />
+            <rect x="28" y="29" width="8" height="8" rx="1.5" fill="#40332b" />
+          </g>
+          {/* Cozy knit mittens hanging neatly below the board */}
+          <path d="M24 41 C20 41 19 49 23 51 C27 51 28 45 27 41 Z" fill="#4f9468" />
+          <rect x="21" y="39" width="6.5" height="3.2" rx="1.2" fill="#fff2d6" />
+          <path d="M40 41 C44 41 45 49 41 51 C37 51 36 45 37 41 Z" fill="#4f9468" />
+          <rect x="36.5" y="39" width="6.5" height="3.2" rx="1.2" fill="#fff2d6" />
         </g>
       );
     case 'spice_shelf':
@@ -630,11 +685,19 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
     // ------------------------------------------------------------------------
     case 'antler_chandelier':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <line x1="32" y1="6" x2="32" y2="30" strokeWidth="2.5" />
-          <ellipse cx="32" cy="36" rx="20" ry="7" fill="none" stroke={c1} strokeWidth="4" />
-          {[16, 32, 48].map((x) => (
-            <circle key={x} cx={x} cy="25" r="3.5" fill={c2} stroke="none" />
+        <g stroke={ink} strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <line x1="32" y1="5" x2="32" y2="29" stroke="#705232" strokeWidth="2.8" />
+          <rect x="26" y="5" width="12" height="4" rx="2" fill="#d9a844" />
+          {/* Curved sculpted antlers */}
+          <path d="M32 34 C22 36 13 31 9 20 M16 29 L13 21 M22 33 L20 24" fill="none" stroke={c1} strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M32 34 C42 36 51 31 55 20 M48 29 L51 21 M42 33 L44 24" fill="none" stroke={c1} strokeWidth="3.6" strokeLinecap="round" />
+          <ellipse cx="32" cy="35" rx="18" ry="6" fill="none" stroke="#855a30" strokeWidth="3.2" />
+          {[16, 32, 48].map((x, idx) => (
+            <g key={x}>
+              <rect x={x - 2.2} y={idx === 1 ? 22 : 20} width="4.4" height="9" rx="1.2" fill="#fff7e2" />
+              <ellipse cx={x} cy={idx === 1 ? 18 : 16} rx="2.8" ry="4.2" fill="#ffcf4d" stroke="none" />
+              <ellipse cx={x} cy={idx === 1 ? 18.8 : 16.8} rx="1.3" ry="2.2" fill="#fff9d6" stroke="none" />
+            </g>
           ))}
         </g>
       );
@@ -672,12 +735,21 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
       );
     case 'acorn_wind_chime':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <line x1="32" y1="6" x2="32" y2="18" />
-          <ellipse cx="32" cy="20" rx="14" ry="4" fill={c1} />
-          {[22, 28, 36, 42].map((x, idx) => (
-            <line key={x} x1={x} y1="24" x2={x} y2={42 + (idx % 2) * 8} stroke={c2} strokeWidth="3" strokeLinecap="round" />
-          ))}
+        <g stroke={ink} strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <line x1="32" y1="5" x2="32" y2="15" stroke="#7d5530" strokeWidth="2.4" />
+          <circle cx="32" cy="6" r="2.5" fill="#e6ba53" />
+          <path d="M16 19 Q32 10 48 19 Z" fill="#8f542c" />
+          <ellipse cx="32" cy="20" rx="16" ry="4.2" fill={c1} />
+          {[20, 28, 36, 44].map((x, idx) => {
+            const bot = 37 + (idx % 2) * 7;
+            return (
+              <g key={x}>
+                <line x1={x} y1="23" x2={x} y2={bot} stroke="#9a7248" strokeWidth="1.6" />
+                <ellipse cx={x} cy={bot + 4.5} rx="3.5" ry="4.2" fill={c2} />
+                <path d={`M${x - 4} ${bot + 2.5} Q${x} ${bot - 1} ${x + 4} ${bot + 2.5} Z`} fill="#7a4622" />
+              </g>
+            );
+          })}
         </g>
       );
     case 'origami_crane_mobile':
@@ -845,11 +917,20 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
       );
     case 'brass_telescope':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <line x1="32" y1="30" x2="18" y2="54" stroke={c2} strokeWidth="3" />
-          <line x1="32" y1="30" x2="46" y2="54" stroke={c2} strokeWidth="3" />
-          <line x1="32" y1="30" x2="32" y2="54" stroke={c2} strokeWidth="2.5" />
-          <rect x="14" y="16" width="38" height="10" rx="4" fill={c1} transform="rotate(-24 32 24)" />
+        <g stroke={ink} strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="55" rx="17" ry="3.8" fill="#000" opacity="0.13" stroke="none" />
+          <line x1="32" y1="30" x2="17" y2="54" stroke="#7d4f28" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="32" y1="30" x2="47" y2="54" stroke="#7d4f28" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="32" y1="30" x2="32" y2="54" stroke="#69401f" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="32" cy="30" r="3.6" fill="#d9a844" />
+          <g transform="rotate(-26 32 23)">
+            <rect x="12" y="18" width="22" height="10" rx="3" fill={c1} />
+            <rect x="33" y="16.5" width="17" height="13" rx="3" fill="#f0c85e" />
+            <ellipse cx="50" cy="23" rx="2.6" ry="6.2" fill="#8ce4ff" />
+            <rect x="9" y="20.5" width="5" height="5" rx="1.5" fill="#7d5320" />
+            <line x1="25" y1="18" x2="25" y2="28" stroke="#8a5f1a" strokeWidth="1.6" />
+          </g>
+          <path d="M51 9 l1.4 3 3 1.4 -3 1.4 -1.4 3 -1.4 -3 -3 -1.4 3 -1.4z" fill="#ffe169" stroke="none" />
         </g>
       );
     case 'cocoa_mug_tray':
@@ -947,20 +1028,45 @@ export const DecorCatalogThumbCatalog100: React.FC<Props> = ({
       );
     case 'hollow_log_bookshelf':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <rect x="16" y="14" width="32" height="40" rx="8" fill={c1} />
-          <rect x="22" y="20" width="20" height="28" rx="4" fill="#4d311c" />
-          <ellipse cx="32" cy="14" rx="18" ry="6" fill={c2} />
-          <circle cx="28" cy="30" r="3" fill="#ffe382" stroke="none" />
+        <g stroke={ink} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="18" ry="4" fill="#000" opacity="0.13" stroke="none" />
+          <path d="M16 52 Q13 34 17 15 H47 Q51 34 48 52 Z" fill={c1} />
+          <ellipse cx="32" cy="15" rx="16" ry="5.5" fill="#c79563" />
+          <ellipse cx="32" cy="15" rx="10" ry="3" fill="none" stroke="#8a5a30" strokeWidth="1.4" />
+          <path d="M17 16 Q21 21 26 17 Q32 21 38 17 Q44 21 47 16" fill={c2} stroke="#366232" strokeWidth="1.4" />
+          <rect x="21" y="22" width="22" height="27" rx="5" fill="#4d311c" />
+          <line x1="21" y1="35" x2="43" y2="35" stroke="#9e6632" strokeWidth="2.4" />
+          <rect x="24" y="26" width="4" height="8" rx="1" fill="#d95b52" stroke="none" />
+          <rect x="29" y="27" width="4" height="7" rx="1" fill="#f2be44" stroke="none" />
+          <rect x="34" y="25" width="4.5" height="9" rx="1" fill="#5e9cd4" stroke="none" />
+          <circle cx="28" cy="43" r="3.4" fill="#ffe382" stroke="none" />
+          <rect x="34" y="40" width="6" height="8" rx="1" fill="#7ec166" stroke="none" />
         </g>
       );
     case 'hearth_screen':
       return (
-        <g stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeDasharray={strokeDash}>
-          <rect x="10" y="18" width="14" height="32" rx="2" fill={c2} stroke={c1} strokeWidth="2.5" />
-          <rect x="25" y="14" width="14" height="36" rx="2" fill={c2} stroke={c1} strokeWidth="2.5" />
-          <rect x="40" y="18" width="14" height="32" rx="2" fill={c2} stroke={c1} strokeWidth="2.5" />
-          <polygon points="28,44 32,26 36,44" fill="#3b6e4c" stroke="none" />
+        <g stroke="#6b4b16" strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="24" ry="4" fill="#000" opacity="0.13" stroke="none" />
+          {/* Scrolled brass feet */}
+          <path d="M10 50 Q8 54 13 54 M54 50 Q56 54 51 54 M25 50 V54 M39 50 V54" stroke="#c7922c" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+          {/* Left arched stained-glass wing */}
+          <path d="M8 50 V22 Q14.5 16 21 20 V50 Z" fill="#f6a744" stroke="#d9a438" strokeWidth="2.4" />
+          <path d="M9.5 34 H19.5 M9.5 42 H19.5" stroke="#9c6a1c" strokeWidth="1.1" opacity="0.65" />
+          <polygon points="10,48 15,34 20,48" fill="#3a6e4c" stroke="none" />
+          {/* Right arched stained-glass wing */}
+          <path d="M43 50 V20 Q49.5 16 56 22 V50 Z" fill="#f6a744" stroke="#d9a438" strokeWidth="2.4" />
+          <path d="M44.5 34 H54.5 M44.5 42 H54.5" stroke="#9c6a1c" strokeWidth="1.1" opacity="0.65" />
+          <polygon points="44,48 49,34 54,48" fill="#3a6e4c" stroke="none" />
+          {/* Tall cathedral-arched center panel with alpine peaks, golden sun & pine */}
+          <path d="M22 50 V20 Q32 10 42 20 V50 Z" fill="#ffcb66" stroke="#d9a438" strokeWidth="2.6" />
+          <path d="M23.5 35 Q32 32 40.5 35 V48.5 H23.5 Z" fill="#f08a38" stroke="none" />
+          <circle cx="32" cy="23" r="4.8" fill="#fff5b8" stroke="#d99a28" strokeWidth="1.1" />
+          <polygon points="23.5,48.5 30,31 36.5,48.5" fill="#486382" stroke="#6b4b16" strokeWidth="1" />
+          <polygon points="28,36 30,31 32,36" fill="#ffffff" stroke="none" />
+          <polygon points="30,48.5 36,34 40.5,48.5" fill="#35526e" stroke="#6b4b16" strokeWidth="1" />
+          <polygon points="29,48.5 32.5,38 36,48.5" fill="#2e6b44" stroke="none" />
+          {/* Brass crest finial */}
+          <circle cx="32" cy="11.5" r="2.2" fill="#f5ce5b" />
         </g>
       );
     case 'gumball_machine':

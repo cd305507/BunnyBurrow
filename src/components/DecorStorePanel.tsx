@@ -16,12 +16,15 @@ import {
   LayoutGrid,
   Lock,
   Magnet,
+  Maximize2,
+  Minimize2,
   MoreHorizontal,
   Package,
   Paintbrush,
   Palette,
   RotateCcw,
   RotateCw,
+  Search,
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
@@ -101,6 +104,20 @@ interface DecorStorePanelProps {
 type MainDecorTab = 'mine' | 'shop' | 'surfaces' | 'crate';
 type TierGroupFilter = 'all' | 'cozy' | 'fancy' | 'wild';
 type MobileEditPopover = 'none' | 'paint' | 'more';
+type DesktopPanelSize = 'compact' | 'large' | 'full';
+type MineSourceFilter = 'all' | 'finds' | 'shop';
+
+const DESKTOP_PANEL_SIZE_KEY = 'bunny_decor_panel_size';
+
+function loadDesktopPanelSize(): DesktopPanelSize {
+  try {
+    const v = window.localStorage.getItem(DESKTOP_PANEL_SIZE_KEY);
+    if (v === 'compact' || v === 'large' || v === 'full') return v;
+  } catch {
+    // ignore
+  }
+  return 'large';
+}
 
 const TIER_FILTERS: { id: TierGroupFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -164,20 +181,47 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
   onClose,
 }) => {
   const isOutdoors = activeRoom === null;
-  const ownedSet = useMemo(() => new Set(hud.decor.ownedItemIds), [hud.decor.ownedItemIds]);
+  const ownedSet = useMemo(() => {
+    const s = new Set(hud.decor.ownedItemIds);
+    for (const [id, count] of Object.entries(hud.decor.storedCounts ?? {})) {
+      if (count > 0) s.add(id);
+    }
+    for (const placements of Object.values(hud.decor.freePlacements ?? {})) {
+      if (!placements) continue;
+      for (const p of placements) s.add(p.i);
+    }
+    return s;
+  }, [hud.decor.ownedItemIds, hud.decor.storedCounts, hud.decor.freePlacements]);
 
   const [tab, setTab] = useState<MainDecorTab>(() =>
     !isOutdoors && ownedSet.size > 0 ? 'mine' : 'shop',
   );
   const [typeFilter, setTypeFilter] = useState<DecorTypeTag | 'all'>('all');
   const [tierFilter, setTierFilter] = useState<TierGroupFilter>('all');
+  const [mineSourceFilter, setMineSourceFilter] = useState<MineSourceFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [minimized, setMinimized] = useState(false);
+  /** Desktop panel height/width preset: 'compact' (peek room), 'large' (balanced), 'full' (big catalog). */
+  const [desktopSize, setDesktopSize] = useState<DesktopPanelSize>(loadDesktopPanelSize);
   /** Portrait mobile bottom sheet mode: compact horizontal swipe rail ('peek') vs tall 3-col grid ('expanded'). */
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [mobilePopover, setMobilePopover] = useState<MobileEditPopover>('none');
   const [crateReveal, setCrateReveal] = useState<CrateRevealState | null>(null);
   const [crateMsg, setCrateMsg] = useState<string | null>(null);
   const [buyFeedback, setBuyFeedback] = useState<string | null>(null);
+
+  const cycleDesktopSize = () => {
+    setDesktopSize((prev) => {
+      const next: DesktopPanelSize =
+        prev === 'compact' ? 'large' : prev === 'large' ? 'full' : 'compact';
+      try {
+        window.localStorage.setItem(DESKTOP_PANEL_SIZE_KEY, next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const dragStartYRef = useRef<number | null>(null);
 
@@ -193,16 +237,34 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
 
   const roomDef = activeRoom ? BURROW_ROOMS[activeRoom] : null;
   const effectiveTab: MainDecorTab = isOutdoors && tab === 'surfaces' ? 'shop' : tab;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  // Owned items (ready to place immediately!)
+  const matchesSearch = (item: DecorCatalogItem): boolean => {
+    if (!normalizedQuery) return true;
+    const src = item.findSource ? DECOR_FIND_SOURCE_LABELS[item.findSource] : '';
+    const hay = `${item.name} ${item.tier} ${item.type} ${src} ${item.hint}`.toLowerCase();
+    return hay.includes(normalizedQuery);
+  };
+
+  // Owned items (ready to place immediately! Lodge & World Finds sorted first so newly won items shine.)
   const ownedItems = useMemo(() => {
     return DECOR_CATALOG.filter((item) => {
       if (!ownedSet.has(item.id)) return false;
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
       if (!matchesTierGroup(item.tier, tierFilter)) return false;
-      return true;
+      const isFind = Boolean(item.foundOnly || item.findSource || item.lodgeRoomId);
+      if (mineSourceFilter === 'finds' && !isFind) return false;
+      if (mineSourceFilter === 'shop' && isFind) return false;
+      return matchesSearch(item);
+    }).sort((a, b) => {
+      const rank = (it: DecorCatalogItem) =>
+        it.findSource === 'lodge' || it.lodgeRoomId ? 0 : it.foundOnly || it.findSource ? 1 : 2;
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      return 0;
     });
-  }, [ownedSet, typeFilter, tierFilter]);
+  }, [ownedSet, typeFilter, tierFilter, mineSourceFilter, normalizedQuery]);
 
   // Shop items: buyable items first, locked found-only treasures neatly separated below
   const { buyableShopItems, lockedMysteryItems } = useMemo(() => {
@@ -211,6 +273,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
     for (const item of DECOR_CATALOG) {
       if (typeFilter !== 'all' && item.type !== typeFilter) continue;
       if (!matchesTierGroup(item.tier, tierFilter)) continue;
+      if (!matchesSearch(item)) continue;
       if (item.foundOnly && !ownedSet.has(item.id)) {
         locked.push(item);
       } else if (!item.foundOnly) {
@@ -218,7 +281,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
       }
     }
     return { buyableShopItems: buyable, lockedMysteryItems: locked };
-  }, [ownedSet, typeFilter, tierFilter]);
+  }, [ownedSet, typeFilter, tierFilter, normalizedQuery]);
 
   const totalOwnedCount = useMemo(
     () => DECOR_CATALOG.filter((item) => ownedSet.has(item.id)).length,
@@ -1015,12 +1078,20 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
 
   const tierLabel = TIER_FILTERS.find((t) => t.id === tierFilter)?.label ?? 'All';
   const showMobileQuickRail = !mobileExpanded && (effectiveTab === 'mine' || effectiveTab === 'shop');
+  const desktopSizeClasses =
+    desktopSize === 'full'
+      ? 'sm:max-h-[82vh] sm:max-w-[1260px] lg:landscape:max-h-[82vh]'
+      : desktopSize === 'large'
+        ? 'sm:max-h-[56vh] sm:max-w-[1140px] lg:landscape:max-h-[56vh]'
+        : 'sm:max-h-[308px] sm:max-w-[960px] lg:landscape:max-h-[308px]';
+  const desktopSizeLabel =
+    desktopSize === 'compact' ? 'Larger' : desktopSize === 'large' ? 'Full Size' : 'Compact';
 
   return (
     <>
       <div
         data-testid="decor-store-panel"
-        className={`pointer-events-auto fixed bottom-0 left-0 right-0 z-40 flex flex-col rounded-t-[24px] border-t-2 border-[#a4dfba] bg-[#fffef9]/96 text-[#1d3526] shadow-[0_-10px_32px_rgba(16,44,26,0.22)] backdrop-blur-md transition-[max-height] duration-200 sm:bottom-3 sm:left-3 sm:right-3 sm:mx-auto sm:max-h-[308px] sm:max-w-[960px] sm:rounded-[26px] sm:border-2 landscape:sm:bottom-2 landscape:sm:left-auto landscape:sm:right-2 landscape:sm:top-2 landscape:sm:mx-0 landscape:sm:max-h-none landscape:sm:w-[272px] lg:landscape:bottom-3 lg:landscape:left-3 lg:landscape:right-3 lg:landscape:top-auto lg:landscape:mx-auto lg:landscape:w-auto lg:landscape:max-h-[308px] ${
+        className={`pointer-events-auto fixed bottom-0 left-0 right-0 z-40 flex flex-col rounded-t-[24px] border-t-2 border-[#a4dfba] bg-[#fffef9]/96 text-[#1d3526] shadow-[0_-10px_32px_rgba(16,44,26,0.22)] backdrop-blur-md transition-[max-height,max-width] duration-200 sm:bottom-3 sm:left-3 sm:right-3 sm:mx-auto sm:rounded-[26px] sm:border-2 landscape:sm:bottom-2 landscape:sm:left-auto landscape:sm:right-2 landscape:sm:top-2 landscape:sm:mx-0 landscape:sm:max-h-none landscape:sm:w-[272px] lg:landscape:bottom-3 lg:landscape:left-3 lg:landscape:right-3 lg:landscape:top-auto lg:landscape:mx-auto lg:landscape:w-auto ${desktopSizeClasses} ${
           mobileExpanded ? 'max-h-[76dvh]' : 'max-h-[36dvh]'
         }`}
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
@@ -1123,6 +1194,21 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                 </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={cycleDesktopSize}
+              data-testid="decor-resize-btn"
+              className="hidden h-9 items-center gap-1 whitespace-nowrap rounded-xl border border-[#b9dec6] bg-[#eefaf2] px-2.5 text-xs font-extrabold text-[#1c6b3b] transition hover:bg-[#dff4e6] active:scale-95 sm:inline-flex landscape:sm:hidden lg:landscape:inline-flex"
+              title="Resize decorator panel (Compact / Large / Full)"
+              aria-label={`Switch panel to ${desktopSizeLabel}`}
+            >
+              {desktopSize === 'full' ? (
+                <Minimize2 className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>{desktopSizeLabel}</span>
+            </button>
             <button
               type="button"
               onClick={onClose}
@@ -1252,27 +1338,77 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
           )}
         </div>
 
-        {/* Row 3 (Browse Tabs Only): Single-Line Touch-Scrollable Visual Category Strip */}
+        {/* Row 3 (Browse Tabs Only): Category Strip + Desktop Search & Origin Filter */}
         {(effectiveTab === 'mine' || effectiveTab === 'shop') && (
-          <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[#edf5ef] bg-[#f8fdf9] px-2.5 py-1.5 sm:px-3.5">
-            {CATEGORY_PILLS.map(({ id, label, Icon }) => {
-              const active = typeFilter === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setTypeFilter(id)}
-                  className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-extrabold transition active:scale-95 ${
-                    active
-                      ? 'bg-[#28b45a] text-white shadow-xs'
-                      : 'text-[#496956] hover:bg-[#e6f5eb]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#edf5ef] bg-[#f8fdf9] px-2.5 py-1.5 sm:px-3.5">
+            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              {CATEGORY_PILLS.map(({ id, label, Icon }) => {
+                const active = typeFilter === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTypeFilter(id)}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-extrabold transition active:scale-95 ${
+                      active
+                        ? 'bg-[#28b45a] text-white shadow-xs'
+                        : 'text-[#496956] hover:bg-[#e6f5eb]'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="hidden shrink-0 items-center gap-1.5 sm:flex landscape:sm:hidden lg:landscape:flex">
+              {effectiveTab === 'mine' && (
+                <div className="flex items-center gap-0.5 rounded-lg border border-[#d6e7dc] bg-white p-0.5">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'finds', label: 'Lodge & Finds' },
+                      { id: 'shop', label: 'Shop' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setMineSourceFilter(opt.id)}
+                      className={`h-6 rounded-md px-2 text-[10.5px] font-extrabold transition ${
+                        mineSourceFilter === opt.id
+                          ? 'bg-[#1d3526] text-white'
+                          : 'text-[#4c6b58] hover:bg-[#eef7f1]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="relative w-40 md:w-48">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#648270]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search items..."
+                  className="h-8 w-full rounded-lg border border-[#d6e7dc] bg-white pl-7 pr-6 text-[11px] font-semibold text-[#1d3526] placeholder:text-[#7c9486] focus:border-[#28b45a] focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear item search"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#648270] hover:text-[#1d3526]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         )}
 

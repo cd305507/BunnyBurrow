@@ -346,9 +346,9 @@ export const GARDEN_SEEDS: Record<GardenSeedId, GardenSeedDef> = {
     costCarrots: 15,
     growDurationSec: 240, // 4 min real time
     unlockGardenLevel: 3,
-    yieldLabel: '30 XP + Bright Bloom',
+    yieldLabel: '+22 Carrots + 30 XP',
     xpReward: 30,
-    description: 'Unlocks at Garden Lv 3. Full garden of blooms gives +1 Bunny Brigade squad!',
+    description: 'Unlocks at Garden Lv 3. Harvest for +22 Carrots & 30 XP, or leave a full garden of blooms for +1 Bunny Brigade squad!',
     accentHex: '#eab308',
   },
   golden_carrot: {

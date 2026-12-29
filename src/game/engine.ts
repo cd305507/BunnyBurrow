@@ -785,6 +785,9 @@ export function mountBunnyburrowEngine(
     isFirstTime: boolean,
     wasPityGuaranteed = false,
   ) => {
+    const catalogOwnedCount = DECOR_CATALOG.filter((c) =>
+      saveState.decor.ownedItemIds.includes(c.id),
+    ).length;
     callbacks.onDecorUnlock?.({
       id: `decor_unlock_${item.id}_${Date.now()}`,
       itemId: item.id,
@@ -793,7 +796,7 @@ export function mountBunnyburrowEngine(
       tierLabel: DECOR_TIERS[item.tier].label,
       sourceLabel,
       hint: item.hint,
-      totalOwned: saveState.decor.ownedItemIds.length,
+      totalOwned: catalogOwnedCount,
       totalCatalog: DECOR_CATALOG.length,
       isFirstTime,
       wasPityGuaranteed,
@@ -2076,6 +2079,9 @@ export function mountBunnyburrowEngine(
       if (!item) return false;
       if (saveState.decor.ownedItemIds.includes(item.id)) return false;
       grantSpecificDecorItem(item, sourceLabel);
+      hudStateVersion += 1;
+      persistProgress(true);
+      pushHudSnapshot(false);
       return true;
     },
     emitToast: (toast) => emitToast(toast),
@@ -3882,7 +3888,9 @@ export function mountBunnyburrowEngine(
       saveState.goldenCarrots += qty;
       rewardLabel = `+${qty} Golden ${qty === 1 ? 'Carrot' : 'Carrots'}`;
     } else {
-      rewardLabel = `+${qty} Bright ${qty === 1 ? 'Sunflower' : 'Sunflowers'}`;
+      const bloomCarrots = qty * 22;
+      saveState.carrots += bloomCarrots;
+      rewardLabel = `+${bloomCarrots} Carrots (${qty} ${qty === 1 ? 'Sunflower' : 'Sunflowers'})`;
     }
 
     const prevGardenLvl = getGardenLevelInfo(saveState.garden.totalHarvests).level;
@@ -5679,6 +5687,9 @@ export function mountBunnyburrowEngine(
               if (missingKeepsakes.length > 0 && roll < 0.38) {
                 const picked = missingKeepsakes[Math.floor(Math.random() * missingKeepsakes.length)];
                 saveState.lodge.foundKeepsakes = [...saveState.lodge.foundKeepsakes, picked.id];
+                if (!saveState.decor.lodgeKeepsakes.includes(picked.id)) {
+                  saveState.decor.lodgeKeepsakes = [...saveState.decor.lodgeKeepsakes, picked.id];
+                }
                 grandLodge.triggerSearchSpotAnim(spot.id, 'keepsake');
                 bunnyAudio.playQuestComplete();
                 awardScore(220);
@@ -5712,7 +5723,7 @@ export function mountBunnyburrowEngine(
                   title: `Searched ${spot.label}`,
                   subtitle: '+1 Lucky Clover · +22 XP',
                 });
-                grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.45, 'lodge');
+                grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.65, 'lodge');
               } else if (roll < 0.78) {
                 const berries = 2 + Math.floor(Math.random() * 2);
                 saveState.berries += berries;
@@ -5725,7 +5736,7 @@ export function mountBunnyburrowEngine(
                   title: `Searched ${spot.label}`,
                   subtitle: `+${berries} Wild Berries · +18 XP`,
                 });
-                grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.45, 'lodge');
+                grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.65, 'lodge');
               } else {
                 const carrots = 4 + Math.floor(Math.random() * 5);
                 saveState.carrots += carrots;
@@ -5738,7 +5749,7 @@ export function mountBunnyburrowEngine(
                   title: `Searched ${spot.label}`,
                   subtitle: `+${carrots} Crisp Carrots · +16 XP`,
                 });
-                grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.45, 'lodge');
+                grantRandomDecorFind(`Grand Hare Lodge · ${spot.label}`, 0.65, 'lodge');
               }
             }
             grandLodge.syncLodgeSaveVisuals(saveState.lodge);
@@ -12001,7 +12012,13 @@ export function mountBunnyburrowEngine(
       if (currentInterior?.id !== BURROW_MANSION_ID) return;
       const item = resolveCatalogItem(itemId);
       if (!item) return;
-      if (item.foundOnly && !saveState.decor.ownedItemIds.includes(item.id)) return;
+      if (
+        item.foundOnly &&
+        !saveState.decor.ownedItemIds.includes(item.id) &&
+        getStoredDecorCount(item.id) <= 0
+      ) {
+        return;
+      }
       const rDef = BURROW_ROOMS[activeBurrowRoom];
       const list = ensureRoomFreeList(activeBurrowRoom);
       const variant = item.id === 'plush_sofa' ? (saveState.decor.upgrades?.[item.id] ?? 0) : 0;

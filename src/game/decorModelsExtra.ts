@@ -1120,6 +1120,144 @@ function buildBathRoyalClawfootTub(): DecorModelTemplate {
   return { key: 'bath_royal_clawfoot_tub_0', staticGeos: b.build(), hasDynamic: false };
 }
 
+function buildObsStarGlobe(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.CylinderGeometry(0.24, 0.3, 0.14, 14), 0x4b2e1b, 0, 0.07, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.06, 0.08, 0.28, 10), 0xe6b84c, 0, 0.26, 0);
+  b.add('glossy', new THREE.TorusGeometry(0.32, 0.03, 8, 20), 0xf0c85c, 0, 0.62, 0, 0, 0.3, 0.25);
+  b.add('glossy', new THREE.SphereGeometry(0.26, 14, 12), 0x1b2b5e, 0, 0.62, 0);
+  b.add('emissive', new THREE.TorusGeometry(0.27, 0.015, 6, 18), 0xffe47a, 0, 0.62, 0, Math.PI * 0.35, 0.2, 0);
+  b.add('emissive', new THREE.SphereGeometry(0.04, 8, 6), 0xfff3b0, 0.14, 0.72, 0.18);
+  return { key: 'obs_star_globe_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildObsZodiacRug(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.CylinderGeometry(1.15, 1.15, 0.04, 24), 0x1c2552, 0, 0.02, 0);
+  b.add('glossy', new THREE.TorusGeometry(1.04, 0.035, 6, 28), 0xe6b84c, 0, 0.045, 0, Math.PI / 2, 0, 0);
+  b.add('emissive', new THREE.TorusGeometry(0.62, 0.02, 6, 24), 0xffe37a, 0, 0.046, 0, Math.PI / 2, 0, 0);
+  b.add('emissive', new THREE.CylinderGeometry(0.22, 0.22, 0.02, 8), 0xffd54f, 0, 0.048, 0);
+  return { key: 'obs_zodiac_rug_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildObsShootingStarLamp(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('glossy', new THREE.CylinderGeometry(0.26, 0.32, 0.12, 14), 0x26356b, 0, 0.06, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.045, 0.055, 1.35, 10), 0xe6b84c, 0, 0.74, 0);
+  b.add('glossy', new THREE.TorusGeometry(0.24, 0.04, 8, 16, Math.PI * 1.1), 0xf0c85c, 0.18, 1.44, 0, 0, 0, -0.4);
+  b.add('emissive', new THREE.OctahedronGeometry(0.2, 0), 0xffe67a, 0.38, 1.24, 0);
+  b.add('emissive', new THREE.SphereGeometry(0.08, 8, 6), 0x8ef2ff, 0.24, 1.38, 0.06);
+  return { key: 'obs_shooting_star_lamp_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildObsRoyalOrrery(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.CylinderGeometry(0.45, 0.54, 0.24, 16), 0x3b2416, 0, 0.12, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.1, 0.14, 0.56, 12), 0xe6b84c, 0, 0.46, 0);
+  b.add('emissive', new THREE.SphereGeometry(0.2, 14, 10), 0xffd54f, 0, 0.92, 0);
+  for (const [r, hex, ang] of [[0.38, 0xff8a65, 0.4], [0.56, 0x64b5f6, 2.3], [0.74, 0xce93d8, 4.4]] as const) {
+    b.add('glossy', new THREE.TorusGeometry(r, 0.018, 6, 24), 0xdfb255, 0, 0.92, 0, Math.PI / 2, 0, 0);
+    b.add('glossy', new THREE.SphereGeometry(0.095, 10, 8), hex, Math.cos(ang) * r, 0.92, Math.sin(ang) * r);
+  }
+  return { key: 'obs_royal_orrery_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildAtticHatStand(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.CylinderGeometry(0.3, 0.36, 0.1, 12), 0x6b3f22, 0, 0.05, 0);
+  b.add('matte', new THREE.CylinderGeometry(0.055, 0.075, 1.48, 10), 0x7b4b28, 0, 0.8, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.18, 0.18, 0.26, 12), 0x2c2238, 0, 1.66, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.28, 0.28, 0.04, 14), 0x2c2238, 0, 1.54, 0);
+  b.add('matte', new THREE.TorusGeometry(0.19, 0.028, 6, 14), 0xd84366, 0, 1.58, 0, Math.PI / 2, 0, 0);
+  b.add('matte', new THREE.ConeGeometry(0.16, 0.28, 10), 0x6d479c, 0.26, 1.24, 0, 0, 0, -0.45);
+  return { key: 'attic_hat_stand_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildAtticSteamerTrunk(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.BoxGeometry(1.16, 0.56, 0.68), 0x7a4236, 0, 0.28, 0);
+  b.add('matte', new THREE.CylinderGeometry(0.34, 0.34, 1.16, 12, 1, false, 0, Math.PI), 0x8c4d3f, 0, 0.56, 0, 0, 0, Math.PI / 2);
+  for (const sx of [-0.42, 0.42]) {
+    b.add('glossy', new THREE.BoxGeometry(0.09, 0.66, 0.72), 0xe6b84c, sx, 0.44, 0);
+  }
+  b.add('glossy', new THREE.BoxGeometry(0.16, 0.18, 0.08), 0xf4c856, 0, 0.56, 0.35);
+  return { key: 'attic_steamer_trunk_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildAtticFunhouseMirror(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('glossy', new THREE.BoxGeometry(0.96, 0.14, 0.46), 0x8b522c, 0, 0.07, 0);
+  b.add('glossy', new THREE.BoxGeometry(0.92, 1.72, 0.14), 0xe5b84c, 0, 0.98, 0);
+  b.add('emissive', new THREE.BoxGeometry(0.72, 1.48, 0.16), 0xdff6ff, 0, 0.98, 0.02);
+  b.add('glossy', new THREE.TorusGeometry(0.32, 0.06, 8, 16, Math.PI), 0xf4c856, 0, 1.84, 0);
+  return { key: 'attic_funhouse_mirror_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildAtticVelvetVanity(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.BoxGeometry(1.22, 0.78, 0.62), 0x6f3956, 0, 0.39, 0);
+  b.add('glossy', new THREE.BoxGeometry(1.3, 0.1, 0.68), 0xf7efe4, 0, 0.81, 0);
+  b.add('glossy', new THREE.TorusGeometry(0.42, 0.06, 8, 18), 0xe8bc52, 0, 1.38, -0.22);
+  b.add('emissive', new THREE.CircleGeometry(0.38, 16), 0xe6f8ff, 0, 1.38, -0.2);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    b.add('emissive', new THREE.SphereGeometry(0.045, 7, 6), 0xfff3b0, Math.cos(a) * 0.46, 1.38 + Math.sin(a) * 0.46, -0.18);
+  }
+  return { key: 'attic_velvet_vanity_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildToyRockingBunny(): DecorModelTemplate {
+  const b = new GeoBatch();
+  for (const sz of [-0.22, 0.22]) {
+    b.add('matte', new THREE.TorusGeometry(0.55, 0.045, 8, 16, Math.PI * 0.7), 0xc77d42, 0, 0.56, sz, 0, 0, Math.PI * 1.15);
+  }
+  b.add('matte', new THREE.SphereGeometry(0.3, 12, 10), 0xf2dfc4, 0, 0.46, 0, 0, 0, 0, 1.3, 0.9, 0.85);
+  b.add('matte', new THREE.SphereGeometry(0.2, 12, 10), 0xf6e8d2, 0.34, 0.72, 0);
+  b.add('matte', new THREE.CylinderGeometry(0.045, 0.055, 0.32, 8), 0xf2dfc4, 0.32, 1.0, -0.07, -0.15, 0, 0.12);
+  b.add('matte', new THREE.CylinderGeometry(0.045, 0.055, 0.32, 8), 0xf2dfc4, 0.32, 1.0, 0.07, 0.15, 0, 0.12);
+  b.add('matte', new THREE.BoxGeometry(0.26, 0.1, 0.28), 0xd94e4e, -0.02, 0.7, 0);
+  return { key: 'toy_rocking_bunny_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildToyClockworkShelf(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.BoxGeometry(1.16, 1.48, 0.46), 0x8b5630, 0, 0.74, 0);
+  b.add('matte', new THREE.BoxGeometry(1.04, 0.08, 0.44), 0xc98a50, 0, 0.5, 0.03);
+  b.add('matte', new THREE.BoxGeometry(1.04, 0.08, 0.44), 0xc98a50, 0, 1.0, 0.03);
+  b.add('glossy', new THREE.TorusGeometry(0.18, 0.045, 6, 14), 0xf0c248, -0.28, 1.24, 0.14);
+  b.add('glossy', new THREE.BoxGeometry(0.22, 0.22, 0.22), 0x4ea8de, 0.24, 1.15, 0.12);
+  b.add('glossy', new THREE.CylinderGeometry(0.12, 0.14, 0.24, 10), 0xe85d5d, -0.18, 0.66, 0.12);
+  b.add('glossy', new THREE.SphereGeometry(0.13, 10, 8), 0x70c76b, 0.26, 0.66, 0.12);
+  return { key: 'toy_clockwork_shelf_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildToyJackInBox(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('glossy', new THREE.BoxGeometry(0.56, 0.56, 0.56), 0xd94848, 0, 0.28, 0);
+  b.add('glossy', new THREE.BoxGeometry(0.58, 0.1, 0.58), 0xffd54f, 0, 0.28, 0);
+  b.add('glossy', new THREE.CylinderGeometry(0.04, 0.04, 0.34, 8), 0xcfd8dc, 0, 0.72, 0);
+  b.add('matte', new THREE.SphereGeometry(0.2, 12, 10), 0xfff0dc, 0, 0.98, 0);
+  b.add('glossy', new THREE.ConeGeometry(0.16, 0.32, 10), 0x4b7bec, 0, 1.26, 0);
+  b.add('emissive', new THREE.SphereGeometry(0.06, 8, 6), 0xffe066, 0, 1.44, 0);
+  return { key: 'toy_jack_in_box_0', staticGeos: b.build(), hasDynamic: false };
+}
+
+function buildToyTrainTable(): DecorModelTemplate {
+  const b = new GeoBatch();
+  b.add('matte', new THREE.BoxGeometry(1.48, 0.12, 1.04), 0x5aa85e, 0, 0.62, 0);
+  for (const sx of [-0.62, 0.62]) {
+    for (const sz of [-0.42, 0.42]) {
+      b.add('matte', new THREE.CylinderGeometry(0.06, 0.07, 0.6, 8), 0x8b5630, sx, 0.3, sz);
+    }
+  }
+  b.add('matte', new THREE.TorusGeometry(0.42, 0.04, 6, 20), 0x6f4322, 0, 0.69, 0, Math.PI / 2, 0, 0, 1.45, 0.95, 1.0);
+  b.add('glossy', new THREE.BoxGeometry(0.26, 0.16, 0.14), 0xe64949, 0.34, 0.78, 0.28);
+  b.add('glossy', new THREE.CylinderGeometry(0.035, 0.045, 0.12, 8), 0x2f3542, 0.42, 0.9, 0.28);
+  b.add('glossy', new THREE.BoxGeometry(0.2, 0.13, 0.13), 0x4ea8de, 0.06, 0.76, 0.34);
+  b.add('glossy', new THREE.BoxGeometry(0.2, 0.13, 0.13), 0xffd54f, -0.2, 0.76, 0.32);
+  return { key: 'toy_train_table_0', staticGeos: b.build(), hasDynamic: false };
+}
+
 export function buildExtraDecorTemplate(itemId: string): DecorModelTemplate | null {
   let tpl: DecorModelTemplate | null = null;
   switch (itemId) {
@@ -1159,6 +1297,18 @@ export function buildExtraDecorTemplate(itemId: string): DecorModelTemplate | nu
     case 'bath_towel_warmer': tpl = buildBathTowelWarmer(); break;
     case 'bath_bubble_fountain': tpl = buildBathBubbleFountain(); break;
     case 'bath_royal_clawfoot_tub': tpl = buildBathRoyalClawfootTub(); break;
+    case 'obs_star_globe': tpl = buildObsStarGlobe(); break;
+    case 'obs_zodiac_rug': tpl = buildObsZodiacRug(); break;
+    case 'obs_shooting_star_lamp': tpl = buildObsShootingStarLamp(); break;
+    case 'obs_royal_orrery': tpl = buildObsRoyalOrrery(); break;
+    case 'attic_hat_stand': tpl = buildAtticHatStand(); break;
+    case 'attic_steamer_trunk': tpl = buildAtticSteamerTrunk(); break;
+    case 'attic_funhouse_mirror': tpl = buildAtticFunhouseMirror(); break;
+    case 'attic_velvet_vanity': tpl = buildAtticVelvetVanity(); break;
+    case 'toy_rocking_bunny': tpl = buildToyRockingBunny(); break;
+    case 'toy_clockwork_shelf': tpl = buildToyClockworkShelf(); break;
+    case 'toy_jack_in_box': tpl = buildToyJackInBox(); break;
+    case 'toy_train_table': tpl = buildToyTrainTable(); break;
     default: return null;
   }
   return tpl ? wrapDynamicDisposal(tpl) : null;

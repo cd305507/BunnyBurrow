@@ -548,6 +548,173 @@ export const DecorCatalogThumbExtra: React.FC<DecorCatalogThumbExtraProps> = ({
         </g>
       );
 
+    case 'obs_star_globe':
+      return (
+        <g stroke={locked ? '#6b6375' : '#3a4270'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="14" ry="3.8" fill="#000" opacity="0.14" stroke="none" />
+          <path d="M22 52 H42 L38 45 H26 Z" fill={locked ? '#c9c4d1' : '#dfb255'} />
+          <path d="M18 16 A19 19 0 0 1 18 42" fill="none" stroke={locked ? '#bbb' : '#e6ba53'} strokeWidth="3" />
+          <circle cx="33" cy="29" r="15" fill={locked ? '#dfdbe4' : '#2d458a'} />
+          <circle cx="28" cy="23" r="1.8" fill="#ffe478" stroke="none" />
+          <circle cx="38" cy="21" r="1.6" fill="#ffe478" stroke="none" />
+          <circle cx="35" cy="31" r="2.2" fill="#fff5b8" stroke="none" />
+          <circle cx="26" cy="34" r="1.5" fill="#9be4ff" stroke="none" />
+          <path d="M28 23 L38 21 L35 31 L26 34" fill="none" stroke="#ffd866" strokeWidth="1.1" opacity="0.7" />
+        </g>
+      );
+
+    case 'obs_zodiac_rug':
+      return (
+        <g stroke={locked ? '#6b6375' : '#25336b'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="34" rx="25" ry="16" fill={locked ? '#dfdbe4' : '#283978'} />
+          <ellipse cx="32" cy="34" rx="20" ry="12" fill="none" stroke={locked ? '#bbb' : '#f2c85b'} strokeWidth="2" strokeDasharray="4 3" />
+          <path d="M32 25 L34.2 31 L40.5 31.2 L35.5 34.8 L37.3 41 L32 37.3 L26.7 41 L28.5 34.8 L23.5 31.2 L29.8 31 Z" fill={locked ? '#c9c4d1' : '#ffe066'} />
+          <circle cx="17" cy="34" r="2.2" fill="#9be4ff" stroke="none" />
+          <circle cx="47" cy="34" r="2.2" fill="#9be4ff" stroke="none" />
+        </g>
+      );
+
+    case 'obs_shooting_star_lamp':
+      return (
+        <g stroke={locked ? '#6b6375' : '#4a4173'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="55" rx="13" ry="3.5" fill="#000" opacity="0.14" stroke="none" />
+          <ellipse cx="32" cy="53" rx="11" ry="3.6" fill={locked ? '#c9c4d1' : '#dfb255'} />
+          <path d="M32 51 Q26 34 38 19" fill="none" stroke={locked ? '#c9c4d1' : '#e6ba53'} strokeWidth="3.8" strokeLinecap="round" />
+          <path d="M15 26 Q26 24 37 18" fill="none" stroke={locked ? '#ddd' : '#7ac8ff'} strokeWidth="4" strokeLinecap="round" opacity="0.7" />
+          <path d="M40 9 L42.5 15.5 L49.5 16 L44 20.3 L45.8 27 L40 23.2 L34.2 27 L36 20.3 L30.5 16 L37.5 15.5 Z" fill={locked ? '#dfdbe4' : '#ffe169'} />
+        </g>
+      );
+
+    case 'obs_royal_orrery':
+      return (
+        <g stroke={locked ? '#6b6375' : '#5e4519'} strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="16" ry="4" fill="#000" opacity="0.14" stroke="none" />
+          <path d="M22 52 H42 L37 42 H27 Z" fill={locked ? '#c9c4d1' : '#d9a438'} />
+          <line x1="32" y1="28" x2="32" y2="43" stroke={locked ? '#c9c4d1' : '#d9a438'} strokeWidth="3.2" />
+          <ellipse cx="32" cy="27" rx="22" ry="9" fill="none" stroke={locked ? '#bbb' : '#e8bc52'} strokeWidth="2" />
+          <ellipse cx="32" cy="27" rx="13" ry="5" fill="none" stroke={locked ? '#bbb' : '#e8bc52'} strokeWidth="1.6" />
+          <circle cx="32" cy="27" r="6.5" fill={locked ? '#dfdbe4' : '#ffcf4d'} />
+          <circle cx="13" cy="29" r="4" fill={locked ? '#d2cdd9' : '#58b4e8'} />
+          <circle cx="51" cy="24" r="4.5" fill={locked ? '#d2cdd9' : '#eb7b63'} />
+          <circle cx="39" cy="18" r="3" fill={locked ? '#e6e2eb' : '#b78ef5'} />
+        </g>
+      );
+
+    case 'attic_hat_stand':
+      return (
+        <g stroke={locked ? '#6b6375' : '#5c334a'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="55" rx="13" ry="3.4" fill="#000" opacity="0.14" stroke="none" />
+          <path d="M32 18 V53 M32 49 L21 54 M32 49 L43 54 M32 30 L18 24 M32 28 L46 22" stroke="#8a5430" strokeWidth="3.5" strokeLinecap="round" />
+          <ellipse cx="32" cy="16" rx="11" ry="3.5" fill={locked ? '#dfdbe4' : '#d95b8c'} />
+          <rect x="25" y="8" width="14" height="8" rx="2.5" fill={locked ? '#dfdbe4' : '#d95b8c'} />
+          <path d="M39 10 Q46 5 45 14" fill="none" stroke="#ffd24c" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="16" cy="23" r="5" fill={locked ? '#d2cdd9' : '#63b8c9'} />
+          <circle cx="48" cy="21" r="5" fill={locked ? '#d2cdd9' : '#f5c24c'} />
+        </g>
+      );
+
+    case 'attic_steamer_trunk':
+      return (
+        <g stroke={locked ? '#6b6375' : '#4f284d'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="23" ry="4.5" fill="#000" opacity="0.14" stroke="none" />
+          <rect x="10" y="23" width="44" height="28" rx="4" fill={locked ? '#dfdbe4' : '#7d3c7a'} />
+          <path d="M10 25 Q32 13 54 25 Z" fill={locked ? '#d2cdd9' : '#944a91'} />
+          <rect x="17" y="19" width="5" height="32" fill={locked ? '#c9c4d1' : '#e6ba53'} />
+          <rect x="42" y="19" width="5" height="32" fill={locked ? '#c9c4d1' : '#e6ba53'} />
+          <rect x="28" y="27" width="8" height="8" rx="2" fill={locked ? '#e6e2eb' : '#ffd866'} />
+          <line x1="10" y1="29" x2="54" y2="29" stroke="#e6ba53" strokeWidth="2.2" />
+        </g>
+      );
+
+    case 'attic_funhouse_mirror':
+      return (
+        <g stroke={locked ? '#6b6375' : '#6b4b16'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="55" rx="15" ry="3.6" fill="#000" opacity="0.14" stroke="none" />
+          <path d="M20 53 Q15 40 20 29 Q25 18 19 10 Q32 6 45 10 Q39 18 44 29 Q49 40 44 53 Z" fill={locked ? '#c9c4d1' : '#e8bc52'} />
+          <path d="M24 49 Q20 39 24 29 Q28 20 23 14 Q32 11 41 14 Q36 20 40 29 Q44 39 40 49 Z" fill={locked ? '#e6e2eb' : '#a8e6f5'} />
+          <path d="M27 21 Q33 28 29 38 M35 19 Q38 25 36 33" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" opacity="0.85" />
+        </g>
+      );
+
+    case 'attic_velvet_vanity':
+      return (
+        <g stroke={locked ? '#6b6375' : '#663451'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="22" ry="4" fill="#000" opacity="0.14" stroke="none" />
+          <ellipse cx="32" cy="21" rx="13" ry="12" fill={locked ? '#e6e2eb' : '#bcebf7'} stroke={locked ? '#c9c4d1' : '#e8bc52'} strokeWidth="3.5" />
+          <circle cx="22" cy="14" r="2.2" fill="#fff6b8" stroke="none" />
+          <circle cx="32" cy="9" r="2.2" fill="#fff6b8" stroke="none" />
+          <circle cx="42" cy="14" r="2.2" fill="#fff6b8" stroke="none" />
+          <rect x="11" y="33" width="42" height="10" rx="3" fill={locked ? '#dfdbe4' : '#f5a6c6'} />
+          <rect x="13" y="43" width="4.5" height="10" rx="1.5" fill={locked ? '#c9c4d1' : '#e8bc52'} />
+          <rect x="46.5" y="43" width="4.5" height="10" rx="1.5" fill={locked ? '#c9c4d1' : '#e8bc52'} />
+          <circle cx="23" cy="38" r="1.6" fill="#fff2b2" stroke="none" />
+          <circle cx="41" cy="38" r="1.6" fill="#fff2b2" stroke="none" />
+        </g>
+      );
+
+    case 'toy_rocking_bunny':
+      return (
+        <g stroke={locked ? '#6b6375' : '#6b3e1f'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <path d="M10 47 Q32 58 54 47" fill="none" stroke={locked ? '#c9c4d1' : '#d65249'} strokeWidth="4.2" strokeLinecap="round" />
+          <line x1="22" y1="38" x2="20" y2="49" stroke="#8f552b" strokeWidth="3.2" />
+          <line x1="42" y1="38" x2="44" y2="49" stroke="#8f552b" strokeWidth="3.2" />
+          <ellipse cx="32" cy="35" rx="15" ry="9" fill={locked ? '#dfdbe4' : '#d9965b'} />
+          <circle cx="43" cy="24" r="7.5" fill={locked ? '#e6e2eb' : '#e3a56d'} />
+          <ellipse cx="40" cy="12" rx="2.6" ry="7.5" fill={locked ? '#e6e2eb' : '#e3a56d'} transform="rotate(-14 40 12)" />
+          <ellipse cx="46" cy="12" rx="2.6" ry="7.5" fill={locked ? '#e6e2eb' : '#e3a56d'} transform="rotate(10 46 12)" />
+          <circle cx="16" cy="33" r="4" fill="#fff6e6" />
+          <rect x="25" y="25" width="12" height="6" rx="2" fill={locked ? '#c9c4d1' : '#e05a4f'} />
+          <circle cx="46" cy="23" r="1.3" fill="#2b211a" stroke="none" />
+        </g>
+      );
+
+    case 'toy_clockwork_shelf':
+      return (
+        <g stroke={locked ? '#6b6375' : '#2f4e6b'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="22" ry="4" fill="#000" opacity="0.14" stroke="none" />
+          <rect x="12" y="12" width="40" height="40" rx="4" fill={locked ? '#dfdbe4' : '#5ba6db'} />
+          <rect x="16" y="16" width="32" height="32" rx="2" fill={locked ? '#ece9f0' : '#fff7e6'} />
+          <line x1="16" y1="32" x2="48" y2="32" stroke="#4f90c2" strokeWidth="2.8" />
+          <rect x="20" y="22" width="8" height="9" rx="1.5" fill="#e85d52" />
+          <circle cx="38" cy="26" r="5" fill="#f5c64c" />
+          <polygon points="20,46 26,35 32,46" fill="#5cb870" />
+          <rect x="35" y="38" width="9" height="8" rx="1.5" fill="#9c72d9" />
+        </g>
+      );
+
+    case 'toy_jack_in_box':
+      return (
+        <g stroke={locked ? '#6b6375' : '#6b2824'} strokeWidth="1.9" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="55" rx="18" ry="3.8" fill="#000" opacity="0.14" stroke="none" />
+          <rect x="16" y="32" width="32" height="22" rx="3" fill={locked ? '#dfdbe4' : '#e3554b'} />
+          <path d="M26 32 L32 42 L38 32 M16 42 H48" stroke="#ffd24c" strokeWidth="2.2" fill="none" />
+          <path d="M48 43 H55 V38" fill="none" stroke="#e6ba53" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M32 32 C27 28 37 25 32 21" fill="none" stroke="#9ea8b8" strokeWidth="2.8" />
+          <circle cx="32" cy="17" r="7" fill={locked ? '#ece9f0' : '#fff7eb'} />
+          <ellipse cx="28" cy="8" rx="2.3" ry="6" fill={locked ? '#ece9f0' : '#fff7eb'} transform="rotate(-14 28 8)" />
+          <ellipse cx="36" cy="8" rx="2.3" ry="6" fill={locked ? '#ece9f0' : '#fff7eb'} transform="rotate(14 36 8)" />
+          <circle cx="29.5" cy="16.5" r="1.2" fill="#2b211a" stroke="none" />
+          <circle cx="34.5" cy="16.5" r="1.2" fill="#2b211a" stroke="none" />
+        </g>
+      );
+
+    case 'toy_train_table':
+      return (
+        <g stroke={locked ? '#6b6375' : '#4a3a26'} strokeWidth="1.8" strokeLinejoin="round" strokeDasharray={strokeDash}>
+          <ellipse cx="32" cy="54" rx="24" ry="4.5" fill="#000" opacity="0.14" stroke="none" />
+          <rect x="12" y="38" width="4.5" height="14" rx="1.5" fill="#8f5a30" />
+          <rect x="47.5" y="38" width="4.5" height="14" rx="1.5" fill="#8f5a30" />
+          <ellipse cx="32" cy="35" rx="24" ry="11" fill={locked ? '#dfdbe4' : '#6bc27d'} />
+          <ellipse cx="32" cy="35" rx="18" ry="7.5" fill="none" stroke="#8f5a30" strokeWidth="3.2" strokeDasharray="4 2" />
+          {/* Tiny red locomotive & blue caboose */}
+          <rect x="20" y="22" width="12" height="8" rx="2" fill={locked ? '#c9c4d1' : '#e04f46'} />
+          <rect x="28" y="18" width="5" height="5" rx="1" fill="#f5c64c" />
+          <rect x="21" y="17" width="3.5" height="5" rx="1" fill="#3a3d42" />
+          <circle cx="22" cy="13" r="2.6" fill="#ffffff" stroke="none" />
+          <rect x="35" y="24" width="10" height="7" rx="1.5" fill={locked ? '#d2cdd9' : '#4b9ae0'} />
+        </g>
+      );
+
     default:
       return (
         <DecorCatalogThumbCatalog100

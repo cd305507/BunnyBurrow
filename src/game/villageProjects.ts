@@ -278,8 +278,8 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     tagline: 'A striped berry-and-cream awning with cozy café tables, carrot pies & fairy lights.',
     perkLabel: '+25% Order Board XP & Score (+12% per upgrade)',
     locationName: "South-East of Hazel's Bakery",
-    x: 13.5,
-    z: -36.5,
+    x: 10.0,
+    z: -35.5,
     cost: { carrots: 26, berries: 10, mushrooms: 4 },
     xpReward: 150,
     scoreReward: 420,
@@ -523,9 +523,9 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     name: 'Westbank Riverside Gazebo',
     tagline: 'An inviting cedar lookout pavilion with hanging windchimes on the far western riverbank.',
     perkLabel: 'Cheers up your travels on the far side of Bramble River (+XP & Boost)',
-    locationName: 'Far West Riverbank',
-    x: -108,
-    z: 18,
+    locationName: 'Westbank Meadow Overlook',
+    x: -102,
+    z: 22,
     cost: { carrots: 26, berries: 8, mushrooms: 6 },
     xpReward: 190,
     scoreReward: 520,
@@ -605,9 +605,9 @@ export const VILLAGE_PROJECTS: VillageProjectDef[] = [
     name: 'Starlight Stargazing Pavilion',
     tagline: 'A shimmering amethyst & gold ridge observatory dome with floating star-lanterns.',
     perkLabel: 'Gaze into the Starlight Dome for a glittering XP & Speed surge!',
-    locationName: 'Starlight Ridge',
-    x: -88,
-    z: 92,
+    locationName: 'Starlight Ridge Hilltop',
+    x: -82,
+    z: 62,
     cost: { goldenCarrots: 2, clovers: 8, mushrooms: 6 },
     xpReward: 225,
     scoreReward: 640,
@@ -712,6 +712,10 @@ export function createVillageProjectsSystem(
   const burrowInteriorGroup = new THREE.Group();
   const projectGroups = new Map<VillageProjectId, THREE.Group>();
   const levelTierGroups = new Map<VillageProjectId, Map<number, THREE.Group>>();
+  const getProjectPos = (id: VillageProjectId): { x: number; z: number } => {
+    const def = VILLAGE_PROJECTS.find((p) => p.id === id);
+    return def ? { x: def.x, z: def.z } : { x: 0, z: 0 };
+  };
   const animatedSpinners: Array<{ obj: THREE.Object3D; speed: number; axis?: 'y' | 'z' | 'x' }> = [];
   const animatedBobbers: Array<{ obj: THREE.Object3D; baseY: number; amp: number; speed: number; phase: number }> = [];
   const animatedOrbiters: Array<{ obj: THREE.Object3D; cx: number; cy: number; cz: number; radius: number; speed: number; phase: number; faceTangent?: boolean }> = [];
@@ -1199,11 +1203,12 @@ export function createVillageProjectsSystem(
     outdoorGroup.add(workshop);
   }
 
-  // --- 1. BABY BUNNY PLAYGROUND (-18.0, -36.0) ---
+  // --- 1. BABY BUNNY PLAYGROUND ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-18.0, -36.0);
-    g.position.set(-18.0, gy, -36.0);
+    const pos = getProjectPos('bunny_playground');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     // Soft clover-mint ground pad
     const pad = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.4, 4.6, 0.1, 20)), pastelMintMat);
@@ -1334,18 +1339,22 @@ export function createVillageProjectsSystem(
     projectGroups.set('bunny_playground', g);
   }
 
-  // --- 2. HAZEL'S BAKERY CAFÉ PATIO (13.5, -36.5) ---
+  // --- 2. HAZEL'S BAKERY CAFÉ PATIO ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(13.5, -36.5);
-    g.position.set(13.5, gy, -36.5);
+    const pos = getProjectPos('bakery_patio');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
     g.rotation.y = -0.35;
 
-    // Warm wooden patio deck
+    // Solid stone foundation skirt anchored into terrain + warm wooden patio deck
+    const skirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.85, 1.8, 4.65)), materials.stone);
+    skirt.position.y = -0.9;
+    skirt.receiveShadow = true;
     const deck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.16, 4.4)), materials.woodPlank);
     deck.position.y = 0.08;
     deck.receiveShadow = true;
-    g.add(deck);
+    g.add(skirt, deck);
 
     // 4 Pergola posts + striped berry & cream canopy
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.11, 2.9, 8));
@@ -1393,15 +1402,15 @@ export function createVillageProjectsSystem(
 
     g.visible = false;
     outdoorGroup.add(g);
-    projectGroups.set('butterfly_garden', new THREE.Group()); // placeholder overwritten below
     projectGroups.set('bakery_patio', g);
   }
 
-  // --- 3. BUTTERFLY CONSERVATORY GARDEN (-44.0, 24.0) ---
+  // --- 3. BUTTERFLY CONSERVATORY GARDEN ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-44.0, 24.0);
-    g.position.set(-44.0, gy, 24.0);
+    const pos = getProjectPos('butterfly_garden');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     // Circular floral garden border
     const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(3.6, 0.28, 8, 24)), materials.stone);
@@ -1608,11 +1617,12 @@ export function createVillageProjectsSystem(
     projectGroups.set('butterfly_garden', g);
   }
 
-  // --- 4. STARLIGHT WISHING WELL UPGRADE (0, -7) ---
+  // --- 4. STARLIGHT WISHING WELL UPGRADE ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(0, -7);
-    g.position.set(0, gy, -7);
+    const pos = getProjectPos('wishing_fountain');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     // Sparkling turquoise fountain jet & crystal lotus atop the well basin
     const waterPool = new THREE.Mesh(
@@ -1703,8 +1713,9 @@ export function createVillageProjectsSystem(
   // --- 6. GRAND HOME BURROW MAKEOVER (Outdoor Welcome Arch + Indoor Decor) ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(0, 27.6);
-    g.position.set(0, gy, 27.6);
+    const pos = getProjectPos('burrow_makeover');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     // Outdoor welcome flower arch & planter boxes framing Home Burrow door
     const arch = new THREE.Mesh(
@@ -1779,19 +1790,26 @@ export function createVillageProjectsSystem(
     burrowInteriorGroup.visible = false;
   }
 
-  // --- 7. BUTTERCUP MEADOW BANDSTAND (68, 36) ---
+  // --- 7. BUTTERCUP MEADOW BANDSTAND ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(68, 36);
-    g.position.set(68, gy, 36);
+    const pos = getProjectPos('meadow_bandstand');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
+    const bandstandPlinth = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(3.85, 4.2, 2.0, 8)),
+      materials.stone,
+    );
+    bandstandPlinth.position.y = -1.0;
+    bandstandPlinth.receiveShadow = true;
     const stage = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(3.5, 3.85, 0.52, 8)),
       materials.woodPlank,
     );
     stage.position.y = 0.26;
     stage.receiveShadow = true;
-    g.add(stage);
+    g.add(bandstandPlinth, stage);
 
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.12, 3.1, 8));
     for (let i = 0; i < 6; i++) {
@@ -1824,19 +1842,26 @@ export function createVillageProjectsSystem(
     projectGroups.set('meadow_bandstand', g);
   }
 
-  // --- 8. WESTBANK RIVERSIDE GAZEBO (-108, 18) ---
+  // --- 8. WESTBANK RIVERSIDE GAZEBO ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-108, 18);
-    g.position.set(-108, gy, 18);
+    const pos = getProjectPos('riverside_gazebo');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
+    const gazeboPlinth = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(3.55, 3.9, 2.0, 6)),
+      materials.stone,
+    );
+    gazeboPlinth.position.y = -1.0;
+    gazeboPlinth.receiveShadow = true;
     const deck = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(3.2, 3.55, 0.45, 6)),
       materials.woodPlank,
     );
     deck.position.y = 0.22;
     deck.receiveShadow = true;
-    g.add(deck);
+    g.add(gazeboPlinth, deck);
 
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 3.0, 8));
     for (let i = 0; i < 6; i++) {
@@ -1874,19 +1899,26 @@ export function createVillageProjectsSystem(
     projectGroups.set('riverside_gazebo', g);
   }
 
-  // --- 9. ORCHARD APPLE CIDER PRESS (72, -48) ---
+  // --- 9. ORCHARD APPLE CIDER PRESS ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(72, -48);
-    g.position.set(72, gy, -48);
+    const pos = getProjectPos('orchard_cider_press');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
+    const pressPlinth = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(5.5, 2.0, 4.5)),
+      materials.stone,
+    );
+    pressPlinth.position.y = -1.0;
+    pressPlinth.receiveShadow = true;
     const floor = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(5.2, 0.24, 4.2)),
       materials.stone,
     );
     floor.position.y = 0.12;
     floor.receiveShadow = true;
-    g.add(floor);
+    g.add(pressPlinth, floor);
 
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.12, 3.0, 8));
     [
@@ -1940,11 +1972,12 @@ export function createVillageProjectsSystem(
     projectGroups.set('orchard_cider_press', g);
   }
 
-  // --- 10. STARLIGHT STARGAZING PAVILION (-88, 92) ---
+  // --- 10. STARLIGHT STARGAZING PAVILION ---
   {
     const g = new THREE.Group();
-    const gy = getTerrainHeight(-88, 92);
-    g.position.set(-88, gy, 92);
+    const pos = getProjectPos('starlight_pavilion');
+    const gy = getTerrainHeight(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
 
     const amethystMat = trackMat(
       new THREE.MeshStandardMaterial({
@@ -1955,13 +1988,19 @@ export function createVillageProjectsSystem(
       }),
     );
 
+    const daisPlinth = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(4.1, 4.6, 2.4, 12)),
+      materials.stone,
+    );
+    daisPlinth.position.y = -1.2;
+    daisPlinth.receiveShadow = true;
     const dais = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(3.6, 4.1, 0.56, 12)),
       materials.stone,
     );
     dais.position.y = 0.28;
     dais.receiveShadow = true;
-    g.add(dais);
+    g.add(daisPlinth, dais);
 
     const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.17, 3.25, 10));
     for (let i = 0; i < 6; i++) {
