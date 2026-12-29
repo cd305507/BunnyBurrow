@@ -100,6 +100,9 @@ const DecorStorePanel = lazy(() =>
 const DecorCollectionModal = lazy(() =>
   import('./components/DecorCollectionModal').then((m) => ({ default: m.DecorCollectionModal })),
 );
+const CraftStudioModal = lazy(() =>
+  import('./components/CraftStudioModal').then((m) => ({ default: m.CraftStudioModal })),
+);
 
 type ActiveModal =
   | 'none'
@@ -118,7 +121,8 @@ type ActiveModal =
   | 'mechanic_shop'
   | 'minigames_hub'
   | 'upgrade_map'
-  | 'decor_collection';
+  | 'decor_collection'
+  | 'craft_studio';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -1758,6 +1762,30 @@ export default function App() {
               setActiveModal('none');
               setDecorCollectionHighlightId(null);
             }}
+          />
+        </Suspense>
+      )}
+
+      {activeModal === 'craft_studio' && (
+        <Suspense fallback={null}>
+          <CraftStudioModal
+            ownedDecorIds={hud.decor.ownedItemIds}
+            onCraftComplete={(payload) => {
+              engineRef.current?.claimCraftStudioReward(payload);
+            }}
+            onClose={() => setActiveModal('none')}
+          />
+        </Suspense>
+      )}
+
+      {activeModal === 'craft_studio' && (
+        <Suspense fallback={null}>
+          <CraftStudioModal
+            ownedDecorIds={hud.decor.ownedItemIds}
+            onCraftComplete={(payload) => {
+              engineRef.current?.claimCraftStudioReward(payload);
+            }}
+            onClose={() => setActiveModal('none')}
           />
         </Suspense>
       )}

@@ -280,7 +280,8 @@ export type EngineShortcutAction =
   | 'seed_shop'
   | 'tackle_shop'
   | 'mechanic_shop'
-  | 'minigames_hub';
+  | 'minigames_hub'
+  | 'craft_studio';
 
 export type SaveMilestoneReason =
   | 'minor'
@@ -386,6 +387,14 @@ export interface BunnyburrowEngine {
   selectDecorUid: (uid: string | null) => void;
   orbitDecorCamera: (deltaYawDeg: number) => void;
   openMysteryCrate: () => { ok: boolean; itemId?: string; bonusCarrots?: number; wasPity?: boolean; reason?: string };
+  claimCraftStudioReward: (payload: {
+    recipeName: string;
+    unlockDecorId: string;
+    stars: number;
+    carrots: number;
+    goldenCarrots: number;
+    xp: number;
+  }) => void;
   getDecorStats: () => { activeRoom: BurrowRoomId | null; itemCount: number; instancedBatches: number; instancedCount: number; dynamicCount: number; estimatedDrawCalls: number };
   regrowCountryside: () => number;
   getSaveData: () => SaveData;
@@ -1878,6 +1887,7 @@ export function mountBunnyburrowEngine(
   let speedBuffTimer = 0;
   let crystalArchCooldown = 0;
   const activityCooldowns = new Map<string, number>();
+  const sessionActivityUses = new Map<string, number>();
   let stargazeIdx = 0;
   const STARGAZE_LINES = [
     'Spotted the Great Golden Carrot constellation twinkling overhead!',
@@ -3028,43 +3038,43 @@ export function mountBunnyburrowEngine(
       saveState.carrots += 1;
       awardScore(10);
       bunnyAudio.playCarrotCollect();
-      awardXp(5);
-      emitToast({ kind: 'carrot', title: '+1 Carrot', subtitle: '+5 XP · +10 pts' });
+      awardXp(2);
+      emitToast({ kind: 'carrot', title: '+1 Carrot', subtitle: '+2 XP · +10 pts' });
     } else if (def.type === 'golden_carrot') {
       saveState.goldenCarrots += 1;
       saveState.carrots += 5;
       awardScore(50);
       bunnyAudio.playGoldenCollect();
-      awardXp(35);
+      awardXp(18);
       emitToast({
         kind: 'golden',
         title: 'Golden Carrot Found!',
-        subtitle: '+5 Carrots · +35 XP · +50 pts',
+        subtitle: '+5 Carrots · +18 XP · +50 pts',
       });
     } else if (def.type === 'berry') {
       saveState.berries += 1;
       awardScore(20);
       bunnyAudio.playBerryCollect();
-      awardXp(10);
-      emitToast({ kind: 'berry', title: '+1 Wild Berry', subtitle: '+10 XP · +20 pts' });
+      awardXp(4);
+      emitToast({ kind: 'berry', title: '+1 Wild Berry', subtitle: '+4 XP · +20 pts' });
     } else if (def.type === 'mushroom') {
       saveState.mushrooms += 1;
       awardScore(35);
       bunnyAudio.playMushroomCollect();
-      awardXp(20);
-      emitToast({ kind: 'mushroom', title: '+1 Forest Mushroom', subtitle: '+20 XP · +35 pts' });
+      awardXp(8);
+      emitToast({ kind: 'mushroom', title: '+1 Forest Mushroom', subtitle: '+8 XP · +35 pts' });
     } else if (def.type === 'apple') {
       saveState.apples += 1;
       awardScore(25);
       bunnyAudio.playBerryCollect();
-      awardXp(15);
-      emitToast({ kind: 'apple', title: '+1 Orchard Apple Basket', subtitle: '+15 XP · +25 pts' });
+      awardXp(6);
+      emitToast({ kind: 'apple', title: '+1 Orchard Apple Basket', subtitle: '+6 XP · +25 pts' });
     } else {
       saveState.clovers += 1;
       awardScore(30);
       bunnyAudio.playCloverCollect();
-      awardXp(15);
-      emitToast({ kind: 'clover', title: 'Lucky Clover!', subtitle: '+15 XP · +30 pts' });
+      awardXp(6);
+      emitToast({ kind: 'clover', title: 'Lucky Clover!', subtitle: '+6 XP · +30 pts' });
     }
     persistProgress(false);
   };
@@ -4572,6 +4582,7 @@ export function mountBunnyburrowEngine(
       let bestD = 3.1;
       for (const sp of BURROW_ACTIVITY_SPOTS) {
         if (sp.roomId !== activeBurrowRoom) continue;
+        if (Math.abs(playerPos.y - (sp.y ?? 0)) > 1.85) continue;
         const d = Math.hypot(playerPos.x - sp.x, playerPos.z - sp.z);
         if (d < bestD) {
           bestD = d;
@@ -4623,6 +4634,12 @@ export function mountBunnyburrowEngine(
       callbacks.onShortcut('minigames_hub');
       return;
     }
+    if (act.kind === 'craft_studio') {
+      bunnyAudio.playInteract();
+      if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+      callbacks.onShortcut('craft_studio');
+      return;
+    }
 
     const rem = activityCooldowns.get(act.id) ?? 0;
     if (rem > 0) {
@@ -4637,6 +4654,16 @@ export function mountBunnyburrowEngine(
     if (act.cooldownSec > 0) {
       activityCooldowns.set(act.id, act.cooldownSec);
     }
+    // Soft diminishing returns on repeating the same room activity in a session (full carrots/boosts, tapered XP)
+    const prevUses = sessionActivityUses.get(act.id) ?? 0;
+    sessionActivityUses.set(act.id, prevUses + 1);
+    const xpScale = prevUses === 0 ? 1 : prevUses === 1 ? 0.45 : 0.25;
+    const grantActXp = (base: number) => {
+      const scaled = Math.max(3, Math.round(base * xpScale));
+      awardXp(scaled, true);
+      return scaled;
+    };
+
     // Show visible 3D result right inside the cottage or burrow mansion room!
     interiors.triggerActivityVisual(act.id);
     if (currentInterior.id === BURROW_MANSION_ID) {
@@ -4649,64 +4676,64 @@ export function mountBunnyburrowEngine(
       const napSec = saveState.builtProjects.includes('burrow_makeover') ? 36 : 18;
       speedBuffTimer = Math.max(speedBuffTimer, napSec);
       awardScore(35);
-      awardXp(15, true);
+      const xp = grantActXp(15);
       emitToast({
         kind: 'quest',
         title: 'Refreshed from a Cozy Nap!',
-        subtitle: `Rested Pep speed boost (${napSec}s) · +15 XP · +35 pts`,
+        subtitle: `Rested Pep speed boost (${napSec}s) · +${xp} XP · +35 pts`,
       });
     } else if (act.kind === 'tea') {
       bunny.triggerActionAnim('feast');
       bunnyAudio.playCozyChime();
       awardScore(25);
-      awardXp(10, true);
+      const xp = grantActXp(10);
       emitToast({
         kind: 'info',
         title: 'Warm Carrot Tea Sipped!',
-        subtitle: 'Cozy and toasty! +10 XP · +25 pts',
+        subtitle: `Cozy and toasty! +${xp} XP · +25 pts`,
       });
     } else if (act.kind === 'bake_scone') {
       bunny.triggerActionAnim('bake');
       bunnyAudio.playCozyChime();
       saveState.carrots += 1;
       awardScore(45);
-      awardXp(20, true);
+      const xp = grantActXp(20);
       emitToast({
         kind: 'quest',
         title: 'Fresh Carrot Scone Baked!',
-        subtitle: '+1 Crisp Carrot · +20 XP · +45 pts',
+        subtitle: `+1 Crisp Carrot · +${xp} XP · +45 pts`,
       });
     } else if (act.kind === 'sample_pastry' || act.kind === 'taste_jam') {
       bunny.triggerActionAnim('feast');
       bunnyAudio.playCozyChime();
       speedBuffTimer = Math.max(speedBuffTimer, 15);
       awardScore(30);
-      awardXp(14, true);
+      const xp = grantActXp(14);
       emitToast({
         kind: 'quest',
         title: act.kind === 'sample_pastry' ? 'Sweet Pastry Sugar Pep!' : 'Cinnamon Jam Boost!',
-        subtitle: 'Extra hop speed (15s) · +14 XP · +30 pts',
+        subtitle: `Extra hop speed (15s) · +${xp} XP · +30 pts`,
       });
     } else if (act.kind === 'water_sprouts') {
       bunny.triggerActionAnim('garden');
       bunnyAudio.playCloverCollect();
       saveState.clovers += 1;
       awardScore(50);
-      awardXp(20, true);
+      const xp = grantActXp(20);
       emitToast({
         kind: 'quest',
         title: 'Sprouts Bloomed!',
-        subtitle: '+1 Lucky Clover · +20 XP · +50 pts',
+        subtitle: `+1 Lucky Clover · +${xp} XP · +50 pts`,
       });
     } else if (act.kind === 'smell_flowers') {
       bunny.triggerActionAnim('garden');
       bunnyAudio.playCozyChime();
       awardScore(25);
-      awardXp(12, true);
+      const xp = grantActXp(12);
       emitToast({
         kind: 'info',
         title: 'Sweet Blossom Aroma!',
-        subtitle: 'Poppy’s garden flowers smell wonderful · +12 XP',
+        subtitle: `Poppy’s garden flowers smell wonderful · +${xp} XP`,
       });
     } else if (act.kind === 'explorer_chest') {
       bunny.triggerActionAnim('restock');
@@ -4714,22 +4741,22 @@ export function mountBunnyburrowEngine(
       saveState.berries += 2;
       saveState.mushrooms += 1;
       awardScore(60);
-      awardXp(25, true);
+      const xp = grantActXp(25);
       emitToast({
         kind: 'quest',
         title: 'Trail Supplies Restocked!',
-        subtitle: '+2 Wild Berries · +1 Forest Mushroom · +25 XP',
+        subtitle: `+2 Wild Berries · +1 Forest Mushroom · +${xp} XP`,
       });
     } else if (act.kind === 'grind_flour') {
       bunny.triggerActionAnim('mill');
       interiors.triggerSpinBoost(currentInterior.id);
       bunnyAudio.playCozyChime();
       awardScore(55);
-      awardXp(20, true);
+      const xp = grantActXp(20);
       emitToast({
         kind: 'quest',
         title: 'Golden Flour Ground!',
-        subtitle: 'The millstone hums briskly · +20 XP · +55 pts',
+        subtitle: `The millstone hums briskly · +${xp} XP · +55 pts`,
       });
     } else if (act.kind === 'stargaze') {
       bunny.triggerActionAnim('stargaze');
@@ -4737,77 +4764,77 @@ export function mountBunnyburrowEngine(
       const line = STARGAZE_LINES[stargazeIdx % STARGAZE_LINES.length];
       stargazeIdx += 1;
       awardScore(45);
-      awardXp(22, true);
+      const xp = grantActXp(22);
       emitToast({
         kind: 'discovery',
         title: 'Starlight Telescope View',
-        subtitle: `${line} (+22 XP)`,
+        subtitle: `${line} (+${xp} XP)`,
       });
     } else if (act.kind === 'spin_orrery') {
       bunny.triggerActionAnim('stargaze');
       interiors.triggerSpinBoost(currentInterior.id);
       bunnyAudio.playCrystalChime();
       awardScore(35);
-      awardXp(15, true);
+      const xp = grantActXp(15);
       emitToast({
         kind: 'quest',
         title: 'Golden Orrery Spun!',
-        subtitle: 'Tiny golden planets whirl in harmony · +15 XP',
+        subtitle: `Tiny golden planets whirl in harmony · +${xp} XP`,
       });
     } else if (act.kind === 'churn_butter') {
       bunny.triggerActionAnim('mill');
       bunnyAudio.playCozyChime();
       saveState.carrots += 2;
       awardScore(45);
-      awardXp(18, true);
+      const xp = grantActXp(18);
       emitToast({
         kind: 'quest',
         title: 'Creamy Meadow Butter Churned!',
-        subtitle: '+2 Crisp Carrots · +18 XP · +45 pts',
+        subtitle: `+2 Crisp Carrots · +${xp} XP · +45 pts`,
       });
     } else if (act.kind === 'feed_chicks') {
       bunny.triggerActionAnim('garden');
       bunnyAudio.playCloverCollect();
       saveState.clovers += 1;
       awardScore(45);
-      awardXp(18, true);
+      const xp = grantActXp(18);
       emitToast({
         kind: 'quest',
         title: 'Barn Chicks Fed!',
-        subtitle: 'Happy peeps! +1 Lucky Clover · +18 XP · +45 pts',
+        subtitle: `Happy peeps! +1 Lucky Clover · +${xp} XP · +45 pts`,
       });
     } else if (act.kind === 'play_piano') {
       bunny.triggerActionAnim('wish');
       bunnyAudio.playCrystalChime();
       speedBuffTimer = Math.max(speedBuffTimer, 20);
       awardScore(40);
-      awardXp(16, true);
+      const xp = grantActXp(16);
       emitToast({
         kind: 'quest',
         title: 'Sunny Meadow Melody Played!',
-        subtitle: 'Musical Pep Speed Boost (20s) · +16 XP',
+        subtitle: `Musical Pep Speed Boost (20s) · +${xp} XP`,
       });
     } else if (act.kind === 'weave_crown') {
       bunny.triggerActionAnim('garden');
       bunnyAudio.playCloverCollect();
       saveState.clovers += 1;
       awardScore(45);
-      awardXp(18, true);
+      const xp = grantActXp(18);
       emitToast({
         kind: 'clover',
         title: 'Buttercup Flower Crown Woven!',
-        subtitle: '+1 Lucky Clover · +18 XP · +45 pts',
+        subtitle: `+1 Lucky Clover · +${xp} XP · +45 pts`,
       });
     } else if (act.kind === 'warm_hearth') {
       bunny.triggerActionAnim('wish');
       bunnyAudio.playCozyChime();
       speedBuffTimer = Math.max(speedBuffTimer, 22);
       awardScore(40);
-      awardXp(16, true);
+      const xp = grantActXp(16);
       emitToast({
         kind: 'info',
         title: 'Warmed Paws by the Lakeside Hearth!',
-        subtitle: 'Toasty Pep Speed Boost (22s) · +16 XP',
+        subtitle: `Toasty Pep Speed Boost (22s) · +${xp} XP`,
       });
     } else if (act.kind === 'alpine_cocoa' || act.kind === 'spiced_cider') {
       bunny.triggerActionAnim('feast');
@@ -4815,12 +4842,143 @@ export function mountBunnyburrowEngine(
       speedBuffTimer = Math.max(speedBuffTimer, 24);
       saveState.berries += 1;
       awardScore(50);
-      awardXp(20, true);
+      const xp = grantActXp(20);
       emitToast({
         kind: 'quest',
         title: act.kind === 'alpine_cocoa' ? 'Starlight Alpine Cocoa Sipped!' : 'Warm Spiced Cider Sipped!',
-        subtitle: '+1 Wild Berry · 24s Cozy Speed Boost · +20 XP',
+        subtitle: `+1 Wild Berry · 24s Cozy Speed Boost · +${xp} XP`,
       });
+    } else if (act.kind === 'roast_marshmallow') {
+      bunny.triggerActionAnim('feast');
+      bunnyAudio.playCozyChime();
+      speedBuffTimer = Math.max(speedBuffTimer, 22);
+      saveState.carrots += 2;
+      awardScore(45);
+      const xp = grantActXp(22);
+      emitToast({
+        kind: 'quest',
+        title: 'Toasty Golden Marshmallow Roasted!',
+        subtitle: `+2 Crisp Carrots · 22s Fireside Pep · +${xp} XP`,
+      });
+    } else if (act.kind === 'music_box') {
+      bunny.triggerActionAnim('wish');
+      bunnyAudio.playCrystalChime();
+      saveState.carrots += 2;
+      awardScore(45);
+      const xp = grantActXp(20);
+      emitToast({
+        kind: 'quest',
+        title: 'Bunny Music Box Chimed!',
+        subtitle: `A sweet lullaby drifts across the bedroom · +2 Carrots · +${xp} XP`,
+      });
+    } else if (act.kind === 'gramophone') {
+      bunny.triggerActionAnim('wish');
+      bunnyAudio.playCrystalChime();
+      speedBuffTimer = Math.max(speedBuffTimer, 18);
+      saveState.carrots += 3;
+      awardScore(50);
+      const xp = grantActXp(22);
+      emitToast({
+        kind: 'quest',
+        title: 'Brass Gramophone Spinning!',
+        subtitle: `Cozy meadow jazz! +3 Carrots · 18s Groove Pep · +${xp} XP`,
+      });
+    } else if (act.kind === 'sunroom_orchids') {
+      bunny.triggerActionAnim('garden');
+      bunnyAudio.playCloverCollect();
+      saveState.clovers += 1;
+      saveState.carrots += 3;
+      awardScore(55);
+      const xp = grantActXp(25);
+      emitToast({
+        kind: 'clover',
+        title: 'Golden Dewdrop Orchids Bloomed!',
+        subtitle: `+1 Lucky Clover · +3 Carrots · +${xp} XP`,
+      });
+    } else if (act.kind === 'sunroom_butterflies') {
+      bunny.triggerActionAnim('wish');
+      bunnyAudio.playCrystalChime();
+      speedBuffTimer = Math.max(speedBuffTimer, 22);
+      awardScore(45);
+      const xp = grantActXp(20);
+      emitToast({
+        kind: 'discovery',
+        title: 'Conservatory Butterflies Fluttered Down!',
+        subtitle: `22s Flutter Speed Boost · +${xp} XP · +45 pts`,
+      });
+    } else if (act.kind === 'library_globe') {
+      bunny.triggerActionAnim('stargaze');
+      bunnyAudio.playCrystalChime();
+      const line = STARGAZE_LINES[stargazeIdx % STARGAZE_LINES.length];
+      stargazeIdx += 1;
+      saveState.carrots += 3;
+      awardScore(50);
+      const xp = grantActXp(24);
+      emitToast({
+        kind: 'discovery',
+        title: 'Brass Astrolabe Globe Spun!',
+        subtitle: `${line} (+3 Carrots · +${xp} XP)`,
+      });
+    } else if (act.kind === 'trophy_bell') {
+      bunny.triggerActionAnim('ring');
+      bunnyAudio.playCrystalChime();
+      saveState.carrots += 4;
+      awardScore(65);
+      const xp = grantActXp(28);
+      emitToast({
+        kind: 'quest',
+        title: 'Golden Victory Bell Rung!',
+        subtitle: `A triumphant chime echoes through the hall · +4 Carrots · +${xp} XP`,
+      });
+    } else if (act.kind === 'loft_spyglass') {
+      bunny.triggerActionAnim('stargaze');
+      bunnyAudio.playCrystalChime();
+      const line = STARGAZE_LINES[stargazeIdx % STARGAZE_LINES.length];
+      stargazeIdx += 1;
+      saveState.carrots += 3;
+      awardScore(55);
+      const xp = grantActXp(26);
+      emitToast({
+        kind: 'discovery',
+        title: 'Canopy Treetop Lookout!',
+        subtitle: `${line} (+3 Carrots · +${xp} XP)`,
+      });
+    } else if (act.kind === 'loft_chimes') {
+      bunny.triggerActionAnim('ring');
+      bunnyAudio.playCrystalChime();
+      speedBuffTimer = Math.max(speedBuffTimer, 24);
+      awardScore(45);
+      const xp = grantActXp(22);
+      emitToast({
+        kind: 'quest',
+        title: 'Canopy Wind Bells Chimed!',
+        subtitle: `24s Treetop Breeze Boost · +${xp} XP · +45 pts`,
+      });
+    } else if (act.kind === 'room_treasure') {
+      bunny.triggerActionAnim('wish');
+      bunnyAudio.playCrystalChime();
+      saveState.carrots += 6;
+      awardScore(70);
+      const xp = grantActXp(35);
+      const spot = BURROW_ACTIVITY_SPOTS.find((s) => s.id === act.id);
+      const gemLabel = spot?.treasureName ?? 'Burrow Room Keepsake';
+      // Grant a surprise unowned Burrow Decor item on treasure finds!
+      const roll = rollUnownedDecorFind(
+        saveState.decor.ownedItemIds,
+        saveState.decor.findsWithoutSilly ?? 0,
+      );
+      if (roll.item && Math.random() < 0.45) {
+        saveState.decor.findsWithoutSilly = roll.nextFindsWithoutSilly;
+        saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, roll.item.id];
+        addStoredDecorCount(roll.item.id, 1);
+        emitDecorUnlock(roll.item, `Burrow Keepsake · ${gemLabel}`, true, roll.wasPityGuaranteed);
+      } else {
+        emitToast({
+          kind: 'discovery',
+          title: `Collected ${gemLabel}!`,
+          subtitle: `+6 Crisp Carrots · +${xp} XP · +70 pts`,
+        });
+      }
     }
     persistProgress(false);
     pushHudSnapshot(false);
@@ -7235,9 +7393,10 @@ export function mountBunnyburrowEngine(
       if (currentInterior.id === BURROW_MANSION_ID) {
         for (const sp of BURROW_ACTIVITY_SPOTS) {
           if (sp.roomId !== activeBurrowRoom) continue;
+          if (Math.abs(playerPos.y - (sp.y ?? 0)) > 2.2) continue;
           consider(
             sp.x,
-            1.1,
+            (sp.y ?? 0) + 1.1,
             sp.z,
             1.7,
             6.2,
@@ -7674,7 +7833,7 @@ export function mountBunnyburrowEngine(
 
     if (decorPreviewPlacement) {
       const planeY =
-        decorPreviewPlacement.m === 'c' ? rDef.height - 0.5 : decorPreviewPlacement.y;
+        decorPreviewPlacement.m === 'c' ? 0 : decorPreviewPlacement.m === 'w' ? 2.4 : decorPreviewPlacement.y;
       const ndc = getCanvasNdc(clientX, clientY);
       const pt = freeDecor.raycastFloorPoint(ndc.x, ndc.y, camera, planeY);
       if (!pt) return false;
@@ -7693,7 +7852,7 @@ export function mountBunnyburrowEngine(
     if (decorSelectedUid) {
       const target = list.find((p) => p.u === decorSelectedUid);
       if (!target) return false;
-      const planeY = target.m === 'c' ? rDef.height - 0.5 : 0;
+      const planeY = target.m === 'c' ? 0 : target.m === 'w' ? 2.4 : 0;
       const ndc = getCanvasNdc(clientX, clientY);
       const pt = freeDecor.raycastFloorPoint(ndc.x, ndc.y, camera, planeY);
       if (!pt) return false;
@@ -7803,15 +7962,15 @@ export function mountBunnyburrowEngine(
       const hitItem = freeDecor.pickPlacementAtPointer(ndc.x, ndc.y, camera);
       decorDragChanged = false;
       if (decorPreviewPlacement) {
-        const rDef = BURROW_ROOMS[activeBurrowRoom];
-        decorDragPlaneY = decorPreviewPlacement.m === 'c' ? rDef.height - 0.5 : decorPreviewPlacement.y;
+        decorDragPlaneY =
+          decorPreviewPlacement.m === 'c' ? 0 : decorPreviewPlacement.m === 'w' ? 2.4 : decorPreviewPlacement.y;
         decorDraggingUid = '__preview__';
         return;
       }
       if (hitItem) {
         decorSelectedUid = hitItem.u;
         decorDraggingUid = hitItem.u;
-        decorDragPlaneY = hitItem.m === 'c' ? BURROW_ROOMS[activeBurrowRoom].height - 0.5 : 0;
+        decorDragPlaneY = hitItem.m === 'c' ? 0 : hitItem.m === 'w' ? 2.4 : 0;
         freeDecor.updateSelectionAndPreview(decorSelectedUid, decorPreviewPlacement);
         pushHudSnapshot(false);
         return;
@@ -7940,15 +8099,15 @@ export function mountBunnyburrowEngine(
         const ndc = getCanvasNdc(t.clientX, t.clientY);
         decorDragChanged = false;
         if (decorPreviewPlacement) {
-          const rDef = BURROW_ROOMS[activeBurrowRoom];
-          decorDragPlaneY = decorPreviewPlacement.m === 'c' ? rDef.height - 0.5 : decorPreviewPlacement.y;
+          decorDragPlaneY =
+            decorPreviewPlacement.m === 'c' ? 0 : decorPreviewPlacement.m === 'w' ? 2.4 : decorPreviewPlacement.y;
           decorDraggingUid = '__preview__';
         } else {
           const hitItem = freeDecor.pickPlacementAtPointer(ndc.x, ndc.y, camera);
           if (hitItem) {
             decorSelectedUid = hitItem.u;
             decorDraggingUid = hitItem.u;
-            decorDragPlaneY = hitItem.m === 'c' ? BURROW_ROOMS[activeBurrowRoom].height - 0.5 : 0;
+            decorDragPlaneY = hitItem.m === 'c' ? 0 : hitItem.m === 'w' ? 2.4 : 0;
             freeDecor.updateSelectionAndPreview(decorSelectedUid, decorPreviewPlacement);
             pushHudSnapshot(false);
           } else {
@@ -12023,14 +12182,17 @@ export function mountBunnyburrowEngine(
       const list = ensureRoomFreeList(activeBurrowRoom);
       const variant = item.id === 'plush_sofa' ? (saveState.decor.upgrades?.[item.id] ?? 0) : 0;
       decorSelectedUid = null;
+      const spawnX = 0;
+      const spawnZ = item.mount === 'w' ? -(rDef.radiusZ - 0.7) : item.mount === 'c' ? -1.4 : -0.6;
+      const spawnY = item.mount === 'w' ? 2.65 : 0;
       decorPreviewPlacement = clampPlacementToRoom(
         rDef,
         {
           u: makeDecorUid(),
           i: item.id,
-          x: 0,
-          y: item.mount === 'c' ? rDef.height - 0.05 : 0,
-          z: 0.4,
+          x: spawnX,
+          y: spawnY,
+          z: spawnZ,
           r: 0,
           s: 1,
           c: 0,
@@ -12373,6 +12535,38 @@ export function mountBunnyburrowEngine(
         itemId: roll.item.id,
         wasPity: roll.wasPityGuaranteed && isSillyOrHigher(roll.item.tier),
       };
+    },
+    claimCraftStudioReward: (payload) => {
+      bunny.triggerActionAnim('wish');
+      bunnyAudio.playCrystalChime();
+      saveState.carrots += payload.carrots;
+      if (payload.goldenCarrots > 0) {
+        saveState.goldenCarrots += payload.goldenCarrots;
+      }
+      awardScore(55 + payload.stars * 25);
+
+      const item = DECOR_CATALOG_BY_ID.get(payload.unlockDecorId);
+      const alreadyOwned = saveState.decor.ownedItemIds.includes(payload.unlockDecorId);
+      const earnedXp = alreadyOwned ? Math.max(12, Math.round(payload.xp * 0.45)) : payload.xp;
+      awardXp(earnedXp, true);
+
+      if (item && !alreadyOwned) {
+        saveState.decor.ownedItemIds = [...saveState.decor.ownedItemIds, item.id];
+        addStoredDecorCount(item.id, 1);
+        emitDecorUnlock(item, 'Craft Studio Workshop', true);
+      } else {
+        if (item) {
+          addStoredDecorCount(item.id, 1);
+        }
+        emitToast({
+          kind: 'quest',
+          title: `Crafted ${payload.recipeName}!`,
+          subtitle: `+${payload.carrots} Carrots${payload.goldenCarrots ? ` · +${payload.goldenCarrots} Golden Carrot` : ''} · +${earnedXp} XP`,
+        });
+      }
+      hudStateVersion += 1;
+      persistProgress(true);
+      pushHudSnapshot(false);
     },
     getDecorStats: () => freeDecor.getStats(),
     dispose: () => {

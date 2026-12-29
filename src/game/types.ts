@@ -1288,6 +1288,15 @@ export const LEVEL_TITLES = LEVEL_TITLE_TIERS.map((t) => t.title);
 
 export const LEVEL_MILESTONES: ReadonlyArray<LevelMilestone> = [
   {
+    level: 5,
+    title: 'Clover Scout',
+    rewardLabel: '+15 Carrots · +1 Clover · +150 pts',
+    carrots: 15,
+    goldenCarrots: 0,
+    clovers: 1,
+    bonusScore: 150,
+  },
+  {
     level: 10,
     title: 'Trailblazer Milestone',
     rewardLabel: '+25 Carrots · +1 Golden Carrot · +250 pts',
@@ -1296,37 +1305,73 @@ export const LEVEL_MILESTONES: ReadonlyArray<LevelMilestone> = [
     bonusScore: 250,
   },
   {
-    level: 20,
-    title: 'Golden Forager',
-    rewardLabel: '+40 Carrots · +1 Golden Carrot · +2 Clovers · +400 pts',
-    carrots: 40,
+    level: 15,
+    title: 'Grove Wanderer',
+    rewardLabel: '+35 Carrots · +1 Golden Carrot · +2 Clovers · +350 pts',
+    carrots: 35,
     goldenCarrots: 1,
     clovers: 2,
-    bonusScore: 400,
+    bonusScore: 350,
+  },
+  {
+    level: 20,
+    title: 'Golden Forager',
+    rewardLabel: '+45 Carrots · +1 Golden Carrot · +2 Clovers · +450 pts',
+    carrots: 45,
+    goldenCarrots: 1,
+    clovers: 2,
+    bonusScore: 450,
+  },
+  {
+    level: 25,
+    title: 'Orchard Keeper',
+    rewardLabel: '+55 Carrots · +2 Golden Carrots · +2 Clovers · +550 pts',
+    carrots: 55,
+    goldenCarrots: 2,
+    clovers: 2,
+    bonusScore: 550,
   },
   {
     level: 30,
     title: 'Blossom Ranger',
-    rewardLabel: '+60 Carrots · +2 Golden Carrots · +3 Clovers · +600 pts',
-    carrots: 60,
+    rewardLabel: '+65 Carrots · +2 Golden Carrots · +3 Clovers · +650 pts',
+    carrots: 65,
     goldenCarrots: 2,
     clovers: 3,
-    bonusScore: 600,
+    bonusScore: 650,
+  },
+  {
+    level: 35,
+    title: 'Windmill Steward',
+    rewardLabel: '+75 Carrots · +2 Golden Carrots · +1 Golden Seed · +750 pts',
+    carrots: 75,
+    goldenCarrots: 2,
+    goldenSeeds: 1,
+    bonusScore: 750,
   },
   {
     level: 40,
     title: 'Ridge Wayfinder',
-    rewardLabel: '+80 Carrots · +2 Golden Carrots · +1 Golden Seed · +800 pts',
-    carrots: 80,
+    rewardLabel: '+85 Carrots · +2 Golden Carrots · +1 Golden Seed · +850 pts',
+    carrots: 85,
     goldenCarrots: 2,
     goldenSeeds: 1,
-    bonusScore: 800,
+    bonusScore: 850,
+  },
+  {
+    level: 45,
+    title: 'Emerald Guardian',
+    rewardLabel: '+95 Carrots · +3 Golden Carrots · +3 Clovers · +950 pts',
+    carrots: 95,
+    goldenCarrots: 3,
+    clovers: 3,
+    bonusScore: 950,
   },
   {
     level: 50,
     title: 'Grand Burrow Champion',
-    rewardLabel: '+100 Carrots · +3 Golden Carrots · +1 Golden Seed · +1,000 pts',
-    carrots: 100,
+    rewardLabel: '+110 Carrots · +3 Golden Carrots · +1 Golden Seed · +1,000 pts',
+    carrots: 110,
     goldenCarrots: 3,
     goldenSeeds: 1,
     bonusScore: 1000,
@@ -1402,16 +1447,26 @@ export function getTitleForLevel(level: number, rescuedBabiesCount = 0): string 
   return baseTitle;
 }
 
+/**
+ * XP required to advance from `level` to `level + 1`.
+ * Fast early hook (Lv 1→4), then a steady polynomial climb so 20 min of play
+ * lands around Lv 4–6 instead of racing to Lv 18+.
+ */
+export function getXpRequiredForLevel(level: number): number {
+  const lvl = Math.max(1, Math.floor(level));
+  if (lvl <= 50) {
+    const n = lvl - 1;
+    return 180 + n * 115 + Math.round(n * n * 9);
+  }
+  const over = lvl - 50;
+  return 27424 + over * 720 + Math.round(over * over * 22);
+}
+
 export function getMinXpForLevel(targetLevel: number): number {
   const clamped = Math.max(1, Math.min(MAX_PLAYER_LEVEL, Math.round(targetLevel)));
   let total = 0;
   for (let lvl = 1; lvl < clamped; lvl += 1) {
-    if (lvl <= 50) {
-      total += 60 + (lvl - 1) * 35;
-    } else {
-      const over = lvl - 50;
-      total += 1775 + over * 225 + Math.round(over * over * 9.5);
-    }
+    total += getXpRequiredForLevel(lvl);
   }
   return total;
 }
@@ -1419,17 +1474,12 @@ export function getMinXpForLevel(targetLevel: number): number {
 export function getLevelInfo(totalXp: number, rescuedBabiesCount = 0): LevelInfo {
   let level = 1;
   let remaining = Math.max(0, totalXp);
-  let needed = 60;
+  let needed = getXpRequiredForLevel(1);
 
   while (remaining >= needed && level < MAX_PLAYER_LEVEL) {
     remaining -= needed;
     level += 1;
-    if (level <= 50) {
-      needed = 60 + (level - 1) * 35;
-    } else {
-      const over = level - 50;
-      needed = 1775 + over * 225 + Math.round(over * over * 9.5);
-    }
+    needed = getXpRequiredForLevel(level);
   }
 
   const isMaxLevel = level >= MAX_PLAYER_LEVEL;

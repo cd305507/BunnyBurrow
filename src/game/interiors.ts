@@ -30,7 +30,18 @@ export interface InteriorActivityDef {
     | 'warm_hearth'
     | 'alpine_cocoa'
     | 'spiced_cider'
-    | 'minigames_hub';
+    | 'minigames_hub'
+    | 'craft_studio'
+    | 'roast_marshmallow'
+    | 'music_box'
+    | 'gramophone'
+    | 'sunroom_orchids'
+    | 'sunroom_butterflies'
+    | 'library_globe'
+    | 'trophy_bell'
+    | 'loft_spyglass'
+    | 'loft_chimes'
+    | 'room_treasure';
   cooldownSec: number;
 }
 

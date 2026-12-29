@@ -328,8 +328,24 @@ export interface BurrowActivitySpot {
   x: number;
   z: number;
   y?: number;
-  kind: 'customize' | 'nap' | 'tea';
+  kind:
+    | 'customize'
+    | 'nap'
+    | 'tea'
+    | 'bake_scone'
+    | 'craft_studio'
+    | 'roast_marshmallow'
+    | 'music_box'
+    | 'gramophone'
+    | 'sunroom_orchids'
+    | 'sunroom_butterflies'
+    | 'library_globe'
+    | 'trophy_bell'
+    | 'loft_spyglass'
+    | 'loft_chimes'
+    | 'room_treasure';
   cooldownSec: number;
+  treasureName?: string;
 }
 
 /** Local room offsets for starter burrow activities (shared with interiors.ts). */
@@ -337,8 +353,19 @@ export const BURROW_MIRROR_LOCAL = { x: -2.8, z: -1.6 };
 export const BURROW_BED_LOCAL = { x: 2.6, z: -3.0 };
 export const BURROW_TEA_LOCAL = { x: 2.2, z: -0.8 };
 
-/** Exact world positions of the working burrow activities inside their new mansion rooms. */
+/** Exact world positions of all working interactive burrow activities & collectible keepsakes across every mansion room. */
 export const BURROW_ACTIVITY_SPOTS: BurrowActivitySpot[] = [
+  // Grand Hall
+  {
+    id: 'burrow_hearth_roast',
+    roomId: 'grand_hall',
+    label: 'Roast Golden Marshmallow (+Speed & Carrots)',
+    x: BURROW_ROOMS.grand_hall.centerX - 2.9,
+    z: BURROW_ROOMS.grand_hall.centerZ - 12.8,
+    kind: 'roast_marshmallow',
+    cooldownSec: 20,
+  },
+  // Bedroom
   {
     id: 'burrow_mirror',
     roomId: 'bedroom',
@@ -358,6 +385,26 @@ export const BURROW_ACTIVITY_SPOTS: BurrowActivitySpot[] = [
     cooldownSec: 18,
   },
   {
+    id: 'burrow_music_box',
+    roomId: 'bedroom',
+    label: 'Wind Bunny Music Box (+Carrots & XP)',
+    x: BURROW_ROOMS.bedroom.centerX + 5.6,
+    z: BURROW_ROOMS.bedroom.centerZ - 2.6,
+    kind: 'music_box',
+    cooldownSec: 18,
+  },
+  {
+    id: 'burrow_treasure_bedroom',
+    roomId: 'bedroom',
+    label: 'Collect Dreamy Moonstone Gem',
+    x: BURROW_ROOMS.bedroom.centerX - 6.6,
+    z: BURROW_ROOMS.bedroom.centerZ - 3.4,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Dreamy Moonstone',
+  },
+  // Kitchen
+  {
     id: 'burrow_tea',
     roomId: 'kitchen',
     label: 'Sip Warm Carrot Tea',
@@ -365,6 +412,166 @@ export const BURROW_ACTIVITY_SPOTS: BurrowActivitySpot[] = [
     z: BURROW_ROOMS.kitchen.centerZ + BURROW_TEA_LOCAL.z,
     kind: 'tea',
     cooldownSec: 12,
+  },
+  {
+    id: 'burrow_kitchen_oven',
+    roomId: 'kitchen',
+    label: 'Bake Honey-Carrot Pie (+3 Carrots)',
+    x: BURROW_ROOMS.kitchen.centerX,
+    z: BURROW_ROOMS.kitchen.centerZ - 3.6,
+    kind: 'bake_scone',
+    cooldownSec: 22,
+  },
+  {
+    id: 'burrow_treasure_kitchen',
+    roomId: 'kitchen',
+    label: 'Collect Golden Honey Drop',
+    x: BURROW_ROOMS.kitchen.centerX - 6.2,
+    z: BURROW_ROOMS.kitchen.centerZ - 3.2,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Golden Honey Drop',
+  },
+  // Living Room
+  {
+    id: 'burrow_gramophone',
+    roomId: 'living_room',
+    label: 'Play Brass Vinyl Gramophone (+Carrots)',
+    x: BURROW_ROOMS.living_room.centerX + 5.2,
+    z: BURROW_ROOMS.living_room.centerZ - 3.2,
+    kind: 'gramophone',
+    cooldownSec: 16,
+  },
+  {
+    id: 'burrow_treasure_living',
+    roomId: 'living_room',
+    label: 'Collect Fireside Ruby Acorn',
+    x: BURROW_ROOMS.living_room.centerX - 6.8,
+    z: BURROW_ROOMS.living_room.centerZ - 2.6,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Fireside Ruby Acorn',
+  },
+  // Sunroom Conservatory
+  {
+    id: 'burrow_sunroom_water',
+    roomId: 'sunroom',
+    label: 'Water Golden Dewdrop Orchids (+Clover & Carrots)',
+    x: BURROW_ROOMS.sunroom.centerX,
+    z: BURROW_ROOMS.sunroom.centerZ + 1.2,
+    kind: 'sunroom_orchids',
+    cooldownSec: 22,
+  },
+  {
+    id: 'burrow_sunroom_butterflies',
+    roomId: 'sunroom',
+    label: 'Call Conservatory Butterflies (+Speed)',
+    x: BURROW_ROOMS.sunroom.centerX + 5.4,
+    z: BURROW_ROOMS.sunroom.centerZ - 1.2,
+    kind: 'sunroom_butterflies',
+    cooldownSec: 16,
+  },
+  {
+    id: 'burrow_treasure_sunroom',
+    roomId: 'sunroom',
+    label: 'Collect Sunbeam Emerald Seed',
+    x: BURROW_ROOMS.sunroom.centerX - 5.6,
+    z: BURROW_ROOMS.sunroom.centerZ - 5.0,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Sunbeam Emerald Seed',
+  },
+  // Library
+  {
+    id: 'burrow_library_globe',
+    roomId: 'library',
+    label: 'Spin Brass Astrolabe Globe (+Lore & Carrots)',
+    x: BURROW_ROOMS.library.centerX,
+    z: BURROW_ROOMS.library.centerZ + 0.8,
+    kind: 'library_globe',
+    cooldownSec: 16,
+  },
+  {
+    id: 'burrow_treasure_library',
+    roomId: 'library',
+    label: 'Collect Starlight Bookmark Crystal',
+    x: BURROW_ROOMS.library.centerX + 6.4,
+    z: BURROW_ROOMS.library.centerZ - 1.6,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Starlight Bookmark Crystal',
+  },
+  // Craft Studio
+  {
+    id: 'burrow_craft_bench',
+    roomId: 'craft_studio',
+    label: 'Craft Studio Workshop (Create & Win Decor!)',
+    x: BURROW_ROOMS.craft_studio.centerX - 1.8,
+    z: BURROW_ROOMS.craft_studio.centerZ - 1.6,
+    kind: 'craft_studio',
+    cooldownSec: 0,
+  },
+  {
+    id: 'burrow_treasure_craft',
+    roomId: 'craft_studio',
+    label: 'Collect Prism Paint Crystal',
+    x: BURROW_ROOMS.craft_studio.centerX + 6.6,
+    z: BURROW_ROOMS.craft_studio.centerZ - 2.2,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Prism Paint Crystal',
+  },
+  // Trophy Room
+  {
+    id: 'burrow_trophy_bell',
+    roomId: 'trophy_room',
+    label: 'Ring Golden Victory Bell (+Trophy Bonus)',
+    x: BURROW_ROOMS.trophy_room.centerX,
+    z: BURROW_ROOMS.trophy_room.centerZ + 1.2,
+    kind: 'trophy_bell',
+    cooldownSec: 20,
+  },
+  {
+    id: 'burrow_treasure_trophy',
+    roomId: 'trophy_room',
+    label: 'Collect Gilded Laurel Gem',
+    x: BURROW_ROOMS.trophy_room.centerX - 6.6,
+    z: BURROW_ROOMS.trophy_room.centerZ - 4.4,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Gilded Laurel Gem',
+  },
+  // Treehouse Loft (Upstairs Canopy Deck!)
+  {
+    id: 'burrow_loft_spyglass',
+    roomId: 'treehouse_loft',
+    label: 'Peek Through Treetop Spyglass (+Carrots & XP)',
+    x: BURROW_ROOMS.treehouse_loft.centerX - 1.6,
+    z: BURROW_ROOMS.treehouse_loft.centerZ - 7.0,
+    y: 3.2,
+    kind: 'loft_spyglass',
+    cooldownSec: 18,
+  },
+  {
+    id: 'burrow_loft_chimes',
+    roomId: 'treehouse_loft',
+    label: 'Chime Canopy Wind Bells (+Breeze Speed)',
+    x: BURROW_ROOMS.treehouse_loft.centerX - 6.8,
+    z: BURROW_ROOMS.treehouse_loft.centerZ - 1.6,
+    y: 3.2,
+    kind: 'loft_chimes',
+    cooldownSec: 16,
+  },
+  {
+    id: 'burrow_treasure_loft',
+    roomId: 'treehouse_loft',
+    label: 'Collect Sky-Canopy Golden Acorn',
+    x: BURROW_ROOMS.treehouse_loft.centerX - 6.0,
+    z: BURROW_ROOMS.treehouse_loft.centerZ + 3.4,
+    y: 3.2,
+    kind: 'room_treasure',
+    cooldownSec: 45,
+    treasureName: 'Sky-Canopy Golden Acorn',
   },
 ];
 
@@ -1038,13 +1245,17 @@ interface CircleCol {
   r: number;
 }
 
-// Spiral staircase constants for treehouse_loft
-const LOFT_FLOOR_Y = 3.0;
-const LOFT_STAIR_INNER_R = 1.9;
+// Spiral staircase & canopy loft constants for treehouse_loft (unified navAng = atan2(lx, lz) in [0, 2*PI))
+const LOFT_FLOOR_Y = 3.2;
+const LOFT_STAIR_INNER_R = 2.0;
 const LOFT_STAIR_OUTER_R = 4.55;
-// Stair wraps from angle +0.15 rad (front-right landing at y=0) counterclockwise around the center trunk
-const LOFT_STAIR_START_ANGLE = 0.0;
-const LOFT_STAIR_SPAN = Math.PI * 1.45; // ~261 deg smooth climb
+// Stair begins front-right (+0.42 rad) at y=0 and sweeps counterclockwise to back-east (+2.68 rad) at y=3.2
+const LOFT_STAIR_START_ANGLE = 0.42;
+const LOFT_STAIR_END_ANGLE = 2.68;
+const LOFT_STAIR_SPAN = LOFT_STAIR_END_ANGLE - LOFT_STAIR_START_ANGLE;
+// Upper canopy balcony deck wraps seamlessly from the top landing (+2.42 rad) across North & West to South-West (+5.52 rad)
+const LOFT_DECK_START_ANGLE = 2.42;
+const LOFT_DECK_END_ANGLE = 5.52;
 
 // ============================================================================
 // Factory: createBurrowMansionSystem
@@ -1071,7 +1282,7 @@ export function createBurrowMansionSystem(
     return t;
   };
 
-  // --- Shared procedural textures & warm bright storybook materials ---
+  // --- Shared procedural textures & rich PBR storybook materials for true 3D depth ---
   const woodTex = trackTex(createWoodPlankTexture('#c98f59', '#be824c', '#8f5b34'));
   const plasterTex = trackTex(createPlasterTexture('#f6e4c6', '#fff2dc'));
   const kitchenTileTex = trackTex(createCheckeredTileTexture());
@@ -1080,40 +1291,40 @@ export function createBurrowMansionSystem(
   const sunbeamTex = trackTex(createSunbeamTexture());
 
   const matWoodDark = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x7c4e2e, emissive: 0x2c1a0e, emissiveIntensity: 0.16 }),
+    new THREE.MeshStandardMaterial({ color: 0x7a4b2a, roughness: 0.72, metalness: 0.05, emissive: 0x26150a, emissiveIntensity: 0.14 }),
   );
   const matWoodWarm = trackMat(
-    new THREE.MeshLambertMaterial({ map: woodTex, color: 0xd9a876, emissive: 0x3b2615, emissiveIntensity: 0.16 }),
+    new THREE.MeshStandardMaterial({ map: woodTex, color: 0xd9a876, roughness: 0.64, metalness: 0.06, emissive: 0x352212, emissiveIntensity: 0.14 }),
   );
   const matWoodBark = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x6e472b, emissive: 0x29180c, emissiveIntensity: 0.16 }),
+    new THREE.MeshStandardMaterial({ color: 0x6b4327, roughness: 0.84, metalness: 0.03, emissive: 0x24140a, emissiveIntensity: 0.14 }),
   );
   const matWoodLight = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0xe6c397, emissive: 0x3b2b18, emissiveIntensity: 0.16 }),
+    new THREE.MeshStandardMaterial({ color: 0xe6c397, roughness: 0.62, metalness: 0.05, emissive: 0x362614, emissiveIntensity: 0.14 }),
   );
   const matStone = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0xc8bba8, emissive: 0x3a3228, emissiveIntensity: 0.18 }),
+    new THREE.MeshStandardMaterial({ color: 0xc8bba8, roughness: 0.82, metalness: 0.04, emissive: 0x322b22, emissiveIntensity: 0.16 }),
   );
   const matBrick = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0xc77456, emissive: 0x3d1e12, emissiveIntensity: 0.18 }),
+    new THREE.MeshStandardMaterial({ color: 0xc77456, roughness: 0.8, metalness: 0.04, emissive: 0x361a0f, emissiveIntensity: 0.16 }),
   );
   const matDirt = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x8b623f, emissive: 0x2b1b0e, emissiveIntensity: 0.16 }),
+    new THREE.MeshStandardMaterial({ color: 0x8b623f, roughness: 0.9, metalness: 0.02, emissive: 0x26170b, emissiveIntensity: 0.14 }),
   );
   const matGrass = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x6fb35b, emissive: 0x23401c, emissiveIntensity: 0.22 }),
+    new THREE.MeshStandardMaterial({ color: 0x6fb35b, roughness: 0.78, metalness: 0.03, emissive: 0x1e3818, emissiveIntensity: 0.2 }),
   );
   const matLeafDark = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x4b934d, emissive: 0x1c381c, emissiveIntensity: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: 0x4b934d, roughness: 0.74, metalness: 0.04, emissive: 0x183218, emissiveIntensity: 0.18 }),
   );
   const matCream = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0xfff5e4, emissive: 0x4d3f2a, emissiveIntensity: 0.22 }),
+    new THREE.MeshStandardMaterial({ color: 0xfff5e4, roughness: 0.58, metalness: 0.04, emissive: 0x453824, emissiveIntensity: 0.2 }),
   );
   const matGold = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0xf2bf49, emissive: 0x704d12, emissiveIntensity: 0.35 }),
+    new THREE.MeshStandardMaterial({ color: 0xf4c24d, roughness: 0.22, metalness: 0.72, emissive: 0x6b480e, emissiveIntensity: 0.28 }),
   );
   const matCopper = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0xd9804e, emissive: 0x4d2511, emissiveIntensity: 0.25 }),
+    new THREE.MeshStandardMaterial({ color: 0xd9804e, roughness: 0.28, metalness: 0.62, emissive: 0x45200e, emissiveIntensity: 0.22 }),
   );
   const matSkyDome = trackMat(
     new THREE.MeshBasicMaterial({ color: 0xc6eeff }),
@@ -1122,16 +1333,16 @@ export function createBurrowMansionSystem(
     new THREE.MeshBasicMaterial({ color: 0xdcf7b5 }),
   );
   const matGlass = trackMat(
-    new THREE.MeshBasicMaterial({ color: 0xdff8ff, transparent: true, opacity: 0.26, depthWrite: false }),
+    new THREE.MeshStandardMaterial({ color: 0xdff8ff, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.34, depthWrite: false }),
   );
   const matLanternGlow = trackMat(
     new THREE.MeshBasicMaterial({ color: 0xffe49e }),
   );
   const matMushroomCap = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0xffa76c, emissive: 0xff8038, emissiveIntensity: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0xffa76c, roughness: 0.45, emissive: 0xff8038, emissiveIntensity: 0.52 }),
   );
   const matMushroomMint = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x8ef2d2, emissive: 0x3ed6a4, emissiveIntensity: 0.52 }),
+    new THREE.MeshStandardMaterial({ color: 0x8ef2d2, roughness: 0.45, emissive: 0x3ed6a4, emissiveIntensity: 0.5 }),
   );
   const brickHearthTex = trackTex(createBrickHearthTexture());
   const clockFaceTex = trackTex(createMantelClockFaceTexture());
@@ -1140,16 +1351,16 @@ export function createBurrowMansionSystem(
   const exitMatTex = trackTex(createExitDoormatTexture());
 
   const matBrickHearth = trackMat(
-    new THREE.MeshLambertMaterial({ map: brickHearthTex, color: 0xffe4d6, emissive: 0x3b1a10, emissiveIntensity: 0.2 }),
+    new THREE.MeshStandardMaterial({ map: brickHearthTex, color: 0xffe4d6, roughness: 0.82, metalness: 0.03, emissive: 0x35170e, emissiveIntensity: 0.18 }),
   );
   const matStoneDark = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x8f8578, emissive: 0x26221d, emissiveIntensity: 0.16 }),
+    new THREE.MeshStandardMaterial({ color: 0x8f8578, roughness: 0.84, metalness: 0.04, emissive: 0x221e1a, emissiveIntensity: 0.14 }),
   );
   const matFireboxDark = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x221714, emissive: 0x331208, emissiveIntensity: 0.35 }),
+    new THREE.MeshStandardMaterial({ color: 0x221714, roughness: 0.92, emissive: 0x331208, emissiveIntensity: 0.35 }),
   );
   const matIron = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x2a2c30, emissive: 0x0e0f12, emissiveIntensity: 0.15 }),
+    new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.42, metalness: 0.72, emissive: 0x0e0f12, emissiveIntensity: 0.12 }),
   );
   const matEmberBed = trackMat(
     new THREE.MeshBasicMaterial({ color: 0xff4c1a }),
@@ -1167,16 +1378,16 @@ export function createBurrowMansionSystem(
     new THREE.MeshBasicMaterial({ map: clockFaceTex }),
   );
   const matExitDoorFace = trackMat(
-    new THREE.MeshBasicMaterial({ map: exitDoorTex }),
+    new THREE.MeshStandardMaterial({ map: exitDoorTex, roughness: 0.55, metalness: 0.04, emissive: 0x2a1d10, emissiveIntensity: 0.18 }),
   );
   const matExitSignFace = trackMat(
     new THREE.MeshBasicMaterial({ map: exitSignTex, transparent: true, alphaTest: 0.05 }),
   );
   const matExitDoormat = trackMat(
-    new THREE.MeshLambertMaterial({ map: exitMatTex, emissive: 0x223820, emissiveIntensity: 0.22 }),
+    new THREE.MeshStandardMaterial({ map: exitMatTex, roughness: 0.88, emissive: 0x1c301a, emissiveIntensity: 0.18 }),
   );
   const matMeadowTrim = trackMat(
-    new THREE.MeshLambertMaterial({ color: 0x2f8546, emissive: 0x10361b, emissiveIntensity: 0.26 }),
+    new THREE.MeshStandardMaterial({ color: 0x2f8546, roughness: 0.55, metalness: 0.06, emissive: 0x0e3017, emissiveIntensity: 0.22 }),
   );
   const matSunbeam = trackMat(
     new THREE.MeshBasicMaterial({
@@ -1318,6 +1529,16 @@ export function createBurrowMansionSystem(
     string,
     { group: THREE.Group; timer: number; baseY: number; persistent: boolean; floatAnim: boolean }
   >();
+  const animatedRoomProps: Array<{
+    roomId: BurrowRoomId;
+    obj: THREE.Object3D;
+    kind: 'butterfly' | 'spin' | 'bob_gem' | 'sway';
+    baseX: number;
+    baseY: number;
+    baseZ: number;
+    phase: number;
+    radius?: number;
+  }> = [];
   let defaultBedGroup: THREE.Group | null = null;
   let defaultBedDesiredVisible = true;
   let sunbeams: THREE.Mesh[] = [];
@@ -1637,113 +1858,179 @@ export function createBurrowMansionSystem(
     rg.add(chandelier);
     chandelierGroup = chandelier;
 
-    // --- Main Outdoor Exit Door (0 deg / +Z south — inward-facing FrontSide so camera culls cleanly!) ---
-    // Distinct rectangular gabled cottage front door with sunlit 6-pane sky window, white trim, emerald EXIT sign & woven exit mat!
+    // --- Main Outdoor Exit Door (0 deg / +Z south) — Deep Sculpted 3D Architectural Cottage Doorway! ---
     {
       const ez = def.radiusZ - 0.55;
-      const doorW = 3.65;
-      const doorH = 4.35;
+      const doorW = 3.7;
+      const doorH = 4.4;
 
-      // Crisp cream cottage pilasters & top cornice trim (inward-facing FrontSide planes)
-      const trimLeft = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.46, doorH + 0.35)), matCream);
-      trimLeft.position.set(-(doorW * 0.5 + 0.22), (doorH + 0.35) * 0.5, ez - 0.01);
-      trimLeft.rotation.y = Math.PI;
-      const trimRight = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.46, doorH + 0.35)), matCream);
-      trimRight.position.set(doorW * 0.5 + 0.22, (doorH + 0.35) * 0.5, ez - 0.01);
-      trimRight.rotation.y = Math.PI;
-      const trimHeader = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(doorW + 1.25, 0.52)), matCream);
-      trimHeader.position.set(0, doorH + 0.22, ez - 0.02);
-      trimHeader.rotation.y = Math.PI;
-
-      // Meadow-green accent outer molding & peaked storybook gable pediment above the door
-      const greenBorderTop = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(doorW + 1.48, 0.18)), matMeadowTrim);
-      greenBorderTop.position.set(0, doorH + 0.52, ez - 0.03);
-      greenBorderTop.rotation.y = Math.PI;
-      const gableShape = new THREE.Shape();
-      gableShape.moveTo(-(doorW * 0.5 + 0.78), 0);
-      gableShape.lineTo(0, 1.38);
-      gableShape.lineTo(doorW * 0.5 + 0.78, 0);
-      gableShape.closePath();
-      const gablePediment = new THREE.Mesh(trackGeo(new THREE.ShapeGeometry(gableShape)), matCream);
-      gablePediment.position.set(0, doorH + 0.58, ez - 0.01);
-      gablePediment.rotation.y = Math.PI;
-      // Gable roof trim chevrons in meadow-green
-      const roofLeft = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.15, 0.22)), matMeadowTrim);
-      roofLeft.position.set(-1.35, doorH + 1.28, ez - 0.03);
-      roofLeft.rotation.y = Math.PI;
-      roofLeft.rotation.z = -0.49;
-      const roofRight = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.15, 0.22)), matMeadowTrim);
-      roofRight.position.set(1.35, doorH + 1.28, ez - 0.03);
-      roofRight.rotation.y = Math.PI;
-      roofRight.rotation.z = 0.49;
-
-      // Detailed sunlit 6-pane sky-window honey-oak cottage front door (inward-facing FrontSide!)
-      const doorFace = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(doorW, doorH)), matExitDoorFace);
-      doorFace.position.set(0, doorH * 0.5, ez + 0.04);
-      doorFace.rotation.y = Math.PI;
-
-      // Gleaming raised 3D brass doorknob highlight (FrontSide hemisphere/disc facing inward)
-      const knobPlate = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.19, 14)), matGold);
-      knobPlate.position.set(-1.3, 1.72, ez - 0.02);
-      knobPlate.rotation.y = Math.PI;
-
-      // Bold emerald-green & gold EXIT OUTSIDE sign centered right over the lintel (impossible to confuse with room signs!)
-      const exitSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.45, 1.08)), matExitSignFace);
-      exitSign.position.set(0, doorH + 0.92, ez - 0.08);
-      exitSign.rotation.y = Math.PI;
-
-      // Flanking warm daylight carriage lantern sconces (FrontSide facing inward)
+      // 1. Thick 3D fluted cream pilasters with stepped plinth bases, capitals & carved wooden corbel brackets
       for (const side of [-1, 1]) {
-        const sconceGlow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.28, 12)), matLanternGlow);
-        sconceGlow.position.set(side * (doorW * 0.5 + 0.72), 3.15, ez - 0.03);
-        sconceGlow.rotation.y = Math.PI;
-        const sconceCap = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.46, 0.14)), matMeadowTrim);
-        sconceCap.position.set(side * (doorW * 0.5 + 0.72), 3.46, ez - 0.04);
-        sconceCap.rotation.y = Math.PI;
-        rg.add(sconceGlow, sconceCap);
+        const px = side * (doorW * 0.5 + 0.3);
+        bm.add(matStone, txGeo(new THREE.BoxGeometry(0.72, 0.38, 0.56), px, 0.19, ez - 0.18));
+        bm.add(matCream, txGeo(new THREE.BoxGeometry(0.54, doorH + 0.16, 0.42), px, (doorH + 0.16) * 0.5 + 0.18, ez - 0.16));
+        // Carved vertical fluting ribs on front face of each pilaster
+        for (const rib of [-0.14, 0, 0.14]) {
+          bm.add(matWoodLight, txGeo(new THREE.BoxGeometry(0.06, doorH - 0.45, 0.08), px + rib, doorH * 0.5 + 0.12, ez - 0.38));
+        }
+        // Stepped capital & scrolled oak corbel bracket supporting the pediment
+        bm.add(matCream, txGeo(new THREE.BoxGeometry(0.72, 0.28, 0.56), px, doorH + 0.28, ez - 0.22));
+        bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(0.28, 0.58, 0.48), px, doorH - 0.05, ez - 0.36));
+        bm.add(matGold, txGeo(new THREE.SphereGeometry(0.11, 10, 8), px, doorH - 0.24, ez - 0.56));
       }
 
-      rg.add(
-        trimLeft,
-        trimRight,
-        trimHeader,
-        greenBorderTop,
-        gablePediment,
-        roofLeft,
-        roofRight,
-        doorFace,
-        knobPlate,
-        exitSign,
-      );
+      // 2. Deep recessed 3D oak jambs & stepped cornice architrave + overhanging gabled pediment with timber rafters!
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(0.2, doorH, 0.46), -(doorW * 0.5 + 0.04), doorH * 0.5, ez - 0.08));
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(0.2, doorH, 0.46), doorW * 0.5 + 0.04, doorH * 0.5, ez - 0.08));
+      bm.add(matCream, txGeo(new THREE.BoxGeometry(doorW + 1.5, 0.46, 0.58), 0, doorH + 0.44, ez - 0.22));
+      bm.add(matMeadowTrim, txGeo(new THREE.BoxGeometry(doorW + 1.72, 0.2, 0.68), 0, doorH + 0.72, ez - 0.26));
+      // Decorative dentil molding teeth under the cornice
+      for (let i = -7; i <= 7; i++) {
+        bm.add(matWoodLight, txGeo(new THREE.BoxGeometry(0.16, 0.16, 0.16), i * 0.32, doorH + 0.26, ez - 0.46));
+      }
+      // Sculpted 3D triangular gable pediment with overhanging pitched rafters & brass peak finial
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-(doorW * 0.5 + 0.76), 0);
+      gableShape.lineTo(0, 1.48);
+      gableShape.lineTo(doorW * 0.5 + 0.76, 0);
+      gableShape.closePath();
+      const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.38, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05 });
+      bm.add(matCream, txGeo(gableGeo, 0, doorH + 0.8, ez - 0.36));
+      // Thick 3D pitched emerald roof fascia beams meeting at peak
+      bm.add(matMeadowTrim, txGeo(new THREE.BoxGeometry(3.25, 0.28, 0.72), -1.42, doorH + 1.52, ez - 0.24, 0, 0, 0.51));
+      bm.add(matMeadowTrim, txGeo(new THREE.BoxGeometry(3.25, 0.28, 0.72), 1.42, doorH + 1.52, ez - 0.24, 0, 0, -0.51));
+      bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(3.0, 0.14, 0.56), -1.35, doorH + 1.38, ez - 0.22, 0, 0, 0.51));
+      bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(3.0, 0.14, 0.56), 1.35, doorH + 1.38, ez - 0.22, 0, 0, -0.51));
+      bm.add(matGold, txGeo(new THREE.SphereGeometry(0.18, 12, 10), 0, doorH + 2.34, ez - 0.26));
 
-      // Stone threshold sill + distinctive rectangular woven "Exit Outside" welcome mat
-      bm.add(matStone, txGeo(new THREE.BoxGeometry(doorW + 0.9, 0.12, 0.55), 0, 0.06, ez - 0.2));
+      // 3. Recessed Sunlit Honey-Oak 3D Door Leaf — real 3D stiles, rails, beveled panels & 6-pane glass window!
+      // Backdrop sunlit sky & hills texture slightly recessed inside the frame
+      const doorFace = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(doorW - 0.16, doorH - 0.1)), matExitDoorFace);
+      doorFace.position.set(0, doorH * 0.5, ez + 0.04);
+      doorFace.rotation.y = Math.PI;
+      rg.add(doorFace);
+
+      // Thick 3D wooden door stiles (left/right/center) & horizontal rails creating deep genuine 3D relief!
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(0.36, doorH, 0.2), -(doorW * 0.5 - 0.18), doorH * 0.5, ez - 0.04));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(0.36, doorH, 0.2), doorW * 0.5 - 0.18, doorH * 0.5, ez - 0.04));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(doorW, 0.36, 0.2), 0, doorH - 0.18, ez - 0.04));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(doorW, 0.38, 0.22), 0, 2.08, ez - 0.05));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(doorW, 0.32, 0.2), 0, 0.18, ez - 0.04));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(0.26, 1.95, 0.18), 0, 1.05, ez - 0.04));
+
+      // Two lower sculpted 3D beveled oak panels with nested dark-oak molding frames
+      for (const sx of [-0.82, 0.82]) {
+        bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(1.24, 1.48, 0.1), sx, 1.08, ez - 0.02));
+        bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(0.96, 1.2, 0.15), sx, 1.08, ez - 0.06));
+        bm.add(matWoodLight, txGeo(new THREE.BoxGeometry(0.76, 0.96, 0.17), sx, 1.08, ez - 0.07));
+      }
+
+      // Deeply recessed 3D 6-pane cottage skylight window with projecting cream window sill & 3D muntin bars!
+      const winCenterY = 3.16;
+      const winW = 2.86;
+      const winH = 1.68;
+      bm.add(matCream, txGeo(new THREE.BoxGeometry(winW + 0.18, 0.16, 0.28), 0, winCenterY - winH * 0.5 - 0.04, ez - 0.1));
+      bm.add(matCream, txGeo(new THREE.BoxGeometry(winW + 0.14, 0.12, 0.2), 0, winCenterY + winH * 0.5 + 0.04, ez - 0.07));
+      // 3D protruding muntin mullions (2 vertical + 1 horizontal)
+      bm.add(matCream, txGeo(new THREE.BoxGeometry(0.1, winH, 0.16), -winW / 6, winCenterY, ez - 0.05));
+      bm.add(matCream, txGeo(new THREE.BoxGeometry(0.1, winH, 0.16), winW / 6, winCenterY, ez - 0.05));
+      bm.add(matCream, txGeo(new THREE.BoxGeometry(winW, 0.1, 0.16), 0, winCenterY, ez - 0.05));
+      // Subtle translucent glass pane catchlight sitting slightly forward of the sunlit sky backdrop
+      const glassPane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(winW, winH)), matGlass);
+      glassPane.position.set(0, winCenterY, ez - 0.01);
+      glassPane.rotation.y = Math.PI;
+      rg.add(glassPane);
+
+      // 4. Sculpted 3D Wrought-Iron Strap Hinges with rivets on the right edge (viewed from inside!)
+      for (const hy of [0.95, 3.45]) {
+        bm.add(matIron, txGeo(new THREE.BoxGeometry(0.86, 0.16, 0.12), doorW * 0.5 - 0.44, hy, ez - 0.14));
+        bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 10), doorW * 0.5 - 0.06, hy, ez - 0.15));
+        bm.add(matIron, txGeo(new THREE.SphereGeometry(0.11, 8, 6), doorW * 0.5 - 0.88, hy, ez - 0.14, 0, 0, 0, 1.1, 1.1, 0.5));
+        for (const rx of [0.28, 0.56]) {
+          bm.add(matGold, txGeo(new THREE.SphereGeometry(0.036, 7, 6), doorW * 0.5 - rx, hy, ez - 0.21));
+        }
+      }
+
+      // 5. True 3D Turned Brass Doorknob, Escutcheon Plate, Keyhole & Cute Brass Bunny Door Knocker!
+      bm.add(matGold, txGeo(new THREE.BoxGeometry(0.24, 0.62, 0.08), -1.36, 1.78, ez - 0.15));
+      bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.07, 0.09, 0.16, 12), -1.36, 1.88, ez - 0.22, Math.PI * 0.5));
+      bm.add(matGold, txGeo(new THREE.SphereGeometry(0.14, 14, 10), -1.36, 1.88, ez - 0.34, 0, 0, 0, 1.0, 1.0, 0.82));
+      bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.028, 0.036, 0.06, 8), -1.36, 1.62, ez - 0.19, Math.PI * 0.5));
+      // Adorable sculpted brass bunny knocker centered on the mid-rail!
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.17, 0.036, 8, 18), 0, 1.98, ez - 0.19));
+      bm.add(matGold, txGeo(new THREE.SphereGeometry(0.11, 10, 8), 0, 2.15, ez - 0.18));
+      bm.add(matGold, txGeo(new THREE.CapsuleGeometry(0.034, 0.14, 5, 8), -0.06, 2.31, ez - 0.18, 0, 0, 0.2));
+      bm.add(matGold, txGeo(new THREE.CapsuleGeometry(0.034, 0.14, 5, 8), 0.06, 2.31, ez - 0.18, 0, 0, -0.2));
+
+      // 6. Real 3D Wrought-Iron & Brass Carriage Lantern Sconces flanking both pilasters!
+      for (const side of [-1, 1]) {
+        const sx = side * (doorW * 0.5 + 0.92);
+        bm.add(matIron, txGeo(new THREE.BoxGeometry(0.24, 0.62, 0.12), sx, 3.1, ez - 0.08));
+        bm.add(matIron, txGeo(new THREE.BoxGeometry(0.1, 0.1, 0.44), sx, 3.3, ez - 0.28));
+        bm.add(matIron, txGeo(new THREE.ConeGeometry(0.32, 0.28, 4), sx, 3.44, ez - 0.46, 0, Math.PI * 0.25));
+        bm.add(matGold, txGeo(new THREE.SphereGeometry(0.07, 8, 6), sx, 3.62, ez - 0.46));
+        bm.add(matLanternGlow, txGeo(new THREE.CylinderGeometry(0.2, 0.15, 0.44, 8), sx, 3.08, ez - 0.46));
+        for (let c = 0; c < 4; c++) {
+          const ca = (c / 4) * Math.PI * 2 + Math.PI * 0.25;
+          bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.46, 6), sx + Math.cos(ca) * 0.2, 3.08, ez - 0.46 + Math.sin(ca) * 0.2));
+        }
+        bm.add(matIron, txGeo(new THREE.ConeGeometry(0.19, 0.2, 4), sx, 2.76, ez - 0.46, Math.PI, Math.PI * 0.25));
+      }
+
+      // 7. 3D Framed Wooden Signboard holding the bold emerald EXIT OUTSIDE sign!
+      bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(3.64, 1.24, 0.16), 0, doorH + 0.96, ez - 0.38));
+      bm.add(matGold, txGeo(new THREE.BoxGeometry(3.52, 1.14, 0.18), 0, doorH + 0.96, ez - 0.39));
+      const exitSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.42, 1.06)), matExitSignFace);
+      exitSign.position.set(0, doorH + 0.96, ez - 0.49);
+      exitSign.rotation.y = Math.PI;
+      rg.add(exitSign);
+
+      // 8. Carved stone threshold step + thick woven welcome doormat + sunlit pool + blooming planters!
+      bm.add(matStone, txGeo(new THREE.BoxGeometry(doorW + 1.1, 0.15, 0.72), 0, 0.075, ez - 0.28));
       const exitMatMesh = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(3.7, 0.055, 1.95)),
+        trackGeo(new THREE.BoxGeometry(3.7, 0.065, 1.95)),
         matExitDoormat,
       );
-      exitMatMesh.position.set(0, 0.03, ez - 1.45);
+      exitMatMesh.position.set(0, 0.035, ez - 1.55);
       exitMatMesh.rotation.y = Math.PI;
       rg.add(exitMatMesh);
 
-      // Soft sunlit pool spilling onto the floor in front of the glass-paned exit door
       const exitSunPool = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(3.4, 24)), matSunPool);
       exitSunPool.rotation.x = -Math.PI * 0.5;
-      exitSunPool.position.set(0, 0.04, ez - 2.65);
+      exitSunPool.position.set(0, 0.04, ez - 2.75);
       rg.add(exitSunPool);
 
-      // Flanking cheerful potted clover & daisy welcome planters beside the exit trim
       for (const side of [-1, 1]) {
-        const px = side * (doorW * 0.5 + 0.85);
-        const pz = ez - 0.85;
-        bm.add(matBrick, txGeo(new THREE.CylinderGeometry(0.44, 0.34, 0.56, 12), px, 0.28, pz));
-        bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.46, 10, 8), px, 0.72, pz, 0, 0, 0, 1.05, 0.82, 1.05));
-        bm.add(matCream, txGeo(new THREE.SphereGeometry(0.14, 8, 6), px - 0.18, 1.02, pz + 0.1));
-        bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.13, 8, 6), px + 0.16, 1.06, pz - 0.08));
+        const px = side * (doorW * 0.5 + 0.92);
+        const pz = ez - 0.92;
+        bm.add(matBrick, txGeo(new THREE.CylinderGeometry(0.46, 0.34, 0.58, 14), px, 0.29, pz));
+        bm.add(matBrick, txGeo(new THREE.TorusGeometry(0.46, 0.065, 8, 16), px, 0.58, pz, Math.PI * 0.5));
+        bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.48, 12, 9), px, 0.78, pz, 0, 0, 0, 1.05, 0.85, 1.05));
+        bm.add(matCream, txGeo(new THREE.SphereGeometry(0.15, 8, 6), px - 0.18, 1.08, pz + 0.1));
+        bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.14, 8, 6), px + 0.16, 1.12, pz - 0.08));
+        bm.add(matFabricCoral, txGeo(new THREE.SphereGeometry(0.13, 8, 6), px, 1.18, pz + 0.06));
       }
 
-      cols.push({ x: def.centerX - 2.45, z: def.centerZ + ez - 0.45, r: 0.65 });
-      cols.push({ x: def.centerX + 2.45, z: def.centerZ + ez - 0.45, r: 0.65 });
+      cols.push({ x: def.centerX - 2.55, z: def.centerZ + ez - 0.55, r: 0.68 });
+      cols.push({ x: def.centerX + 2.55, z: def.centerZ + ez - 0.55, r: 0.68 });
+
+      // Grand Hall Interactive Marshmallow Roasting Spot beside the fireplace (-2.9, -12.8)
+      {
+        const rx = -2.9, rz = -12.8;
+        bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.32, 0.36, 0.54, 12), rx, 0.27, rz));
+        bm.add(matWoodLight, txGeo(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 6), rx + 0.22, 0.72, rz - 0.18, -0.55, 0.3, 0.2));
+        bm.add(matCream, txGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 10), rx + 0.42, 1.12, rz - 0.52, -0.55, 0.3, 0.2));
+        const roastGlow = new THREE.Group();
+        roastGlow.position.set(rx + 0.42, 1.38, rz - 0.52);
+        for (let i = 0; i < 3; i++) {
+          const st = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), matGold);
+          st.position.set((i - 1) * 0.24, i * 0.14, 0);
+          roastGlow.add(st);
+        }
+        roastGlow.visible = false;
+        rg.add(roastGlow);
+        activityVisuals.set('burrow_hearth_roast', { group: roastGlow, timer: 0, baseY: 1.38, persistent: false, floatAnim: true });
+      }
     }
 
     // --- Grand Storybook Brick & Stone Fireplace (180 deg / -Z north center) ---
@@ -2118,6 +2405,61 @@ export function createBurrowMansionSystem(
     }
   };
 
+  const addRoomTreasureGem = (
+    rg: THREE.Group,
+    bm: BucketMerger,
+    roomId: BurrowRoomId,
+    activityId: string,
+    lx: number,
+    baseY: number,
+    lz: number,
+    gemColor: number,
+    emissiveColor: number,
+  ) => {
+    // Carved wooden & brass display plinth
+    bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.44, 0.56, 0.72, 12), lx, baseY + 0.36, lz));
+    bm.add(matGold, txGeo(new THREE.TorusGeometry(0.46, 0.055, 7, 16), lx, baseY + 0.72, lz, Math.PI * 0.5));
+    // Floating faceted crystal gem + golden halo ring
+    const gemG = new THREE.Group();
+    gemG.position.set(lx, baseY + 1.28, lz);
+    const gemMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: gemColor,
+        roughness: 0.14,
+        metalness: 0.25,
+        emissive: emissiveColor,
+        emissiveIntensity: 0.62,
+      }),
+    );
+    const crystal = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.32, 0)), gemMat);
+    crystal.scale.set(0.86, 1.32, 0.86);
+    const halo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.44, 0.032, 6, 18)), matGold);
+    halo.rotation.x = Math.PI * 0.35;
+    gemG.add(crystal, halo);
+    rg.add(gemG);
+    animatedRoomProps.push({
+      roomId,
+      obj: gemG,
+      kind: 'bob_gem',
+      baseX: lx,
+      baseY: baseY + 1.28,
+      baseZ: lz,
+      phase: lx * 0.7 + lz * 0.5,
+    });
+    // Burst sparkles when collected
+    const burst = new THREE.Group();
+    burst.position.set(lx, baseY + 1.55, lz);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const sp = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.14, 0)), matGold);
+      sp.position.set(Math.cos(a) * 0.48, (i % 2) * 0.22, Math.sin(a) * 0.48);
+      burst.add(sp);
+    }
+    burst.visible = false;
+    rg.add(burst);
+    activityVisuals.set(activityId, { group: burst, timer: 0, baseY: baseY + 1.55, persistent: false, floatAnim: true });
+  };
+
   const buildSubRoom = (roomId: BurrowRoomId) => {
     if (roomBuilt.has(roomId)) return;
     if (roomId === 'grand_hall') {
@@ -2169,6 +2511,42 @@ export function createBurrowMansionSystem(
       rg.add(napStars);
       activityVisuals.set('burrow_bed', { group: napStars, timer: 0, baseY: 1.9, persistent: false, floatAnim: true });
 
+      // Carved Bedside Nightstand + Spinning Bunny Music Box (activity 'burrow_music_box' at +5.6, -2.6)
+      const mbx = 5.6, mbz = -2.6;
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(1.15, 0.86, 0.95), mbx, 0.43, mbz, 0, -0.35));
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(1.25, 0.1, 1.05), mbx, 0.9, mbz, 0, -0.35));
+      bm.add(matGold, txGeo(new THREE.SphereGeometry(0.06, 7, 6), mbx - 0.16, 0.54, mbz + 0.48));
+      // Music box case + golden wind-up key
+      bm.add(matFabricPlum, txGeo(new THREE.BoxGeometry(0.56, 0.32, 0.46), mbx, 1.12, mbz, 0, -0.35));
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.11, 0.025, 6, 12), mbx + 0.32, 1.12, mbz + 0.12, 0, 0.4, 0));
+      // Spinning miniature golden bunny figurine atop the music box
+      const mbSpinner = new THREE.Group();
+      mbSpinner.position.set(mbx, 1.32, mbz);
+      const mbDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 14)), matGold);
+      const mbBody = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 9, 7)), matCream);
+      mbBody.position.y = 0.14;
+      const mbHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 9, 7)), matCream);
+      mbHead.position.y = 0.29;
+      const mbEarL = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.025, 0.09, 4, 6)), matCream);
+      mbEarL.position.set(-0.04, 0.4, 0);
+      const mbEarR = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.025, 0.09, 4, 6)), matCream);
+      mbEarR.position.set(0.04, 0.4, 0);
+      mbSpinner.add(mbDisc, mbBody, mbHead, mbEarL, mbEarR);
+      rg.add(mbSpinner);
+      animatedRoomProps.push({ roomId: 'bedroom', obj: mbSpinner, kind: 'spin', baseX: mbx, baseY: 1.32, baseZ: mbz, phase: 0.4 });
+      addWallSign(rg, 'Bunny Music Box', '', mbx, 2.35, mbz, -0.45, 2.0, 0.54, '#9b6891');
+      cols.push({ x: def.centerX + mbx, z: def.centerZ + mbz, r: 0.85 });
+      const mbNotes = new THREE.Group();
+      mbNotes.position.set(mbx, 1.9, mbz);
+      [-0.35, 0, 0.35].forEach((ox, i) => {
+        const n = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.13, 8, 6)), i === 1 ? matGold : matFabricCoral);
+        n.position.set(ox, i * 0.18, (i - 1) * 0.16);
+        mbNotes.add(n);
+      });
+      mbNotes.visible = false;
+      rg.add(mbNotes);
+      activityVisuals.set('burrow_music_box', { group: mbNotes, timer: 0, baseY: 1.9, persistent: false, floatAnim: true });
+
       // Gilded Wardrobe Mirror (activity 'burrow_mirror' at -2.8, -1.6)
       const mx = -2.8, mz = -1.6;
       bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(1.35, 1.5, 0.26, 16), mx, 0.13, mz));
@@ -2181,21 +2559,50 @@ export function createBurrowMansionSystem(
       rg.add(glass);
       addWallSign(rg, 'Wardrobe Mirror', '', mx + 0.25, 3.7, mz, Math.PI * 0.35, 2.2, 0.58, '#c97d68');
       cols.push({ x: def.centerX + mx, z: def.centerZ + mz, r: 1.15 });
+
+      // Collectible Dreamy Moonstone Gem
+      addRoomTreasureGem(rg, bm, 'bedroom', 'burrow_treasure_bedroom', -6.6, 0, -3.4, 0xb8e6ff, 0x5ca8e8);
+      cols.push({ x: def.centerX - 6.6, z: def.centerZ - 3.4, r: 0.65 });
     } else if (roomId === 'kitchen') {
       buildRoomBase(def, rg, bm, cols, 2.6);
-      // Curved terracotta brick baking oven against north wall
-      bm.add(matBrick, txGeo(new THREE.SphereGeometry(2.3, 16, 12), 0, 1.4, -6.2, 0, 0, 0, 1.15, 1.0, 0.85));
-      bm.add(matStone, txGeo(new THREE.TorusGeometry(1.05, 0.22, 8, 16, Math.PI), 0, 1.0, -4.5));
-      const ovenFire = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.65, 10, 8)), matFireGlow);
-      ovenFire.position.set(0, 1.05, -4.9);
+      // Curved terracotta brick baking oven against north wall (activity 'burrow_kitchen_oven')
+      bm.add(matBrickHearth, txGeo(new THREE.SphereGeometry(2.3, 18, 12), 0, 1.4, -6.2, 0, 0, 0, 1.15, 1.0, 0.85));
+      bm.add(matStone, txGeo(new THREE.TorusGeometry(1.08, 0.22, 8, 16, Math.PI), 0, 1.0, -4.48));
+      bm.add(matStoneDark, txGeo(new THREE.BoxGeometry(2.6, 0.22, 1.2), 0, 0.96, -4.25));
+      const ovenFire = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.62, 10, 8)), matFireGlow);
+      ovenFire.position.set(0, 1.18, -4.9);
       rg.add(ovenFire);
-      bm.add(matBrick, txGeo(new THREE.CylinderGeometry(0.55, 0.85, 5.2, 12), 0, 5.2, -6.4));
+      animatedFlames.push({ roomId: 'kitchen', mesh: ovenFire, baseY: 1.18, baseSx: 1, baseSy: 1, baseSz: 1, phase: 0.5, speed: 7.5 });
+      bm.add(matBrickHearth, txGeo(new THREE.CylinderGeometry(0.55, 0.85, 5.2, 12), 0, 5.2, -6.4));
+      addWallSign(rg, 'Honey-Carrot Oven', '', 0, 3.35, -4.42, 0, 2.35, 0.58, '#c66b46');
       cols.push({ x: def.centerX, z: def.centerZ - 5.8, r: 2.35 });
 
-      // Curved baker's counter island (light starter furniture)
+      // Freshly baked pie visual popping out when using oven
+      const pieG = new THREE.Group();
+      pieG.position.set(0, 1.24, -4.05);
+      const piePan = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.34, 0.14, 14)), matCopper);
+      const pieCrust = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.38, 12, 8)), matFabricButter);
+      pieCrust.scale.set(1, 0.38, 1);
+      pieCrust.position.y = 0.08;
+      pieG.add(piePan, pieCrust);
+      pieG.visible = false;
+      rg.add(pieG);
+      activityVisuals.set('burrow_kitchen_oven', { group: pieG, timer: 0, baseY: 1.24, persistent: true, floatAnim: false });
+
+      // Curved baker's counter island + hanging copper pot rack above!
       bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(1.3, 1.3, 0.16, 20), -2.3, 0.92, -1.2));
       bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.65, 0.8, 0.9, 12), -2.3, 0.45, -1.2));
       bm.add(matCopper, txGeo(new THREE.CylinderGeometry(0.32, 0.28, 0.36, 12), -2.15, 1.16, -1.25));
+      bm.add(matCream, txGeo(new THREE.SphereGeometry(0.24, 10, 8), -2.65, 1.08, -0.95, 0, 0, 0, 1.2, 0.55, 1.0));
+      // Hanging iron & copper pot rack overhead
+      bm.add(matIron, txGeo(new THREE.TorusGeometry(1.1, 0.045, 6, 18), -2.3, 4.1, -1.2, Math.PI * 0.5));
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const px = -2.3 + Math.cos(a) * 1.05;
+        const pz = -1.2 + Math.sin(a) * 1.05;
+        bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 5), px, 3.88, pz));
+        bm.add(matCopper, txGeo(new THREE.CylinderGeometry(0.22, 0.18, 0.24, 10), px, 3.55, pz));
+      }
       cols.push({ x: def.centerX - 2.3, z: def.centerZ - 1.2, r: 1.3 });
 
       // Cozy Carrot Tea Table (activity 'burrow_tea' at +2.2, -0.8)
@@ -2205,7 +2612,6 @@ export function createBurrowMansionSystem(
       bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.3, 12, 9), tx - 0.28, 1.08, tz - 0.12));
       bm.add(matGold, txGeo(new THREE.TorusGeometry(0.18, 0.04, 6, 10, Math.PI), tx - 0.53, 1.08, tz - 0.12, 0, 0, Math.PI * 0.5));
       bm.add(matCream, txGeo(new THREE.CylinderGeometry(0.14, 0.11, 0.2, 10), tx + 0.3, 1.02, tz + 0.22));
-      // Cute round stool
       bm.add(matFabricSage, txGeo(new THREE.CylinderGeometry(0.45, 0.42, 0.52, 12), tx + 1.45, 0.26, tz + 0.75));
       addWallSign(rg, 'Carrot Tea', '', tx, 2.25, tz, 0, 1.9, 0.56, '#c66b46');
       cols.push({ x: def.centerX + tx, z: def.centerZ + tz, r: 1.28 });
@@ -2220,13 +2626,17 @@ export function createBurrowMansionSystem(
       teaG.visible = false;
       rg.add(teaG);
       activityVisuals.set('burrow_tea', { group: teaG, timer: 0, baseY: 1.25, persistent: true, floatAnim: true });
+
+      // Collectible Golden Honey Drop
+      addRoomTreasureGem(rg, bm, 'kitchen', 'burrow_treasure_kitchen', -6.2, 0, -3.2, 0xffcc33, 0xe88a12);
+      cols.push({ x: def.centerX - 6.2, z: def.centerZ - 3.2, r: 0.65 });
     } else if (roomId === 'living_room') {
       buildRoomBase(def, rg, bm, cols, 2.8);
       const rug = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4.6, 30)), matRugHall);
       rug.rotation.x = -Math.PI * 0.5;
       rug.position.set(0, 0.025, 0.2);
       rg.add(rug);
-      // Cozy Brick & Stone Cottage Fireplace on north wall (raised hearth, recessed firebox, grate, logs, mantel & chimney!)
+      // Cozy Brick & Stone Cottage Fireplace on north wall
       {
         const lhz = -7.85;
         bm.add(matStoneDark, txGeo(new THREE.BoxGeometry(4.4, 0.26, 1.95), 0, 0.13, lhz + 0.35));
@@ -2237,7 +2647,6 @@ export function createBurrowMansionSystem(
         bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(1.9, 1.46, 0.22), 0, 1.0, lhz - 0.48));
         bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(0.2, 1.46, 1.1), -0.88, 1.0, lhz));
         bm.add(matFireboxDark, txGeo(new THREE.BoxGeometry(0.2, 1.46, 1.1), 0.88, 1.0, lhz));
-        // Tapered chimney breast & thick oak mantel with candlesticks
         bm.add(matStone, txGeo(new THREE.CylinderGeometry(0.92, 1.65, 5.8, 4), 0, 5.15, lhz - 0.1, 0, Math.PI * 0.25));
         bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(4.2, 0.24, 0.96), 0, 2.34, lhz + 0.42));
         for (const side of [-1, 1]) {
@@ -2246,7 +2655,6 @@ export function createBurrowMansionSystem(
           bm.add(matIron, txGeo(new THREE.CylinderGeometry(0.04, 0.05, 0.5, 6), side * 0.56, 0.54, lhz + 0.35));
           bm.add(matGold, txGeo(new THREE.SphereGeometry(0.075, 7, 6), side * 0.56, 0.82, lhz + 0.35));
         }
-        // Embers, stacked logs & multi-tongue animated fire
         bm.add(matEmberBed, txGeo(new THREE.SphereGeometry(0.62, 10, 7), 0, 0.36, lhz + 0.05, 0, 0, 0, 1.1, 0.26, 0.72));
         bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.12, 0.13, 1.32, 7), 0, 0.5, lhz + 0.12, 0, 0.22, Math.PI * 0.5));
         bm.add(matWoodDark, txGeo(new THREE.CylinderGeometry(0.11, 0.12, 1.18, 7), 0, 0.54, lhz - 0.1, 0, -0.25, Math.PI * 0.5));
@@ -2273,18 +2681,57 @@ export function createBurrowMansionSystem(
         }
         cols.push({ x: def.centerX, z: def.centerZ - 7.6, r: 2.0 });
       }
-      // Cozy curved plush sofa & round coffee table
+      // Cozy curved plush sofa & round coffee table with open tea tray
       bm.add(matFabricSage, txGeo(new THREE.SphereGeometry(1.9, 14, 10), 0, 0.65, -2.5, 0, 0, 0, 1.65, 0.42, 0.68));
       bm.add(matFabricSage, txGeo(new THREE.SphereGeometry(1.85, 14, 10), 0, 1.3, -3.35, 0, 0, 0, 1.65, 0.55, 0.38));
       bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.45, 9, 7), -1.4, 1.15, -2.7));
       bm.add(matFabricCoral, txGeo(new THREE.SphereGeometry(0.42, 9, 7), 1.4, 1.15, -2.7));
       bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(1.35, 1.35, 0.14, 18), 0, 0.62, 0.2));
       bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.3, 0.42, 0.6, 10), 0, 0.3, 0.2));
+      bm.add(matCream, txGeo(new THREE.CylinderGeometry(0.55, 0.52, 0.05, 14), 0, 0.72, 0.2));
+      bm.add(matFabricCoral, txGeo(new THREE.CylinderGeometry(0.12, 0.1, 0.18, 8), -0.18, 0.84, 0.18));
+      bm.add(matFabricSky, txGeo(new THREE.CylinderGeometry(0.12, 0.1, 0.18, 8), 0.18, 0.84, 0.24));
       cols.push({ x: def.centerX, z: def.centerZ - 2.6, r: 2.1 });
       cols.push({ x: def.centerX, z: def.centerZ + 0.2, r: 1.35 });
+
+      // Sculpted 3D Brass-Horn Vinyl Gramophone on walnut cabinet (activity 'burrow_gramophone' at +5.2, -3.2)
+      const gx = 5.2, gz = -3.2;
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(1.45, 1.05, 1.15), gx, 0.525, gz, 0, -0.5));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(1.56, 0.12, 1.24), gx, 1.08, gz, 0, -0.5));
+      bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(0.76, 0.28, 0.76), gx, 1.28, gz, 0, -0.5));
+      // Flared golden brass phonograph horn
+      bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.05, 0.07, 0.46, 8), gx + 0.18, 1.56, gz - 0.12, 0.25, -0.5, 0.25));
+      bm.add(matGold, txGeo(new THREE.ConeGeometry(0.46, 0.78, 14, 1, true), gx - 0.02, 1.98, gz + 0.06, Math.PI * 0.56, -0.45, -0.15));
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.44, 0.045, 7, 16), gx - 0.22, 2.04, gz + 0.36, 0.12, -0.45, 0));
+      // Spinning 3D black vinyl record on turntable
+      const vinylDisc = new THREE.Group();
+      vinylDisc.position.set(gx, 1.44, gz);
+      const discMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.03, 18)), matIron);
+      const labelMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.038, 12)), matFabricCoral);
+      vinylDisc.add(discMesh, labelMesh);
+      rg.add(vinylDisc);
+      animatedRoomProps.push({ roomId: 'living_room', obj: vinylDisc, kind: 'spin', baseX: gx, baseY: 1.44, baseZ: gz, phase: 0 });
+      addWallSign(rg, 'Brass Gramophone', '', gx, 2.85, gz, -0.5, 2.2, 0.56, '#c4965a');
+      cols.push({ x: def.centerX + gx, z: def.centerZ + gz, r: 1.05 });
+
+      const gramNotes = new THREE.Group();
+      gramNotes.position.set(gx, 2.35, gz);
+      [-0.4, 0, 0.42].forEach((ox, i) => {
+        const note = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), i === 1 ? matGold : matFabricSky);
+        note.position.set(ox, i * 0.2, (i - 1) * 0.15);
+        gramNotes.add(note);
+      });
+      gramNotes.visible = false;
+      rg.add(gramNotes);
+      activityVisuals.set('burrow_gramophone', { group: gramNotes, timer: 0, baseY: 2.35, persistent: false, floatAnim: true });
+
+      // Collectible Fireside Ruby Acorn
+      addRoomTreasureGem(rg, bm, 'living_room', 'burrow_treasure_living', -6.8, 0, -2.6, 0xff4d6d, 0xc81d45);
+      cols.push({ x: def.centerX - 6.8, z: def.centerZ - 2.6, r: 0.65 });
     } else if (roomId === 'sunroom') {
-      // Bright botanical glass-ribbed conservatory dome (ribs offset so camera entrance is wide open!)
+      // Lush Botanical Conservatory & Butterfly Atrium!
       buildRoomBase(def, rg, bm, cols, 4.6);
+      // Graceful arched greenhouse ribs curving up to the skylight
       for (let i = 0; i < 8; i++) {
         const a = ((i + 0.5) / 8) * Math.PI * 2;
         addTwistingRoot(
@@ -2298,23 +2745,128 @@ export function createBurrowMansionSystem(
           10,
         );
       }
-      // Circular stone fountain/planter centerpiece + lush botanical blooms
-      bm.add(matStone, txGeo(new THREE.TorusGeometry(2.1, 0.38, 10, 24), 0, 0.45, -1.2, Math.PI * 0.5));
-      bm.add(matDirt, txGeo(new THREE.CylinderGeometry(1.9, 1.9, 0.52, 22), 0, 0.26, -1.2));
-      bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.95, 10, 8), -0.5, 0.9, -1.4));
-      bm.add(matLeafDark, txGeo(new THREE.SphereGeometry(0.85, 10, 8), 0.7, 0.85, -0.9));
-      bm.add(matFabricCoral, txGeo(new THREE.SphereGeometry(0.32, 8, 6), 0.2, 1.45, -1.2));
-      bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.28, 8, 6), -0.7, 1.55, -1.3));
-      cols.push({ x: def.centerX, z: def.centerZ - 1.2, r: 2.2 });
-      // Two perimeter curved planter boxes
+      // Stepping stone garden path circling the conservatory
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        bm.add(matStone, txGeo(new THREE.CylinderGeometry(0.62, 0.68, 0.06, 10), Math.sin(a) * 4.6, 0.03, Math.cos(a) * 4.6 - 0.6));
+      }
+      // Sculpted Dewdrop Fountain & Golden Orchid Bed centerpiece (activity 'burrow_sunroom_water')
+      bm.add(matStone, txGeo(new THREE.TorusGeometry(2.15, 0.36, 10, 24), 0, 0.44, -1.2, Math.PI * 0.5));
+      const poolWaterMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0x5ad4e8, roughness: 0.12, metalness: 0.18, emissive: 0x1a6878, emissiveIntensity: 0.35 }),
+      );
+      const fountainPool = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(1.95, 22)), poolWaterMat);
+      fountainPool.rotation.x = -Math.PI * 0.5;
+      fountainPool.position.set(0, 0.48, -1.2);
+      rg.add(fountainPool);
+      // Tiered orchid island inside fountain + golden crystal arch
+      bm.add(matStoneDark, txGeo(new THREE.CylinderGeometry(0.95, 1.15, 0.62, 14), 0, 0.62, -1.2));
+      bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.92, 10, 8), -0.42, 1.08, -1.35));
+      bm.add(matLeafDark, txGeo(new THREE.SphereGeometry(0.84, 10, 8), 0.48, 1.02, -1.05));
+      // Blooming golden & coral orchids
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        bm.add(i % 2 === 0 ? matGold : matFabricCoral, txGeo(new THREE.SphereGeometry(0.24, 9, 7), Math.cos(a) * 0.55, 1.56 + (i % 2) * 0.18, -1.2 + Math.sin(a) * 0.55));
+      }
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(1.45, 0.08, 7, 22, Math.PI), 0, 1.4, -1.2));
+      addWallSign(rg, 'Golden Dewdrop Orchids', '', 0, 3.25, -1.2, 0, 2.65, 0.58, '#4e9b62');
+      cols.push({ x: def.centerX, z: def.centerZ - 1.2, r: 2.25 });
+
+      const orchidSparkle = new THREE.Group();
+      orchidSparkle.position.set(0, 2.15, -1.2);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const p = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.18, 0)), i % 2 === 0 ? matGold : matFabricButter);
+        p.position.set(Math.cos(a) * 0.85, (i % 2) * 0.25, Math.sin(a) * 0.85);
+        orchidSparkle.add(p);
+      }
+      orchidSparkle.visible = false;
+      rg.add(orchidSparkle);
+      activityVisuals.set('burrow_sunroom_water', { group: orchidSparkle, timer: 0, baseY: 2.15, persistent: false, floatAnim: true });
+
+      // Butterfly Perch Pedestal (activity 'burrow_sunroom_butterflies' at +5.4, -1.2)
+      const bpx = 5.4, bpz = -1.2;
+      bm.add(matStone, txGeo(new THREE.CylinderGeometry(0.65, 0.82, 1.1, 14), bpx, 0.55, bpz));
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.68, 0.07, 7, 18), bpx, 1.14, bpz, Math.PI * 0.5));
+      bm.add(matFabricCoral, txGeo(new THREE.SphereGeometry(0.28, 9, 7), bpx, 1.32, bpz));
+      bm.add(matGrass, txGeo(new THREE.ConeGeometry(0.32, 0.45, 7), bpx - 0.3, 1.28, bpz + 0.15, 0, 0, 0.5));
+      bm.add(matGrass, txGeo(new THREE.ConeGeometry(0.32, 0.45, 7), bpx + 0.3, 1.28, bpz - 0.15, 0, 0, -0.5));
+      addWallSign(rg, 'Butterfly Perch', '', bpx, 2.45, bpz, -Math.PI * 0.35, 2.1, 0.56, '#4e9b62');
+      cols.push({ x: def.centerX + bpx, z: def.centerZ + bpz, r: 0.92 });
+
+      const bfBurst = new THREE.Group();
+      bfBurst.position.set(bpx, 2.0, bpz);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const m = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.15, 0)), i % 2 === 0 ? matFabricSky : matFabricButter);
+        m.position.set(Math.cos(a) * 0.55, i * 0.12, Math.sin(a) * 0.55);
+        bfBurst.add(m);
+      }
+      bfBurst.visible = false;
+      rg.add(bfBurst);
+      activityVisuals.set('burrow_sunroom_butterflies', { group: bfBurst, timer: 0, baseY: 2.0, persistent: false, floatAnim: true });
+
+      // 6 Animated Conservatory Butterflies fluttering joyfully around the dome!
+      const bfMats = [matFabricCoral, matFabricSky, matFabricButter, matFabricPlum, matGold, matMushroomMint];
+      for (let i = 0; i < 6; i++) {
+        const bfG = new THREE.Group();
+        const wMat = bfMats[i % bfMats.length];
+        const wingL = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.24, 8)), wMat);
+        wingL.position.set(-0.18, 0, 0);
+        wingL.rotation.y = 0.45;
+        const wingR = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.24, 8)), wMat);
+        wingR.position.set(0.18, 0, 0);
+        wingR.rotation.y = -0.45;
+        const body = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.035, 0.18, 4, 6)), matWoodDark);
+        body.rotation.x = Math.PI * 0.5;
+        bfG.add(wingL, wingR, body);
+        const orbitR = 2.6 + (i % 3) * 1.45;
+        const startY = 2.1 + (i % 3) * 0.95;
+        bfG.position.set(Math.cos(i) * orbitR, startY, -1.0 + Math.sin(i) * orbitR);
+        rg.add(bfG);
+        animatedRoomProps.push({
+          roomId: 'sunroom',
+          obj: bfG,
+          kind: 'butterfly',
+          baseX: 0,
+          baseY: startY,
+          baseZ: -1.0,
+          phase: i * 1.15,
+          radius: orbitR,
+        });
+      }
+
+      // Cedar greenhouse potting benches, glass cloche bell jars & hanging ivy baskets!
       for (const side of [-1, 1]) {
         const px = side * 6.4;
-        const pz = -3.8;
-        bm.add(matBrick, txGeo(new THREE.CylinderGeometry(1.4, 1.25, 0.75, 14), px, 0.38, pz));
-        bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.82, 9, 7), px, 1.05, pz));
-        bm.add(side < 0 ? matFabricSky : matFabricCoral, txGeo(new THREE.SphereGeometry(0.28, 8, 6), px + 0.3, 1.55, pz));
+        const pz = -4.2;
+        bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(2.6, 0.14, 1.1), px, 0.92, pz, 0, side * -0.42));
+        bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(0.18, 0.9, 0.9), px - 1.0, 0.45, pz, 0, side * -0.42));
+        bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(0.18, 0.9, 0.9), px + 1.0, 0.45, pz, 0, side * -0.42));
+        // Terracotta pots + glowing crystal cloche
+        bm.add(matBrick, txGeo(new THREE.CylinderGeometry(0.32, 0.24, 0.42, 10), px - 0.55, 1.2, pz));
+        bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.36, 9, 7), px - 0.55, 1.56, pz));
+        bm.add(matBrick, txGeo(new THREE.CylinderGeometry(0.28, 0.22, 0.36, 10), px + 0.55, 1.16, pz));
+        bm.add(side < 0 ? matFabricSky : matFabricCoral, txGeo(new THREE.SphereGeometry(0.24, 8, 6), px + 0.55, 1.52, pz));
+        const cloche = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.36, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6)), matGlass);
+        cloche.position.set(px + 0.55, 1.32, pz);
+        rg.add(cloche);
         cols.push({ x: def.centerX + px, z: def.centerZ + pz, r: 1.45 });
       }
+      // Hanging floral baskets around dome
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.35;
+        const hx = Math.sin(a) * 5.8;
+        const hz = Math.cos(a) * 5.8;
+        bm.add(matWoodDark, txGeo(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 5), hx, 6.2, hz));
+        bm.add(matWoodWarm, txGeo(new THREE.SphereGeometry(0.52, 10, 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), hx, 5.15, hz));
+        bm.add(matGrass, txGeo(new THREE.SphereGeometry(0.62, 10, 8), hx, 5.25, hz, 0, 0, 0, 1.1, 0.65, 1.1));
+        bm.add(i % 2 === 0 ? matFabricCoral : matFabricButter, txGeo(new THREE.SphereGeometry(0.22, 8, 6), hx + 0.25, 5.5, hz));
+      }
+
+      // Collectible Sunbeam Emerald Seed
+      addRoomTreasureGem(rg, bm, 'sunroom', 'burrow_treasure_sunroom', -5.6, 0, -5.0, 0x4ef08c, 0x1aa852);
+      cols.push({ x: def.centerX - 5.6, z: def.centerZ - 5.0, r: 0.65 });
     } else if (roomId === 'library') {
       buildRoomBase(def, rg, bm, cols, 2.9);
       const rug = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4.3, 28)), matRugHall);
@@ -2336,7 +2888,6 @@ export function createBurrowMansionSystem(
             const oz = -Math.sin(yaw) * b * 0.44 + Math.cos(yaw) * 0.28;
             bm.add(cMat, txGeo(new THREE.BoxGeometry(0.32, 0.64, 0.46), bx + ox, 0.95 + row * 1.05, bz + oz, 0, yaw));
           }
-          // Light wooden shelf ledge under each row of colorful books
           bm.add(
             matWoodLight,
             txGeo(
@@ -2351,37 +2902,107 @@ export function createBurrowMansionSystem(
         }
         cols.push({ x: def.centerX + bx, z: def.centerZ + bz, r: 1.45 });
       }
-      // Center pedestal with glowing brass globe
-      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.85, 1.05, 1.0, 14), 0, 0.5, -1.0));
-      bm.add(matFabricSky, txGeo(new THREE.SphereGeometry(0.68, 14, 10), 0, 1.85, -1.0));
-      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.8, 0.06, 7, 20), 0, 1.85, -1.0, 0.4, 0, 0.35));
-      cols.push({ x: def.centerX, z: def.centerZ - 1.0, r: 1.05 });
+      // Leaning wooden library ladder against the center-left bookcase
+      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.05, 0.05, 3.8, 7), -3.5, 1.85, -7.2, 0.22, 0.45, 0));
+      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.05, 0.05, 3.8, 7), -2.85, 1.85, -7.5, 0.22, 0.45, 0));
+      for (let r = 0; r < 6; r++) {
+        bm.add(matWoodLight, txGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6), -3.18, 0.45 + r * 0.58, -7.35 + (5 - r) * 0.1, 0, 0.45, Math.PI * 0.5));
+      }
+
+      // Cozy reading armchair & brass banker's lamp on the west side
+      bm.add(matFabricPlum, txGeo(new THREE.BoxGeometry(1.55, 0.55, 1.45), -5.6, 0.42, -1.6, 0, 0.65));
+      bm.add(matFabricPlum, txGeo(new THREE.BoxGeometry(1.55, 1.15, 0.36), -6.05, 1.1, -1.95, 0, 0.65));
+      bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.36, 9, 7), -5.65, 0.86, -1.65));
+      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.55, 0.62, 0.78, 12), -4.5, 0.39, -3.1));
+      bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.06, 0.16, 0.42, 8), -4.5, 0.98, -3.1));
+      bm.add(matFabricSage, txGeo(new THREE.ConeGeometry(0.32, 0.26, 10), -4.5, 1.26, -3.1));
+      cols.push({ x: def.centerX - 5.6, z: def.centerZ - 1.6, r: 1.25 });
+
+      // Center pedestal with Interactive Spinning Brass Astrolabe Globe (activity 'burrow_library_globe')
+      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.85, 1.08, 1.0, 16), 0, 0.5, -1.0));
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.88, 0.065, 7, 20), 0, 1.02, -1.0, Math.PI * 0.5));
+      const globeGroup = new THREE.Group();
+      globeGroup.position.set(0, 1.88, -1.0);
+      const globeSphere = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.68, 16, 12)), matFabricSky);
+      const ringA = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.84, 0.055, 8, 22)), matGold);
+      ringA.rotation.set(0.45, 0, 0.35);
+      const ringB = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.95, 0.04, 7, 22)), matCopper);
+      ringB.rotation.set(-0.55, 0.4, 0);
+      globeGroup.add(globeSphere, ringA, ringB);
+      rg.add(globeGroup);
+      animatedRoomProps.push({ roomId: 'library', obj: globeGroup, kind: 'spin', baseX: 0, baseY: 1.88, baseZ: -1.0, phase: 0 });
+      addWallSign(rg, 'Astrolabe Globe', '', 0, 3.2, -1.0, 0, 2.2, 0.56, '#7a5a8c');
+      cols.push({ x: def.centerX, z: def.centerZ - 1.0, r: 1.1 });
+
+      const globeSparkle = new THREE.Group();
+      globeSparkle.position.set(0, 2.5, -1.0);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const st = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), matGold);
+        st.position.set(Math.cos(a) * 0.75, (i % 2) * 0.2, Math.sin(a) * 0.75);
+        globeSparkle.add(st);
+      }
+      globeSparkle.visible = false;
+      rg.add(globeSparkle);
+      activityVisuals.set('burrow_library_globe', { group: globeSparkle, timer: 0, baseY: 2.5, persistent: false, floatAnim: true });
+
+      // Collectible Starlight Bookmark Crystal
+      addRoomTreasureGem(rg, bm, 'library', 'burrow_treasure_library', 6.4, 0, -1.6, 0xc996ff, 0x7b3fe4);
+      cols.push({ x: def.centerX + 6.4, z: def.centerZ - 1.6, r: 0.65 });
     } else if (roomId === 'craft_studio') {
       buildRoomBase(def, rg, bm, cols, 3.0);
       const rug = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4.2, 28)), matRugCozy);
       rug.rotation.x = -Math.PI * 0.5;
       rug.position.set(0, 0.025, -0.5);
       rg.add(rug);
-      // Curved maker's workbench + colorful yarn/paint jars (framed cleanly for portrait & desktop)
-      bm.add(matWoodLight, txGeo(new THREE.BoxGeometry(3.8, 0.2, 1.65), -2.0, 0.95, -3.4, 0, 0.25));
-      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.24, 0.28, 0.92, 8), -3.2, 0.46, -3.0));
-      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.24, 0.28, 0.92, 8), -0.8, 0.46, -3.8));
-      bm.add(matFabricCoral, txGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.42, 10), -2.7, 1.25, -3.2));
-      bm.add(matFabricSky, txGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.48, 10), -2.0, 1.28, -3.45));
-      bm.add(matFabricButter, txGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.38, 10), -1.35, 1.24, -3.6));
-      cols.push({ x: def.centerX - 2.0, z: def.centerZ - 3.4, r: 1.7 });
+      // Detailed Maker's Workbench (activity 'burrow_craft_bench' -> launches Craft Studio Mini-Game!)
+      bm.add(matWoodLight, txGeo(new THREE.BoxGeometry(4.1, 0.22, 1.75), -2.0, 0.96, -3.4, 0, 0.25));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(0.26, 0.92, 1.5), -3.5, 0.46, -2.95, 0, 0.25));
+      bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(0.26, 0.92, 1.5), -0.5, 0.46, -3.85, 0, 0.25));
+      bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(3.2, 0.14, 0.3), -2.0, 0.26, -3.4, 0, 0.25));
+      // Bench pegboard backsplash + glowing paint jars & carving mallet
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(3.6, 1.45, 0.14), -2.2, 1.75, -4.15, 0, 0.25));
+      bm.add(matGold, txGeo(new THREE.BoxGeometry(3.45, 0.08, 0.34), -2.15, 1.65, -4.02, 0, 0.25));
+      bm.add(matFabricCoral, txGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.42, 10), -2.9, 1.26, -3.15));
+      bm.add(matFabricSky, txGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.48, 10), -2.3, 1.29, -3.35));
+      bm.add(matFabricButter, txGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.38, 10), -1.7, 1.24, -3.52));
+      bm.add(matFabricSage, txGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.44, 10), -1.1, 1.27, -3.7));
+      // Carved miniature carrot sculpture in progress on the bench
+      bm.add(matCopper, txGeo(new THREE.ConeGeometry(0.18, 0.56, 10), -1.9, 1.28, -2.95, 0.3, 0.2, 1.25));
+      addWallSign(rg, 'Craft Workshop', 'Create & Win Decor!', -2.0, 3.0, -3.85, 0.25, 2.85, 0.78, '#d97a4a');
+      cols.push({ x: def.centerX - 2.0, z: def.centerZ - 3.4, r: 1.85 });
 
       // Painter's easel & bright sunny canvas
       bm.add(matWoodWarm, txGeo(new THREE.BoxGeometry(0.16, 2.8, 0.16), 2.3, 1.35, -3.0, -0.2, -0.35));
       bm.add(matCream, txGeo(new THREE.BoxGeometry(1.65, 1.3, 0.12), 2.3, 1.85, -2.85, -0.15, -0.35));
       bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.32, 9, 7), 2.3, 1.9, -2.75));
+      bm.add(matFabricSage, txGeo(new THREE.BoxGeometry(1.4, 0.35, 0.08), 2.3, 1.42, -2.78, -0.15, -0.35));
       cols.push({ x: def.centerX + 2.3, z: def.centerZ - 3.0, r: 1.1 });
 
-      // Cozy center pottery stool & ceramic clay vase
-      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.95, 1.1, 0.62, 14), 0, 0.31, -0.4));
-      bm.add(matCopper, txGeo(new THREE.SphereGeometry(0.45, 12, 9), 0, 0.92, -0.4, 0, 0, 0, 1.0, 0.85, 1.0));
-      bm.add(matFabricCoral, txGeo(new THREE.TorusGeometry(0.24, 0.08, 7, 14), 0, 1.26, -0.4, Math.PI * 0.5));
+      // Spinning Potter's Wheel & ceramic clay vase in center!
+      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.75, 0.92, 0.56, 14), 0, 0.28, -0.4));
+      const potterWheel = new THREE.Group();
+      potterWheel.position.set(0, 0.6, -0.4);
+      const wheelDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.86, 0.86, 0.08, 18)), matStone);
+      const vaseBody = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.42, 12, 9)), matCopper);
+      vaseBody.scale.set(1, 0.92, 1);
+      vaseBody.position.y = 0.36;
+      const vaseRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.22, 0.07, 7, 14)), matFabricCoral);
+      vaseRim.rotation.x = Math.PI * 0.5;
+      vaseRim.position.y = 0.72;
+      potterWheel.add(wheelDisc, vaseBody, vaseRim);
+      rg.add(potterWheel);
+      animatedRoomProps.push({ roomId: 'craft_studio', obj: potterWheel, kind: 'spin', baseX: 0, baseY: 0.6, baseZ: -0.4, phase: 0.8 });
       cols.push({ x: def.centerX, z: def.centerZ - 0.4, r: 1.05 });
+
+      // Warm ceramic kiln on west perimeter
+      bm.add(matBrickHearth, txGeo(new THREE.CylinderGeometry(1.05, 1.25, 2.2, 12), -6.2, 1.1, -0.6));
+      bm.add(matBrickHearth, txGeo(new THREE.SphereGeometry(1.05, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), -6.2, 2.2, -0.6));
+      const kilnGlow = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.42, 12)), matFireGlow);
+      kilnGlow.position.set(-5.1, 1.15, -0.6);
+      kilnGlow.rotation.y = Math.PI * 0.5;
+      rg.add(kilnGlow);
+      cols.push({ x: def.centerX - 6.2, z: def.centerZ - 0.6, r: 1.35 });
 
       // Overhead cheerful ribbon bunting connected cleanly on a curved cord ring!
       bm.add(matWoodBark, txGeo(new THREE.TorusGeometry(5.6, 0.045, 6, 32), 0, 5.45, 0, Math.PI * 0.5));
@@ -2390,6 +3011,10 @@ export function createBurrowMansionSystem(
         const cMat = i % 3 === 0 ? matFabricCoral : i % 3 === 1 ? matFabricButter : matFabricSky;
         bm.add(cMat, txGeo(new THREE.ConeGeometry(0.32, 0.58, 6), Math.cos(a) * 5.6, 5.14, Math.sin(a) * 5.6, Math.PI));
       }
+
+      // Collectible Prism Paint Crystal
+      addRoomTreasureGem(rg, bm, 'craft_studio', 'burrow_treasure_craft', 6.6, 0, -2.2, 0xff80c8, 0xd82888);
+      cols.push({ x: def.centerX + 6.6, z: def.centerZ - 2.2, r: 0.65 });
     } else if (roomId === 'trophy_room') {
       buildRoomBase(def, rg, bm, cols, 3.0);
       const rug = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4.5, 28)), matRugCozy);
@@ -2404,6 +3029,36 @@ export function createBurrowMansionSystem(
       bm.add(matGrass, txGeo(new THREE.ConeGeometry(0.2, 0.82, 8), -0.32, 3.25, -1.0, 0, 0, 0.48));
       bm.add(matGrass, txGeo(new THREE.ConeGeometry(0.2, 0.82, 8), 0.32, 3.25, -1.0, 0, 0, -0.48));
       cols.push({ x: def.centerX, z: def.centerZ - 1.0, r: 1.7 });
+
+      // Ornate Golden Victory Bell on arched brass stand (activity 'burrow_trophy_bell' at 0, +1.2)
+      bm.add(matWoodDark, txGeo(new THREE.BoxGeometry(1.5, 0.24, 0.72), 0, 0.12, 1.55));
+      bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.06, 0.08, 1.95, 8), -0.58, 1.12, 1.55));
+      bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.06, 0.08, 1.95, 8), 0.58, 1.12, 1.55));
+      bm.add(matGold, txGeo(new THREE.TorusGeometry(0.58, 0.07, 7, 16, Math.PI), 0, 2.08, 1.55));
+      const bellGroup = new THREE.Group();
+      bellGroup.position.set(0, 2.38, 1.55);
+      const bellBody = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.36, 0.56, 14)), matGold);
+      bellBody.position.y = -0.38;
+      const bellClapper = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 8, 6)), matCopper);
+      bellClapper.position.y = -0.68;
+      bellGroup.add(bellBody, bellClapper);
+      rg.add(bellGroup);
+      animatedRoomProps.push({ roomId: 'trophy_room', obj: bellGroup, kind: 'sway', baseX: 0, baseY: 2.38, baseZ: 1.55, phase: 0.2 });
+      addWallSign(rg, 'Golden Victory Bell', '', 0, 3.15, 1.55, 0, 2.4, 0.56, '#c79338');
+      cols.push({ x: def.centerX, z: def.centerZ + 1.55, r: 0.85 });
+
+      const bellBurst = new THREE.Group();
+      bellBurst.position.set(0, 2.55, 1.55);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const ring = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), matGold);
+        ring.position.set(Math.cos(a) * 0.65, (i % 2) * 0.2, Math.sin(a) * 0.65);
+        bellBurst.add(ring);
+      }
+      bellBurst.visible = false;
+      rg.add(bellBurst);
+      activityVisuals.set('burrow_trophy_bell', { group: bellBurst, timer: 0, baseY: 2.55, persistent: false, floatAnim: true });
+
       // 4 curved display pedestals around the gallery
       for (let i = 0; i < 4; i++) {
         const a = Math.PI * 0.65 + (i / 3) * Math.PI * 0.7;
@@ -2413,17 +3068,25 @@ export function createBurrowMansionSystem(
         bm.add(matGold, txGeo(new THREE.OctahedronGeometry(0.48, 0), px, 1.65, pz));
         cols.push({ x: def.centerX + px, z: def.centerZ + pz, r: 0.95 });
       }
+
+      // Collectible Gilded Laurel Gem
+      addRoomTreasureGem(rg, bm, 'trophy_room', 'burrow_treasure_trophy', -6.6, 0, -4.4, 0xffe45c, 0xd49b12);
+      cols.push({ x: def.centerX - 6.6, z: def.centerZ - 4.4, r: 0.65 });
     } else if (roomId === 'treehouse_loft') {
-      // Sunlit canopy dome + giant central living tree trunk + WALKABLE SPIRAL STAIRCASE up to Loft Deck (y = 3.0)!
+      // Sunlit canopy dome + giant living tree trunk + GUARDRAILED SPIRAL STAIRCASE up to furnished Canopy Loft Deck!
       const dome = new THREE.Mesh(
         trackGeo(createCurvedDomeShell(def.radiusX + 0.35, def.radiusZ + 0.35, def.height, 40, 14, 0.32)),
         wallMats.get('treehouse_loft')!,
       );
       rg.add(dome);
-      // Ground landing floor (y=0)
       const lowerFloor = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(def.radiusX + 0.4, 36)), floorMats.get('treehouse_loft')!);
       lowerFloor.rotation.x = -Math.PI * 0.5;
       rg.add(lowerFloor);
+      // Warm ground rug near entrance
+      const lowRug = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(3.4, 24)), matRugCozy);
+      lowRug.rotation.x = -Math.PI * 0.5;
+      lowRug.position.set(-2.4, 0.025, 4.2);
+      rg.add(lowRug);
 
       // Panoramic sunlit canopy windows ringing the upper loft level!
       for (let i = 0; i < 8; i++) {
@@ -2438,60 +3101,188 @@ export function createBurrowMansionSystem(
       }
       addRoundSkylight(rg, bm, 0, 0, def.height - 0.15, 3.6, 7.0, matWoodBark);
 
-      // Massive central living tree trunk soaring from floor into canopy dome
-      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(1.55, 1.95, def.height + 0.6, 16), 0, def.height * 0.5, 0));
-      cols.push({ x: def.centerX, z: def.centerZ, r: 1.8 });
+      // Massive central living tree trunk soaring from floor into canopy dome with gnarled roots
+      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(1.55, 1.98, def.height + 0.6, 16), 0, def.height * 0.5, 0));
+      cols.push({ x: def.centerX, z: def.centerZ, r: 1.95 });
 
-      // Smooth walkable wooden SPIRAL STAIRCASE wrapping around the trunk from y=0 to y=3.0!
-      const steps = 18;
-      for (let s = 0; s < steps; s++) {
-        const t = (s + 0.5) / steps;
+      // Wide, sturdy, GUARDRAILED SPIRAL STAIRCASE using unified navAng convention (x = sin(a)*r, z = cos(a)*r)!
+      const steps = 20;
+      const midR = (LOFT_STAIR_INNER_R + LOFT_STAIR_OUTER_R) * 0.5;
+      const treadWidth = LOFT_STAIR_OUTER_R - LOFT_STAIR_INNER_R + 0.35;
+      const stairRailPts: THREE.Vector3[] = [];
+      const stairMidPts: THREE.Vector3[] = [];
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
         const a = LOFT_STAIR_START_ANGLE + t * LOFT_STAIR_SPAN;
         const y = t * LOFT_FLOOR_Y;
-        const midR = (LOFT_STAIR_INNER_R + LOFT_STAIR_OUTER_R) * 0.5;
-        const sx = Math.sin(a) * midR;
-        const sz = Math.cos(a) * midR;
-        bm.add(
-          matWoodWarm,
-          txGeo(new THREE.BoxGeometry(2.6, 0.24, 1.25), sx, y - 0.12, sz, 0, a + Math.PI * 0.5),
-        );
-        // Cute curved wooden rope-rail post on outer edge
-        if (s % 3 === 0) {
-          const rx = Math.sin(a) * (LOFT_STAIR_OUTER_R - 0.12);
-          const rz = Math.cos(a) * (LOFT_STAIR_OUTER_R - 0.12);
-          bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.1, 0.12, 1.05, 7), rx, y + 0.5, rz));
-          bm.add(matLanternGlow, txGeo(new THREE.SphereGeometry(0.16, 7, 6), rx, y + 1.08, rz));
+        const railR = LOFT_STAIR_OUTER_R - 0.08;
+        stairRailPts.push(new THREE.Vector3(Math.sin(a) * railR, y + 1.08, Math.cos(a) * railR));
+        stairMidPts.push(new THREE.Vector3(Math.sin(a) * railR, y + 0.56, Math.cos(a) * railR));
+        if (s < steps) {
+          const ts = (s + 0.5) / steps;
+          const sa = LOFT_STAIR_START_ANGLE + ts * LOFT_STAIR_SPAN;
+          const sy = ts * LOFT_FLOOR_Y;
+          const sx = Math.sin(sa) * midR;
+          const sz = Math.cos(sa) * midR;
+          // Overlapping thick wooden tread + solid underside riser panel so nothing looks floating!
+          bm.add(
+            matWoodWarm,
+            txGeo(new THREE.BoxGeometry(treadWidth, 0.26, 1.12), sx, sy - 0.13, sz, 0, sa + Math.PI * 0.5),
+          );
+          if (sy > 0.35) {
+            bm.add(
+              matWoodDark,
+              txGeo(new THREE.BoxGeometry(treadWidth - 0.25, sy - 0.18, 0.34), sx, (sy - 0.18) * 0.5, sz, 0, sa + Math.PI * 0.5),
+            );
+          }
+          // Vertical outer safety balusters on every step + glowing lantern newel posts every 4 steps
+          const bx = Math.sin(sa) * railR;
+          const bz = Math.cos(sa) * railR;
+          bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.065, 0.075, 1.12, 6), bx, sy + 0.52, bz));
+          if (s % 4 === 0 || s === steps - 1) {
+            bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.28, 7), bx, sy + 0.62, bz));
+            bm.add(matLanternGlow, txGeo(new THREE.SphereGeometry(0.16, 7, 6), bx, sy + 1.32, bz));
+          }
         }
       }
+      // Continuous smooth curved wooden outer handrail + mid safety rail along the entire staircase!
+      bm.add(matWoodBark, prepGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stairRailPts), 32, 0.11, 7, false)));
+      bm.add(matWoodWarm, prepGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stairMidPts), 32, 0.065, 6, false)));
 
-      // Open-front crescent canopy loft deck at y = LOFT_FLOOR_Y (leaves +Z entrance wide open!)
+      // Upper Canopy Loft Deck built directly in unified (sin(a)*r, cos(a)*r) coordinates!
+      const outerR = def.radiusX - 0.3;
+      const innerR = LOFT_STAIR_OUTER_R - 0.05;
       const deckShape = new THREE.Shape();
-      const outerR = def.radiusX - 0.35;
-      const innerR = LOFT_STAIR_OUTER_R + 0.25;
-      const startAng = Math.PI * 0.8; // West-south edge (-0.81, +0.59) -> after rotateX(+PI/2): (-x, +z)
-      const endAng = Math.PI * 2.2;   // East-south edge (+0.81, +0.59) -> covers full north & sides!
-      deckShape.absarc(0, 0, outerR, startAng, endAng, false);
-      deckShape.absarc(0, 0, innerR, endAng, startAng, true);
+      const segs = 36;
+      for (let i = 0; i <= segs; i++) {
+        const a = LOFT_DECK_START_ANGLE + (i / segs) * (LOFT_DECK_END_ANGLE - LOFT_DECK_START_ANGLE);
+        const px = Math.sin(a) * outerR;
+        const py = Math.cos(a) * outerR;
+        if (i === 0) deckShape.moveTo(px, py);
+        else deckShape.lineTo(px, py);
+      }
+      for (let i = segs; i >= 0; i--) {
+        const a = LOFT_DECK_START_ANGLE + (i / segs) * (LOFT_DECK_END_ANGLE - LOFT_DECK_START_ANGLE);
+        // Extend inner radius inward to meet the top of the stairs cleanly across 2.42..2.86!
+        const rIn = a <= 2.86 ? LOFT_STAIR_INNER_R - 0.1 : innerR;
+        deckShape.lineTo(Math.sin(a) * rIn, Math.cos(a) * rIn);
+      }
       deckShape.closePath();
-      const deckGeo = new THREE.ExtrudeGeometry(deckShape, { depth: 0.35, bevelEnabled: false, curveSegments: 32 });
+      const deckGeo = new THREE.ExtrudeGeometry(deckShape, { depth: 0.36, bevelEnabled: false });
       deckGeo.rotateX(Math.PI * 0.5);
       bm.add(matWoodWarm, txGeo(deckGeo, 0, LOFT_FLOOR_Y, 0));
 
-      // Cozy loft cushion nook & open-front balcony guard rail curving around the back loft
-      bm.add(matFabricCoral, txGeo(new THREE.SphereGeometry(1.4, 12, 9), 0, LOFT_FLOOR_Y + 0.35, -7.2, 0, 0, 0, 1.4, 0.36, 1.1));
-      bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.65, 9, 7), -0.9, LOFT_FLOOR_Y + 0.72, -7.6));
-      bm.add(
-        matWoodBark,
-        txGeo(
-          new THREE.TorusGeometry(innerR + 0.1, 0.15, 7, 26, endAng - startAng),
-          0,
-          LOFT_FLOOR_Y + 0.9,
-          0,
-          Math.PI * 0.5,
-          0,
-          startAng,
-        ),
-      );
+      // Sturdy timber support posts under the canopy deck perimeter
+      for (const a of [2.6, 3.3, 4.1, 4.8, 5.42]) {
+        const px = Math.sin(a) * (outerR - 1.1);
+        const pz = Math.cos(a) * (outerR - 1.1);
+        bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.18, 0.24, LOFT_FLOOR_Y, 8), px, LOFT_FLOOR_Y * 0.5, pz));
+      }
+
+      // FULL SAFETY RAILINGS along the ENTIRE open inner balcony edge (a = 2.86..5.52) AND both open deck ends!
+      const balRailStart = 2.86;
+      const balRailEnd = LOFT_DECK_END_ANGLE;
+      const balTopPts: THREE.Vector3[] = [];
+      const balMidPts: THREE.Vector3[] = [];
+      const balSegs = 24;
+      for (let i = 0; i <= balSegs; i++) {
+        const a = balRailStart + (i / balSegs) * (balRailEnd - balRailStart);
+        const rx = Math.sin(a) * (innerR + 0.12);
+        const rz = Math.cos(a) * (innerR + 0.12);
+        balTopPts.push(new THREE.Vector3(rx, LOFT_FLOOR_Y + 1.12, rz));
+        balMidPts.push(new THREE.Vector3(rx, LOFT_FLOOR_Y + 0.56, rz));
+        bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.065, 0.075, 1.12, 6), rx, LOFT_FLOOR_Y + 0.56, rz));
+        if (i % 6 === 0 || i === balSegs) {
+          bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.11, 0.13, 1.28, 7), rx, LOFT_FLOOR_Y + 0.64, rz));
+          bm.add(matLanternGlow, txGeo(new THREE.SphereGeometry(0.16, 7, 6), rx, LOFT_FLOOR_Y + 1.34, rz));
+        }
+      }
+      bm.add(matWoodBark, prepGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(balTopPts), 28, 0.11, 7, false)));
+      bm.add(matWoodWarm, prepGeo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(balMidPts), 28, 0.065, 6, false)));
+
+      // End safety railings closing BOTH radial ends of the canopy deck (a = LOFT_DECK_START_ANGLE & LOFT_DECK_END_ANGLE)
+      for (const endA of [LOFT_DECK_START_ANGLE, LOFT_DECK_END_ANGLE]) {
+        const rStart = innerR + 0.12;
+        const rEnd = outerR - 0.15;
+        const p0 = new THREE.Vector3(Math.sin(endA) * rStart, LOFT_FLOOR_Y + 1.12, Math.cos(endA) * rStart);
+        const p1 = new THREE.Vector3(Math.sin(endA) * rEnd, LOFT_FLOOR_Y + 1.12, Math.cos(endA) * rEnd);
+        bm.add(matWoodBark, prepGeo(new THREE.TubeGeometry(new THREE.LineCurve3(p0, p1), 4, 0.11, 7, false)));
+        const m0 = new THREE.Vector3(p0.x, LOFT_FLOOR_Y + 0.56, p0.z);
+        const m1 = new THREE.Vector3(p1.x, LOFT_FLOOR_Y + 0.56, p1.z);
+        bm.add(matWoodWarm, prepGeo(new THREE.TubeGeometry(new THREE.LineCurve3(m0, m1), 4, 0.065, 6, false)));
+        for (let k = 1; k <= 6; k++) {
+          const rk = rStart + (k / 7) * (rEnd - rStart);
+          bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.065, 0.075, 1.12, 6), Math.sin(endA) * rk, LOFT_FLOOR_Y + 0.56, Math.cos(endA) * rk));
+        }
+      }
+
+      // UPSTAIRS FURNISHINGS & ACTIVITIES (y = LOFT_FLOOR_Y = 3.2):
+      // 1. Sculpted Brass Treetop Spyglass on Tripod (activity 'burrow_loft_spyglass' at -1.6, 3.2, -7.0)
+      const spx = -1.6, spz = -7.0;
+      for (let leg = 0; leg < 3; leg++) {
+        const la = (leg / 3) * Math.PI * 2 + 0.3;
+        bm.add(matWoodDark, txGeo(new THREE.CylinderGeometry(0.04, 0.05, 1.38, 6), spx + Math.cos(la) * 0.28, LOFT_FLOOR_Y + 0.65, spz + Math.sin(la) * 0.28, Math.sin(la) * 0.26, 0, -Math.cos(la) * 0.26));
+      }
+      bm.add(matGold, txGeo(new THREE.CylinderGeometry(0.11, 0.16, 1.35, 12), spx, LOFT_FLOOR_Y + 1.48, spz - 0.15, Math.PI * 0.42, 0.15, 0));
+      bm.add(matCopper, txGeo(new THREE.TorusGeometry(0.165, 0.03, 6, 14), spx - 0.08, LOFT_FLOOR_Y + 1.65, spz - 0.72, 0.25, 0.15, 0));
+      addWallSign(rg, 'Treetop Spyglass', '', spx, LOFT_FLOOR_Y + 2.65, spz, 0.2, 2.2, 0.56, '#5f8f47');
+      const spySparkle = new THREE.Group();
+      spySparkle.position.set(spx, LOFT_FLOOR_Y + 2.0, spz);
+      for (let i = 0; i < 3; i++) {
+        const st = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), matGold);
+        st.position.set((i - 1) * 0.42, i * 0.15, 0);
+        spySparkle.add(st);
+      }
+      spySparkle.visible = false;
+      rg.add(spySparkle);
+      activityVisuals.set('burrow_loft_spyglass', { group: spySparkle, timer: 0, baseY: LOFT_FLOOR_Y + 2.0, persistent: false, floatAnim: true });
+
+      // 2. Canopy Wind-Chime Arch & Swaying Brass Chimes (activity 'burrow_loft_chimes' at -6.8, 3.2, -1.6)
+      const chx = -6.8, chz = -1.6;
+      bm.add(matWoodBark, txGeo(new THREE.CylinderGeometry(0.1, 0.14, 2.6, 8), chx, LOFT_FLOOR_Y + 1.3, chz));
+      bm.add(matWoodBark, txGeo(new THREE.BoxGeometry(1.4, 0.14, 0.14), chx + 0.42, LOFT_FLOOR_Y + 2.52, chz, 0, 0.25));
+      const chimeG = new THREE.Group();
+      chimeG.position.set(chx + 0.65, LOFT_FLOOR_Y + 2.48, chz);
+      for (let c = 0; c < 5; c++) {
+        const ca = (c / 5) * Math.PI * 2;
+        const tube = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.55 + (c % 3) * 0.16, 7)), c % 2 === 0 ? matGold : matCopper);
+        tube.position.set(Math.cos(ca) * 0.22, -0.45, Math.sin(ca) * 0.22);
+        chimeG.add(tube);
+      }
+      rg.add(chimeG);
+      animatedRoomProps.push({ roomId: 'treehouse_loft', obj: chimeG, kind: 'sway', baseX: chx + 0.65, baseY: LOFT_FLOOR_Y + 2.48, baseZ: chz, phase: 1.1 });
+      addWallSign(rg, 'Canopy Wind Bells', '', chx + 0.3, LOFT_FLOOR_Y + 3.15, chz, Math.PI * 0.42, 2.2, 0.56, '#5f8f47');
+      const chimeBurst = new THREE.Group();
+      chimeBurst.position.set(chx + 0.55, LOFT_FLOOR_Y + 2.1, chz);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const sp = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.12, 8, 6)), matFabricSky);
+        sp.position.set(Math.cos(a) * 0.5, i * 0.12, Math.sin(a) * 0.5);
+        chimeBurst.add(sp);
+      }
+      chimeBurst.visible = false;
+      rg.add(chimeBurst);
+      activityVisuals.set('burrow_loft_chimes', { group: chimeBurst, timer: 0, baseY: LOFT_FLOOR_Y + 2.1, persistent: false, floatAnim: true });
+
+      // 3. Cozy Woven Canopy Nest Lounge Cushion & Starlight Tea Stool
+      bm.add(matFabricCoral, txGeo(new THREE.SphereGeometry(1.45, 14, 10), -5.0, LOFT_FLOOR_Y + 0.36, -5.2, 0, 0, 0, 1.35, 0.36, 1.1));
+      bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.58, 9, 7), -5.8, LOFT_FLOOR_Y + 0.72, -5.6));
+      bm.add(matFabricSage, txGeo(new THREE.SphereGeometry(0.52, 9, 7), -4.2, LOFT_FLOOR_Y + 0.68, -5.8));
+      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.62, 0.56, 0.54, 12), -3.2, LOFT_FLOOR_Y + 0.27, -5.0));
+      bm.add(matLanternGlow, txGeo(new THREE.CylinderGeometry(0.16, 0.18, 0.34, 8), -3.2, LOFT_FLOOR_Y + 0.72, -5.0));
+
+      // 4. Collectible Upstairs Sky-Canopy Golden Acorn!
+      addRoomTreasureGem(rg, bm, 'treehouse_loft', 'burrow_treasure_loft', -6.0, LOFT_FLOOR_Y, 3.4, 0xffd24d, 0xd48e10);
+
+      // DOWNSTAIRS FURNISHINGS (y = 0) so the lower canopy floor also feels alive & cozy!
+      bm.add(matFabricSage, txGeo(new THREE.SphereGeometry(1.35, 12, 9), -5.8, 0.34, 2.8, 0, 0, 0, 1.2, 0.34, 1.0));
+      bm.add(matFabricButter, txGeo(new THREE.SphereGeometry(0.48, 9, 7), -6.2, 0.65, 2.3));
+      // Hollow-trunk firefly lantern nook on east lower floor
+      bm.add(matWoodWarm, txGeo(new THREE.CylinderGeometry(0.75, 0.9, 1.05, 12), 6.2, 0.52, 3.2));
+      bm.add(matLanternGlow, txGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.38, 8), 6.0, 1.25, 3.1));
+      bm.add(matMushroomMint, txGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.32, 8), 6.42, 1.22, 3.35));
+      cols.push({ x: def.centerX + 6.2, z: def.centerZ + 3.2, r: 0.95 });
+
       // Warm fairy-lantern garland circling high above deck
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
@@ -2499,7 +3290,7 @@ export function createBurrowMansionSystem(
       }
 
       addReturnArchway(rg, bm, def, cols);
-      addWallSign(rg, 'Spiral Stair Up ↑', '', 2.8, 2.2, 4.8, 0, 2.1, 0.58, '#5f8f47');
+      addWallSign(rg, 'Spiral Stair Up ↑', '', 2.4, 2.15, 4.45, -0.25, 2.25, 0.58, '#5f8f47');
     }
 
     bm.flush(rg, trackGeo);
@@ -2615,21 +3406,32 @@ export function createBurrowMansionSystem(
     const lx = x - def.centerX;
     const lz = z - def.centerZ;
     const r = Math.hypot(lx, lz);
-    // Walkable spiral staircase around the central trunk
-    if (r >= LOFT_STAIR_INNER_R - 0.35 && r <= LOFT_STAIR_OUTER_R + 0.45) {
-      let ang = Math.atan2(lx, lz);
-      if (ang < 0) ang += Math.PI * 2;
-      if (ang <= LOFT_STAIR_SPAN + 0.25) {
-        const stairT = Math.max(0, Math.min(1, ang / LOFT_STAIR_SPAN));
-        const stairY = stairT * LOFT_FLOOR_Y;
-        if (actorY >= stairY - 1.15) {
-          return stairY;
-        }
+    const navAng = ((Math.atan2(lx, lz) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+
+    // Upper canopy deck (north, west, and top stair landing bridge)
+    if (
+      navAng >= LOFT_DECK_START_ANGLE - 0.12 &&
+      navAng <= LOFT_DECK_END_ANGLE + 0.12 &&
+      actorY >= LOFT_FLOOR_Y - 1.15
+    ) {
+      const minDeckR = navAng <= 2.9 ? LOFT_STAIR_INNER_R - 0.25 : LOFT_STAIR_OUTER_R - 0.3;
+      if (r >= minDeckR) {
+        return LOFT_FLOOR_Y;
       }
     }
-    // Upper canopy crescent balcony deck (north & sides, open front +Z entrance)
-    if (r > LOFT_STAIR_OUTER_R + 0.1 && lz < r * 0.58 && actorY >= LOFT_FLOOR_Y - 1.0) {
-      return LOFT_FLOOR_Y;
+
+    // Walkable spiral staircase around the central trunk
+    if (
+      r >= LOFT_STAIR_INNER_R - 0.35 &&
+      r <= LOFT_STAIR_OUTER_R + 0.4 &&
+      navAng >= LOFT_STAIR_START_ANGLE - 0.22 &&
+      navAng <= LOFT_STAIR_END_ANGLE + 0.28
+    ) {
+      const stairT = Math.max(0, Math.min(1, (navAng - LOFT_STAIR_START_ANGLE) / LOFT_STAIR_SPAN));
+      const stairY = stairT * LOFT_FLOOR_Y;
+      if (actorY >= stairY - 1.25) {
+        return stairY;
+      }
     }
     return 0;
   };
@@ -2647,10 +3449,48 @@ export function createBurrowMansionSystem(
       pos.z = def.centerZ + (nz / d) * maxRz;
     }
 
-    // Internal furniture & pillar colliders
+    // Treehouse Loft safety railings: keep player safely inside the spiral stair & canopy deck rails!
+    if (roomId === 'treehouse_loft' && pos.y > 0.32) {
+      const lx = pos.x - def.centerX;
+      const lz = pos.z - def.centerZ;
+      let r = Math.hypot(lx, lz);
+      let navAng = ((Math.atan2(lx, lz) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const onUpperDeck = pos.y >= LOFT_FLOOR_Y - 0.55 && (navAng >= LOFT_DECK_START_ANGLE - 0.08 && navAng <= LOFT_DECK_END_ANGLE + 0.12);
+
+      if (onUpperDeck) {
+        // Only allow walking back down onto the spiral stairs through the top landing doorway (2.42..2.88)
+        const inStairMouth = navAng >= LOFT_DECK_START_ANGLE - 0.04 && navAng <= 2.88;
+        if (!inStairMouth) {
+          // Inner balcony railing barrier
+          const minBalR = LOFT_STAIR_OUTER_R + radius * 0.65;
+          if (r < minBalR) r = minBalR;
+        }
+        // End-of-deck safety railings (can't walk off either radial end!)
+        const minEndA = LOFT_DECK_START_ANGLE + 0.05;
+        const maxEndA = LOFT_DECK_END_ANGLE - 0.06;
+        if (navAng > maxEndA) navAng = maxEndA;
+        if (navAng < minEndA && r > LOFT_STAIR_OUTER_R - 0.1) navAng = minEndA;
+        pos.x = def.centerX + Math.sin(navAng) * r;
+        pos.z = def.centerZ + Math.cos(navAng) * r;
+      } else {
+        // On the spiral staircase: clamp radially between trunk & outer safety handrail!
+        const minStairR = LOFT_STAIR_INNER_R + radius * 0.45;
+        const maxStairR = LOFT_STAIR_OUTER_R - radius * 0.55;
+        if (r < minStairR) r = minStairR;
+        if (r > maxStairR) r = maxStairR;
+        pos.x = def.centerX + Math.sin(navAng) * r;
+        pos.z = def.centerZ + Math.cos(navAng) * r;
+      }
+    }
+
+    // Internal furniture & pillar colliders (skip downstairs-only furniture when up on the canopy loft deck!)
     const cols = roomColliders.get(roomId);
     if (cols) {
       for (const c of cols) {
+        // Keep central tree trunk solid at all heights, skip lower-floor props when upstairs in treehouse_loft
+        if (roomId === 'treehouse_loft' && pos.y > 2.0 && Math.hypot(c.x - def.centerX, c.z - def.centerZ) > 2.2) {
+          continue;
+        }
         const dx = pos.x - c.x;
         const dz = pos.z - c.z;
         const dist = Math.hypot(dx, dz);
@@ -2829,6 +3669,58 @@ export function createBurrowMansionSystem(
         if (v.timer <= 0 && !v.persistent) {
           v.group.visible = false;
         }
+      }
+    }
+
+    // Animate lively room props (conservatory butterflies, spinning wheels/globes/records, bobbing collectible gems, swaying bells)
+    for (const p of animatedRoomProps) {
+      if (p.roomId !== activeRoomId) continue;
+      if (p.kind === 'butterfly') {
+        const r = p.radius ?? 3.6;
+        const ang = time * 0.65 + p.phase;
+        const nx = p.baseX + Math.cos(ang) * r;
+        const nz = p.baseZ + Math.sin(ang * 1.2) * (r * 0.85);
+        p.obj.position.set(nx, p.baseY + Math.sin(time * 3.2 + p.phase) * 0.42, nz);
+        p.obj.rotation.y = -ang + Math.PI * 0.5;
+        const flap = Math.sin(time * 16 + p.phase * 3) * 0.55;
+        if (p.obj.children.length >= 2) {
+          p.obj.children[0].rotation.y = 0.35 + flap;
+          p.obj.children[1].rotation.y = -0.35 - flap;
+        }
+      } else if (p.kind === 'spin') {
+        p.obj.rotation.y = time * 1.15 + p.phase;
+      } else if (p.kind === 'bob_gem') {
+        p.obj.position.y = p.baseY + Math.sin(time * 2.8 + p.phase) * 0.14;
+        p.obj.rotation.y = time * 1.5 + p.phase;
+      } else if (p.kind === 'sway') {
+        p.obj.rotation.z = Math.sin(time * 2.4 + p.phase) * 0.12;
+        p.obj.rotation.x = Math.cos(time * 1.9 + p.phase) * 0.06;
+      }
+    }
+
+    // Animate lively room props (conservatory butterflies, spinning wheels/globes/records, bobbing collectible gems, swaying bells)
+    for (const p of animatedRoomProps) {
+      if (p.roomId !== activeRoomId) continue;
+      if (p.kind === 'butterfly') {
+        const r = p.radius ?? 3.6;
+        const ang = time * 0.65 + p.phase;
+        const nx = p.baseX + Math.cos(ang) * r;
+        const nz = p.baseZ + Math.sin(ang * 1.2) * (r * 0.85);
+        p.obj.position.set(nx, p.baseY + Math.sin(time * 3.2 + p.phase) * 0.42, nz);
+        p.obj.rotation.y = -ang + Math.PI * 0.5;
+        const flap = Math.sin(time * 16 + p.phase * 3) * 0.55;
+        if (p.obj.children.length >= 2) {
+          p.obj.children[0].rotation.y = 0.35 + flap;
+          p.obj.children[1].rotation.y = -0.35 - flap;
+        }
+      } else if (p.kind === 'spin') {
+        p.obj.rotation.y = time * 1.15 + p.phase;
+      } else if (p.kind === 'bob_gem') {
+        p.obj.position.y = p.baseY + Math.sin(time * 2.8 + p.phase) * 0.14;
+        p.obj.rotation.y = time * 1.5 + p.phase;
+      } else if (p.kind === 'sway') {
+        p.obj.rotation.z = Math.sin(time * 2.4 + p.phase) * 0.12;
+        p.obj.rotation.x = Math.cos(time * 1.9 + p.phase) * 0.06;
       }
     }
 

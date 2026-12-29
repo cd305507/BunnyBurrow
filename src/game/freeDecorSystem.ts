@@ -164,6 +164,16 @@ export function snapValue(val: number, step: number): number {
   return Math.round(val / step) * step;
 }
 
+/** Computes a realistic, always-visible ceiling mount height inside the room's vaulted dome. */
+export function getCeilingMountY(room: BurrowRoomDef, localX = 0, localZ = 0): number {
+  const maxRx = Math.max(1.2, room.radiusX - 1.6);
+  const maxRz = Math.max(1.2, room.radiusZ - 1.6);
+  const radialFrac = Math.min(1, Math.hypot(localX / maxRx, localZ / maxRz));
+  // Keep chandeliers and mobiles clearly visible in camera view (never above the dome roof!)
+  const domeRoofAtPoint = room.height * (1 - 0.22 * radialFrac * radialFrac);
+  return round2(Math.min(domeRoofAtPoint - 0.85, 5.45));
+}
+
 /** Clamps a placement safely inside the curved room oval while keeping doorway clear. */
 export function clampPlacementToRoom(
   room: BurrowRoomDef,
@@ -208,8 +218,8 @@ export function clampPlacementToRoom(
   }
 
   if (mount === 'c') {
-    const maxRx = Math.max(1.2, room.radiusX - 1.6);
-    const maxRz = Math.max(1.2, room.radiusZ - 1.6);
+    const maxRx = Math.max(1.2, room.radiusX - 2.2);
+    const maxRz = Math.max(1.2, room.radiusZ - 2.2);
     if (snapEnabled) {
       x = snapValue(x, DECOR_SNAP_GRID);
       z = snapValue(z, DECOR_SNAP_GRID);
@@ -221,17 +231,19 @@ export function clampPlacementToRoom(
       x /= len;
       z /= len;
     }
-    y = room.height - 0.05;
+    y = getCeilingMountY(room, x, z);
     return { ...p, x: round2(x), y: round2(y), z: round2(z), r: Math.round(r), s: round2(scale), p: undefined, m: 'c' };
   }
 
   if (mount === 'w') {
-    const angle = Math.atan2(x, z);
-    const wallRx = Math.max(2, room.radiusX - 0.45);
-    const wallRz = Math.max(2, room.radiusZ - 0.45);
+    // If near center (initial placement), face the visible north wall rather than behind the camera!
+    const angle = Math.hypot(x, z) < 0.25 ? Math.PI : Math.atan2(x, z);
+    const wallRx = Math.max(2, room.radiusX - 0.68);
+    const wallRz = Math.max(2, room.radiusZ - 0.68);
     x = Math.sin(angle) * wallRx;
     z = Math.cos(angle) * wallRz;
-    y = Math.max(0.8, Math.min(room.height - 2.2, y));
+    const defaultWallY = y <= 0.1 ? 2.65 : y;
+    y = Math.max(1.25, Math.min(Math.min(room.height - 2.4, 4.6), defaultWallY));
     r = ((Math.atan2(-x, -z) * 180) / Math.PI + 360) % 360;
     return { ...p, x: round2(x), y: round2(y), z: round2(z), r: Math.round(r), s: round2(scale), p: undefined, m: 'w' };
   }
@@ -625,14 +637,25 @@ export class FreeDecorSystem {
     fishing: FishingSaveState,
   ): void {
     this.clearRoom();
+    const room = BURROW_ROOMS[roomId];
     const shared = getDecorSharedMaterials();
 
     // Group identical static items by (catalogId, variant, colorIndex) for InstancedMesh batching!
     const staticGroups = new Map<string, { itemId: string; variant: number; colorIdx: number; items: FreeDecorPlacement[] }>();
+    const ceilingChainPositions: Array<{ x: number; y: number; z: number; topY: number }> = [];
 
-    for (const p of list) {
-      const cat = resolveCatalogItem(p.i);
-      const itemId = cat ? cat.id : p.i;
+    for (const rawP of list) {
+      const cat = resolveCatalogItem(rawP.i);
+      const itemId = cat ? cat.id : rawP.i;
+      const effMount = rawP.m ?? cat?.mount ?? 'f';
+      const effY =
+        effMount === 'c'
+          ? Math.min(rawP.y, getCeilingMountY(room, rawP.x, rawP.z))
+          : rawP.y;
+      const p: FreeDecorPlacement = effY !== rawP.y ? { ...rawP, y: effY, m: effMount } : rawP;
+      if (effMount === 'c') {
+        ceilingChainPositions.push({ x: p.x, y: p.y, z: p.z, topY: room.height + 0.2 });
+      }
       const variant = p.v ?? 0;
       const colorIdx = p.c ?? 0;
       const tpl = getDecorModelTemplate(itemId, variant);
@@ -665,6 +688,32 @@ export class FreeDecorSystem {
         }
         g.items.push(p);
       }
+    }
+
+    // Add slender brass suspension rods from every ceiling-mounted item up to the vaulted ceiling
+    if (ceilingChainPositions.length > 0) {
+      const rodGeo = new THREE.CylinderGeometry(0.024, 0.024, 1, 8);
+      const rodMat = new THREE.MeshStandardMaterial({
+        color: 0xdba942,
+        roughness: 0.28,
+        metalness: 0.65,
+      });
+      this.batchMaterials.push(rodMat);
+      const rodIm = new THREE.InstancedMesh(rodGeo, rodMat, ceilingChainPositions.length);
+      for (let i = 0; i < ceilingChainPositions.length; i++) {
+        const c = ceilingChainPositions[i];
+        const len = Math.max(0.4, c.topY - c.y);
+        _pos.set(c.x, c.y + len * 0.5, c.z);
+        _euler.set(0, 0, 0);
+        _quat.setFromEuler(_euler);
+        _scl.set(1, len, 1);
+        _mat4.compose(_pos, _quat, _scl);
+        rodIm.setMatrixAt(i, _mat4);
+      }
+      rodIm.instanceMatrix.needsUpdate = true;
+      rodIm.computeBoundingSphere();
+      this.staticGroup.add(rodIm);
+      this.instancedBatches.push(rodIm);
     }
 
     // Build InstancedMesh per (itemId, variant, colorIdx) and bucket (matte/glossy/emissive)
@@ -726,7 +775,8 @@ export class FreeDecorSystem {
     const itemId = cat ? cat.id : preview.i;
     const variant = preview.v ?? 0;
     const colorIdx = preview.c ?? 0;
-    const key = `${itemId}|${variant}|${colorIdx}`;
+    const isCeiling = (preview.m ?? cat?.mount) === 'c';
+    const key = `${itemId}|${variant}|${colorIdx}|${isCeiling ? 'c' : 'f'}`;
 
     if (key !== this.previewKey || !this.previewMesh) {
       if (this.previewMesh) {
@@ -734,12 +784,29 @@ export class FreeDecorSystem {
         this.previewMesh.dispose();
       }
       const colorHex = hexStringToInt(FREE_DECOR_COLORS[colorIdx]?.hex ?? '#ffffff');
-      this.previewMesh = buildStandaloneDecorGroup(itemId, variant, colorHex);
+      const built = buildStandaloneDecorGroup(itemId, variant, colorHex);
+      if (isCeiling) {
+        const rodGeo = new THREE.CylinderGeometry(0.025, 0.025, 7.5, 8);
+        const rodMat = new THREE.MeshStandardMaterial({ color: 0xdba942, roughness: 0.28, metalness: 0.65 });
+        const rod = new THREE.Mesh(rodGeo, rodMat);
+        rod.position.y = 3.75;
+        built.group.add(rod);
+        const origDispose = built.dispose;
+        built.dispose = () => {
+          origDispose();
+          rodGeo.dispose();
+          rodMat.dispose();
+        };
+      }
+      this.previewMesh = built;
       this.previewGroup.add(this.previewMesh.group);
       this.previewKey = key;
     }
 
-    this.previewMesh.group.position.set(preview.x, preview.y, preview.z);
+    const room = this.activeRoomId ? BURROW_ROOMS[this.activeRoomId] : null;
+    const renderY =
+      isCeiling && room ? Math.min(preview.y, getCeilingMountY(room, preview.x, preview.z)) : preview.y;
+    this.previewMesh.group.position.set(preview.x, renderY, preview.z);
     this.previewMesh.group.rotation.y = (preview.r * Math.PI) / 180;
     this.previewMesh.group.scale.setScalar(preview.s || 1);
   }

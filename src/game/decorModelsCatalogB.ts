@@ -719,14 +719,169 @@ function buildGumballMachine(): DecorModelTemplate {
 }
 
 function buildCarrotJukebox(): DecorModelTemplate {
-  return makeAnimatedTemplate('carrot_jukebox', null, () => {
-    const b = new GeoBatch();
-    b.box('matte', 1.12, 1.38, 0.68, 0x8f344c, 0, 0.69, 0);
-    b.torus('emissive', 0.56, 0.09, 0x5ce1e6, 0, 1.32, 0.04, 0, 0, 0, 1, 0.95, 1, 20);
-    b.box('emissive', 0.78, 0.54, 0.08, 0xffd166, 0, 1.18, 0.34);
-    b.box('glossy', 0.82, 0.52, 0.06, 0xdce4ed, 0, 0.48, 0.35);
-    return b;
-  }, 'wiggle_wave', 0);
+  const base = new GeoBatch();
+  const wood = 0x7c2d24;
+  const woodDark = 0x4e1a15;
+  const walnut = 0x9e4b2c;
+  const chrome = 0xdde6ef;
+  const gold = 0xf2c249;
+  const speakerCloth = 0xd99038;
+
+  // Stepped art-deco chrome & dark walnut plinth base with corner feet
+  base.box('matte', 1.32, 0.14, 0.86, woodDark, 0, 0.07, 0);
+  base.box('glossy', 1.24, 0.07, 0.82, chrome, 0, 0.16, 0.01);
+  // Sculpted main cabinet body with rounded side cheeks & recessed front chamber
+  base.box('matte', 1.16, 1.32, 0.72, wood, 0, 0.84, -0.02);
+  base.cyl('matte', 0.58, 0.58, 0.72, wood, 0, 1.5, -0.02, 24, Math.PI / 2, 0, 0);
+  // Warm walnut side trim ribs for 3D depth
+  for (const sx of [-0.59, 0.59]) {
+    base.box('matte', 0.07, 1.26, 0.56, walnut, sx, 0.84, -0.02);
+    base.cyl('glossy', 0.075, 0.075, 1.28, chrome, sx * 0.96, 0.84, 0.34, 10);
+    // Glowing rainbow bubble-tube pilasters framing the front!
+    const tubeCols = [0xff5e78, 0xffb347, 0xffe66d, 0x5ce1e6, 0x78e08f];
+    for (let k = 0; k < 5; k++) {
+      base.sphere('emissive', 0.068, tubeCols[k], sx * 0.92, 0.34 + k * 0.23, 0.36, 0.85, 1.15, 0.75, 10);
+    }
+  }
+
+  // Iconic multi-ringed glowing neon Wurlitzer arch tubes!
+  base.torus('emissive', 0.58, 0.055, 0xff6b57, 0, 1.5, 0.33, 0, 0, 0, 1, 1, 0.8, 28);
+  base.torus('glossy', 0.5, 0.032, chrome, 0, 1.5, 0.35, 0, 0, 0, 1, 1, 0.8, 24);
+  base.torus('emissive', 0.44, 0.042, 0x5ce1e6, 0, 1.5, 0.34, 0, 0, 0, 1, 1, 0.8, 24);
+
+  // Sculpted golden carrot crown emblem perched atop the jukebox arch!
+  base.cone('glossy', 0.11, 0.34, 0xff8c32, 0, 2.26, 0.28, 8, Math.PI);
+  base.sphere('matte', 0.08, 0x59b856, -0.05, 2.44, 0.28, 0.9, 1.3, 0.7, 8, 0, 0, 0.35);
+  base.sphere('matte', 0.08, 0x59b856, 0.05, 2.44, 0.28, 0.9, 1.3, 0.7, 8, 0, 0, -0.35);
+
+  // Deep recessed dark display window for the 3D vinyl turntable!
+  base.cyl('matte', 0.39, 0.39, 0.12, 0x1a151c, 0, 1.5, 0.29, 20, Math.PI / 2, 0, 0);
+  // Colorful mini record stack resting behind the turntable
+  const recCols = [0xff6b8b, 0xffd166, 0x64dfdf, 0x80ed99];
+  for (let i = 0; i < 4; i++) {
+    base.box('glossy', 0.03, 0.26, 0.08, recCols[i], -0.26 + i * 0.06, 1.36, 0.31);
+  }
+
+  // Illuminated song selector strip, glossy push buttons & coin slot
+  base.box('glossy', 0.96, 0.24, 0.1, chrome, 0, 1.0, 0.36);
+  base.box('emissive', 0.78, 0.08, 0.04, 0xfff0b5, 0, 1.05, 0.41);
+  const btnCols = [0xff5964, 0xffcf40, 0x45d3c5, 0x72d66b, 0xb28dff];
+  for (let i = 0; i < 5; i++) {
+    base.box('glossy', 0.1, 0.06, 0.05, btnCols[i], -0.28 + i * 0.14, 0.94, 0.41);
+  }
+  // Chrome coin slot bezel
+  base.box('glossy', 0.09, 0.11, 0.05, gold, 0.4, 0.98, 0.41);
+
+  // Lower Art-Deco chrome speaker grille with curved horizontal louvers & golden backing!
+  base.box('emissive', 0.84, 0.6, 0.06, speakerCloth, 0, 0.54, 0.34);
+  for (let i = 0; i < 5; i++) {
+    base.box('glossy', 0.88, 0.045, 0.08, chrome, 0, 0.32 + i * 0.11, 0.37);
+  }
+  base.box('glossy', 0.1, 0.62, 0.09, gold, 0, 0.54, 0.38);
+  base.sphere('glossy', 0.12, gold, 0, 0.54, 0.4, 1, 1, 0.5, 10);
+
+  const dynBuild = (): DynamicRig => {
+    const group = new THREE.Group();
+    const shared = getDecorSharedMaterials();
+
+    // Spinning 3D black vinyl record tilted inside the display arch!
+    const vinylGroup = new THREE.Group();
+    vinylGroup.position.set(0.06, 1.5, 0.36);
+    vinylGroup.rotation.x = Math.PI * 0.42;
+    const vb = new GeoBatch();
+    vb.cyl('glossy', 0.28, 0.28, 0.025, 0x16181f, 0, 0, 0, 22);
+    vb.torus('glossy', 0.2, 0.008, 0x383e4f, 0, 0.015, 0, Math.PI / 2, 0, 0, 1, 1, 1, 18);
+    vb.cyl('emissive', 0.1, 0.1, 0.032, 0xff7b29, 0, 0.004, 0, 16);
+    vb.cyl('glossy', 0.022, 0.022, 0.05, 0xfff3c4, 0, 0.015, 0, 8);
+    const vGeos = vb.build();
+    const dynGeos: THREE.BufferGeometry[] = [];
+    (['matte', 'glossy', 'emissive'] as BucketKind[]).forEach((k) => {
+      const g = vGeos[k];
+      if (!g) return;
+      dynGeos.push(g);
+      vinylGroup.add(new THREE.Mesh(g, shared[k]));
+    });
+    group.add(vinylGroup);
+
+    // Golden turntable tonearm resting over the spinning record
+    const armGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.28, 8);
+    dynGeos.push(armGeo);
+    const armMat = new THREE.MeshStandardMaterial({ color: 0xf4c84a, roughness: 0.22, metalness: 0.72 });
+    const toneArm = new THREE.Mesh(armGeo, armMat);
+    toneArm.position.set(0.24, 1.56, 0.41);
+    toneArm.rotation.z = 0.65;
+    group.add(toneArm);
+
+    // 3 floating glowing music notes that pop & dance when tapped!
+    const notesGroup = new THREE.Group();
+    const noteMeshes: THREE.Group[] = [];
+    const noteCols = [0xffe066, 0xff7eb6, 0x64dfdf];
+    const noteMats: THREE.MeshStandardMaterial[] = [];
+    for (let i = 0; i < 3; i++) {
+      const ng = new THREE.Group();
+      const nm = new THREE.MeshStandardMaterial({
+        color: noteCols[i],
+        emissive: noteCols[i],
+        emissiveIntensity: 0.75,
+        roughness: 0.25,
+      });
+      noteMats.push(nm);
+      const headGeo = new THREE.SphereGeometry(0.065, 8, 6);
+      const stemGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.22, 6);
+      const flagGeo = new THREE.BoxGeometry(0.09, 0.04, 0.02);
+      dynGeos.push(headGeo, stemGeo, flagGeo);
+      const head = new THREE.Mesh(headGeo, nm);
+      const stem = new THREE.Mesh(stemGeo, nm);
+      stem.position.set(0.055, 0.11, 0);
+      const flag = new THREE.Mesh(flagGeo, nm);
+      flag.position.set(0.09, 0.2, 0);
+      ng.add(head, stem, flag);
+      ng.position.set((i - 1) * 0.34, 2.25, 0.25);
+      ng.visible = false;
+      notesGroup.add(ng);
+      noteMeshes.push(ng);
+    }
+    group.add(notesGroup);
+
+    return {
+      group,
+      update(time, _dt, funTimer, funDuration) {
+        const active = funTimer > 0 && funDuration > 0;
+        const speed = active ? 8.5 : 1.9;
+        vinylGroup.rotation.y = time * speed;
+        toneArm.rotation.z = 0.65 + Math.sin(time * (active ? 10 : 2.2)) * 0.06;
+        for (let i = 0; i < noteMeshes.length; i++) {
+          const nm = noteMeshes[i];
+          if (active) {
+            const prog = (1 - funTimer / funDuration + i * 0.22) % 1;
+            nm.visible = true;
+            nm.position.set(
+              (i - 1) * 0.42 + Math.sin(time * 6 + i * 2) * 0.14,
+              2.15 + prog * 0.95,
+              0.28 + Math.cos(time * 4 + i) * 0.1,
+            );
+            nm.rotation.z = Math.sin(time * 7 + i) * 0.35;
+            nm.scale.setScalar(0.85 + Math.sin(prog * Math.PI) * 0.45);
+          } else {
+            nm.visible = false;
+          }
+        }
+      },
+      dispose() {
+        for (const g of dynGeos) g.dispose();
+        armMat.dispose();
+        for (const m of noteMats) m.dispose();
+      },
+    };
+  };
+
+  return {
+    key: 'carrot_jukebox__v0',
+    staticGeos: base.build(),
+    hasDynamic: true,
+    defaultFunAnim: 'wiggle_wave',
+    buildDynamic: dynBuild,
+  };
 }
 
 function buildChocolateFountain(): DecorModelTemplate {

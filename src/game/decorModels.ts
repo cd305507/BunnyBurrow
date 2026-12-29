@@ -25,20 +25,20 @@ export function getDecorSharedMaterials(): DecorSharedMaterials {
   cachedMaterials = {
     matte: new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.78,
-      metalness: 0.04,
+      roughness: 0.72,
+      metalness: 0.05,
     }),
     glossy: new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.26,
-      metalness: 0.28,
+      roughness: 0.18,
+      metalness: 0.42,
     }),
     emissive: new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.35,
-      metalness: 0.0,
+      roughness: 0.3,
+      metalness: 0.04,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.72,
       toneMapped: false,
     }),
     ghost: new THREE.MeshBasicMaterial({
@@ -72,6 +72,7 @@ function prepColoredGeo(
   sx = 1,
   sy = 1,
   sz = 1,
+  applyDepthShade = true,
 ): THREE.BufferGeometry {
   const g = raw.index ? raw.toNonIndexed() : raw.clone();
   raw.dispose();
@@ -84,14 +85,29 @@ function prepColoredGeo(
   _tmpScale.set(sx, sy, sz);
   _tmpMatrix.compose(_tmpPos, _tmpQuat, _tmpScale);
   g.applyMatrix4(_tmpMatrix);
+  // Recompute normals after non-uniform scale so lighting & baked shading stay crisp
+  g.computeVertexNormals();
 
-  const count = g.attributes.position.count;
+  const posAttr = g.attributes.position;
+  const normAttr = g.attributes.normal;
+  const count = posAttr.count;
   _tmpColor.setHex(hex);
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    colors[i * 3] = _tmpColor.r;
-    colors[i * 3 + 1] = _tmpColor.g;
-    colors[i * 3 + 2] = _tmpColor.b;
+    let shade = 1.0;
+    if (applyDepthShade && normAttr) {
+      const ny = normAttr.getY(i);
+      const nx = normAttr.getX(i);
+      const nz = normAttr.getZ(i);
+      const vy = posAttr.getY(i);
+      // Warm sculptural top-key shading + directional side contrast + gentle ground-contact AO
+      const hemi = 0.9 + ny * 0.14 + (nx * 0.045 + nz * 0.035);
+      const groundAo = vy >= -0.02 && vy < 0.22 ? 0.86 + (vy + 0.02) * 0.58 : 1.0;
+      shade = Math.max(0.68, Math.min(1.12, hemi * groundAo));
+    }
+    colors[i * 3] = Math.min(1, _tmpColor.r * shade);
+    colors[i * 3 + 1] = Math.min(1, _tmpColor.g * shade);
+    colors[i * 3 + 2] = Math.min(1, _tmpColor.b * shade);
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return g;
@@ -118,7 +134,9 @@ export class GeoBatch {
     sy = 1,
     sz = 1,
   ): void {
-    this.buckets[bucket].push(prepColoredGeo(raw, hex, x, y, z, rx, ry, rz, sx, sy, sz));
+    this.buckets[bucket].push(
+      prepColoredGeo(raw, hex, x, y, z, rx, ry, rz, sx, sy, sz, bucket !== 'emissive'),
+    );
   }
 
   public box(
@@ -586,34 +604,54 @@ function buildCanopyBed(): StaticGeoSet {
 function buildCarrotChandelier(): StaticGeoSet {
   const b = new GeoBatch();
   const brass = 0xdba942;
+  const brassDark = 0x9c6e1e;
   const carrotGlow = 0xffa63d;
+  const crystalWarm = 0xffe49e;
   const flame = 0xfff3ad;
   const leaf = 0x5d9f56;
 
-  // Ceiling rosette + brass chain rod
-  b.cyl('glossy', 0.24, 0.16, 0.09, brass, 0, -0.045, 0, 14);
-  b.cyl('glossy', 0.032, 0.032, 0.68, brass, 0, -0.4, 0, 8);
-  b.sphere('glossy', 0.16, brass, 0, -0.78, 0, 1, 0.82, 1, 12);
-  // Scrolled brass main ring
-  b.torus('glossy', 0.72, 0.042, brass, 0, -0.88, 0, Math.PI / 2, 0, 0, 1, 1, 1, 24);
-  // 6 glowing crystal carrot drops + leaf tops + candles!
+  // Sculpted ceiling medallion & chain links
+  b.cyl('glossy', 0.34, 0.22, 0.1, brass, 0, -0.05, 0, 18);
+  b.torus('glossy', 0.26, 0.04, brassDark, 0, -0.09, 0, Math.PI / 2, 0, 0, 1, 1, 1, 18);
+  for (let k = 0; k < 5; k++) {
+    b.torus('glossy', 0.055, 0.018, brass, 0, -0.18 - k * 0.11, 0, 0, (k % 2) * (Math.PI / 2), 0, 0.72, 1.15, 1, 10);
+  }
+  // Ornate central turned crystal & brass spindle hub
+  b.sphere('glossy', 0.18, brass, 0, -0.76, 0, 1, 0.85, 1, 14);
+  b.cyl('glossy', 0.11, 0.16, 0.22, brassDark, 0, -0.94, 0, 14);
+  b.torus('glossy', 0.36, 0.032, brass, 0, -0.72, 0, Math.PI / 2, 0, 0, 1, 1, 1, 18);
+  // Wide outer scrolled brass crown ring (generous readable silhouette!)
+  b.torus('glossy', 0.88, 0.048, brass, 0, -0.96, 0, Math.PI / 2, 0, 0, 1, 1, 1, 28);
+  b.torus('glossy', 0.88, 0.025, brassDark, 0, -1.03, 0, Math.PI / 2, 0, 0, 1, 1, 1, 24);
+
+  // 6 glowing crystal carrot drops + scrolled arms + crystal bead swags + candles!
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const rx = Math.sin(a) * 0.72;
-    const rz = Math.cos(a) * 0.72;
-    // Spoke arm from center hub
-    b.cyl('glossy', 0.022, 0.022, 0.72, brass, rx * 0.5, -0.82, rz * 0.5, 8, Math.cos(a) * 1.48, 0, -Math.sin(a) * 1.48);
-    // Brass drip cup & glowing candle
-    b.cyl('glossy', 0.09, 0.05, 0.04, brass, rx, -0.81, rz, 10);
-    b.cyl('matte', 0.042, 0.042, 0.2, 0xfff8e6, rx, -0.69, rz, 10);
-    b.sphere('emissive', 0.055, flame, rx, -0.55, rz, 0.72, 1.35, 0.72, 8);
-    // Faceted glowing carrot crystal hanging below!
-    b.cone('emissive', 0.08, 0.34, carrotGlow, rx, -1.08, rz, 6, Math.PI, 0, 0);
-    b.sphere('matte', 0.048, leaf, rx, -0.9, rz, 1.2, 0.48, 1.2, 6);
+    const rx = Math.sin(a) * 0.88;
+    const rz = Math.cos(a) * 0.88;
+    // Curved upward/outward brass arm
+    b.cyl('glossy', 0.026, 0.03, 0.88, brass, rx * 0.5, -0.88, rz * 0.5, 8, Math.cos(a) * 1.44, 0, -Math.sin(a) * 1.44);
+    b.sphere('glossy', 0.055, brassDark, rx * 0.52, -0.92, rz * 0.52, 1, 1, 1, 8);
+    // Scalloped brass drip bobeche & cream candle
+    b.cyl('glossy', 0.12, 0.06, 0.05, brass, rx, -0.89, rz, 12);
+    b.cyl('matte', 0.05, 0.05, 0.26, 0xfff8e6, rx, -0.74, rz, 10);
+    b.sphere('emissive', 0.068, flame, rx, -0.56, rz, 0.72, 1.45, 0.72, 8);
+    // Faceted glowing carrot crystal prism hanging below each arm!
+    b.cone('emissive', 0.105, 0.44, carrotGlow, rx, -1.24, rz, 6, Math.PI, 0, 0);
+    b.sphere('glossy', 0.062, leaf, rx, -1.01, rz, 1.3, 0.55, 1.3, 8);
+    // Sparkling crystal bead swag draping to the next arm!
+    const nextA = ((i + 1) / 6) * Math.PI * 2;
+    for (let s = 1; s <= 3; s++) {
+      const f = s / 4;
+      const sa = a + (nextA - a) * f;
+      const sag = Math.sin(f * Math.PI) * 0.22;
+      b.sphere('emissive', 0.042, crystalWarm, Math.sin(sa) * 0.82, -1.04 - sag, Math.cos(sa) * 0.82, 1, 1.15, 1, 6);
+    }
   }
-  // Grand central carrot crystal pendant
-  b.cone('emissive', 0.14, 0.52, carrotGlow, 0, -1.16, 0, 8, Math.PI, 0, 0);
-  b.sphere('glossy', 0.09, brass, 0, -0.94, 0, 1, 0.65, 1, 10);
+  // Grand central faceted carrot crystal finial pendant
+  b.cone('emissive', 0.18, 0.68, carrotGlow, 0, -1.36, 0, 8, Math.PI, 0, 0);
+  b.torus('glossy', 0.17, 0.03, brass, 0, -1.06, 0, Math.PI / 2, 0, 0, 1, 1, 1, 14);
+  b.sphere('emissive', 0.085, crystalWarm, 0, -1.72, 0, 0.9, 1.25, 0.9, 8);
   return b.build();
 }
 

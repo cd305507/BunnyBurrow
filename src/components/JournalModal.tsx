@@ -589,13 +589,27 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     }}
                   />
                 </div>
+                {(() => {
+                  const nextMilestone = LEVEL_MILESTONES.find((m) => m.level > levelInfo.level);
+                  if (!nextMilestone) return null;
+                  const lvlsAway = nextMilestone.level - levelInfo.level;
+                  return (
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f2d68a]/80 bg-white/80 px-3 py-1.5 text-xs">
+                      <span className="font-extrabold text-[#7c5310]">
+                        Next Milestone: Lv.{nextMilestone.level} {nextMilestone.title} ({lvlsAway}{' '}
+                        {lvlsAway === 1 ? 'level' : 'levels'} away)
+                      </span>
+                      <span className="font-bold text-[#9a5c14]">{nextMilestone.rewardLabel}</span>
+                    </div>
+                  );
+                })()}
               </div>
 
-              {/* Level 10–100 Reward Milestones */}
+              {/* Level 5–100 Reward Milestones */}
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <div className="text-xs font-black uppercase tracking-wide text-[#4a7457]">
-                    Level Milestones &amp; Bonus Rewards (Lv.10 – Lv.{MAX_PLAYER_LEVEL})
+                    Level Milestones &amp; Bonus Rewards (Lv.5 – Lv.{MAX_PLAYER_LEVEL})
                   </div>
                   <div className="text-xs font-extrabold text-[#b45309]">
                     {LEVEL_MILESTONES.filter((m) => levelInfo.level >= m.level).length} /{' '}

@@ -65,15 +65,23 @@ function buildQuiltedBed(): DecorModelTemplate {
 
 function buildWovenRug(): DecorModelTemplate {
   const b = new GeoBatch();
-  b.cyl('matte', 1.62, 1.64, 0.045, 0xe08d6c, 0, 0.022, 0, 28);
-  b.cyl('matte', 1.28, 1.28, 0.052, 0xf5d98a, 0, 0.026, 0, 26);
-  b.cyl('matte', 0.94, 0.94, 0.058, 0x8cb88a, 0, 0.029, 0, 24);
-  b.cyl('matte', 0.56, 0.56, 0.064, 0xfcf2dc, 0, 0.032, 0, 20);
-  // Daisy center
-  b.sphere('matte', 0.2, 0xf2b949, 0, 0.062, 0, 1, 0.24, 1, 12);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    b.sphere('matte', 0.14, 0xfff8e6, Math.sin(a) * 0.28, 0.06, Math.cos(a) * 0.28, 0.9, 0.2, 1.35, 8, 0, a, 0);
+  // Plush woven underside & sculpted concentric braided wool rings
+  b.cyl('matte', 1.66, 1.7, 0.045, 0x9c553b, 0, 0.022, 0, 32);
+  b.torus('matte', 1.56, 0.08, 0xd87a58, 0, 0.055, 0, Math.PI / 2, 0, 0, 1, 1, 0.55, 32);
+  b.torus('matte', 1.32, 0.085, 0xf4d278, 0, 0.06, 0, Math.PI / 2, 0, 0, 1, 1, 0.55, 28);
+  b.torus('matte', 1.06, 0.085, 0x7cb07a, 0, 0.062, 0, Math.PI / 2, 0, 0, 1, 1, 0.55, 26);
+  b.torus('matte', 0.78, 0.085, 0xe8a07a, 0, 0.064, 0, Math.PI / 2, 0, 0, 1, 1, 0.55, 24);
+  b.cyl('matte', 0.68, 0.7, 0.068, 0xfcf2dc, 0, 0.036, 0, 22);
+  // Hand-knotted fringe tassels around the edge
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    b.capsule('matte', 0.032, 0.14, 0xf5e5c4, Math.sin(a) * 1.74, 0.035, Math.cos(a) * 1.74, Math.PI / 2, a, 0, 1, 1, 0.7);
+  }
+  // Sculpted 3D tufted daisy medallion center
+  b.sphere('matte', 0.24, 0xf0b238, 0, 0.08, 0, 1, 0.32, 1, 14);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    b.sphere('matte', 0.145, 0xfff8e6, Math.sin(a) * 0.33, 0.075, Math.cos(a) * 0.33, 0.85, 0.28, 1.4, 10, 0, a, 0);
   }
   return { key: 'woven_rug__v0', staticGeos: b.build(), hasDynamic: false };
 }
@@ -477,26 +485,98 @@ function buildPickleRug(): DecorModelTemplate {
   const dynBuild = (): DynamicRig => {
     const group = new THREE.Group();
     const b = new GeoBatch();
-    b.capsule('matte', 0.72, 1.9, 0x67a64d, 0, 0.055, 0, 0, 0, Math.PI / 2, 0.14, 1, 1.0);
-    // Cute pickle bumps & huge goofy smile
-    for (let i = -3; i <= 3; i++) {
-      b.sphere('matte', 0.14, 0x8cc75d, i * 0.34, 0.12, (i % 2 === 0 ? 1 : -1) * 0.26, 1, 0.4, 1, 8);
+    const rimDark = 0x3b6e2c;
+    const bodyMid = 0x5ea342;
+    const bodyLight = 0x80c456;
+    const ribShade = 0x4b8736;
+    const bumpCol = 0x99db65;
+    const cheekCol = 0xff8ea3;
+    const creamStitch = 0xf4ebd0;
+
+    // Thick plush gently curved pickle silhouette built from overlapping tufted segments!
+    const segs: Array<[number, number, number]> = [
+      [-1.08, 0.18, 0.62],
+      [-0.68, 0.06, 0.76],
+      [-0.22, -0.02, 0.84],
+      [0.24, -0.03, 0.85],
+      [0.68, 0.05, 0.78],
+      [1.06, 0.17, 0.62],
+    ];
+    for (const [sx, sz, sr] of segs) {
+      // Dark olive braided backing edge
+      b.cyl('matte', sr + 0.1, sr + 0.13, 0.065, rimDark, sx, 0.032, sz, 18);
+      // Cream stitched piping trim peeking around rim
+      b.torus('matte', sr + 0.04, 0.038, creamStitch, sx, 0.068, sz, Math.PI / 2, 0, 0, 1, 1, 0.55, 16);
+      // Plush raised velvet-tuft pickle pile
+      b.sphere('matte', sr, bodyMid, sx, 0.075, sz, 1.0, 0.16, 1.0, 14);
+      // Lighter sun-dappled center ridge tuft
+      b.sphere('matte', sr * 0.72, bodyLight, sx, 0.11, sz - 0.03, 1.0, 0.14, 0.82, 12);
     }
-    b.sphere('glossy', 0.11, 0xffffff, 0.65, 0.14, -0.22, 1, 0.35, 1, 8);
-    b.sphere('glossy', 0.11, 0xffffff, 0.65, 0.14, 0.22, 1, 0.35, 1, 8);
-    b.sphere('glossy', 0.05, 0x1a1a1a, 0.67, 0.17, -0.22, 1, 0.35, 1, 6);
-    b.sphere('glossy', 0.05, 0x1a1a1a, 0.67, 0.17, 0.22, 1, 0.35, 1, 6);
+
+    // Lengthwise sculpted pickle texture ribs for genuine 3D tactile depth
+    for (let i = -2; i <= 2; i++) {
+      b.capsule('matte', 0.055, 1.55, ribShade, 0, 0.135, i * 0.24, 0, 0, Math.PI / 2, 0.7, 1, 1);
+    }
+
+    // Cute curly dark-green stem & little dill leaf on the left tip!
+    b.capsule('matte', 0.085, 0.34, 0x3b6324, -1.58, 0.11, 0.26, 0, -0.35, Math.PI / 2, 0.8, 1, 0.85);
+    b.sphere('matte', 0.13, 0x62ab3e, -1.78, 0.13, 0.34, 1.3, 0.45, 0.85, 10, 0, 0.4, 0);
+
+    // Sculpted glossy pickle bumps / warts scattered organically around the body
+    const bumps: Array<[number, number, number]> = [
+      [-1.12, 0.42, 0.12], [-0.88, -0.26, 0.14], [-0.52, 0.46, 0.13],
+      [-0.36, -0.44, 0.15], [0.02, 0.5, 0.13], [0.46, -0.52, 0.12],
+      [0.95, 0.48, 0.11], [-0.08, -0.48, 0.11], [-0.74, 0.26, 0.1],
+    ];
+    for (const [bx, bz, br] of bumps) {
+      b.sphere('matte', br, rimDark, bx, 0.14, bz, 1.05, 0.42, 1.05, 10);
+      b.sphere('glossy', br * 0.76, bumpCol, bx, 0.165, bz, 1, 0.45, 1, 8);
+    }
+
+    // Expressive cartoon face on the right/front half — huge goofy smiling pickle!
+    // Raised playful eyebrows
+    b.capsule('matte', 0.04, 0.18, 0x2a521e, 0.46, 0.21, -0.28, 0, 0.3, Math.PI / 2, 0.65, 1, 1);
+    b.capsule('matte', 0.04, 0.18, 0x2a521e, 0.46, 0.21, 0.28, 0, -0.3, Math.PI / 2, 0.65, 1, 1);
+    // Big glossy googly cartoon eyes with pupils & bright white sparkle catchlights
+    for (const ez of [-0.26, 0.26]) {
+      b.sphere('glossy', 0.165, 0xffffff, 0.62, 0.19, ez, 1.12, 0.45, 0.95, 12);
+      b.sphere('glossy', 0.082, 0x161c14, 0.67, 0.245, ez * 0.92, 1.0, 0.42, 0.95, 10);
+      b.sphere('emissive', 0.032, 0xffffff, 0.63, 0.275, ez * 0.92 - 0.03, 1, 0.45, 1, 6);
+    }
+    // Rosy plush cheeks
+    b.sphere('matte', 0.14, cheekCol, 0.84, 0.175, -0.44, 1.05, 0.32, 0.85, 10);
+    b.sphere('matte', 0.14, cheekCol, 0.84, 0.175, 0.44, 1.05, 0.32, 0.85, 10);
+
+    // Big sculpted goofy curved SMILE (dark mouth pocket + bright white teeth + cute pink tongue!)
+    for (let i = -3; i <= 3; i++) {
+      const f = i / 3;
+      const mx = 0.96 - (1 - f * f) * 0.12 + 0.12;
+      const mz = f * 0.34;
+      b.sphere('matte', 0.085, 0x45121c, mx, 0.18, mz, 0.95, 0.38, 1.05, 8);
+    }
+    // Smile rim & cheeky grin corners
+    b.torus('matte', 0.3, 0.042, 0x2c5720, 0.86, 0.185, 0, Math.PI / 2, 0, -Math.PI / 2, 0.72, 1.18, 0.55, 14);
+    // Cute goofy buck teeth peeking at top of grin
+    b.box('glossy', 0.09, 0.04, 0.11, 0xfffdf5, 0.95, 0.21, -0.06);
+    b.box('glossy', 0.09, 0.04, 0.11, 0xfffdf5, 0.95, 0.21, 0.06);
+    // Happy pink tongue sticking out the side of the smile!
+    b.sphere('glossy', 0.115, 0xff6b8b, 1.06, 0.205, 0.08, 1.15, 0.38, 0.95, 10);
+
     mountGeoSet(group, b.build());
     return {
       group,
-      update(_time, _dt, funTimer, funDuration) {
+      update(time, _dt, funTimer, funDuration) {
         if (funTimer > 0 && funDuration > 0) {
           const t = 1 - funTimer / funDuration;
-          group.rotation.y = Math.sin(t * Math.PI * 6) * 0.22 * (1 - t);
-          group.position.y = Math.abs(Math.sin(t * Math.PI * 4)) * 0.18;
+          group.rotation.y = Math.sin(t * Math.PI * 6) * 0.26 * (1 - t);
+          group.position.y = Math.abs(Math.sin(t * Math.PI * 4)) * 0.22;
+          const sq = 1 + Math.sin(t * Math.PI * 8) * 0.06;
+          group.scale.set(sq, 1 / sq, sq);
         } else {
-          group.rotation.y = 0;
+          // Subtle cheerful breathing bounce so it feels alive
+          group.rotation.y = Math.sin(time * 1.4) * 0.015;
           group.position.y = 0;
+          group.scale.set(1, 1, 1);
         }
       },
       dispose() {},
