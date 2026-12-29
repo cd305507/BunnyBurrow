@@ -229,7 +229,7 @@ export const TopHud = React.memo(function TopHud({
       {/* Persistent Top Nav Row (< lg) / Split into Left & Right Grid Tracks (lg+) */}
       <div className="flex w-full min-w-0 items-start justify-between gap-1.5 full-hud:gap-2 lg:contents">
         {/* Top-Left Column: Strict single-column alignment; compact height on mobile matches right menu dock */}
-        <div className="pointer-events-auto flex w-[166px] max-w-[46vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[180px] sm:w-[244px] sm:max-w-[42vw] full-hud:w-[252px] full-hud:max-w-[252px] full-hud:gap-2 lg:order-1 lg:w-[312px] lg:max-w-[312px]">
+        <div className="pointer-events-auto flex w-[166px] max-w-[46vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[180px] sm:w-[244px] sm:max-w-[42vw] full-hud:w-[252px] full-hud:max-w-[252px] full-hud:gap-2 lg:order-1 lg:full-hud:w-[312px] lg:full-hud:max-w-[312px]">
           {/* Card 1: Player Level, Score, XP Bar + Little Bunny Counter (inline on mobile to match right dock height!) */}
           <div className="flex w-full flex-row items-stretch overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/95 shadow-md full-hud:flex-col">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-1 full-hud:gap-2.5 full-hud:px-2.5 full-hud:py-2">
