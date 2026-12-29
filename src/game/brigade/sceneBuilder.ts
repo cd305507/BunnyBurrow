@@ -17,6 +17,7 @@ import {
   BossDefeatAnim,
   BossHazard,
   BossWarningZone,
+  BridgePickup,
   BrigadeBunnyMember,
   BrigadeBurstEvent,
   CarrotShot,
@@ -286,8 +287,11 @@ export interface BrigadeSceneAssets {
     phase: 'ready' | 'playing' | 'paused' | 'ended';
     herdU: number;
     herdVelU: number;
+    shieldCharges: number;
+    feverActive: boolean;
     members: BrigadeBunnyMember[];
     gates: GatePair[];
+    pickups: BridgePickup[];
     enemies: EnemyEntity[];
     bossDefeatAnim: BossDefeatAnim | null;
     bossWarningZone: BossWarningZone;
@@ -302,6 +306,7 @@ const _dummy = new THREE.Object3D();
 const _color = new THREE.Color();
 const _targetFog = new THREE.Color();
 const _targetBank = new THREE.Color();
+const _targetHill = new THREE.Color();
 const _targetSun = new THREE.Color();
 const _targetFoliage = new THREE.Color();
 const _targetCrown = new THREE.Color();
@@ -318,8 +323,8 @@ export function buildBrigadeScene(
 ): BrigadeSceneAssets {
   const scene = new THREE.Scene();
   const ch0 = STAGE_CHAPTERS[0];
-  scene.background = new THREE.Color('#8cd7fc');
-  scene.fog = new THREE.FogExp2('#d8f3f8', 0.0068);
+  scene.background = new THREE.Color(ch0.skyMid);
+  scene.fog = new THREE.FogExp2(ch0.fogHex, 0.0046);
 
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
@@ -338,13 +343,12 @@ export function buildBrigadeScene(
     return t;
   };
 
-  // --- Soft Warm Animated-Film Lighting Rig ---
-  // Warm golden key sun + luminous sky/meadow bounce + soft cool sky rim so shadows glow richly!
-  const hemiLight = new THREE.HemisphereLight(0xeef9ff, 0x87c464, 1.28);
+  // --- Calibrated Animated-Film Lighting Rig (rich contrast, grounded shadows, zero wash-out!) ---
+  const hemiLight = new THREE.HemisphereLight(0xcdeaff, 0x2f5e24, 0.72);
   hemiLight.position.set(0, 52, 0);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.85);
+  const sunLight = new THREE.DirectionalLight(0xffebd0, 1.58);
   sunLight.position.set(18, 30, 14);
   sunLight.castShadow = !isSoftwareGl;
   const shadowSize = isPhone ? 512 : 1024;
@@ -361,7 +365,7 @@ export function buildBrigadeScene(
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  const rimLight = new THREE.DirectionalLight(0xd4f0ff, 0.58);
+  const rimLight = new THREE.DirectionalLight(0x88c9ff, 0.42);
   rimLight.position.set(-16, 16, -24);
   scene.add(rimLight);
 
@@ -404,14 +408,12 @@ export function buildBrigadeScene(
   deckMesh.receiveShadow = true;
   scene.add(deckMesh);
 
-  // Warm carved timber curb beams lining the left & right edges of the deck
+  // Rich dark-walnut carved timber curb beams lining the left & right edges of the deck
   const timberCurbMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x8b5a34,
-      emissive: 0x2c190a,
-      emissiveIntensity: 0.14,
-      roughness: 0.82,
-      metalness: 0.0,
+      color: 0x6b3f1e,
+      roughness: 0.78,
+      metalness: 0.04,
     }),
   );
   const curbGeo = trackGeo(
@@ -447,11 +449,9 @@ export function buildBrigadeScene(
   const postGeo = trackGeo(new THREE.LatheGeometry(postProfile, 12));
   const postWoodMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x9b683e,
-      emissive: 0x331e0d,
-      emissiveIntensity: 0.14,
-      roughness: 0.78,
-      metalness: 0.0,
+      color: 0x7a4b26,
+      roughness: 0.74,
+      metalness: 0.04,
     }),
   );
   const postMesh = new THREE.InstancedMesh(postGeo, postWoodMat, bayCount * 2);
@@ -459,21 +459,61 @@ export function buildBrigadeScene(
   postMesh.castShadow = !isSoftwareGl;
   scene.add(postMesh);
 
+  // Carved stone bridge piers descending into Clover Brook for grounded architectural depth
+  const pierGeo = trackGeo(
+    mergeNormalized([
+      new THREE.BoxGeometry(0.95, 2.2, 1.35).translate(0, -1.25, 0),
+      new THREE.BoxGeometry(1.18, 0.34, 1.62).translate(0, -0.32, 0),
+    ]),
+  );
+  const pierMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x6b7075,
+      roughness: 0.88,
+      metalness: 0.05,
+    }),
+  );
+  const pierMesh = new THREE.InstancedMesh(pierGeo, pierMat, bayCount * 2);
+  pierMesh.frustumCulled = false;
+  scene.add(pierMesh);
+
   // Sagging braided rope rails connecting every pair of posts (1 InstancedMesh!)
   const ropeBayGeo = trackGeo(buildSaggingRopeBayGeometry(baySpacing));
   const ropeMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: texBundle.ropeTex,
-      color: 0xe6c896,
-      emissive: 0x4a361a,
-      emissiveIntensity: 0.12,
-      roughness: 0.9,
+      color: 0xd9b37c,
+      roughness: 0.88,
       metalness: 0.0,
     }),
   );
   const ropeMesh = new THREE.InstancedMesh(ropeBayGeo, ropeMat, bayCount * 2);
   ropeMesh.frustumCulled = false;
   scene.add(ropeMesh);
+
+  // Festive cloth pennant bunting hanging along the rope rails!
+  const pennantGeo = trackGeo(
+    mergeNormalized([
+      new THREE.ConeGeometry(0.24, 0.54, 4).rotateX(Math.PI).translate(0, 0.78, -1.6),
+      new THREE.ConeGeometry(0.24, 0.54, 4).rotateX(Math.PI).translate(0, 0.68, 0),
+      new THREE.ConeGeometry(0.24, 0.54, 4).rotateX(Math.PI).translate(0, 0.78, 1.6),
+    ]),
+  );
+  const pennantMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.68,
+      metalness: 0.0,
+    }),
+  );
+  const pennantMesh = new THREE.InstancedMesh(pennantGeo, pennantMat, bayCount * 2);
+  pennantMesh.frustumCulled = false;
+  const pennantPalette = [0xe84855, 0xf7b82b, 0x2ec47b, 0x38a3f1];
+  for (let i = 0; i < bayCount * 2; i++) {
+    pennantMesh.setColorAt(i, _color.setHex(pennantPalette[i % pennantPalette.length]));
+  }
+  if (pennantMesh.instanceColor) pennantMesh.instanceColor.needsUpdate = true;
+  scene.add(pennantMesh);
 
   // Warm hanging brass & wrought-iron lanterns on alternating posts (3 InstancedMeshes!)
   const lanternPairs = 6; // every 2nd post on both sides = 12 lanterns
@@ -551,9 +591,7 @@ export function buildBrigadeScene(
   );
   const bridgeLeafMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x50b848,
-      emissive: 0x1b4e18,
-      emissiveIntensity: 0.16,
+      color: 0x389435,
       roughness: 0.84,
       metalness: 0.0,
     }),
@@ -572,9 +610,7 @@ export function buildBrigadeScene(
   const bridgeBloomMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x554830,
-      emissiveIntensity: 0.22,
-      roughness: 0.65,
+      roughness: 0.6,
       metalness: 0.0,
     }),
   );
@@ -584,7 +620,7 @@ export function buildBrigadeScene(
     bridgeFlowerCount,
   );
   bridgeBloomMesh.frustumCulled = false;
-  const bridgeBloomPalette = [0xfff6d1, 0xffd54f, 0xffa6c9, 0xfff8f0];
+  const bridgeBloomPalette = [0xffe566, 0xff92b8, 0xfff8e2, 0x72e5ff];
   for (let i = 0; i < bridgeFlowerCount; i++) {
     bridgeBloomMesh.setColorAt(i, _color.setHex(bridgeBloomPalette[i % bridgeBloomPalette.length]));
   }
@@ -607,10 +643,8 @@ export function buildBrigadeScene(
   );
   const lilyPadMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x4dbb54,
-      emissive: 0x1a5020,
-      emissiveIntensity: 0.18,
-      roughness: 0.72,
+      color: 0x2f993e,
+      roughness: 0.68,
       metalness: 0.0,
     }),
   );
@@ -629,10 +663,8 @@ export function buildBrigadeScene(
   );
   const lilyFlowerMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xffd1e3,
-      emissive: 0x6e3b50,
-      emissiveIntensity: 0.25,
-      roughness: 0.62,
+      color: 0xffb3d1,
+      roughness: 0.58,
       metalness: 0.0,
     }),
   );
@@ -640,13 +672,11 @@ export function buildBrigadeScene(
   lilyFlowerMesh.frustumCulled = false;
   scene.add(lilyFlowerMesh);
 
-  // Lush Clover Brook meadow banks
+  // Lush Clover Brook meadow banks (zero chalky emissive so grass stays rich & deep!)
   const bankMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: texBundle.meadowTex,
-      color: new THREE.Color('#6ec957'),
-      emissive: new THREE.Color('#27541c'),
-      emissiveIntensity: 0.18,
+      color: new THREE.Color(ch0.bankTop),
       roughness: 0.9,
       metalness: 0.0,
     }),
@@ -658,21 +688,21 @@ export function buildBrigadeScene(
     scene.add(bank);
   }
 
-  // Rolling sunlit storybook hills framing the horizon (bright, never greyed out!)
+  // Rolling distant hills with distinct cooler atmospheric hue for true depth layering
   const hillMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#6dc45c'),
-      emissive: new THREE.Color('#326830'),
-      emissiveIntensity: 0.28,
-      roughness: 0.92,
+      color: new THREE.Color(ch0.hillHex),
+      roughness: 0.94,
       metalness: 0.0,
     }),
   );
   const hillGeo = trackGeo(new THREE.SphereGeometry(1, 18, 12));
   const hillDefs: Array<[number, number, number, number, number, number]> = [
-    [-36, -5.5, -96, 32, 12.5, 18],
-    [0, -6.5, -104, 38, 11, 16],
-    [36, -5.5, -94, 30, 13, 18],
+    [-38, -5.5, -96, 34, 14.5, 18],
+    [0, -6.5, -106, 40, 13.5, 16],
+    [38, -5.5, -94, 32, 15, 18],
+    [-64, -7, -86, 26, 11, 16],
+    [64, -7, -86, 26, 11, 16],
   ];
   for (const [hx, hy, hz, sx, sy, sz] of hillDefs) {
     const h = new THREE.Mesh(hillGeo, hillMat);
@@ -681,13 +711,13 @@ export function buildBrigadeScene(
     scene.add(h);
   }
 
-  // Fluffy warm-lit storybook clouds (1 InstancedMesh)
+  // Sculpted warm-lit clouds with subtle shading (not blown-out emissive slabs!)
   const cloudMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xdff2ff,
-      emissiveIntensity: 0.42,
-      roughness: 0.94,
+      color: 0xfffdf8,
+      emissive: 0xcfe8ff,
+      emissiveIntensity: 0.14,
+      roughness: 0.92,
       metalness: 0.0,
     }),
   );
@@ -717,9 +747,7 @@ export function buildBrigadeScene(
   const trunkGeo = trackGeo(new THREE.LatheGeometry(trunkProfile, 10));
   const trunkMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x7d5131,
-      emissive: 0x2b180b,
-      emissiveIntensity: 0.14,
+      color: 0x613b1f,
       roughness: 0.88,
       metalness: 0.0,
     }),
@@ -739,9 +767,7 @@ export function buildBrigadeScene(
   );
   const foliageMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#47ab40'),
-      emissive: new THREE.Color('#194a17'),
-      emissiveIntensity: 0.18,
+      color: new THREE.Color(ch0.treeFoliageHex),
       roughness: 0.84,
       metalness: 0.0,
     }),
@@ -750,7 +776,7 @@ export function buildBrigadeScene(
   treeFoliageMesh.frustumCulled = false;
   scene.add(treeFoliageMesh);
 
-  // Sunlit bright chartreuse upper highlight crown puffs
+  // Sunlit bright upper highlight crown puffs
   const crownGeo = trackGeo(
     mergeNormalized([
       new THREE.SphereGeometry(1.22, 10, 8).scale(1.12, 0.86, 1.05).translate(-0.28, 6.45, 0.24),
@@ -759,10 +785,8 @@ export function buildBrigadeScene(
   );
   const crownMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#8ee058'),
-      emissive: new THREE.Color('#34681c'),
-      emissiveIntensity: 0.2,
-      roughness: 0.8,
+      color: new THREE.Color(ch0.treeCrownHex),
+      roughness: 0.78,
       metalness: 0.0,
     }),
   );
@@ -775,9 +799,7 @@ export function buildBrigadeScene(
   const flowerMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x5c4f38,
-      emissiveIntensity: 0.25,
-      roughness: 0.72,
+      roughness: 0.68,
       metalness: 0.0,
     }),
   );
@@ -791,7 +813,7 @@ export function buildBrigadeScene(
   );
   const flowerMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
   flowerMesh.frustumCulled = false;
-  const flowerPalette = [0xffe761, 0xffa6c9, 0xfff8dc, 0x99e8ff];
+  const flowerPalette = [0xffdc4a, 0xff8bb8, 0xfff4cc, 0x70deff];
   for (let i = 0; i < flowerCount; i++) {
     flowerMesh.setColorAt(i, _color.setHex(flowerPalette[i % flowerPalette.length]));
   }
@@ -802,9 +824,7 @@ export function buildBrigadeScene(
   const sideBridgeCount = 6;
   const sideBridgeWoodMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xba844e,
-      emissive: 0x3b240f,
-      emissiveIntensity: 0.14,
+      color: 0x8f5d32,
       roughness: 0.82,
       metalness: 0.0,
     }),
@@ -834,47 +854,71 @@ export function buildBrigadeScene(
   sideBridgeMesh.frustumCulled = false;
   scene.add(sideBridgeMesh);
 
-  // --- 5. Leader Bunny (Player's Actual createBunnyRig with Outfit) ---
+  // --- 5. Leader Bunny (Player's Actual createBunnyRig with Outfit) + Clover Shield & Fever Aura ---
   const leaderRig = createBunnyRig(playerAppearance, contactShadowMat);
   leaderRig.root.rotation.y = Math.PI; // face forward down -Z
   leaderRig.root.scale.setScalar(1.08);
   scene.add(leaderRig.root);
 
-  // --- 6. Plush Toy-Like Squad Bunnies (InstancedMesh matching createBunnyRig!) ---
+  const leaderShieldMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x52f7c5,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const leaderShieldMesh = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.95, 0.08, 10, 28).rotateX(Math.PI / 2)),
+    leaderShieldMat,
+  );
+  leaderShieldMesh.visible = false;
+  scene.add(leaderShieldMesh);
+
+  const leaderFeverMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffd54a,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const leaderFeverMesh = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(0.85, 1.32, 24).rotateX(-Math.PI / 2)),
+    leaderFeverMat,
+  );
+  leaderFeverMesh.visible = false;
+  scene.add(leaderFeverMesh);
+
+  // --- 6. Plush Toy-Like Squad Bunnies (Zero chalky emissive so fur shading & scarves look crisp!) ---
   const maxSquadInstances = MAX_VISUAL_SQUAD;
   const squadFurMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x3b322b,
-      emissiveIntensity: 0.14,
-      roughness: 0.84,
+      roughness: 0.78,
       metalness: 0.0,
     }),
   );
   const squadInnerEarMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x4a2a32,
-      emissiveIntensity: 0.16,
-      roughness: 0.82,
+      roughness: 0.76,
       metalness: 0.0,
     }),
   );
   const squadTailMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x45403b,
-      emissiveIntensity: 0.16,
-      roughness: 0.88,
+      roughness: 0.84,
       metalness: 0.0,
     }),
   );
   const squadScarfMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0x30241d,
-      emissiveIntensity: 0.16,
-      roughness: 0.82,
+      roughness: 0.72,
       metalness: 0.0,
     }),
   );
@@ -1092,67 +1136,99 @@ export function buildBrigadeScene(
   const gnomeByEnemyId = new Map<number, PooledHeroGnome>();
   const gnomeLastPos = new Map<number, { x: number; z: number; simZ: number }>();
 
-  // --- 9. Other Enemy Pools (Mole, Brute, Barrel, Boss Badger — kept clean pending style approval) ---
+  // --- 9. Sculpted Enemy Pools (Miner Mole, Shielded Iron Brute, Gold-Banded Treasure Barrel) ---
   const hpBgGeo = trackGeo(new THREE.PlaneGeometry(1.5, 0.2));
   const hpFillGeo = trackGeo(new THREE.PlaneGeometry(1.42, 0.13));
-  const hpBgMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x24160c }));
+  const hpBgMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x1b1008 }));
 
   const moleMoundGeo = trackGeo(
     mergeNormalized([
-      new THREE.CylinderGeometry(0.85, 1.12, 0.42, 12).translate(0, 0.21, 0),
-      new THREE.SphereGeometry(0.3, 7, 5).translate(-0.68, 0.25, 0.35),
-      new THREE.SphereGeometry(0.28, 7, 5).translate(0.7, 0.23, 0.28),
-      new THREE.SphereGeometry(0.26, 7, 5).translate(0.15, 0.24, 0.72),
+      new THREE.CylinderGeometry(0.88, 1.16, 0.44, 12).translate(0, 0.22, 0),
+      new THREE.SphereGeometry(0.32, 7, 5).translate(-0.68, 0.26, 0.35),
+      new THREE.SphereGeometry(0.3, 7, 5).translate(0.7, 0.24, 0.28),
+      new THREE.SphereGeometry(0.28, 7, 5).translate(0.15, 0.25, 0.72),
     ]),
   );
   const moleBodyGeo = trackGeo(
-    new THREE.SphereGeometry(0.68, 12, 10).scale(1, 1.08, 0.96).translate(0, 0.85, 0),
+    mergeNormalized([
+      new THREE.SphereGeometry(0.68, 12, 10).scale(1.04, 1.08, 0.96).translate(0, 0.86, 0),
+      // Chunky front digging paws
+      new THREE.SphereGeometry(0.24, 8, 6).scale(1.2, 0.7, 1.2).translate(-0.56, 0.62, 0.45),
+      new THREE.SphereGeometry(0.24, 8, 6).scale(1.2, 0.7, 1.2).translate(0.56, 0.62, 0.45),
+    ]),
   );
   const moleSnoutGeo = trackGeo(
     mergeNormalized([
-      new THREE.SphereGeometry(0.38, 10, 8).translate(0, 0.72, 0.46),
-      new THREE.SphereGeometry(0.18, 8, 6).translate(0, 0.96, 0.66),
+      new THREE.SphereGeometry(0.36, 10, 8).scale(1.08, 0.85, 0.92).translate(0, 0.76, 0.5),
+      new THREE.SphereGeometry(0.16, 8, 6).translate(0, 0.92, 0.74),
     ]),
+  );
+  const moleHelmetGeo = trackGeo(
+    mergeNormalized([
+      new THREE.SphereGeometry(0.62, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56).translate(0, 1.14, -0.02),
+      new THREE.CylinderGeometry(0.72, 0.72, 0.09, 14).translate(0, 1.16, 0.04),
+      // Goggle rims
+      new THREE.TorusGeometry(0.15, 0.045, 6, 12).translate(-0.22, 1.02, 0.54),
+      new THREE.TorusGeometry(0.15, 0.045, 6, 12).translate(0.22, 1.02, 0.54),
+    ]),
+  );
+  const moleLampGeo = trackGeo(
+    new THREE.SphereGeometry(0.14, 8, 6).translate(0, 1.46, 0.5),
   );
 
   const bruteBodyGeo = trackGeo(
     mergeNormalized([
-      new THREE.SphereGeometry(0.84, 12, 10).scale(1.12, 1.0, 0.92).translate(0, 0.9, 0),
-      new THREE.SphereGeometry(0.54, 10, 8).translate(0, 1.72, 0.08),
+      new THREE.SphereGeometry(0.86, 12, 10).scale(1.16, 1.02, 0.94).translate(0, 0.92, 0),
+      new THREE.SphereGeometry(0.54, 10, 8).translate(0, 1.76, 0.08),
+      // Beefy forearms
+      new THREE.CapsuleGeometry(0.24, 0.52, 6, 8).rotateZ(0.35).translate(-0.88, 0.95, 0.28),
+      new THREE.CapsuleGeometry(0.24, 0.52, 6, 8).rotateZ(-0.35).translate(0.88, 0.95, 0.28),
     ]),
   );
   const bruteArmorGeo = trackGeo(
     mergeNormalized([
-      new THREE.SphereGeometry(0.36, 8, 6).translate(-0.82, 1.28, 0),
-      new THREE.SphereGeometry(0.36, 8, 6).translate(0.82, 1.28, 0),
-      new THREE.SphereGeometry(0.58, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55).translate(
-        0,
-        1.82,
-        0.08,
-      ),
-      new THREE.ConeGeometry(0.14, 0.46, 6).rotateZ(0.65).translate(-0.56, 2.08, 0.08),
-      new THREE.ConeGeometry(0.14, 0.46, 6).rotateZ(-0.65).translate(0.56, 2.08, 0.08),
+      new THREE.SphereGeometry(0.4, 8, 6).translate(-0.86, 1.32, 0),
+      new THREE.SphereGeometry(0.4, 8, 6).translate(0.86, 1.32, 0),
+      new THREE.SphereGeometry(0.6, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56).translate(0, 1.84, 0.08),
+      new THREE.ConeGeometry(0.15, 0.52, 6).rotateZ(0.68).translate(-0.58, 2.12, 0.08),
+      new THREE.ConeGeometry(0.15, 0.52, 6).rotateZ(-0.68).translate(0.58, 2.12, 0.08),
+      // Riveted round warshield held forward!
+      new THREE.CylinderGeometry(0.76, 0.76, 0.16, 14).rotateX(Math.PI / 2).translate(-0.46, 0.98, 0.76),
     ]),
   );
   const bruteGoldGeo = trackGeo(
     mergeNormalized([
-      new THREE.TorusGeometry(0.57, 0.07, 6, 14).rotateX(Math.PI / 2).translate(0, 1.84, 0.08),
-      new THREE.SphereGeometry(0.1, 6, 5).translate(-0.2, 1.74, 0.58),
-      new THREE.SphereGeometry(0.1, 6, 5).translate(0.2, 1.74, 0.58),
+      new THREE.TorusGeometry(0.59, 0.075, 6, 14).rotateX(Math.PI / 2).translate(0, 1.86, 0.08),
+      new THREE.TorusGeometry(0.74, 0.06, 6, 14).translate(-0.46, 0.98, 0.82),
+      new THREE.SphereGeometry(0.18, 8, 6).translate(-0.46, 0.98, 0.86),
+      new THREE.SphereGeometry(0.1, 6, 5).translate(-0.2, 1.76, 0.6),
+      new THREE.SphereGeometry(0.1, 6, 5).translate(0.2, 1.76, 0.6),
     ]),
   );
 
-  const barrelWoodGeo = trackGeo(
-    new THREE.BoxGeometry(1.36, 1.32, 1.32).translate(0, 0.68, 0),
-  );
+  // Rounded oak Treasure Barrel (LatheGeometry!) with gleaming gold hoops & glowing carrot crest
+  const barrelProfile = [
+    new THREE.Vector2(0.01, 0.0),
+    new THREE.Vector2(0.56, 0.02),
+    new THREE.Vector2(0.72, 0.34),
+    new THREE.Vector2(0.78, 0.72),
+    new THREE.Vector2(0.72, 1.1),
+    new THREE.Vector2(0.58, 1.38),
+    new THREE.Vector2(0.01, 1.42),
+  ];
+  const barrelWoodGeo = trackGeo(new THREE.LatheGeometry(barrelProfile, 14));
   const barrelGoldGeo = trackGeo(
     mergeNormalized([
-      new THREE.BoxGeometry(1.44, 0.18, 1.4).translate(0, 0.34, 0),
-      new THREE.BoxGeometry(1.44, 0.18, 1.4).translate(0, 1.02, 0),
+      new THREE.TorusGeometry(0.72, 0.065, 8, 18).rotateX(Math.PI / 2).translate(0, 0.32, 0),
+      new THREE.TorusGeometry(0.73, 0.065, 8, 18).rotateX(Math.PI / 2).translate(0, 1.08, 0),
+      new THREE.TorusGeometry(0.58, 0.055, 8, 16).rotateX(Math.PI / 2).translate(0, 1.38, 0),
     ]),
   );
   const barrelCarrotGeo = trackGeo(
-    new THREE.ConeGeometry(0.24, 0.66, 8).rotateX(Math.PI).translate(0, 0.68, 0.7),
+    mergeNormalized([
+      new THREE.ConeGeometry(0.24, 0.66, 8).rotateX(Math.PI).translate(0, 0.72, 0.78),
+      new THREE.OctahedronGeometry(0.26, 0).translate(0, 1.66, 0),
+    ]),
   );
 
   const enemyShadowGeo = trackGeo(new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2));
@@ -1171,12 +1247,18 @@ export function buildBrigadeScene(
       hex: number,
       flashable = false,
       castShadow = true,
+      roughness = 0.74,
+      metalness = 0.06,
+      emissiveHex = 0x000000,
+      emissiveInt = 0,
     ) => {
       const mat = trackMat(
         new THREE.MeshStandardMaterial({
           color: hex,
-          roughness: 0.78,
-          metalness: 0.05,
+          roughness,
+          metalness,
+          emissive: emissiveHex,
+          emissiveIntensity: emissiveInt,
         }),
       );
       if (flashable) flashTargets.push({ mat, baseHex: hex });
@@ -1189,26 +1271,28 @@ export function buildBrigadeScene(
     const shadow = new THREE.Mesh(enemyShadowGeo, contactShadowMat);
     shadow.position.y = 0.025;
     shadow.scale.setScalar(
-      kind === 'brute' ? 1.3 : kind === 'mole' ? 1.25 : 0.92,
+      kind === 'brute' ? 1.38 : kind === 'mole' ? 1.25 : 1.05,
     );
     root.add(shadow);
 
     let hpY = 2.65;
     if (kind === 'mole') {
-      addPart(moleMoundGeo, 0x7a5436, false, false);
-      addPart(moleBodyGeo, 0x917058, true);
-      addPart(moleSnoutGeo, 0xebb0aa, false, false);
-      hpY = 2.15;
+      addPart(moleMoundGeo, 0x5c3a21, false, false, 0.92, 0);
+      addPart(moleBodyGeo, 0x594235, true, true, 0.82, 0);
+      addPart(moleSnoutGeo, 0xf2a5a0, false, false, 0.72, 0);
+      addPart(moleHelmetGeo, 0xe0a122, false, true, 0.35, 0.48);
+      addPart(moleLampGeo, 0xfff5b0, false, false, 0.2, 0, 0xffe46b, 0.9);
+      hpY = 2.3;
     } else if (kind === 'brute') {
-      addPart(bruteBodyGeo, 0x624d44, true);
-      addPart(bruteArmorGeo, 0x7b8c9d, true);
-      addPart(bruteGoldGeo, 0xf4c44e, false, false);
-      hpY = 2.75;
+      addPart(bruteBodyGeo, 0x4b3832, true, true, 0.82, 0);
+      addPart(bruteArmorGeo, 0x435366, true, true, 0.38, 0.55);
+      addPart(bruteGoldGeo, 0xf7c33e, false, false, 0.32, 0.65, 0x8f5500, 0.2);
+      hpY = 2.85;
     } else {
-      addPart(barrelWoodGeo, 0xc9823c, true);
-      addPart(barrelGoldGeo, 0xf2c14e, false, false);
-      addPart(barrelCarrotGeo, 0xff7b24, false, false);
-      hpY = 1.92;
+      addPart(barrelWoodGeo, 0x915324, true, true, 0.78, 0);
+      addPart(barrelGoldGeo, 0xffca3a, false, false, 0.28, 0.68, 0x704500, 0.22);
+      addPart(barrelCarrotGeo, 0x59f0ff, false, false, 0.25, 0.1, 0x22d3ee, 0.68);
+      hpY = 2.25;
     }
 
     const hpBarGroup = new THREE.Group();
@@ -1238,6 +1322,43 @@ export function buildBrigadeScene(
     brute: Array.from({ length: 6 }, () => createOtherEnemyVisual('brute')),
     barrel: Array.from({ length: 5 }, () => createOtherEnemyVisual('barrel')),
   };
+
+  // --- 9a. Spinning Golden Carrot Gems on Bridge Deck (Collectibles to weave for!) ---
+  const maxPickups = 24;
+  const pickupGeo = trackGeo(
+    mergeNormalized([
+      new THREE.OctahedronGeometry(0.36, 0).scale(0.85, 1.35, 0.85).translate(0, 0.88, 0),
+      new THREE.ConeGeometry(0.18, 0.34, 5).translate(0, 1.46, 0),
+    ]),
+  );
+  const pickupMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x8a4b00,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+      metalness: 0.38,
+    }),
+  );
+  const pickupMesh = new THREE.InstancedMesh(pickupGeo, pickupMat, maxPickups);
+  pickupMesh.count = 0;
+  pickupMesh.frustumCulled = false;
+  scene.add(pickupMesh);
+
+  const pickupRingGeo = trackGeo(new THREE.RingGeometry(0.38, 0.56, 16).rotateX(-Math.PI / 2));
+  const pickupRingMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffe46b,
+      transparent: true,
+      opacity: 0.58,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const pickupRingMesh = new THREE.InstancedMesh(pickupRingGeo, pickupRingMat, maxPickups);
+  pickupRingMesh.count = 0;
+  pickupRingMesh.frustumCulled = false;
+  scene.add(pickupRingMesh);
 
   // --- 9b. 4 Unique World Boss Rigs (Badger, Goose, Snail, Owl) + 3D Warning Strip + Hazards ---
   const bossManager = createBrigadeBossManager(scene, contactShadowMat, isSoftwareGl);
@@ -1407,8 +1528,11 @@ export function buildBrigadeScene(
     phase,
     herdU,
     herdVelU,
+    shieldCharges,
+    feverActive,
     members,
     gates,
+    pickups,
     enemies,
     bossDefeatAnim,
     bossWarningZone,
@@ -1418,18 +1542,19 @@ export function buildBrigadeScene(
   }) => {
     const isPaused = phase === 'paused';
 
-    // 1. Smoothly blend chapter atmosphere (Clover Brook shines in warm sunny midday light!)
+    // 1. Smoothly blend rich high-contrast chapter atmosphere with distinct horizon hill separation
     const chapter = STAGE_CHAPTERS[(stage - 1) % STAGE_CHAPTERS.length];
     const blend = Math.min(1, dt * 2.8);
     _targetFog.set(chapter.fogHex);
     _targetBank.set(chapter.bankTop);
+    _targetHill.set(chapter.hillHex);
     _targetSun.set(chapter.sunHex);
     _targetFoliage.set(chapter.treeFoliageHex);
     _targetCrown.set(chapter.treeCrownHex);
     _targetSkyZenith.set(chapter.skyTop);
     _targetSkyMid.set(chapter.skyMid);
     _targetWaterDeep.set(chapter.waterHex);
-    _targetWaterShallow.set(chapter.waterHex).offsetHSL(-0.02, 0.08, 0.16);
+    _targetWaterShallow.set(chapter.waterHex).offsetHSL(-0.02, 0.1, 0.16);
 
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.lerp(_targetFog, blend);
@@ -1445,12 +1570,12 @@ export function buildBrigadeScene(
     texBundle.brookWaterMat.uniforms.uFogColor.value.lerp(_targetFog, blend);
 
     bankMat.color.lerp(_targetBank, blend);
-    hillMat.color.lerp(_targetBank, blend);
+    hillMat.color.lerp(_targetHill, blend);
     sunLight.color.lerp(_targetSun, blend);
     foliageMat.color.lerp(_targetFoliage, blend);
     crownMat.color.lerp(_targetCrown, blend);
 
-    // 2. Scroll worn plank deck, turned posts, rope rails, hanging lanterns, bridge flowers & brook scenery
+    // 2. Scroll worn plank deck, stone piers, turned posts, rope rails, pennants, lanterns & brook scenery
     const deckScroll = scroll * 14.5;
     texBundle.plankAlbedoTex.offset.y = -deckScroll * 0.26;
     texBundle.plankBumpTex.offset.y = -deckScroll * 0.26;
@@ -1471,13 +1596,19 @@ export function buildBrigadeScene(
         _dummy.scale.set(1, 1, 1);
         _dummy.updateMatrix();
         postMesh.setMatrixAt(idx, _dummy.matrix);
+        pierMesh.setMatrixAt(idx, _dummy.matrix);
 
-        // Sagging braided rope bay spanning from this post to the next
+        // Sagging braided rope bay + fluttering pennant bunting spanning post-to-post
         _dummy.position.set(px, 0.24, bz + baySpacing * 0.5);
         _dummy.rotation.set(0, 0, 0);
         _dummy.scale.set(1, 1, 1);
         _dummy.updateMatrix();
         ropeMesh.setMatrixAt(idx, _dummy.matrix);
+
+        const breeze = Math.sin(timeSec * 3.8 + i * 0.9 + s) * 0.14;
+        _dummy.rotation.set(0, 0, breeze);
+        _dummy.updateMatrix();
+        pennantMesh.setMatrixAt(idx, _dummy.matrix);
 
         // Hanging warm brass lantern on every 2nd post (inward-facing shepherd's hook!)
         if (i % 2 === 0 && lanternIdx < lanternPairs * 2) {
@@ -1507,7 +1638,9 @@ export function buildBrigadeScene(
       }
     }
     postMesh.instanceMatrix.needsUpdate = true;
+    pierMesh.instanceMatrix.needsUpdate = true;
     ropeMesh.instanceMatrix.needsUpdate = true;
+    pennantMesh.instanceMatrix.needsUpdate = true;
     lanternFrameMesh.instanceMatrix.needsUpdate = true;
     lanternGlassMesh.instanceMatrix.needsUpdate = true;
     lanternGlowMesh.instanceMatrix.needsUpdate = true;
@@ -1627,12 +1760,29 @@ export function buildBrigadeScene(
     leaderRig.updateAnimation({
       time: timeSec,
       dt: isPaused ? 0 : dt,
-      speed: isMoving ? 12.5 : phase === 'ready' ? 2.2 : 0,
+      speed: isMoving ? (feverActive ? 15.5 : 12.5) : phase === 'ready' ? 2.2 : 0,
       isSprinting: isMoving,
       isGrounded: hopHeight < 0.04,
       verticalVelocity: isMoving ? Math.cos(timeSec * 12.5) * 2.4 : 0,
       squeakTimer: 0,
     });
+
+    // Leader Clover Shield & Fever Surge auras
+    leaderShieldMesh.visible = shieldCharges > 0;
+    if (shieldCharges > 0) {
+      const sp = 1 + Math.sin(timeSec * 6.5) * 0.06;
+      leaderShieldMesh.position.set(leaderX, 0.72 + hopHeight * 0.4, leaderZ);
+      leaderShieldMesh.rotation.set(0.24, timeSec * 2.8, Math.sin(timeSec * 3.1) * 0.18);
+      leaderShieldMesh.scale.setScalar(sp);
+      leaderShieldMat.opacity = shieldCharges >= 2 ? 0.62 : 0.42;
+    }
+    leaderFeverMesh.visible = feverActive;
+    if (feverActive) {
+      const fp = 1.05 + Math.sin(timeSec * 14) * 0.14;
+      leaderFeverMesh.position.set(leaderX, 0.06, leaderZ);
+      leaderFeverMesh.rotation.z = timeSec * 4.5;
+      leaderFeverMesh.scale.setScalar(fp);
+    }
 
     // 4. Plush Squad Bunnies via InstancedMesh
     const squadCount = Math.max(0, Math.min(maxSquadInstances, members.length - 1));
@@ -1727,10 +1877,11 @@ export function buildBrigadeScene(
         activeWrapMat.depthWrite = !isFading;
         slot.signMat.opacity = gateAlpha;
 
-        const pulse = 0.97 + Math.sin(timeSec * 5.2 + side) * 0.035;
-        slot.signMesh.scale.set(1, pulse, 1);
+        const hitPop = 1 + (opt.hitFlash ?? 0) * 0.95;
+        const pulse = (0.97 + Math.sin(timeSec * 5.2 + side) * 0.035) * hitPop;
+        slot.signMesh.scale.set(hitPop, pulse, 1);
 
-        const key = `${g.id}_${side}_${opt.labelTop}_${opt.labelBottom}`;
+        const key = `${g.id}_${side}_${opt.labelTop}_${opt.labelBottom}_${opt.positive}_${opt.chargeHits ?? 0}`;
         if (slot.boundKey !== key) {
           slot.boundKey = key;
           drawCarvedGateSignCanvas(slot.signCtx, opt);
@@ -1743,6 +1894,38 @@ export function buildBrigadeScene(
     }
     for (let i = gateIdx; i < gatePool.length; i++) {
       gatePool[i].root.visible = false;
+    }
+
+    // 5b. Sync Collectible Spinning Golden Carrot Gems along Bridge Lanes
+    let visiblePickups = 0;
+    for (let i = 0; i < pickups.length && visiblePickups < maxPickups; i++) {
+      const p = pickups[i];
+      if (p.collected) continue;
+      const px = simToWorldX(p.u);
+      const pz = simToWorldZ(p.z);
+      const bob = Math.sin(timeSec * 5.5 + p.phase) * 0.16;
+      const sc = p.kind === 'fever' ? 1.2 : 0.95;
+
+      _dummy.position.set(px, bob, pz);
+      _dummy.rotation.set(0, timeSec * 3.2 + p.phase, 0);
+      _dummy.scale.setScalar(sc);
+      _dummy.updateMatrix();
+      pickupMesh.setMatrixAt(visiblePickups, _dummy.matrix);
+      pickupMesh.setColorAt(visiblePickups, _color.setHex(p.kind === 'fever' ? 0x54f2ff : 0xffb326));
+
+      _dummy.position.set(px, 0.05, pz);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.scale.setScalar(0.88 + Math.sin(timeSec * 6 + p.phase) * 0.14);
+      _dummy.updateMatrix();
+      pickupRingMesh.setMatrixAt(visiblePickups, _dummy.matrix);
+      visiblePickups++;
+    }
+    pickupMesh.count = visiblePickups;
+    pickupRingMesh.count = visiblePickups;
+    if (visiblePickups > 0) {
+      pickupMesh.instanceMatrix.needsUpdate = true;
+      pickupRingMesh.instanceMatrix.needsUpdate = true;
+      if (pickupMesh.instanceColor) pickupMesh.instanceColor.needsUpdate = true;
     }
 
     // 6. Sync Hero Animated-Film Gnomes (preserving per-ID recoil + playing defeat pop-tumble!)

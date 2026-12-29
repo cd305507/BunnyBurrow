@@ -482,10 +482,10 @@ export function RootLootOverlay({
           <div className="pointer-events-none fixed inset-0 bg-[#fff5b8]/35 transition-opacity duration-500" />
         )}
 
-        {/* Top Minimal HUD (ultra-compact on short landscape phones so playfield stays spacious!) */}
+        {/* Top Minimal HUD (ultra-compact on narrow portrait & short landscape phones so controls never clip!) */}
         <div
-          className={`pointer-events-none absolute top-0 left-0 right-0 flex items-start justify-between gap-1.5 ${
-            isShortLandscape ? 'px-2.5 pt-1.5' : 'p-3 sm:p-4'
+          className={`pointer-events-none absolute top-0 left-0 right-0 flex items-start justify-between gap-1 sm:gap-2 ${
+            isShortLandscape ? 'px-2.5 pt-1.5' : 'px-2 pt-2.5 sm:p-4'
           }`}
           style={{
             paddingLeft: isShortLandscape ? 'max(10px, env(safe-area-inset-left))' : undefined,
@@ -493,16 +493,16 @@ export function RootLootOverlay({
           }}
         >
           {/* Left: Hearts, Radish/Zoomie, Carrots, 3 Golden Clovers */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
             <div
-              className={`flex items-center gap-1 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
-                isShortLandscape ? 'px-2 py-1' : 'px-3 py-1.5'
+              className={`flex items-center gap-0.5 sm:gap-1 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
+                isShortLandscape ? 'px-2 py-1' : 'px-2 py-1 sm:px-3 sm:py-1.5'
               }`}
             >
               {Array.from({ length: hud.maxHearts }).map((_, i) => (
                 <Heart
                   key={i}
-                  className={`${isShortLandscape ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5'} transition-transform ${
+                  className={`${isShortLandscape ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5 sm:h-4.5 sm:w-4.5'} transition-transform ${
                     i < hud.hearts
                       ? 'fill-[#ef4c68] text-[#b82842] scale-100'
                       : 'fill-[#d9d0be] text-[#b5aa94] scale-90'
@@ -510,12 +510,12 @@ export function RootLootOverlay({
                 />
               ))}
               {hud.hasRadish && (
-                <span className="ml-1 text-tiny font-extrabold text-[#c2235c]">
+                <span className="ml-0.5 text-tiny font-extrabold text-[#c2235c]">
                   RADISH
                 </span>
               )}
               {hud.zoomieTimeLeft > 0 && (
-                <span className="ml-1 flex items-center gap-0.5 rounded-md bg-[#ffd23f] px-1.5 py-0.5 text-tiny font-extrabold tabular-nums text-[#472d00]">
+                <span className="ml-0.5 flex items-center gap-0.5 rounded-md bg-[#ffd23f] px-1 py-0.5 text-tiny font-extrabold tabular-nums text-[#472d00]">
                   <Zap className="h-3 w-3" />
                   {hud.zoomieTimeLeft.toFixed(1)}s
                 </span>
@@ -523,16 +523,16 @@ export function RootLootOverlay({
             </div>
 
             <div
-              className={`flex items-center gap-2 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
-                isShortLandscape ? 'px-2 py-1' : 'px-3 py-1.5'
+              className={`flex items-center gap-1.5 sm:gap-2 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
+                isShortLandscape ? 'px-2 py-1' : 'px-2 py-1 sm:px-3 sm:py-1.5'
               }`}
             >
               <span
-                className={`flex items-center gap-1 font-extrabold tabular-nums text-[#c95610] ${
-                  isShortLandscape ? 'text-xs' : 'text-sm'
+                className={`flex items-center gap-0.5 sm:gap-1 font-extrabold tabular-nums text-[#c95610] ${
+                  isShortLandscape ? 'text-xs' : 'text-xs sm:text-sm'
                 }`}
               >
-                <Carrot className={isShortLandscape ? 'h-3.5 w-3.5 text-[#ff7a22]' : 'h-4 w-4 text-[#ff7a22]'} />
+                <Carrot className={isShortLandscape ? 'h-3.5 w-3.5 text-[#ff7a22]' : 'h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#ff7a22]'} />
                 {hud.carrots}
               </span>
               <span className="h-3.5 w-px bg-[#d6ccb6]" />
@@ -540,7 +540,7 @@ export function RootLootOverlay({
                 {hud.clovers.map((got, idx) => (
                   <Clover
                     key={idx}
-                    className={`${isShortLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} transition-transform ${
+                    className={`${isShortLandscape ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5 sm:h-4 sm:w-4'} transition-transform ${
                       got
                         ? 'fill-[#ffd23f] text-[#b87908] scale-110'
                         : 'fill-[#e0d8c7] text-[#b2a896]'
@@ -551,17 +551,17 @@ export function RootLootOverlay({
             </div>
 
             {hud.room === 'cellar' && (
-              <div className="rounded-xl bg-[#2c1a0e]/90 px-2 py-1 text-small font-bold tracking-wide text-[#ffd96b] shadow-md">
+              <div className="rounded-xl bg-[#2c1a0e]/90 px-2 py-0.5 text-small font-bold tracking-wide text-[#ffd96b] shadow-md">
                 ROOT CELLAR
               </div>
             )}
           </div>
 
-          {/* Right: World/Level, Score, Combo, Timer, Audio & Pause */}
-          <div className="flex items-center gap-1.5">
+          {/* Right: World/Level, Score, Combo, Timer, Audio, Pause & Exit */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <div
-              className={`flex items-center gap-2 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
-                isShortLandscape ? 'px-2.5 py-1' : 'px-3 py-1.5'
+              className={`flex items-center gap-1.5 sm:gap-2 rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 shadow-md backdrop-blur-sm ${
+                isShortLandscape ? 'px-2 py-1' : 'px-2 py-1 sm:px-3 sm:py-1.5'
               }`}
             >
               <div className="text-right leading-none">
@@ -570,24 +570,24 @@ export function RootLootOverlay({
                 </div>
                 <div
                   className={`font-extrabold tabular-nums text-[#1d3526] ${
-                    isShortLandscape ? 'text-xs' : 'text-sm'
+                    isShortLandscape ? 'text-xs' : 'text-xs sm:text-sm'
                   }`}
                 >
                   {hud.score.toLocaleString()}
                 </div>
               </div>
               {hud.comboChain >= 2 && (
-                <span className="rounded-lg bg-[#22a055] px-1.5 py-0.5 text-small font-extrabold text-white">
+                <span className="rounded-lg bg-[#22a055] px-1 py-0.5 text-micro sm:text-small font-extrabold text-white">
                   x{hud.comboChain}
                 </span>
               )}
-              <span className="h-4 w-px bg-[#d6ccb6]" />
+              <span className="h-3.5 w-px bg-[#d6ccb6]" />
               <span
-                className={`flex items-center gap-1 font-bold tabular-nums text-[#3f5946] ${
-                  isShortLandscape ? 'text-xs' : 'text-sm'
+                className={`flex items-center gap-0.5 sm:gap-1 font-bold tabular-nums text-[#3f5946] ${
+                  isShortLandscape ? 'text-xs' : 'text-xs sm:text-sm'
                 }`}
               >
-                <Clock className="h-3.5 w-3.5" />
+                <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 {formatTime(hud.elapsedSec)}
               </span>
             </div>
@@ -599,15 +599,15 @@ export function RootLootOverlay({
                 if (onToggleMute) onToggleMute();
                 else engineRef.current?.setMuted(!hud.muted);
               }}
-              className={`pointer-events-auto flex items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md backdrop-blur-sm transition hover:bg-white active:scale-95 ${
-                isShortLandscape ? 'h-8 w-8' : 'h-10 w-10'
+              className={`pointer-events-auto flex shrink-0 items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md backdrop-blur-sm transition hover:bg-white active:scale-95 ${
+                isShortLandscape ? 'h-8 w-8' : 'h-8.5 w-8.5 sm:h-10 sm:w-10'
               }`}
               aria-label="Toggle sound"
             >
               {hud.muted ? (
-                <VolumeX className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+                <VolumeX className={isShortLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4 sm:h-4.5 sm:w-4.5'} />
               ) : (
-                <Volume2 className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+                <Volume2 className={isShortLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4 sm:h-4.5 sm:w-4.5'} />
               )}
             </button>
 
@@ -619,13 +619,13 @@ export function RootLootOverlay({
                   setShowExitConfirm(false);
                   engineRef.current?.togglePause();
                 }}
-                className={`pointer-events-auto flex items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md transition hover:bg-white active:scale-95 ${
-                  isShortLandscape ? 'h-8 w-8' : 'h-10 w-10'
+                className={`pointer-events-auto flex shrink-0 items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md transition hover:bg-white active:scale-95 ${
+                  isShortLandscape ? 'h-8 w-8' : 'h-8.5 w-8.5 sm:h-10 sm:w-10'
                 }`}
                 aria-label="Pause"
                 title="Pause"
               >
-                <Pause className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+                <Pause className={isShortLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4 sm:h-4.5 sm:w-4.5'} />
               </button>
             )}
 
@@ -635,14 +635,14 @@ export function RootLootOverlay({
                 e.currentTarget.blur();
                 handleTopExitClick();
               }}
-              className={`pointer-events-auto flex items-center justify-center gap-1 rounded-2xl border-2 border-[#c94a3f]/35 bg-[#fff3f1]/95 font-extrabold text-[#a62a21] shadow-md transition hover:bg-white active:scale-95 ${
-                isShortLandscape ? 'h-8 px-2.5 text-xs' : 'h-10 px-3 text-sm'
+              className={`pointer-events-auto flex shrink-0 items-center justify-center gap-1 rounded-2xl border-2 border-[#c94a3f]/35 bg-[#fff3f1]/95 font-extrabold text-[#a62a21] shadow-md transition hover:bg-white active:scale-95 ${
+                isShortLandscape ? 'h-8 px-2 text-xs' : 'h-8.5 px-2 text-xs sm:h-10 sm:px-3 sm:text-sm'
               }`}
               aria-label="Exit Root & Loot"
               title="Exit to Village"
             >
-              <LogOut className={isShortLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
-              <span>Exit</span>
+              <LogOut className={isShortLandscape ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5 sm:h-4 sm:w-4'} />
+              <span className="hidden xs:inline sm:inline">Exit</span>
             </button>
           </div>
         </div>

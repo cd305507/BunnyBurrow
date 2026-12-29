@@ -11,6 +11,7 @@ import {
   BossHazard,
   BossKind,
   BossWarningZone,
+  BridgePickup,
   BrigadeBunnyMember,
   BrigadeBurstEvent,
   BrigadeFinalStats,
@@ -97,29 +98,47 @@ export function saveLastBrigadeStage(stage: number): void {
 }
 
 export function createGatePair(id: number, stage: number, waveIdx: number): GatePair {
+  const hitsPerStep = Math.max(3, 3 + Math.floor(stage * 0.55));
+  const addSmall = 2 + Math.min(4, stage);
+  const addMid = 3 + Math.min(4, stage);
+  const addBig = 4 + Math.min(5, stage);
   const positivePool: GateOption[] = [
     {
       kind: 'add',
-      value: 2 + Math.min(4, stage),
-      labelTop: `+${2 + Math.min(4, stage)}`,
+      value: addSmall,
+      labelTop: `+${addSmall}`,
       labelBottom: 'BUNNIES',
       positive: true,
+      shootable: true,
+      chargeHits: 0,
+      hitsPerStep,
+      hitFlash: 0,
     },
     {
       kind: 'add',
-      value: 4 + Math.min(5, stage),
-      labelTop: `+${4 + Math.min(5, stage)}`,
+      value: addBig,
+      labelTop: `+${addBig}`,
       labelBottom: 'BUNNIES',
       positive: true,
+      shootable: true,
+      chargeHits: 0,
+      hitsPerStep,
+      hitFlash: 0,
     },
     { kind: 'mul', value: 2, labelTop: 'x2', labelBottom: 'SQUAD', positive: true },
-    { kind: 'fire', value: 1, labelTop: 'x2', labelBottom: 'CARROTS', positive: true },
+    { kind: 'fire', value: 1, labelTop: 'x2', labelBottom: 'TURBO FIRE', positive: true, special: true },
+    { kind: 'spread', value: 1, labelTop: 'x3', labelBottom: 'FAN SHOT', positive: true, special: true },
+    { kind: 'shield', value: 1, labelTop: '+1', labelBottom: 'SHIELD', positive: true, special: true },
     {
       kind: 'add',
-      value: 3 + Math.min(4, stage),
-      labelTop: `+${3 + Math.min(4, stage)}`,
+      value: addMid,
+      labelTop: `+${addMid}`,
       labelBottom: 'BUNNIES',
       positive: true,
+      shootable: true,
+      chargeHits: 0,
+      hitsPerStep,
+      hitFlash: 0,
     },
   ];
   const flatLoss = 3 + stage * 2;
@@ -130,6 +149,10 @@ export function createGatePair(id: number, stage: number, waveIdx: number): Gate
       labelTop: `-${flatLoss}`,
       labelBottom: 'THORNS',
       positive: false,
+      shootable: true,
+      chargeHits: 0,
+      hitsPerStep: Math.max(3, hitsPerStep - 1),
+      hitFlash: 0,
     },
     {
       kind: 'sub',
@@ -137,6 +160,10 @@ export function createGatePair(id: number, stage: number, waveIdx: number): Gate
       labelTop: `-${flatLoss + 2}`,
       labelBottom: 'BRAMBLE',
       positive: false,
+      shootable: true,
+      chargeHits: 0,
+      hitsPerStep: Math.max(3, hitsPerStep - 1),
+      hitFlash: 0,
     },
     ...(stage >= 2
       ? [
@@ -154,13 +181,14 @@ export function createGatePair(id: number, stage: number, waveIdx: number): Gate
   // Hazards become more frequent as stages climb (Stage 1: every 3rd, Stage 2+: every 2nd!)
   const hasHazard = stage >= 2 ? waveIdx % 2 === 1 : waveIdx % 3 === 1;
   const aIdx = (id * 3 + stage) % positivePool.length;
-  const a = positivePool[aIdx];
-  let b = positivePool[(id * 3 + stage + 2) % positivePool.length];
-  if (b.labelTop === a.labelTop && b.labelBottom === a.labelBottom) {
-    b = positivePool[(id * 3 + stage + 3) % positivePool.length];
+  const a: GateOption = { ...positivePool[aIdx] };
+  let bIdx = (id * 3 + stage + 2) % positivePool.length;
+  if (positivePool[bIdx].labelTop === a.labelTop && positivePool[bIdx].labelBottom === a.labelBottom) {
+    bIdx = (id * 3 + stage + 3) % positivePool.length;
   }
+  let b: GateOption = { ...positivePool[bIdx] };
   if (hasHazard) {
-    b = hazardPool[(id + stage) % hazardPool.length];
+    b = { ...hazardPool[(id + stage) % hazardPool.length] };
   }
   const swap = (id + stage) % 2 === 1;
   // From Stage 3+, some gates gently sway side-to-side so you have to track your lane!
@@ -272,6 +300,14 @@ export class BrigadeSimulation {
   public xp = 0;
   public defeatedCount = 0;
   public fireBoostTimer = 0;
+  public spreadBoostTimer = 0;
+  public shieldCharges = 0;
+  public combo = 0;
+  public bestCombo = 0;
+  public comboTimer = 0;
+  public feverCharge = 0; // 0..100
+  public feverTimer = 0; // 0..6.0
+  public readonly feverDuration = 6.0;
   public fireCooldown = 0;
   public nextId = 1;
   public waveTimer = 0;
@@ -282,6 +318,7 @@ export class BrigadeSimulation {
   public stageClearCooldown = 0;
 
   public gates: GatePair[] = [];
+  public pickups: BridgePickup[] = [];
   public enemies: EnemyEntity[] = [];
   public bossHazards: BossHazard[] = [];
   public shots: CarrotShot[] = [];
@@ -405,6 +442,59 @@ export class BrigadeSimulation {
     this.bannerTimer = duration;
   }
 
+  public getComboMult(): number {
+    if (this.combo >= 25) return 3;
+    if (this.combo >= 14) return 2.5;
+    if (this.combo >= 7) return 2;
+    if (this.combo >= 3) return 1.5;
+    return 1;
+  }
+
+  private addCombo(step = 1, feverGain = 6): void {
+    this.combo += step;
+    if (this.combo > this.bestCombo) this.bestCombo = this.combo;
+    this.comboTimer = 3.4;
+    if (this.feverTimer <= 0 && feverGain > 0) {
+      const wasReady = this.feverCharge >= 100;
+      this.feverCharge = Math.min(100, this.feverCharge + feverGain);
+      if (!wasReady && this.feverCharge >= 100) {
+        bunnyAudio.playUnlock();
+        this.showBanner('FEVER SURGE READY! PRESS SPACE OR TAP!', 1.6);
+        this.onStateChange?.();
+      }
+    }
+  }
+
+  public triggerFever(): boolean {
+    if (this.phase !== 'playing') return false;
+    if (this.feverTimer > 0 || this.feverCharge < 100) return false;
+    this.feverCharge = 0;
+    this.feverTimer = this.feverDuration;
+    this.shake = Math.max(this.shake, 0.34);
+    bunnyAudio.playUnlock();
+    this.emitBurst(this.herdU, PLAYER_Z - 0.04, 1.4, '#ffd94a', 22);
+    this.emitFloat(this.herdU, PLAYER_Z - 0.04, 2.3, 'CARROT FEVER!', '#ffe86b', 1.35);
+    this.showBanner('CARROT FEVER OVERDRIVE · 2X LOOT!', 1.55);
+    this.onStateChange?.();
+    return true;
+  }
+
+  private spawnPickupTrail(startU: number, endU: number, count: number, includeFeverGem = false): void {
+    for (let i = 0; i < count; i++) {
+      const t = count <= 1 ? 0.5 : i / (count - 1);
+      const u = Math.max(-0.68, Math.min(0.68, startU + (endU - startU) * t));
+      const isFever = includeFeverGem && i === Math.floor(count / 2);
+      this.pickups.push({
+        id: this.nextId++,
+        kind: isFever ? 'fever' : 'carrot',
+        u,
+        z: 0.05 + i * 0.055,
+        value: isFever ? 16 : 8 + this.stage * 2,
+        phase: i * 0.75,
+      });
+    }
+  }
+
   public capturePausedSnapshot(): PausedBrigadeRun {
     const snap: PausedBrigadeRun = {
       stage: this.stage,
@@ -417,6 +507,11 @@ export class BrigadeSimulation {
       defeatedCount: this.defeatedCount,
       herdU: this.herdU,
       fireBoostTimer: this.fireBoostTimer,
+      spreadBoostTimer: this.spreadBoostTimer,
+      shieldCharges: this.shieldCharges,
+      combo: this.combo,
+      feverCharge: this.feverCharge,
+      feverTimer: this.feverTimer,
       waveTimer: this.waveTimer,
       waveCount: this.waveCount,
       bossSpawned: this.bossSpawned,
@@ -430,6 +525,7 @@ export class BrigadeSimulation {
       })),
       enemies: this.enemies.map((e) => ({ ...e })),
       bossHazards: this.bossHazards.map((h) => ({ ...h })),
+      pickups: this.pickups.map((p) => ({ ...p })),
       nextId: this.nextId,
     };
     savePausedBrigadeRun(snap);
@@ -470,6 +566,13 @@ export class BrigadeSimulation {
     this.xp = snap.xp;
     this.defeatedCount = snap.defeatedCount;
     this.fireBoostTimer = snap.fireBoostTimer;
+    this.spreadBoostTimer = snap.spreadBoostTimer ?? 0;
+    this.shieldCharges = snap.shieldCharges ?? 0;
+    this.combo = snap.combo ?? 0;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    this.comboTimer = this.combo > 0 ? 3.0 : 0;
+    this.feverCharge = snap.feverCharge ?? 0;
+    this.feverTimer = snap.feverTimer ?? 0;
     this.fireCooldown = 0.1;
     this.waveTimer = snap.waveTimer;
     this.waveCount = snap.waveCount;
@@ -482,6 +585,7 @@ export class BrigadeSimulation {
       left: { ...g.left },
       right: { ...g.right },
     }));
+    this.pickups = Array.isArray(snap.pickups) ? snap.pickups.map((p) => ({ ...p })) : [];
     // Backwards-compatible hydration for runs paused before the 4-boss update
     const resumedCycle = Math.floor(Math.max(0, snap.stage - 1) / STAGE_CHAPTERS.length);
     this.enemies = snap.enemies.map((raw) => {
@@ -573,8 +677,15 @@ export class BrigadeSimulation {
     this.xp = 0;
     this.defeatedCount = 0;
     this.fireBoostTimer = 0;
+    this.spreadBoostTimer = 0;
+    this.shieldCharges = 0;
+    this.combo = 0;
+    this.bestCombo = 0;
+    this.comboTimer = 0;
+    this.feverCharge = 0;
+    this.feverTimer = 0;
     this.fireCooldown = 0.08;
-    this.waveTimer = 0.85;
+    this.waveTimer = 0.78;
     this.waveCount = 0;
     this.bossSpawned = false;
     this.bossSummonTimer = Math.max(2.0, 3.4 - safeStage * 0.22);
@@ -586,6 +697,8 @@ export class BrigadeSimulation {
     const initGnomeHp = Math.round(78 * stageMult * squadPowerScale);
 
     this.gates = [createGatePair(this.nextId++, safeStage, 0)];
+    this.pickups = [];
+    this.spawnPickupTrail(-0.36, 0.36, 3, false);
     this.enemies = [
       {
         id: this.nextId++,
@@ -656,10 +769,17 @@ export class BrigadeSimulation {
     this.pendingBursts = [];
     this.enemies = [];
     this.bossHazards = [];
+    this.pickups = [];
     this.bossDefeatAnim = null;
     this.bossWarningText = null;
     this.bossWarningZone.active = false;
     this.gates = [];
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.feverCharge = 0;
+    this.feverTimer = 0;
+    this.shieldCharges = 0;
+    this.spreadBoostTimer = 0;
     this.herdU = 0;
     this.targetU = 0;
     this.herdVelU = 0;
@@ -718,6 +838,7 @@ export class BrigadeSimulation {
       stagesCleared,
       peakSquad: this.peakSquad,
       defeatedCount: this.defeatedCount,
+      bestCombo: this.bestCombo,
     };
     this.phase = 'ended';
     if (reason === 'victory') {
@@ -737,9 +858,24 @@ export class BrigadeSimulation {
     return null;
   }
 
+  private consumeShieldIfAvailable(u: number): boolean {
+    if (this.shieldCharges <= 0) return false;
+    this.shieldCharges -= 1;
+    this.shake = Math.max(this.shake, 0.24);
+    bunnyAudio.playUnlock();
+    this.emitBurst(u, PLAYER_Z - 0.02, 1.1, '#52f7c5', 16);
+    this.emitFloat(u, PLAYER_Z - 0.02, 2.1, 'SHIELD BLOCKED!', '#6effd8', 1.2);
+    return true;
+  }
+
   private applyAvoidableBossHit(u: number, label: string, color: string): boolean {
+    if (this.consumeShieldIfAvailable(u)) {
+      return false;
+    }
     const loss = Math.max(2, Math.min(Math.max(3, Math.round(this.squad * 0.24)), 6 + this.stage));
     this.squad = Math.max(0, this.squad - loss);
+    this.combo = 0;
+    this.comboTimer = 0;
     this.syncVisualMembers(this.squad);
     this.shake = 0.42;
     bunnyAudio.playBrigadeHit();
@@ -1234,12 +1370,25 @@ export class BrigadeSimulation {
       return;
     }
 
-    this.scroll += dt * (this.bossSpawned ? 0.32 : 0.78);
+    const speedBoost = this.feverTimer > 0 ? 1.25 : 1;
+    this.scroll += dt * (this.bossSpawned ? 0.34 : 0.82) * speedBoost;
     if (!this.bossSpawned && this.stageClearCooldown <= 0) {
-      this.stageDist += dt * 7.8;
+      this.stageDist += dt * 8.1;
     }
     if (this.fireBoostTimer > 0) {
       this.fireBoostTimer = Math.max(0, this.fireBoostTimer - dt);
+    }
+    if (this.spreadBoostTimer > 0) {
+      this.spreadBoostTimer = Math.max(0, this.spreadBoostTimer - dt);
+    }
+    if (this.feverTimer > 0) {
+      this.feverTimer = Math.max(0, this.feverTimer - dt);
+    }
+    if (this.comboTimer > 0) {
+      this.comboTimer = Math.max(0, this.comboTimer - dt);
+      if (this.comboTimer === 0) {
+        this.combo = 0;
+      }
     }
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 2.8);
@@ -1409,6 +1558,10 @@ export class BrigadeSimulation {
               });
             }
             this.waveTimer = baseCadence * 1.05;
+            if (this.waveCount % 2 === 1) {
+              const startU = this.waveCount % 4 === 1 ? -0.5 : 0.5;
+              this.spawnPickupTrail(startU, -startU * 0.6, 3, true);
+            }
           } else if (pat === 2) {
             const count = 3 + Math.min(2, st);
             for (let k = 0; k < count; k++) {
@@ -1485,42 +1638,90 @@ export class BrigadeSimulation {
                 speed: (kind === 'brute' ? 0.165 : kind === 'mole' ? 0.135 : 0.16) * speedMult,
               });
             }
+            this.spawnPickupTrail(-0.42, 0.42, 4, false);
             this.waveTimer = baseCadence * 1.05;
           }
         }
       }
     }
 
-    // Auto-fire carrot volleys from the herd
+    // Auto-fire carrot volleys from the herd (enhanced by Turbo Fire, Triple Fan Shot & Carrot Fever!)
     this.fireCooldown -= dt;
+    const isFever = this.feverTimer > 0;
+    const hasSpread = this.spreadBoostTimer > 0 || isFever;
     const volleyMult = Math.max(0.58, 1 - this.upgrades.volley * 0.085);
     const powerMult = 1 + this.upgrades.power * 0.2;
+    const baseRate = isFever ? 0.115 : this.fireBoostTimer > 0 ? 0.145 : 0.22;
     const volleyInterval =
-      Math.max(
-        0.09,
-        (this.fireBoostTimer > 0 ? 0.145 : 0.225) - Math.min(0.075, this.squad * 0.0018),
-      ) * volleyMult;
+      Math.max(0.075, baseRate - Math.min(0.075, this.squad * 0.0018)) * volleyMult;
     if (this.fireCooldown <= 0) {
       this.fireCooldown = volleyInterval;
-      const streams = Math.min(5, 1 + Math.floor(Math.sqrt(this.squad) * 0.62));
-      const damagePerCarrot = (6.5 + Math.min(20, Math.sqrt(this.squad) * 3.1)) * powerMult;
-      const isGolden = this.fireBoostTimer > 0 || this.upgrades.power >= 3;
+      const baseStreams = Math.min(5, 1 + Math.floor(Math.sqrt(this.squad) * 0.62));
+      const streams = Math.min(7, baseStreams + (hasSpread ? 2 : 0));
+      const damagePerCarrot =
+        (6.5 + Math.min(20, Math.sqrt(this.squad) * 3.1)) *
+        powerMult *
+        (isFever ? 1.55 : this.fireBoostTimer > 0 ? 1.45 : 1);
+      const isGolden = isFever || this.fireBoostTimer > 0 || this.upgrades.power >= 3;
       for (let i = 0; i < streams; i++) {
         const frac = streams === 1 ? 0 : (i / (streams - 1) - 0.5) * 2;
-        const spreadU = frac * Math.min(0.3, 0.085 + streams * 0.038);
+        const spreadU = frac * Math.min(hasSpread ? 0.36 : 0.29, 0.085 + streams * 0.038);
         this.shots.push({
           u: Math.max(-0.78, Math.min(0.78, this.herdU + spreadU)),
           z: PLAYER_Z - 0.06,
-          vu: frac * 0.055,
-          vz: -1.18,
-          damage: damagePerCarrot * (this.fireBoostTimer > 0 ? 1.5 : 1),
+          vu: frac * (hasSpread ? 0.145 : 0.055),
+          vz: isFever ? -1.32 : -1.18,
+          damage: damagePerCarrot,
           golden: isGolden,
         });
       }
     }
 
-    // Update carrot projectiles & hit enemies
+    // Update carrot projectiles -> hit enemies OR charge shootable gates!
     const activeShots: CarrotShot[] = [];
+    const comboMult = this.getComboMult();
+    const feverLootMult = isFever ? 2 : 1;
+
+    const tryChargeGateOption = (
+      opt: GateOption,
+      gateCenterU: number,
+      gateZ: number,
+      shotGolden: boolean,
+    ) => {
+      if (!opt.shootable || !opt.hitsPerStep) return;
+      opt.hitFlash = 0.13;
+      opt.chargeHits = (opt.chargeHits ?? 0) + (shotGolden ? 1.4 : 1);
+      this.emitBurst(gateCenterU, gateZ, 1.35, opt.positive ? '#ffe26a' : '#7ef7a8', 3);
+      if (opt.chargeHits >= opt.hitsPerStep) {
+        opt.chargeHits = 0;
+        if (opt.kind === 'sub') {
+          opt.value -= 1;
+          if (opt.value <= 0) {
+            // FLIPPED RED HAZARD INTO GREEN CLOVER GATE!
+            opt.kind = 'add';
+            opt.value = 1;
+            opt.positive = true;
+            opt.labelTop = '+1';
+            opt.labelBottom = 'BUNNIES';
+            bunnyAudio.playUnlock();
+            this.addCombo(1, 10);
+            this.emitBurst(gateCenterU, gateZ, 1.5, '#58f7c5', 14);
+            this.emitFloat(gateCenterU, gateZ, 2.35, 'FLIPPED +1!', '#7ef7c8', 1.2);
+          } else {
+            opt.labelTop = `-${opt.value}`;
+            bunnyAudio.playPickup('carrot');
+            this.emitBurst(gateCenterU, gateZ, 1.4, '#ffaa70', 6);
+          }
+        } else if (opt.kind === 'add' && opt.value < 15) {
+          opt.value += 1;
+          opt.labelTop = `+${opt.value}`;
+          bunnyAudio.playPickup('carrot');
+          this.emitBurst(gateCenterU, gateZ, 1.45, '#ffe066', 7);
+          this.emitFloat(gateCenterU, gateZ, 2.25, `${opt.labelTop} UP!`, '#ffe97d', 1.0);
+        }
+      }
+    };
+
     for (let i = 0; i < this.shots.length; i++) {
       const s = this.shots[i];
       s.u += s.vu * dt;
@@ -1545,7 +1746,6 @@ export class BrigadeSimulation {
           hit = true;
           let dealtDamage = s.damage;
           if (e.kind === 'snail' && e.bossShelled) {
-            // Giant Snail's glossy shell deflects most damage while tucked in!
             dealtDamage = s.damage * 0.18;
             this.emitBurst(s.u, s.z, 1.0, '#d9f99d', 3);
             if (this.snailBonkCooldown <= 0) {
@@ -1563,9 +1763,10 @@ export class BrigadeSimulation {
           if (e.hp <= 0) {
             e.defeated = true;
             this.defeatedCount += 1;
-            this.carrots += e.rewardCarrots;
-            this.xp +=
-              bossEnemy
+            const gainedCarrots = Math.round(e.rewardCarrots * comboMult * feverLootMult);
+            this.carrots += gainedCarrots;
+            this.xp += Math.round(
+              (bossEnemy
                 ? 105
                 : e.kind === 'brute'
                   ? 24
@@ -1573,7 +1774,9 @@ export class BrigadeSimulation {
                     ? 18
                     : e.kind === 'mole'
                       ? 14
-                      : 8;
+                      : 8) * Math.min(2, comboMult),
+            );
+            this.addCombo(1, bossEnemy ? 35 : e.kind === 'brute' ? 12 : e.kind === 'barrel' ? 14 : 6);
             this.emitBurst(
               e.u,
               e.z,
@@ -1590,7 +1793,7 @@ export class BrigadeSimulation {
                 e.u,
                 e.z,
                 1.7,
-                `+${e.rewardCarrots} Carrots & +2 Bunnies!`,
+                `+${gainedCarrots} & +2 BUNNIES!`,
                 '#8ff7ff',
                 1.08,
               );
@@ -1599,7 +1802,7 @@ export class BrigadeSimulation {
                 e.u,
                 e.z,
                 bossEnemy ? 2.6 : 1.6,
-                `+${e.rewardCarrots} Carrots`,
+                `+${gainedCarrots}`,
                 '#fff082',
                 bossEnemy ? 1.35 : 0.95,
               );
@@ -1617,7 +1820,7 @@ export class BrigadeSimulation {
                 age: 0,
                 duration: 1.05,
               };
-              this.showBanner(`STAGE ${this.stage} CLEARED! +${e.rewardCarrots} CARROTS`, 1.1);
+              this.showBanner(`STAGE ${this.stage} CLEARED! +${gainedCarrots} CARROTS`, 1.1);
               this.stageClearCooldown = 1.05;
               for (const other of this.enemies) other.defeated = true;
             } else if (e.kind !== 'barrel') {
@@ -1627,37 +1830,111 @@ export class BrigadeSimulation {
           break;
         }
       }
+
+      // If shot didn't hit an enemy, check shootable gates so players can power up or flip gates!
+      if (!hit) {
+        for (let gIdx = 0; gIdx < this.gates.length; gIdx++) {
+          const g = this.gates[gIdx];
+          if (g.z < 0.08 || g.z > 0.78) continue;
+          if (Math.abs(s.z - g.z) > 0.05) continue;
+          const sway = getGateSwayOffset(g, timeSec);
+          if (!g.leftTriggered && g.left.shootable && s.u >= -0.88 + sway && s.u <= -0.1 + sway) {
+            hit = true;
+            tryChargeGateOption(g.left, -0.5 + sway, g.z, s.golden);
+            break;
+          }
+          if (!g.rightTriggered && g.right.shootable && s.u >= 0.1 + sway && s.u <= 0.88 + sway) {
+            hit = true;
+            tryChargeGateOption(g.right, 0.5 + sway, g.z, s.golden);
+            break;
+          }
+        }
+      }
+
       if (!hit) activeShots.push(s);
     }
     this.shots = activeShots;
+
+    // Update collectible bridge carrot & fever gems
+    const activePickups: BridgePickup[] = [];
+    const pickupSpeed = Math.min(0.36, 0.27 + (this.stage - 1) * 0.018);
+    for (let i = 0; i < this.pickups.length; i++) {
+      const p = this.pickups[i];
+      if (p.collected) continue;
+      p.z += dt * pickupSpeed;
+      if (p.z >= PLAYER_Z - 0.06 && p.z <= PLAYER_Z + 0.06 && Math.abs(this.herdU - p.u) < 0.24) {
+        p.collected = true;
+        const gained = Math.round(p.value * comboMult * feverLootMult);
+        this.carrots += gained;
+        this.addCombo(1, p.kind === 'fever' ? 18 : 8);
+        bunnyAudio.playPickup(p.kind === 'fever' ? 'clover' : 'carrot');
+        this.emitBurst(p.u, PLAYER_Z - 0.02, 0.9, p.kind === 'fever' ? '#54f2ff' : '#ffd54a', 8);
+        this.emitFloat(
+          p.u,
+          PLAYER_Z - 0.02,
+          1.7,
+          p.kind === 'fever' ? `+${gained} FEVER!` : `+${gained}`,
+          p.kind === 'fever' ? '#70f6ff' : '#ffe678',
+          1.0,
+        );
+        continue;
+      }
+      if (p.z < 1.06) activePickups.push(p);
+    }
+    this.pickups = activePickups;
 
     // Update multiplier gates — check left & right portals independently based on actual touch
     const activeGates: GatePair[] = [];
     const applyGateOption = (chosen: GateOption, gateCenterU: number): boolean => {
       if (chosen.kind === 'add') {
         this.squad = Math.min(80, this.squad + chosen.value);
+        this.addCombo(1, 9);
         bunnyAudio.playPickup('clover');
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#6de8ff', 12);
         this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, `+${chosen.value} BUNNIES!`, '#8ff6ff', 1.15);
       } else if (chosen.kind === 'mul') {
         this.squad = Math.min(80, this.squad * chosen.value);
+        this.addCombo(2, 12);
         bunnyAudio.playUnlock();
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#72f5ff', 16);
         this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.1, 'x2 SQUAD!', '#9affff', 1.25);
       } else if (chosen.kind === 'fire') {
-        this.fireBoostTimer = 5.5;
+        this.fireBoostTimer = 6.0;
+        this.addCombo(1, 12);
         bunnyAudio.playUnlock();
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#ffe066', 14);
-        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, 'GOLDEN CARROTS!', '#ffe97d', 1.15);
+        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, 'TURBO CARROTS!', '#ffe97d', 1.15);
+      } else if (chosen.kind === 'spread') {
+        this.spreadBoostTimer = 6.5;
+        this.addCombo(1, 12);
+        bunnyAudio.playUnlock();
+        this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#ffbe4a', 15);
+        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.05, 'TRIPLE FAN SHOT!', '#ffe066', 1.2);
+      } else if (chosen.kind === 'shield') {
+        this.shieldCharges = Math.min(2, this.shieldCharges + 1);
+        this.addCombo(1, 10);
+        bunnyAudio.playUnlock();
+        this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#52f7c5', 15);
+        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.05, 'CLOVER SHIELD!', '#7effd8', 1.2);
       } else if (chosen.kind === 'subPct') {
+        if (this.consumeShieldIfAvailable(gateCenterU)) {
+          return false;
+        }
         const lost = Math.max(2, Math.round((this.squad * chosen.value) / 100));
         this.squad = Math.max(0, this.squad - lost);
+        this.combo = 0;
+        this.comboTimer = 0;
         this.shake = 0.42;
         bunnyAudio.playBrigadeHit();
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.2, '#ff6d6d', 12);
         this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, `-${lost} SQUAD!`, '#ff9494', 1.15);
       } else {
+        if (this.consumeShieldIfAvailable(gateCenterU)) {
+          return false;
+        }
         this.squad = Math.max(0, this.squad - chosen.value);
+        this.combo = 0;
+        this.comboTimer = 0;
         this.shake = 0.38;
         bunnyAudio.playBrigadeHit();
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.2, '#ff6d6d', 10);
@@ -1677,6 +1954,8 @@ export class BrigadeSimulation {
     for (let i = 0; i < this.gates.length; i++) {
       const g = this.gates[i];
       g.z += dt * gateSpeed;
+      if (g.left.hitFlash) g.left.hitFlash = Math.max(0, g.left.hitFlash - dt);
+      if (g.right.hitFlash) g.right.hitFlash = Math.max(0, g.right.hitFlash - dt);
       if (!defeatedByGate && g.z >= PLAYER_Z - 0.05 && g.z <= PLAYER_Z + 0.03) {
         const u = this.herdU;
         const sway = getGateSwayOffset(g, timeSec);
@@ -1725,7 +2004,6 @@ export class BrigadeSimulation {
         if (res.advanceNormal) {
           e.z += dt * e.speed;
         }
-        // Goose sweep & Owl swoop dive handle their own avoidable collision instead of instant end-of-bridge wipe
         isBossActionDive =
           (e.kind === 'goose' || e.kind === 'owl') && e.bossPhase === 'action';
       } else {
@@ -1738,6 +2016,9 @@ export class BrigadeSimulation {
         }
         const collideDist = bossEnemy ? 0.52 : e.kind === 'brute' ? 0.28 : 0.24;
         if (Math.abs(e.u - this.herdU) < collideDist || bossEnemy) {
+          if (!bossEnemy && this.consumeShieldIfAvailable(e.u)) {
+            continue;
+          }
           const loss =
             bossEnemy
               ? this.squad
@@ -1745,6 +2026,8 @@ export class BrigadeSimulation {
                 ? Math.max(4, Math.ceil(e.hp / 24) + this.stage)
                 : Math.max(2, Math.ceil(e.hp / 24));
           this.squad = Math.max(0, this.squad - loss);
+          this.combo = 0;
+          this.comboTimer = 0;
           this.syncVisualMembers(this.squad);
           this.shake = 0.45;
           bunnyAudio.playBrigadeHit();

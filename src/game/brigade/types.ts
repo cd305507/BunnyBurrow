@@ -7,6 +7,7 @@ export interface StageChapter {
   fogHex: string;
   bankTop: string;
   bankBot: string;
+  hillHex: string;
   waterHex: string;
   sunHex: string;
   treeFoliageHex: string;
@@ -16,51 +17,55 @@ export interface StageChapter {
 export const STAGE_CHAPTERS: ReadonlyArray<StageChapter> = [
   {
     name: 'Clover Brook Bridge',
-    skyTop: '#6ec4f2',
-    skyMid: '#bce8fc',
-    fogHex: '#cdeef9',
-    bankTop: '#68bd52',
-    bankBot: '#468c34',
-    waterHex: '#3fa9dc',
-    sunHex: '#fff0cc',
-    treeFoliageHex: '#489b3d',
-    treeCrownHex: '#7fd156',
+    skyTop: '#1c6ee0',
+    skyMid: '#58b4f8',
+    fogHex: '#b9e3df',
+    bankTop: '#338f3d',
+    bankBot: '#1f5e27',
+    hillHex: '#287556',
+    waterHex: '#0f73b8',
+    sunHex: '#ffebd0',
+    treeFoliageHex: '#217332',
+    treeCrownHex: '#63c938',
   },
   {
     name: 'Blossom Crossing',
-    skyTop: '#85c0f4',
-    skyMid: '#f7d6e6',
-    fogHex: '#f5e1ea',
-    bankTop: '#7cc96b',
-    bankBot: '#539946',
-    waterHex: '#4fb6df',
-    sunHex: '#ffe8d6',
-    treeFoliageHex: '#e88eb2',
-    treeCrownHex: '#ffc1d8',
+    skyTop: '#3a5ec2',
+    skyMid: '#e88bb3',
+    fogHex: '#f4c5b8',
+    bankTop: '#3c8c49',
+    bankBot: '#255c2e',
+    hillHex: '#6a5b94',
+    waterHex: '#2476b0',
+    sunHex: '#ffd8ad',
+    treeFoliageHex: '#d45288',
+    treeCrownHex: '#ff9ec4',
   },
   {
     name: 'Mushroom Causeway',
-    skyTop: '#56a6c4',
-    skyMid: '#a7dfd5',
-    fogHex: '#bce6dc',
-    bankTop: '#499d5e',
-    bankBot: '#2b6d40',
-    waterHex: '#3499b8',
-    sunHex: '#e9ffe0',
-    treeFoliageHex: '#36804d',
-    treeCrownHex: '#63b875',
+    skyTop: '#175473',
+    skyMid: '#43aba3',
+    fogHex: '#7fc9bd',
+    bankTop: '#247044',
+    bankBot: '#15472a',
+    hillHex: '#1b5561',
+    waterHex: '#127191',
+    sunHex: '#d9ffd0',
+    treeFoliageHex: '#1c5e38',
+    treeCrownHex: '#46c779',
   },
   {
     name: 'Starlight Viaduct',
-    skyTop: '#4c5199',
-    skyMid: '#a99ae3',
-    fogHex: '#9d92d6',
-    bankTop: '#6e7db8',
-    bankBot: '#4c578a',
-    waterHex: '#4a7ec4',
-    sunHex: '#e6dcff',
-    treeFoliageHex: '#5a66a8',
-    treeCrownHex: '#98a4e8',
+    skyTop: '#15194d',
+    skyMid: '#464196',
+    fogHex: '#675eb8',
+    bankTop: '#2d3b75',
+    bankBot: '#1b244d',
+    hillHex: '#202459',
+    waterHex: '#1c4696',
+    sunHex: '#d9d4ff',
+    treeFoliageHex: '#293575',
+    treeCrownHex: '#697ce0',
   },
 ];
 
@@ -71,7 +76,7 @@ export const BRIGADE_UPGRADE_COSTS: Record<keyof BrigadeUpgrades, number[]> = {
 };
 
 export const PLAYER_Z = 0.86;
-export const STAGE_LENGTH = 100; // stage distance units until Boss Badger arrives
+export const STAGE_LENGTH = 100; // stage distance units until Boss arrives
 export const MAX_VISUAL_SQUAD = 44;
 
 export const PAUSED_RUN_STORAGE_KEY = 'bunnyburrow_brigade_paused_v1';
@@ -92,11 +97,17 @@ export interface BrigadeBunnyMember {
 }
 
 export interface GateOption {
-  kind: 'add' | 'mul' | 'fire' | 'sub' | 'subPct';
+  kind: 'add' | 'mul' | 'fire' | 'spread' | 'shield' | 'sub' | 'subPct';
   value: number;
   labelTop: string;
   labelBottom: string;
   positive: boolean;
+  special?: boolean;
+  // Interactive shoot-to-upgrade gate charging
+  shootable?: boolean;
+  chargeHits?: number;
+  hitsPerStep?: number;
+  hitFlash?: number;
 }
 
 export interface GatePair {
@@ -108,6 +119,16 @@ export interface GatePair {
   right: GateOption;
   swayAmp?: number;
   swayPhase?: number;
+}
+
+export interface BridgePickup {
+  id: number;
+  kind: 'carrot' | 'fever';
+  u: number;
+  z: number;
+  value: number;
+  phase: number;
+  collected?: boolean;
 }
 
 export type BossKind = 'badger' | 'goose' | 'snail' | 'owl';
@@ -253,6 +274,11 @@ export interface PausedBrigadeRun {
   defeatedCount: number;
   herdU: number;
   fireBoostTimer: number;
+  spreadBoostTimer?: number;
+  shieldCharges?: number;
+  combo?: number;
+  feverCharge?: number;
+  feverTimer?: number;
   waveTimer: number;
   waveCount: number;
   bossSpawned: boolean;
@@ -262,6 +288,7 @@ export interface PausedBrigadeRun {
   gates: GatePair[];
   enemies: EnemyEntity[];
   bossHazards?: BossHazard[];
+  pickups?: BridgePickup[];
   nextId: number;
 }
 
@@ -272,6 +299,7 @@ export interface BrigadeFinalStats {
   stagesCleared: number;
   peakSquad: number;
   defeatedCount: number;
+  bestCombo?: number;
 }
 
 export interface BrigadeHudSnapshot {
@@ -290,6 +318,13 @@ export interface BrigadeHudSnapshot {
   bossWarningText: string | null;
   bossShelled: boolean;
   fireBoostActive: boolean;
+  spreadActive: boolean;
+  shieldCharges: number;
+  combo: number;
+  comboMult: number;
+  feverCharge: number; // 0..100
+  feverActive: boolean;
+  feverTimeRatio: number; // 0..1
   bannerText: string | null;
   endReason: 'victory' | 'defeat';
   finalStats: BrigadeFinalStats;

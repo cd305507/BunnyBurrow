@@ -887,30 +887,182 @@ export class RootLootRenderer {
       roundRect(ctx, p.x - 2, p.y - 2, p.w + 4, 11, 5);
       ctx.fill();
     } else if (p.kind === 'trellis') {
-      // Wooden lattice beam
-      ctx.fillStyle = '#a86a3a';
+      const isMoving = Boolean(p.moveAxis && p.moveAmp && p.moveAmp > 2);
+
+      // Subtle track rail & end-cap pins for moving platforms so players immediately see floating lifts
+      if (isMoving && p.baseX != null && p.baseY != null && p.moveAmp != null) {
+        const cx = p.baseX + p.w * 0.5;
+        const cy = p.baseY + p.h * 0.5;
+        ctx.save();
+        const x1 = p.moveAxis === 'x' ? cx - p.moveAmp : cx;
+        const y1 = p.moveAxis === 'y' ? cy - p.moveAmp : cy;
+        const x2 = p.moveAxis === 'x' ? cx + p.moveAmp : cx;
+        const y2 = p.moveAxis === 'y' ? cy + p.moveAmp : cy;
+        ctx.strokeStyle = 'rgba(20, 12, 6, 0.38)';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([8, 9]);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = theme === 'starlight' ? 'rgba(255, 232, 148, 0.72)' : 'rgba(255, 250, 235, 0.75)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Rail end-cap pins
+        for (const [px, py] of [
+          [x1, y1],
+          [x2, y2],
+        ]) {
+          ctx.fillStyle = '#24140a';
+          ctx.beginPath();
+          ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffe082';
+          ctx.beginPath();
+          ctx.arc(px, py, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Theme-contrasting palette so floating platforms pop sharply against hills, sky & fences
+      const trellisPal: Record<
+        StageThemeId,
+        { body: string; bodyDark: string; topRim: string; topHi: string; leaf: string; trim: string }
+      > = {
+        meadow: {
+          body: '#6e4021',
+          bodyDark: '#4a2912',
+          topRim: '#fff2cc',
+          topHi: '#ffffff',
+          leaf: '#2ecc63',
+          trim: '#f4c753',
+        },
+        woods: {
+          body: '#6b3e22',
+          bodyDark: '#452512',
+          topRim: '#f7e5b7',
+          topHi: '#fff8e1',
+          leaf: '#45df7a',
+          trim: '#f0be4d',
+        },
+        orchard: {
+          body: '#6d3e24',
+          bodyDark: '#472613',
+          topRim: '#fff0d6',
+          topHi: '#ffffff',
+          leaf: '#3ad46f',
+          trim: '#ffca59',
+        },
+        // Canyon has terracotta/brown hills & pale tan fences -> use crisp dark walnut + vivid emerald-jade top ledge!
+        canyon: {
+          body: '#4a2819',
+          bodyDark: '#2d160c',
+          topRim: '#29c76f',
+          topHi: '#b6ffd2',
+          leaf: '#22b361',
+          trim: '#ffd866',
+        },
+        frost: {
+          body: '#354d66',
+          bodyDark: '#1f3245',
+          topRim: '#84ebff',
+          topHi: '#ffffff',
+          leaf: '#5cd6ff',
+          trim: '#dbeeff',
+        },
+        starlight: {
+          body: '#3f356e',
+          bodyDark: '#251e47',
+          topRim: '#ffd966',
+          topHi: '#fff7c2',
+          leaf: '#7ee6ff',
+          trim: '#ffd966',
+        },
+      };
+      const tp = trellisPal[theme];
+
+      ctx.save();
+      // Grounding drop shadow to separate floating beam from background hills/fences
+      ctx.fillStyle = 'rgba(18, 9, 4, 0.34)';
+      roundRect(ctx, p.x + 2, p.y + 5, p.w, p.h, 8);
+      ctx.fill();
+
+      // Main timber body with depth gradient
+      const bodyGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+      bodyGrad.addColorStop(0, tp.body);
+      bodyGrad.addColorStop(1, tp.bodyDark);
+      ctx.fillStyle = bodyGrad;
       roundRect(ctx, p.x, p.y, p.w, p.h, 7);
       ctx.fill();
-      ctx.fillStyle = '#c88750';
-      roundRect(ctx, p.x + 2, p.y + 2, p.w - 4, 8, 4);
-      ctx.fill();
-      // Diagonal wooden bars
-      ctx.strokeStyle = '#7c4823';
+
+      // Diagonal timber lattice cross-braces
+      ctx.strokeStyle = 'rgba(255, 232, 195, 0.28)';
       ctx.lineWidth = 2.5;
-      for (let tx = p.x + 16; tx < p.x + p.w - 16; tx += 28) {
+      for (let tx = p.x + 16; tx < p.x + p.w - 16; tx += 26) {
         ctx.beginPath();
-        ctx.moveTo(tx, p.y + 4);
-        ctx.lineTo(tx + 12, p.y + p.h - 3);
+        ctx.moveTo(tx, p.y + 6);
+        ctx.lineTo(tx + 11, p.y + p.h - 3);
         ctx.stroke();
       }
-      // Cute dangling ivy leaves
-      ctx.fillStyle = '#40b355';
-      for (let lx = p.x + 22; lx < p.x + p.w - 18; lx += 56) {
-        const sway = Math.sin(time * 2.1 + lx * 0.05) * 3;
+
+      // High-contrast top landing strip + bright bevel highlight
+      ctx.fillStyle = tp.topRim;
+      roundRect(ctx, p.x - 1, p.y - 1, p.w + 2, 9, 5);
+      ctx.fill();
+      ctx.fillStyle = tp.topHi;
+      roundRect(ctx, p.x + 3, p.y, p.w - 6, 3.5, 2);
+      ctx.fill();
+
+      // Crisp dark outer silhouette stroke so platform never blends into any backdrop
+      ctx.strokeStyle = '#1e1008';
+      ctx.lineWidth = 2.6;
+      roundRect(ctx, p.x, p.y, p.w, p.h, 7);
+      ctx.stroke();
+
+      // Brass/iron riveted end brackets (extra clear cue for floating/moving lifts)
+      const capW = Math.min(13, p.w * 0.16);
+      for (const capX of [p.x, p.x + p.w - capW]) {
+        ctx.fillStyle = tp.trim;
+        roundRect(ctx, capX, p.y + 1, capW, p.h - 2, 4);
+        ctx.fill();
+        ctx.strokeStyle = '#241409';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = '#3d2410';
         ctx.beginPath();
-        ctx.ellipse(lx + sway, p.y + p.h + 7, 5, 9, 0.25, 0, Math.PI * 2);
+        ctx.arc(capX + capW * 0.5, p.y + p.h * 0.5, 2, 0, Math.PI * 2);
         ctx.fill();
       }
+
+      // Subtle animated glow pips on moving lifts
+      if (isMoving) {
+        const pulse = 0.65 + Math.sin(time * 5.2) * 0.35;
+        ctx.fillStyle = `rgba(255, 245, 175, ${pulse.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(p.x + p.w * 0.5, p.y + p.h * 0.58, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cute dangling leaves with dark outline for crisp readability
+      for (let lx = p.x + 24; lx < p.x + p.w - 20; lx += 52) {
+        const sway = Math.sin(time * 2.1 + lx * 0.05) * 3;
+        ctx.fillStyle = tp.leaf;
+        ctx.strokeStyle = '#183d22';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(lx + sway, p.y + p.h + 6, 5.2, 8.5, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     } else if (p.kind === 'toadstool') {
       const cx = p.x + p.w * 0.5;
       const squash = 1 - bounceAmt * 0.32;
@@ -974,8 +1126,8 @@ export class RootLootRenderer {
       if (p.crumbleState === 'fallen') {
         // Subtle dashed ghost outline while bridge reforms
         ctx.save();
-        ctx.strokeStyle = 'rgba(255, 240, 200, 0.35)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255, 240, 200, 0.45)';
+        ctx.lineWidth = 2.2;
         ctx.setLineDash([6, 6]);
         roundRect(ctx, p.x + 2, p.y + 2, p.w - 4, p.h - 4, 6);
         ctx.stroke();
@@ -986,15 +1138,25 @@ export class RootLootRenderer {
       const jitterY = p.crumbleState === 'shaking' ? Math.cos(time * 48) * 1.6 : 0;
       ctx.save();
       ctx.translate(jitterX, jitterY);
-      ctx.fillStyle = p.crumbleState === 'shaking' ? '#c96f36' : '#b8814a';
+      // Drop shadow for crisp separation from hills
+      ctx.fillStyle = 'rgba(20, 10, 4, 0.34)';
+      roundRect(ctx, p.x + 2, p.y + 4, p.w, p.h, 6);
+      ctx.fill();
+      // Plank body
+      ctx.fillStyle = p.crumbleState === 'shaking' ? '#d9532f' : '#8f5a30';
       roundRect(ctx, p.x, p.y, p.w, p.h, 6);
       ctx.fill();
-      ctx.strokeStyle = p.crumbleState === 'shaking' ? '#7a2b12' : '#6b421f';
-      ctx.lineWidth = 2.4;
+      // High-contrast light top rim so crumbling planks stand out clearly
+      ctx.fillStyle = p.crumbleState === 'shaking' ? '#ffd080' : '#f7e5c3';
+      roundRect(ctx, p.x + 2, p.y + 1, p.w - 4, 5.5, 3);
+      ctx.fill();
+      ctx.strokeStyle = p.crumbleState === 'shaking' ? '#4a1408' : '#241206';
+      ctx.lineWidth = 2.6;
+      roundRect(ctx, p.x, p.y, p.w, p.h, 6);
       ctx.stroke();
       // Plank seams & crack marks so players recognize crumbling bridges immediately!
-      ctx.strokeStyle = '#522f14';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#2d1608';
+      ctx.lineWidth = 2.2;
       for (let sx = p.x + 22; sx < p.x + p.w - 12; sx += 24) {
         ctx.beginPath();
         ctx.moveTo(sx, p.y + 2);

@@ -101,7 +101,7 @@ export class BrigadeEngine {
 
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 0.94;
 
     if (this.isSoftwareGl) {
       this.renderer.setPixelRatio(1);
@@ -128,14 +128,14 @@ export class BrigadeEngine {
       this.isPhone,
     );
 
-    // Subtle procedural studio environment for soft natural speculars on GPU
+    // Subtle procedural studio environment calibrated so PBR highlights shine without washing out colors
     if (!this.isSoftwareGl) {
       try {
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         const room = new RoomEnvironment();
         this.envRT = pmrem.fromScene(room, 0.04);
         this.assets.scene.environment = this.envRT.texture;
-        this.assets.scene.environmentIntensity = 0.42;
+        this.assets.scene.environmentIntensity = 0.2;
         room.dispose();
         pmrem.dispose();
       } catch {
@@ -320,8 +320,19 @@ export class BrigadeEngine {
       return;
     }
 
+    if (code === 'KeyF') {
+      if (this.sim.phase === 'playing') {
+        e.preventDefault();
+        this.sim.triggerFever();
+      }
+      return;
+    }
+
     if (code === 'Space' || code === 'Enter') {
-      if (this.sim.phase === 'ready') {
+      if (this.sim.phase === 'playing' && code === 'Space') {
+        e.preventDefault();
+        this.sim.triggerFever();
+      } else if (this.sim.phase === 'ready') {
         e.preventDefault();
         if (this.sim.pausedSnapshot) {
           this.sim.resumeSavedRun();
@@ -381,8 +392,11 @@ export class BrigadeEngine {
       lookZ = -28;
     }
 
-    if (Math.abs(this.camera.fov - fov) > 0.05) {
-      this.camera.fov = fov;
+    // Dynamic Fever Surge FOV kick for thrilling overdrive speed feel!
+    const targetFov = fov + (this.sim.feverTimer > 0 ? 4.5 : 0);
+    const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.14);
+    if (Math.abs(this.camera.fov - nextFov) > 0.03) {
+      this.camera.fov = nextFov;
       this.camera.updateProjectionMatrix();
     } else {
       this.camera.updateProjectionMatrix();
@@ -393,10 +407,12 @@ export class BrigadeEngine {
     const shakeX = shakeAmt > 0 ? Math.sin(this.timeSec * 52) * shakeAmt * 0.45 : 0;
     const shakeY = shakeAmt > 0 ? Math.cos(this.timeSec * 44) * shakeAmt * 0.3 : 0;
 
-    // Subtle lateral follow keeps squad framed without disorienting camera swing
+    // Subtle lateral follow + gentle banking roll when weaving across lanes
     const camX = herdWorldX * 0.24 + shakeX;
     this.camera.position.set(camX, camY + shakeY, camZ);
     this.camera.lookAt(herdWorldX * 0.12, lookY, lookZ);
+    const bankRoll = THREE.MathUtils.clamp(-this.sim.herdVelU * 0.018, -0.042, 0.042);
+    this.camera.rotateZ(bankRoll);
     this.camera.updateMatrixWorld();
 
     // Measure projected NDC X of the bridge playable right edge at the leader line
@@ -414,8 +430,11 @@ export class BrigadeEngine {
       phase: this.sim.phase,
       herdU: this.sim.herdU,
       herdVelU: this.sim.herdVelU,
+      shieldCharges: this.sim.shieldCharges,
+      feverActive: this.sim.feverTimer > 0,
       members: this.sim.members,
       gates: this.sim.gates,
+      pickups: this.sim.pickups,
       enemies: this.sim.enemies,
       bossDefeatAnim: this.sim.bossDefeatAnim,
       bossWarningZone: this.sim.bossWarningZone,
@@ -469,6 +488,13 @@ export class BrigadeEngine {
       bossWarningText: this.sim.bossWarningText,
       bossShelled: Boolean(boss?.bossShelled),
       fireBoostActive: this.sim.fireBoostTimer > 0,
+      spreadActive: this.sim.spreadBoostTimer > 0,
+      shieldCharges: this.sim.shieldCharges,
+      combo: this.sim.combo,
+      comboMult: this.sim.getComboMult(),
+      feverCharge: Math.round(this.sim.feverCharge),
+      feverActive: this.sim.feverTimer > 0,
+      feverTimeRatio: Math.max(0, Math.min(1, this.sim.feverTimer / this.sim.feverDuration)),
       bannerText: this.sim.bannerText,
       endReason: this.sim.endReason,
       finalStats: { ...this.sim.finalStats },
@@ -618,6 +644,10 @@ export class BrigadeEngine {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     this.emitHudSnapshot();
+  }
+
+  public triggerFever(): boolean {
+    return this.sim.triggerFever();
   }
 
   public getStartingSquad(): number {
