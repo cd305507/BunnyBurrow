@@ -143,6 +143,17 @@ export interface GrandLodgeSystem {
   isNearKeepsakeShelf: (roomId: string, worldPos: THREE.Vector3) => boolean;
   getExteriorWalkableHeight: (worldX: number, worldZ: number, actorY?: number) => number | null;
   resolveExteriorCollisions: (pos: THREE.Vector3, radius: number) => void;
+  getExteriorCameraOccluders: () => Array<{
+    cx: number;
+    cz: number;
+    cosR: number;
+    sinR: number;
+    halfW: number;
+    halfD: number;
+    minY: number;
+    maxY: number;
+  }>;
+  setDoorOpen: (open01: number) => void;
   getInteriorFloorHeight: (worldX: number, worldZ: number, actorY?: number, roomId?: string) => number;
   /** Check if bunny is right next to an upper-level main-room railing when pressing Hop; returns launch velocity into Great Hall or null. */
   tryVaultBalconyRailing: (
@@ -1393,6 +1404,8 @@ export function createGrandHareLodge(
   const farGroup = new THREE.Group();
   farGroup.visible = false;
   exteriorGroup.add(nearGroup, farGroup);
+  let leftDoorPivotRef: THREE.Group | null = null;
+  let rightDoorPivotRef: THREE.Group | null = null;
 
   // --- Build NEAR Exterior (merged by material => ~15 draw calls total!) ---
   {
@@ -1870,20 +1883,57 @@ export function createGrandHareLodge(
       bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.14, 2.48, 0.16), Math.sin(ang) * 1.24, 7.24 + Math.cos(ang) * 1.24, 15.35, 0, 0, -ang));
     }
     bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(0.88, 1.15, 0.78), 0, 10.12, 15.16)); // carved keystone
-    // Distinct LEFT & RIGHT full-height paneled oak door leaves (Sheet 2 BL UV_DOOR_WOOD, y = 2.04..7.24, completely unobstructed!)
-    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.54, 5.2, 0.36), -1.32, 4.64, 15.12, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
-    bm.add(matDecorAtlas, transformGeo(new THREE.BoxGeometry(2.54, 5.2, 0.36), 1.32, 4.64, 15.12, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD));
-    // Crisp dark center meeting stile & carved stone threshold step directly on porch deck
-    bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.16, 5.25, 0.46), 0, 4.64, 15.16));
+    // Distinct LEFT & RIGHT full-height paneled oak door leaves mounted on hinge pivots (identical closed look, swings open smoothly!)
+    const leftDoorPivot = new THREE.Group();
+    leftDoorPivot.position.set(-2.59, 4.64, 15.12);
+    const rightDoorPivot = new THREE.Group();
+    rightDoorPivot.position.set(2.59, 4.64, 15.12);
+    leftDoorPivotRef = leftDoorPivot;
+    rightDoorPivotRef = rightDoorPivot;
+    // Subtle warm golden interior glow visible behind the oak leaves as they swing open
+    const doorwayBackdrop = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(5.1, 5.18)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0xffd27a })),
+    );
+    doorwayBackdrop.position.set(0, 4.64, 14.96);
+    nearGroup.add(doorwayBackdrop, leftDoorPivot, rightDoorPivot);
+
+    const buildDoorLeaf = (side: -1 | 1, pivot: THREE.Group) => {
+      const innerX = -side * 1.27;
+      const leaf = new THREE.Mesh(
+        trackGeo(transformGeo(new THREE.BoxGeometry(2.54, 5.2, 0.36), innerX, 0, 0, 0, 0, 0, 1, 1, 1, UV_DOOR_WOOD)),
+        matDecorAtlas,
+      );
+      const stile = new THREE.Mesh(
+        trackGeo(transformGeo(new THREE.BoxGeometry(0.16, 5.25, 0.46), side === -1 ? 2.54 : -2.54, 0, 0.04)),
+        matIron,
+      );
+      const diaFrame = new THREE.Mesh(
+        trackGeo(transformGeo(new THREE.BoxGeometry(0.92, 0.92, 0.16), innerX, 1.11, 0.22, 0, 0, Math.PI * 0.25)),
+        matIron,
+      );
+      const diaGlow = new THREE.Mesh(
+        trackGeo(transformGeo(new THREE.BoxGeometry(0.68, 0.68, 0.18), innerX, 1.11, 0.24, 0, 0, Math.PI * 0.25)),
+        matWarmGlow,
+      );
+      const plateX = innerX - side * 0.84;
+      const plate = new THREE.Mesh(
+        trackGeo(transformGeo(new THREE.BoxGeometry(0.32, 0.95, 0.14), plateX, -0.39, 0.22)),
+        matCarvedGold,
+      );
+      const ring = new THREE.Mesh(
+        trackGeo(transformGeo(new THREE.TorusGeometry(0.28, 0.075, 7, 14), plateX, -0.52, 0.32)),
+        matCarvedGold,
+      );
+      pivot.add(leaf, stile, diaFrame, diaGlow, plate, ring);
+    };
+    buildDoorLeaf(-1, leftDoorPivot);
+    buildDoorLeaf(1, rightDoorPivot);
+
+    // Carved stone threshold step directly on porch deck
     bm.add(stoneMat, transformGeo(new THREE.BoxGeometry(6.8, 0.32, 1.45), 0, 1.92, 15.42));
-    // Glowing diamond peep-window panes framed in iron on each door leaf
+    // Flanking warm brass carriage lanterns right beside the front door!
     for (const side of [-1, 1]) {
-      bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.92, 0.92, 0.16), side * 1.3, 5.75, 15.34, 0, 0, Math.PI * 0.25));
-      bm.add(matWarmGlow, transformGeo(new THREE.BoxGeometry(0.68, 0.68, 0.18), side * 1.3, 5.75, 15.36, 0, 0, Math.PI * 0.25));
-      // Large gleaming golden door-knocker ring handles & backplates!
-      bm.add(matCarvedGold, transformGeo(new THREE.BoxGeometry(0.32, 0.95, 0.14), side * 0.48, 4.25, 15.34));
-      bm.add(matCarvedGold, transformGeo(new THREE.TorusGeometry(0.28, 0.075, 7, 14), side * 0.48, 4.12, 15.44));
-      // Flanking warm brass carriage lanterns right beside the front door!
       bm.add(matIron, transformGeo(new THREE.BoxGeometry(0.24, 0.24, 0.72), side * 3.68, 5.65, 15.3));
       bm.add(matWarmGlow, transformGeo(new THREE.OctahedronGeometry(0.38, 0), side * 3.68, 5.25, 15.62));
       bm.add(matIron, transformGeo(new THREE.ConeGeometry(0.48, 0.35, 6), side * 3.68, 5.62, 15.62));
@@ -2014,8 +2064,8 @@ export function createGrandHareLodge(
 
   // Exterior box colliders in LOCAL lodge coordinates (leaving wide front steps & porch completely open!)
   const exteriorLocalBoxes: LodgeBoxCollider[] = [
-    // Main lodge core (stops at z = +15.0 so front porch z=15..20 is completely walkable!)
-    { minX: -30.2, maxX: 30.2, minY: -2, maxY: 36, minZ: -16.2, maxZ: 15.0 },
+    // Main lodge core (extends to z = +15.48 so ears & nose stay strictly outside the closed double doors!)
+    { minX: -30.2, maxX: 30.2, minY: -2, maxY: 36, minZ: -16.2, maxZ: 15.48 },
     // Wraparound covered side verandah porches (outside central steps)
     { minX: -30.2, maxX: -9.4, minY: -1, maxY: 8, minZ: 14.5, maxZ: 17.6 },
     { minX: 9.4, maxX: 30.2, minY: -1, maxY: 8, minZ: 14.5, maxZ: 17.6 },
@@ -3515,6 +3565,38 @@ export function createGrandHareLodge(
 
     getExteriorWalkableHeight,
     resolveExteriorCollisions,
+    getExteriorCameraOccluders: () => {
+      const boxes: LodgeBoxCollider[] = [
+        ...exteriorLocalBoxes,
+        // Front stone terrace & splayed steps (camera-only so walking stays unchanged)
+        { minX: -9.4, maxX: 9.4, minY: -2, maxY: 2.05, minZ: 14.8, maxZ: 24.1 },
+        // Front portico gable roof & fascia overhead
+        { minX: -8.6, maxX: 8.6, minY: 9.0, maxY: 16.0, minZ: 14.8, maxZ: 20.1 },
+        // Twin hare-ear towers outer mass
+        { minX: -26.4, maxX: -16.0, minY: -2, maxY: 40, minZ: -9.2, maxZ: 1.6 },
+        { minX: 16.0, maxX: 26.4, minY: -2, maxY: 40, minZ: -9.2, maxZ: 1.6 },
+      ];
+      return boxes.map((b) => {
+        const lx = (b.minX + b.maxX) * 0.5;
+        const lz = (b.minZ + b.maxZ) * 0.5;
+        return {
+          cx: GRAND_LODGE_POS.x + lx * COS_R + lz * SIN_R,
+          cz: GRAND_LODGE_POS.z - lx * SIN_R + lz * COS_R,
+          cosR: COS_R,
+          sinR: SIN_R,
+          halfW: (b.maxX - b.minX) * 0.5,
+          halfD: (b.maxZ - b.minZ) * 0.5,
+          minY: baseGroundY + b.minY,
+          maxY: baseGroundY + b.maxY,
+        };
+      });
+    },
+    setDoorOpen: (open01: number) => {
+      const t = Math.max(0, Math.min(1, open01));
+      const ang = t * 1.18;
+      if (leftDoorPivotRef) leftDoorPivotRef.rotation.y = ang;
+      if (rightDoorPivotRef) rightDoorPivotRef.rotation.y = -ang;
+    },
 
     getInteriorFloorHeight: (worldX, worldZ, actorY, roomId = GRAND_LODGE_ID) => {
       if (isLodgeWingRoomId(roomId)) {

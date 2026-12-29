@@ -1866,10 +1866,17 @@ const meadowBarnDoor = {
   x: MEADOW_BARN_POS.x + Math.sin(-0.55) * 3.85,
   z: MEADOW_BARN_POS.z + Math.cos(-0.55) * 3.85,
 };
-// Pinecrest Lakeside Cabin 0 front porch door (rotY = 0.55, local front at z = +3.65)
+// Pinecrest Lakeside Cabin 0 front porch door (matches riverWorld.ts: rotY = 0.9, scale = 1.06, door local x = -0.85, mat z = 2.95)
+export const PINECREST_CABINS: Array<{ x: number; z: number; rotation: number; scale: number; openable: boolean }> = [
+  { x: PINECREST_TOWN_POS.x - 4, z: PINECREST_TOWN_POS.z - 6, rotation: 0.9, scale: 1.06, openable: true },
+  { x: PINECREST_TOWN_POS.x + 2, z: PINECREST_TOWN_POS.z + 9, rotation: 1.45, scale: 0.98, openable: false },
+  { x: PINECREST_TOWN_POS.x - 10, z: PINECREST_TOWN_POS.z + 6, rotation: 0.6, scale: 0.94, openable: false },
+];
+const _pc0 = PINECREST_CABINS[0];
 const pinecrestCabinDoor = {
-  x: PINECREST_CABIN_POS.x + Math.sin(0.55) * 3.65,
-  z: PINECREST_CABIN_POS.z + Math.cos(0.55) * 3.65,
+  x: _pc0.x + (-0.85 * Math.cos(_pc0.rotation) + 3.25 * Math.sin(_pc0.rotation)) * _pc0.scale,
+  z: _pc0.z + (0.85 * Math.sin(_pc0.rotation) + 3.25 * Math.cos(_pc0.rotation)) * _pc0.scale,
+  yaw: _pc0.rotation,
 };
 
 export interface HouseDoorDef {
@@ -2066,7 +2073,7 @@ export const HOUSE_DOORS: HouseDoorDef[] = [
     description: 'Crackling pinewood hearth, alpine cocoa kettle, and lake boat charts.',
     outsideX: pinecrestCabinDoor.x,
     outsideZ: pinecrestCabinDoor.z,
-    outsideYaw: 0.55,
+    outsideYaw: pinecrestCabinDoor.yaw,
     interiorCenterX: 720,
     interiorCenterZ: 0,
     spawnX: 720,
@@ -3530,6 +3537,19 @@ export function formatQuestCost(cost: QuestCost): string {
   return parts.join(' + ');
 }
 
+export interface StaticBoxCollider {
+  cx: number;
+  cz: number;
+  cosR: number;
+  sinR: number;
+  halfW: number;
+  halfD: number;
+  /** Optional bottom/top Y offset above terrain at (cx, cz) */
+  height?: number;
+  /** Optional building id for door/rooftop queries */
+  buildingId?: string;
+}
+
 export interface WorldLayout {
   collectibles: CollectibleDef[];
   trees: TreePlacement[];
@@ -3537,6 +3557,7 @@ export interface WorldLayout {
   shrubs: ShrubPlacement[];
   mushrooms: MushroomPlacement[];
   colliders: StaticCollider[];
+  boxColliders: StaticBoxCollider[];
 }
 
 export const WORLD_LAYOUT: WorldLayout = (() => {
@@ -3547,32 +3568,102 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   const shrubs: ShrubPlacement[] = [];
   const mushrooms: MushroomPlacement[] = [];
   const colliders: StaticCollider[] = [];
+  const boxColliders: StaticBoxCollider[] = [];
+
+  const pushLocalBox = (
+    ox: number,
+    oz: number,
+    rotation: number,
+    scale: number,
+    lx: number,
+    lz: number,
+    halfW: number,
+    halfD: number,
+    height?: number,
+    buildingId?: string,
+  ) => {
+    const cosR = Math.cos(rotation);
+    const sinR = Math.sin(rotation);
+    boxColliders.push({
+      cx: ox + (lx * cosR + lz * sinR) * scale,
+      cz: oz + (-lx * sinR + lz * cosR) * scale,
+      cosR,
+      sinR,
+      halfW: halfW * scale,
+      halfD: halfD * scale,
+      height: height !== undefined ? height * scale : undefined,
+      buildingId,
+    });
+  };
 
   for (const b of BUILDINGS) {
     const s = b.scale ?? 1;
+    const cosR = Math.cos(b.rotation);
+    const sinR = Math.sin(b.rotation);
+    const toWorld = (lx: number, lz: number) => ({
+      x: b.x + (lx * cosR + lz * sinR) * s,
+      z: b.z + (-lx * sinR + lz * cosR) * s,
+    });
     if (b.kind === 'cottage') {
-      const cosR = Math.cos(b.rotation);
-      const sinR = Math.sin(b.rotation);
+      // Exact rotated cottage walls + stone plinth sill (5.2x4.2 walls, 5.6x4.6 plinth) + front door trim
+      // Leaves welcome mat (local z = 3.25) and trigger (z = 3.65) wide open!
+      pushLocalBox(b.x, b.z, b.rotation, s, 0, 0, 2.74, 2.28, 5.4, b.id);
+      // Inner fallback circles + hanging signpost post
       [
-        [-1.15, -0.75],
-        [1.15, -0.75],
-        [-1.15, 0.75],
-        [1.15, 0.75],
+        [-1.35, -0.85],
+        [1.35, -0.85],
+        [-1.35, 0.85],
+        [1.35, 0.85],
       ].forEach(([lx, lz]) => {
-        colliders.push({
-          x: b.x + (lx * cosR + lz * sinR) * s,
-          z: b.z + (-lx * sinR + lz * cosR) * s,
-          radius: 1.75 * s,
-        });
+        const p = toWorld(lx, lz);
+        colliders.push({ x: p.x, z: p.z, radius: 1.55 * s });
       });
+      // Freestanding hanging yard signpost (matches environment.ts buildCottage postX = ±2.15, postZ = 3.55)
+      const signSide = b.id === 'poppy_cottage' || b.id === 'oliver_cottage' || b.id === 'meadow_cottage' ? -1 : 1;
+      const sp = toWorld(signSide * 2.15, 3.55);
+      colliders.push({ x: sp.x, z: sp.z, radius: 0.22 * s });
     } else if (b.kind === 'burrow') {
-      // Solid 360-degree mound collider + proud front vestibule wall collider so the bunny stops cleanly on the welcome mat and never clips into the hollow burrow dome!
-      colliders.push({ x: b.x, z: b.z, radius: 4.55 * s });
-      colliders.push({
-        x: b.x + Math.sin(b.rotation) * 3.85 * s,
-        z: b.z + Math.cos(b.rotation) * 3.85 * s,
-        radius: 1.15 * s,
-      });
+      // Full rotated mound ellipse + porch arch/lantern posts/mailbox/signpost/firewood/bench/trellis legs
+      // Leaves a clean wide straight path straight up to the welcome mat (local x in [-1.15, +1.15], z >= 4.78)
+      const moundCircles: Array<[number, number, number]> = [
+        [0, -0.05, 4.46],
+        [-1.55, 0, 3.28],
+        [1.55, 0, 3.28],
+        [-2.55, 0, 2.28],
+        [2.55, 0, 2.28],
+        [0, -1.25, 3.35],
+        // Porch side hood walls & carved stone arch voussoirs
+        [-1.68, 3.62, 0.56],
+        [1.68, 3.62, 0.56],
+        [-1.68, 4.08, 0.44],
+        [1.68, 4.08, 0.44],
+        // Twin porch lantern posts
+        [-1.85, 4.42, 0.22],
+        [1.85, 4.42, 0.22],
+        // Front mailbox post & hanging "Home Burrow" signpost
+        [-2.45, 4.35, 0.34],
+        [2.38, 4.55, 0.26],
+        // West firewood shelter & East oak garden bench
+        [-4.65, 0.5, 0.78],
+        [-4.65, 1.15, 0.48],
+        [-4.65, -0.15, 0.48],
+        [4.85, 0.2, 0.68],
+        [4.85, 0.75, 0.45],
+        [4.85, -0.35, 0.45],
+        // Rear berry-vine trellis posts
+        [-1.75, -4.65, 0.36],
+        [1.75, -4.65, 0.36],
+      ];
+      for (const [lx, lz, lr] of moundCircles) {
+        const p = toWorld(lx, lz);
+        colliders.push({ x: p.x, z: p.z, radius: lr * s });
+      }
+      // Solid porch hood, stone arch & closed door plane (door face at z=4.06, hood front at 4.20)
+      // Stopping bunny center at z=4.22+bunnyRadius keeps ears & nose cleanly outside while standing right on the mat (z=4.78)!
+      pushLocalBox(b.x, b.z, b.rotation, s, 0, 3.68, 1.78, 0.56, 3.0, b.id);
+      // Solid west firewood rack & east garden bench footprints
+      pushLocalBox(b.x, b.z, b.rotation, s, -4.65, 0.5, 0.56, 0.9, 1.35, b.id);
+      pushLocalBox(b.x, b.z, b.rotation, s, 4.85, 0.2, 0.42, 0.82, 1.15, b.id);
     } else if (b.kind === 'well') {
       colliders.push({ x: b.x, z: b.z, radius: 1.45 });
     } else if (b.kind === 'stall') {
@@ -3600,27 +3691,47 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
   // Cloverfield Arcade Directory Guide board collider
   colliders.push({ x: DOWNTOWN_ARCADE_GUIDE_POS.x, z: DOWNTOWN_ARCADE_GUIDE_POS.z, radius: 0.72 });
 
-  // Wrench & Whiskers Downtown Mechanic Shop solid building collider, shifted slightly back to leave front driveway open
+  // Wrench & Whiskers Downtown Mechanic Shop solid building box + fallback circle (front driveway open!)
+  pushLocalBox(MECHANIC_SHOP_POS.x, MECHANIC_SHOP_POS.z, MECHANIC_SHOP_ROT, 1, 0, -0.2, 3.35, 2.75, 4.8, 'mechanic_shop');
   colliders.push({
     x: Number((MECHANIC_SHOP_POS.x - Math.sin(MECHANIC_SHOP_ROT) * 0.6).toFixed(2)),
     z: Number((MECHANIC_SHOP_POS.z - Math.cos(MECHANIC_SHOP_ROT) * 0.6).toFixed(2)),
-    radius: 3.35,
+    radius: 3.15,
   });
   // Whispering Woods Toadstool Hop start arch posts (wide walk-through center at -79.2, -11.5)
   colliders.push({ x: -79.2, z: -13.7, radius: 0.55 });
   colliders.push({ x: -79.2, z: -9.3, radius: 0.55 });
 
-  // Toad's Tackle & Boat Shop collider
-  colliders.push({ x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, radius: 2.45 });
+  // Toad's Tackle & Boat Shop solid rotated box + fallback circle
+  pushLocalBox(TOAD_TACKLE_POS.x, TOAD_TACKLE_POS.z, -Math.PI * 0.68, 1, 0, -0.35, 2.38, 1.85, 4.8, 'toad_tackle');
+  colliders.push({ x: TOAD_TACKLE_POS.x, z: TOAD_TACKLE_POS.z, radius: 2.35 });
 
-  // Pinecrest Mountain Town alpine cabins colliders
-  colliders.push({ x: PINECREST_TOWN_POS.x - 4, z: PINECREST_TOWN_POS.z - 6, radius: 3.55 });
-  colliders.push({ x: PINECREST_TOWN_POS.x + 2, z: PINECREST_TOWN_POS.z + 9, radius: 3.35 });
-  colliders.push({ x: PINECREST_TOWN_POS.x - 10, z: PINECREST_TOWN_POS.z + 6, radius: 3.15 });
+  // Pinecrest Mountain Town alpine cabins exact rotated boxes & porch posts
+  for (let ci = 0; ci < PINECREST_CABINS.length; ci++) {
+    const cab = PINECREST_CABINS[ci];
+    pushLocalBox(cab.x, cab.z, cab.rotation, cab.scale, 0, 0, 2.68, 2.28, 5.4, ci === 0 ? 'pinecrest_cabin' : `pinecrest_cabin_${ci}`);
+    const cosR = Math.cos(cab.rotation);
+    const sinR = Math.sin(cab.rotation);
+    for (const px of [-2.35, 2.35]) {
+      colliders.push({
+        x: cab.x + (px * cosR + 3.45 * sinR) * cab.scale,
+        z: cab.z + (-px * sinR + 3.45 * cosR) * cab.scale,
+        radius: 0.22 * cab.scale,
+      });
+    }
+  }
 
-  // Buttercup Meadows Red Barn, Silo, Bunny Hut, Corral Fences (open front gate!), Duck Pond rim, Farm Stations & Rolled Hay Bales
-  colliders.push({ x: MEADOW_BARN_POS.x, z: MEADOW_BARN_POS.z, radius: 4.55 });
-  colliders.push({ x: MEADOW_BARN_POS.x + 5.2, z: MEADOW_BARN_POS.z - 2.2, radius: 2.4 });
+  // Buttercup Meadows Red Barn exact rotated box & Silo (exact rotated silo offset: local (5.1, -1.6) at rot -0.55!)
+  pushLocalBox(MEADOW_BARN_POS.x, MEADOW_BARN_POS.z, -0.55, 1, 0, 0, 3.65, 2.95, 6.8, 'meadow_barn');
+  {
+    const cosB = Math.cos(-0.55);
+    const sinB = Math.sin(-0.55);
+    colliders.push({
+      x: MEADOW_BARN_POS.x + (5.1 * cosB - 1.6 * sinB),
+      z: MEADOW_BARN_POS.z + (-5.1 * sinB - 1.6 * cosB),
+      radius: 2.15,
+    });
+  }
   colliders.push({ x: FARM_BUNNY_HUT_POS.x, z: FARM_BUNNY_HUT_POS.z, radius: 3.5 });
   colliders.push({ x: FARM_EGG_GAME_POS.x, z: FARM_EGG_GAME_POS.z, radius: 1.0, jumpable: true });
   colliders.push({ x: FARM_SHEEP_GAME_POS.x, z: FARM_SHEEP_GAME_POS.z, radius: 1.0, jumpable: true });
@@ -4369,5 +4480,5 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     }
   }
 
-  return { collectibles, trees, rocks, shrubs, mushrooms, colliders };
+  return { collectibles, trees, rocks, shrubs, mushrooms, colliders, boxColliders };
 })();

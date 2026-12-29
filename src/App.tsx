@@ -1409,10 +1409,10 @@ export default function App() {
       {/* Dedicated isolated WebGL canvas container (cleanly hidden during full-screen mini-games) */}
       <div ref={canvasMountRef} className={`h-full w-full ${fullScreenMiniGame ? 'invisible' : ''}`} />
 
-      {/* Smooth warm fade overlay when stepping through cottage/burrow doors */}
+      {/* Smooth warm dark fade overlay when stepping through cottage/burrow/lodge doors */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-35 bg-[#fff8e6] transition-opacity duration-300 ${
+        className={`pointer-events-none fixed inset-0 z-35 bg-[#18120d] transition-opacity duration-150 ${
           doorFading ? 'opacity-100' : 'opacity-0'
         }`}
       />

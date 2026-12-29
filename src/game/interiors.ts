@@ -495,10 +495,16 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       );
       trim.rotation.y = rotY;
       // Carved timber chair-rail molding & floor baseboard along every wall
-      const chairRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.11, 0.09)), materials.woodTimber);
+      const chairRail = new THREE.Mesh(
+        trackGeo(rotY === Math.PI ? new THREE.PlaneGeometry(w, 0.11) : new THREE.BoxGeometry(w, 0.11, 0.09)),
+        materials.woodTimber,
+      );
       chairRail.position.set(x + Math.sin(rotY) * 0.04, 1.3, z + Math.cos(rotY) * 0.04);
       chairRail.rotation.y = rotY;
-      const baseboard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.14, 0.08)), materials.woodTimber);
+      const baseboard = new THREE.Mesh(
+        trackGeo(rotY === Math.PI ? new THREE.PlaneGeometry(w, 0.14) : new THREE.BoxGeometry(w, 0.14, 0.08)),
+        materials.woodTimber,
+      );
       baseboard.position.set(x + Math.sin(rotY) * 0.04, 0.07, z + Math.cos(rotY) * 0.04);
       baseboard.rotation.y = rotY;
       room.add(trim, chairRail, baseboard);
@@ -633,24 +639,73 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     );
 
     // Exit Door Mat + Glowing Exit Arch at front threshold (+Z = roomHalf)
+    // Use FrontSide facing IN (-Z) to match the south wall so the camera never gets blocked from behind!
+    const exitDoorGlowMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffde82,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.FrontSide,
+      }),
+    );
     const exitMat = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(2.4, 0.06, 1.2)),
-      trackMat(new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.78 })),
+      trackGeo(new THREE.BoxGeometry(2.5, 0.06, 1.35)),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffe066,
+          emissive: 0xe69c24,
+          emissiveIntensity: 0.42,
+          roughness: 0.72,
+        }),
+      ),
     );
-    exitMat.position.set(0, 0.03, roomHalf - 0.55);
+    exitMat.position.set(0, 0.03, roomHalf - 0.62);
+    const exitDoorGlow = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(2.18, 2.58)),
+      exitDoorGlowMat,
+    );
+    exitDoorGlow.position.set(0, 1.32, roomHalf - 0.06);
+    exitDoorGlow.rotation.y = Math.PI;
+    const exitGlowRim = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(2.65, 0.14)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xfff3b8,
+          side: THREE.FrontSide,
+        }),
+      ),
+    );
+    exitGlowRim.position.set(0, 2.66, roomHalf - 0.08);
+    exitGlowRim.rotation.y = Math.PI;
+    const exitPool = new THREE.Mesh(
+      trackGeo(new THREE.CircleGeometry(2.2, 20)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: 0xffe394,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false,
+        }),
+      ),
+    );
+    exitPool.rotation.x = -Math.PI * 0.5;
+    exitPool.position.set(0, 0.025, roomHalf - 1.15);
     const doorLeftPost = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.26, 2.7, 0.26)),
+      trackGeo(new THREE.PlaneGeometry(0.26, 2.7)),
       materials.woodTimber,
     );
-    doorLeftPost.position.set(-1.2, 1.35, roomHalf - 0.12);
+    doorLeftPost.position.set(-1.2, 1.35, roomHalf - 0.07);
+    doorLeftPost.rotation.y = Math.PI;
     const doorRightPost = doorLeftPost.clone();
-    doorRightPost.position.set(1.2, 1.35, roomHalf - 0.12);
+    doorRightPost.position.set(1.2, 1.35, roomHalf - 0.07);
+    doorRightPost.rotation.y = Math.PI;
     const doorHeader = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(2.7, 0.28, 0.28)),
+      trackGeo(new THREE.PlaneGeometry(2.7, 0.28)),
       materials.woodTimber,
     );
-    doorHeader.position.set(0, 2.75, roomHalf - 0.12);
-    room.add(exitMat, doorLeftPost, doorRightPost, doorHeader);
+    doorHeader.position.set(0, 2.75, roomHalf - 0.07);
+    doorHeader.rotation.y = Math.PI;
+    room.add(exitMat, exitDoorGlow, exitGlowRim, exitPool, doorLeftPost, doorRightPost, doorHeader);
 
     // Helper: Cute potted floor plant
     const addCornerPlant = (px: number, pz: number, flowerMat?: THREE.Material) => {

@@ -231,16 +231,20 @@ import {
   HouseDoorDef,
   LAND_CHESTS,
   LANDMARKS,
+  MEADOW_BARN_POS,
+  MECHANIC_SHOP_ROT,
   NORTH_BRIDGE_X,
   NORTH_BRIDGE_Z,
   NPCS,
   ORDER_BOARD_POS,
   OUTDOOR_ACTIVITY_SPOTS,
+  PINECREST_CABINS,
   QUESTS,
   REGROW_BELL_POS,
   RIDGE_CRYSTAL_ARCH_POS,
   ROCK_PILLAR,
   ROOFTOP_PADS,
+  StaticBoxCollider,
   StaticCollider,
   TRIAL_COURSES,
   WINDMILL_POS,
@@ -1922,22 +1926,136 @@ export function mountBunnyburrowEngine(
   let edgeSlideTimer = 0;
   let swimRampCooldown = 0;
 
-  // Solid building/mound/rock cylinders for camera sightline spring-arm
+  // Solid building/mound/rock cylinders + rotated OBB boxes for camera sightline spring-arm / slide-around
+  interface CameraBoxOccluder {
+    cx: number;
+    cz: number;
+    cosR: number;
+    sinR: number;
+    halfW: number;
+    halfD: number;
+    minY: number;
+    maxY: number;
+  }
   const cameraOccluders: Array<{ x: number; z: number; radius: number; topY: number }> = [];
+  const cameraBoxOccluders: CameraBoxOccluder[] = [];
+
   for (const b of BUILDINGS) {
     const s = b.scale ?? 1;
     const baseY = getTerrainHeight(b.x, b.z);
+    const cosR = Math.cos(b.rotation);
+    const sinR = Math.sin(b.rotation);
     if (b.kind === 'burrow') {
-      cameraOccluders.push({ x: b.x, z: b.z + 0.6, radius: 4.45 * s, topY: baseY + 3.6 * s });
+      // Properly rotated burrow mound + porch hood & porch roof (previously unrotated b.z + 0.6!)
+      cameraOccluders.push({ x: b.x, z: b.z, radius: 4.86 * s, topY: baseY + 4.18 * s });
+      const porchLocalZ = 3.72;
+      cameraBoxOccluders.push({
+        cx: b.x + porchLocalZ * sinR * s,
+        cz: b.z + porchLocalZ * cosR * s,
+        cosR,
+        sinR,
+        halfW: 1.92 * s,
+        halfD: 1.02 * s,
+        minY: baseY - 1.0,
+        maxY: baseY + 3.1 * s,
+      });
     } else if (b.kind === 'cottage') {
-      cameraOccluders.push({ x: b.x, z: b.z, radius: 3.15 * s, topY: baseY + 5.0 * s });
+      cameraBoxOccluders.push({
+        cx: b.x,
+        cz: b.z,
+        cosR,
+        sinR,
+        halfW: 2.88 * s,
+        halfD: 2.4 * s,
+        minY: baseY - 1.0,
+        maxY: baseY + 5.7 * s,
+      });
     } else if (b.kind === 'windmill') {
-      cameraOccluders.push({ x: b.x, z: b.z, radius: 2.9 * s, topY: baseY + 7.5 * s });
+      cameraOccluders.push({ x: b.x, z: b.z, radius: 2.95 * s, topY: baseY + 7.8 * s });
     } else if (b.kind === 'stall') {
-      cameraOccluders.push({ x: b.x, z: b.z, radius: 1.9 * s, topY: baseY + 2.8 * s });
+      cameraOccluders.push({ x: b.x, z: b.z, radius: 2.0 * s, topY: baseY + 3.0 * s });
     } else if (b.kind === 'well') {
-      cameraOccluders.push({ x: b.x, z: b.z, radius: 1.55 * s, topY: baseY + 2.8 * s });
+      cameraOccluders.push({ x: b.x, z: b.z, radius: 1.6 * s, topY: baseY + 2.9 * s });
+    } else if (b.kind === 'hop_run_booth' || b.kind === 'hare_vester_booth' || b.kind === 'root_loot_arch') {
+      cameraOccluders.push({ x: b.x, z: b.z, radius: 2.25 * s, topY: baseY + 3.6 * s });
     }
+  }
+  // Grand Hare Lodge real exterior walls, verandahs, portico roof, columns & twin towers
+  for (const occ of grandLodge.getExteriorCameraOccluders()) {
+    cameraBoxOccluders.push(occ);
+  }
+  // Buttercup Red Barn & rotated Silo
+  {
+    const barnY = getTerrainHeight(MEADOW_BARN_POS.x, MEADOW_BARN_POS.z);
+    const cosB = Math.cos(-0.55);
+    const sinB = Math.sin(-0.55);
+    cameraBoxOccluders.push({
+      cx: MEADOW_BARN_POS.x,
+      cz: MEADOW_BARN_POS.z,
+      cosR: cosB,
+      sinR: sinB,
+      halfW: 3.78,
+      halfD: 3.08,
+      minY: barnY - 1.5,
+      maxY: barnY + 6.95,
+    });
+    cameraOccluders.push({
+      x: MEADOW_BARN_POS.x + (5.1 * cosB - 1.6 * sinB),
+      z: MEADOW_BARN_POS.z + (-5.1 * sinB - 1.6 * cosB),
+      radius: 2.25,
+      topY: barnY + 9.0,
+    });
+  }
+  // All 3 Pinecrest Mountain Town lakeside cabins + awnings
+  for (const cab of PINECREST_CABINS) {
+    const cy = getTerrainHeight(cab.x, cab.z);
+    const cosC = Math.cos(cab.rotation);
+    const sinC = Math.sin(cab.rotation);
+    cameraBoxOccluders.push({
+      cx: cab.x,
+      cz: cab.z,
+      cosR: cosC,
+      sinR: sinC,
+      halfW: 2.86 * cab.scale,
+      halfD: 2.45 * cab.scale,
+      minY: cy - 1.0,
+      maxY: cy + 6.0 * cab.scale,
+    });
+  }
+  // Mechanic Shop, Toad's Tackle Shop & Farm Bunny Hut
+  {
+    const my = getTerrainHeight(MECHANIC_SHOP_POS.x, MECHANIC_SHOP_POS.z);
+    const cosM = Math.cos(MECHANIC_SHOP_ROT);
+    const sinM = Math.sin(MECHANIC_SHOP_ROT);
+    cameraBoxOccluders.push({
+      cx: MECHANIC_SHOP_POS.x - 0.2 * sinM,
+      cz: MECHANIC_SHOP_POS.z - 0.2 * cosM,
+      cosR: cosM,
+      sinR: sinM,
+      halfW: 3.45,
+      halfD: 2.85,
+      minY: my - 1.0,
+      maxY: my + 5.1,
+    });
+    const ty = getTerrainHeight(TOAD_TACKLE_POS.x, TOAD_TACKLE_POS.z);
+    const cosT = Math.cos(-Math.PI * 0.68);
+    const sinT = Math.sin(-Math.PI * 0.68);
+    cameraBoxOccluders.push({
+      cx: TOAD_TACKLE_POS.x - 0.35 * sinT,
+      cz: TOAD_TACKLE_POS.z - 0.35 * cosT,
+      cosR: cosT,
+      sinR: sinT,
+      halfW: 2.5,
+      halfD: 1.98,
+      minY: ty - 1.0,
+      maxY: ty + 5.2,
+    });
+    cameraOccluders.push({
+      x: FARM_BUNNY_HUT_POS.x,
+      z: FARM_BUNNY_HUT_POS.z,
+      radius: 3.55,
+      topY: getTerrainHeight(FARM_BUNNY_HUT_POS.x, FARM_BUNNY_HUT_POS.z) + 6.6,
+    });
   }
   for (const r of WORLD_LAYOUT.rocks) {
     if (r.scale > 0.9) {
@@ -1960,8 +2078,11 @@ export function mountBunnyburrowEngine(
   let squeakTimer = 0;
   let hopSoundCooldown = 0;
   let manualLookCooldown = 0;
-  let doorCooldown = 1.0;
+  let doorCooldown = 0.6;
   let doorDwellTimer = 0;
+  let disarmedDoorId: string | null = null;
+  let animatingDoorId: string | null = null;
+  let doorHoldFrames = 0;
   let pendingDoorAction:
     | { type: 'enter'; door: HouseDoorDef }
     | { type: 'exit' }
@@ -3387,29 +3508,153 @@ export function mountBunnyburrowEngine(
     const hz = Math.cos(fishYaw);
 
     let targetSpringDist = baseDist;
+    let camLiftY = 0;
+    let effectiveCamYaw = fishYaw;
 
-    if (!currentInterior) {
-      const maxHoriz = baseDist * cosP;
+    // Helpers for solid rotated box collision & camera sightline occlusion
+    const resolveSegmentVsCamBox = (
+      tx: number,
+      ty: number,
+      tz: number,
+      px: number,
+      py: number,
+      pz: number,
+      box: CameraBoxOccluder,
+      pad = 0.28,
+    ): number | null => {
+      const ltx = (tx - box.cx) * box.cosR - (tz - box.cz) * box.sinR;
+      const ltz = (tx - box.cx) * box.sinR + (tz - box.cz) * box.cosR;
+      const lpx = (px - box.cx) * box.cosR - (pz - box.cz) * box.sinR;
+      const lpz = (px - box.cx) * box.sinR + (pz - box.cz) * box.cosR;
+      const dx = lpx - ltx;
+      const dy = py - ty;
+      const dz = lpz - ltz;
+      const minX = -box.halfW - pad;
+      const maxX = box.halfW + pad;
+      const minZ = -box.halfD - pad;
+      const maxZ = box.halfD + pad;
+      let tMin = 0;
+      let tMax = 1;
+      if (Math.abs(dx) < 1e-6) {
+        if (ltx < minX || ltx > maxX) return null;
+      } else {
+        let t1 = (minX - ltx) / dx;
+        let t2 = (maxX - ltx) / dx;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return null;
+      }
+      if (Math.abs(dy) < 1e-6) {
+        if (ty < box.minY || ty > box.maxY + 0.35) return null;
+      } else {
+        let t1 = (box.minY - ty) / dy;
+        let t2 = (box.maxY + 0.35 - ty) / dy;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return null;
+      }
+      if (Math.abs(dz) < 1e-6) {
+        if (ltz < minZ || ltz > maxZ) return null;
+      } else {
+        let t1 = (minZ - ltz) / dz;
+        let t2 = (maxZ - ltz) / dz;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        tMin = Math.max(tMin, t1);
+        tMax = Math.min(tMax, t2);
+        if (tMin > tMax) return null;
+      }
+      if (tMax < 0.04 || tMin > 1) return null;
+      return Math.max(0, tMin);
+    };
+
+    const findFirstCamHit = (
+      tx: number,
+      ty: number,
+      tz: number,
+      px: number,
+      py: number,
+      pz: number,
+    ): { t: number; topY: number } | null => {
+      let best: { t: number; topY: number } | null = null;
+      const dx = px - tx;
+      const dz = pz - tz;
+      const maxHoriz = Math.hypot(dx, dz);
+      const dirX = maxHoriz > 1e-5 ? dx / maxHoriz : 0;
+      const dirZ = maxHoriz > 1e-5 ? dz / maxHoriz : 1;
       for (const occ of cameraOccluders) {
-        const vx = occ.x - outTarget.x;
-        const vz = occ.z - outTarget.z;
-        const proj = vx * hx + vz * hz;
-        if (proj < -occ.radius || proj > maxHoriz + occ.radius) continue;
+        const vx = occ.x - tx;
+        const vz = occ.z - tz;
+        const proj = vx * dirX + vz * dirZ;
+        const r = occ.radius + 0.28;
+        if (proj < -r || proj > maxHoriz + r) continue;
         const perpSq = vx * vx + vz * vz - proj * proj;
-        if (perpSq >= occ.radius * occ.radius) continue;
-
-        const halfChord = Math.sqrt(occ.radius * occ.radius - perpSq);
+        if (perpSq >= r * r) continue;
+        const halfChord = Math.sqrt(r * r - perpSq);
         const hEnter = proj - halfChord;
         const hExit = proj + halfChord;
-        if (hExit <= 0.15 || hEnter >= maxHoriz) continue;
+        if (hExit <= 0.12 || hEnter >= maxHoriz) continue;
+        const sampleT = Math.max(0, Math.min(1, maxHoriz > 1e-4 ? Math.max(0, hEnter) / maxHoriz : 0));
+        const rayY = THREE.MathUtils.lerp(ty, py, sampleT);
+        if (rayY > occ.topY + 0.35) continue;
+        if (!best || sampleT < best.t) best = { t: sampleT, topY: occ.topY };
+      }
+      for (const box of cameraBoxOccluders) {
+        const hitT = resolveSegmentVsCamBox(tx, ty, tz, px, py, pz, box, 0.28);
+        if (hitT !== null && (!best || hitT < best.t)) {
+          best = { t: hitT, topY: box.maxY };
+        }
+      }
+      return best;
+    };
 
-        const sampleH = Math.max(0, Math.min(maxHoriz, hEnter > 0 ? hEnter : hExit * 0.5));
-        const rayYAtHit = outTarget.y + (sampleH / cosP) * sinP;
-        if (rayYAtHit > occ.topY + 0.35) continue;
+    if (!currentInterior) {
+      const wantHoriz = baseDist * cosP;
+      const wantX = outTarget.x + hx * wantHoriz;
+      const wantY = outTarget.y + baseDist * sinP;
+      const wantZ = outTarget.z + hz * wantHoriz;
+      const hit = findFirstCamHit(outTarget.x, outTarget.y, outTarget.z, wantX, wantY, wantZ);
 
-        const safeDist = Math.max(1.85, (Math.max(0, hEnter) - 0.35) / cosP);
-        if (safeDist < targetSpringDist) {
-          targetSpringDist = safeDist;
+      if (hit) {
+        // 1. Prefer lifting gently over low roofs/mounds/porches instead of pressing camera onto bunny!
+        const liftNeeded = hit.topY + 0.85 - wantY;
+        if (liftNeeded > 0 && liftNeeded <= 4.8) {
+          const liftedHit = findFirstCamHit(
+            outTarget.x,
+            outTarget.y,
+            outTarget.z,
+            wantX,
+            wantY + liftNeeded,
+            wantZ,
+          );
+          if (!liftedHit) {
+            camLiftY = liftNeeded;
+          }
+        }
+        // 2. Otherwise slide horizontally around the building at full comfortable distance
+        if (camLiftY <= 0) {
+          const yawOffsets = [0.3, -0.3, 0.62, -0.62, 0.96, -0.96, 1.32, -1.32, 1.68, -1.68];
+          let foundSide = false;
+          for (const off of yawOffsets) {
+            const testYaw = fishYaw + off;
+            const tx = outTarget.x + Math.sin(testYaw) * wantHoriz;
+            const tz = outTarget.z + Math.cos(testYaw) * wantHoriz;
+            if (!findFirstCamHit(outTarget.x, outTarget.y, outTarget.z, tx, wantY, tz)) {
+              effectiveCamYaw = testYaw;
+              foundSide = true;
+              break;
+            }
+          }
+          // 3. Last resort: pull forward slightly while keeping >= 4.2m comfortable breathing room (never inside wall!)
+          if (!foundSide) {
+            const safeDist = Math.max(4.2, hit.t * baseDist - 0.35);
+            targetSpringDist = Math.min(targetSpringDist, safeDist);
+            // If even at 4.2m it is tight, lift above roof too
+            if (safeDist <= 4.3 && hit.topY - outTarget.y <= 7.5) {
+              camLiftY = Math.max(0, hit.topY + 0.9 - wantY);
+            }
+          }
         }
       }
     }
@@ -3421,12 +3666,14 @@ export function mountBunnyburrowEngine(
       currentSpringDist = THREE.MathUtils.damp(currentSpringDist, targetSpringDist, springLambda, dt);
     }
 
+    const effHx = Math.sin(effectiveCamYaw);
+    const effHz = Math.cos(effectiveCamYaw);
     const horizDist = cosP * currentSpringDist;
-    const vertDist = sinP * currentSpringDist;
+    const vertDist = sinP * currentSpringDist + camLiftY;
     outPos.set(
-      outTarget.x + hx * horizDist,
+      outTarget.x + effHx * horizDist,
       outTarget.y + vertDist,
-      outTarget.z + hz * horizDist,
+      outTarget.z + effHz * horizDist,
     );
 
     if (currentInterior) {
@@ -3486,6 +3733,51 @@ export function mountBunnyburrowEngine(
       if (boatHud && outPos.y < RIVER_WATER_Y + 0.92) {
         outPos.y = RIVER_WATER_Y + 0.92;
       }
+      // Final hard guarantee: outdoor camera can NEVER sit inside any building wall/roof/porch!
+      for (const box of cameraBoxOccluders) {
+        const pad = 0.42;
+        if (outPos.y < box.minY || outPos.y > box.maxY + 0.25) continue;
+        const lx = (outPos.x - box.cx) * box.cosR - (outPos.z - box.cz) * box.sinR;
+        const lz = (outPos.x - box.cx) * box.sinR + (outPos.z - box.cz) * box.cosR;
+        const limX = box.halfW + pad;
+        const limZ = box.halfD + pad;
+        if (Math.abs(lx) < limX && Math.abs(lz) < limZ) {
+          const dLeft = limX + lx;
+          const dRight = limX - lx;
+          const dBack = limZ + lz;
+          const dFront = limZ - lz;
+          const dTop = box.maxY + 0.55 - outPos.y;
+          const minD = Math.min(dLeft, dRight, dBack, dFront, dTop <= 3.5 ? dTop : Infinity);
+          if (minD === dTop) {
+            outPos.y = box.maxY + 0.55;
+          } else {
+            let nlx = lx;
+            let nlz = lz;
+            if (minD === dLeft) nlx = -limX;
+            else if (minD === dRight) nlx = limX;
+            else if (minD === dBack) nlz = -limZ;
+            else nlz = limZ;
+            outPos.x = box.cx + nlx * box.cosR + nlz * box.sinR;
+            outPos.z = box.cz - nlx * box.sinR + nlz * box.cosR;
+          }
+        }
+      }
+      for (const occ of cameraOccluders) {
+        if (outPos.y > occ.topY + 0.25) continue;
+        const dx = outPos.x - occ.x;
+        const dz = outPos.z - occ.z;
+        const d = Math.hypot(dx, dz);
+        const minR = occ.radius + 0.42;
+        if (d < minR) {
+          if (occ.topY + 0.55 - outPos.y <= 3.5) {
+            outPos.y = occ.topY + 0.55;
+          } else if (d > 1e-4) {
+            const k = minR / d;
+            outPos.x = occ.x + dx * k;
+            outPos.z = occ.z + dz * k;
+          }
+        }
+      }
       if (!Number.isFinite(outTarget.x) || !Number.isFinite(outTarget.y) || !Number.isFinite(outTarget.z)) {
         outTarget.set(0, 1.4, 0);
       }
@@ -3493,6 +3785,112 @@ export function mountBunnyburrowEngine(
         outPos.set(outTarget.x, Math.max(RIVER_WATER_Y + 3.2, outTarget.y + 2.5), outTarget.z + 7.5);
       }
     }
+  };
+
+  const resolveCircleVsStaticBox = (pos: THREE.Vector3, radius: number, box: StaticBoxCollider) => {
+    // Allow walking/landing cleanly over low garden benches/firewood racks when jumping high above them
+    if (box.height !== undefined) {
+      const groundAtBox = getTerrainHeight(box.cx, box.cz);
+      if (pos.y > groundAtBox + box.height + 0.15) return;
+    }
+    const dx = pos.x - box.cx;
+    const dz = pos.z - box.cz;
+    const lx = dx * box.cosR - dz * box.sinR;
+    const lz = dx * box.sinR + dz * box.cosR;
+    const clampedX = Math.max(-box.halfW, Math.min(box.halfW, lx));
+    const clampedZ = Math.max(-box.halfD, Math.min(box.halfD, lz));
+    const ex = lx - clampedX;
+    const ez = lz - clampedZ;
+    const distSq = ex * ex + ez * ez;
+    if (distSq >= radius * radius) return;
+    let nlx = lx;
+    let nlz = lz;
+    if (distSq > 1e-8) {
+      const dist = Math.sqrt(distSq);
+      const push = (radius - dist) / dist;
+      nlx = lx + ex * push;
+      nlz = lz + ez * push;
+    } else {
+      const dL = box.halfW + lx;
+      const dR = box.halfW - lx;
+      const dB = box.halfD + lz;
+      const dF = box.halfD - lz;
+      const m = Math.min(dL, dR, dB, dF);
+      if (m === dL) nlx = -box.halfW - radius;
+      else if (m === dR) nlx = box.halfW + radius;
+      else if (m === dB) nlz = -box.halfD - radius;
+      else nlz = box.halfD + radius;
+    }
+    pos.x = box.cx + nlx * box.cosR + nlz * box.sinR;
+    pos.z = box.cz - nlx * box.sinR + nlz * box.cosR;
+  };
+
+  const isOutdoorSpotClear = (x: number, z: number, pad = 0.65): boolean => {
+    if (getStreamDepth(x, z) > 0.18 || getPondOffset(x, z) < -0.22) return false;
+    for (const col of WORLD_LAYOUT.colliders) {
+      if (col.jumpable && col.radius <= 0.6) continue;
+      if (Math.hypot(x - col.x, z - col.z) < col.radius + pad) return false;
+    }
+    for (const col of builtProjectColliders) {
+      if (Math.hypot(x - col.x, z - col.z) < col.radius + pad) return false;
+    }
+    for (const box of WORLD_LAYOUT.boxColliders) {
+      const lx = (x - box.cx) * box.cosR - (z - box.cz) * box.sinR;
+      const lz = (x - box.cx) * box.sinR + (z - box.cz) * box.cosR;
+      if (Math.abs(lx) < box.halfW + pad && Math.abs(lz) < box.halfD + pad) return false;
+    }
+    return true;
+  };
+
+  const isCameraSpotOutsideBuildings = (cx: number, cy: number, cz: number, pad = 0.45): boolean => {
+    for (const box of cameraBoxOccluders) {
+      if (cy < box.minY || cy > box.maxY + 0.1) continue;
+      const lx = (cx - box.cx) * box.cosR - (cz - box.cz) * box.sinR;
+      const lz = (cx - box.cx) * box.sinR + (cz - box.cz) * box.cosR;
+      if (Math.abs(lx) < box.halfW + pad && Math.abs(lz) < box.halfD + pad) return false;
+    }
+    for (const occ of cameraOccluders) {
+      if (cy > occ.topY + 0.1) continue;
+      if (Math.hypot(cx - occ.x, cz - occ.z) < occ.radius + pad) return false;
+    }
+    return true;
+  };
+
+  const findSafeOutdoorExitPos = (door: HouseDoorDef): { x: number; z: number; yaw: number } => {
+    const horizCamDist = Math.cos(0.12) * cameraDistance;
+    // Lodge: steps end at local z=24.2 (7.6m past door mat 16.6) -> land on flat plaza at >= 8.8m!
+    // Burrow: >= 7.5m from door mat (places camera ~8.7m outside burrow center, well clear of porch!).
+    // All other buildings: >= 7.0m from door mat (always >= cameraDistance + 1 from outer wall!).
+    const baseDist =
+      door.id === GRAND_LODGE_ID
+        ? Math.max(16.2, horizCamDist + 8.6)
+        : door.id === BURROW_MANSION_ID
+          ? Math.max(7.5, horizCamDist + 0.15)
+          : Math.max(7.0, horizCamDist - 0.35);
+    const distSteps = [baseDist, baseDist + 0.85, baseDist + 1.8, baseDist + 2.8, baseDist + 3.8];
+    const yawOffsets = [0, 0.16, -0.16, 0.32, -0.32, 0.5, -0.5];
+    for (const d of distSteps) {
+      for (const yo of yawOffsets) {
+        const yaw = door.outsideYaw + yo;
+        const fx = Math.sin(yaw);
+        const fz = Math.cos(yaw);
+        const ex = door.outsideX + fx * d;
+        const ez = door.outsideZ + fz * d;
+        if (!isOutdoorSpotClear(ex, ez, 0.65)) continue;
+        const ey = getGroundY(ex, ez);
+        const camX = ex - fx * horizCamDist;
+        const camZ = ez - fz * horizCamDist;
+        const camY = ey + 1.15 + Math.sin(0.12) * cameraDistance;
+        if (!isCameraSpotOutsideBuildings(camX, camY, camZ, 0.45)) continue;
+        return { x: ex, z: ez, yaw: door.outsideYaw };
+      }
+    }
+    const fallbackDist = baseDist + 0.8;
+    return {
+      x: door.outsideX + Math.sin(door.outsideYaw) * fallbackDist,
+      z: door.outsideZ + Math.cos(door.outsideYaw) * fallbackDist,
+      yaw: door.outsideYaw,
+    };
   };
 
   const performEnterHouse = (door: HouseDoorDef) => {
@@ -3503,9 +3901,13 @@ export function mountBunnyburrowEngine(
     activeChatNpcId = null;
     babyBunnies.settleFollowingToVillage();
     callbacks.onNpcChat?.(null);
-    doorCooldown = 2.0;
+    doorCooldown = 0.65;
     doorDwellTimer = 0;
+    disarmedDoorId = door.id;
     manualLookCooldown = 0.5;
+    worldEnv.setDoorOpen(door.id, 0);
+    if (door.id === GRAND_LODGE_ID) grandLodge.setDoorOpen(0);
+    animatingDoorId = null;
     scene.background = getInteriorBgFor(door.id);
     scene.fog = getInteriorFogFor(door.id);
     setWorldVisibility(door.id);
@@ -3524,6 +3926,8 @@ export function mountBunnyburrowEngine(
     cameraPitch = 0.32;
     verticalVel = 0;
     isGrounded = true;
+    bunny.root.position.copy(playerPos);
+    bunny.root.rotation.y = playerYaw;
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
     camera.position.copy(_desiredCamPos);
     camera.lookAt(_camTarget);
@@ -3535,8 +3939,9 @@ export function mountBunnyburrowEngine(
     returningFrom?: BurrowRoomId,
   ) => {
     activeBurrowRoom = targetRoomId;
-    doorCooldown = 1.0;
+    doorCooldown = 0.55;
     doorDwellTimer = 0;
+    disarmedDoorId = targetRoomId === 'grand_hall' ? returningFrom ?? 'grand_hall' : targetRoomId;
     manualLookCooldown = 0.35;
     setWorldVisibility(BURROW_MANSION_ID);
     if (targetRoomId === 'grand_hall' && returningFrom) {
@@ -3566,6 +3971,8 @@ export function mountBunnyburrowEngine(
     cameraPitch = 0.32;
     verticalVel = 0;
     isGrounded = true;
+    bunny.root.position.copy(playerPos);
+    bunny.root.rotation.y = playerYaw;
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
     camera.position.copy(_desiredCamPos);
     camera.lookAt(_camTarget);
@@ -3648,15 +4055,16 @@ export function mountBunnyburrowEngine(
       : null;
     if (parentDoor) {
       currentInterior = parentDoor;
-      doorCooldown = 1.4;
+      doorCooldown = 0.65;
       doorDwellTimer = 0;
+      disarmedDoorId = door.id;
       manualLookCooldown = 0.4;
       scene.background = getInteriorBgFor(parentDoor.id);
       scene.fog = getInteriorFogFor(parentDoor.id);
       setWorldVisibility(parentDoor.id);
       interiors.update(simElapsed, saveState.completedQuests);
-      const retX = door.outsideX + Math.sin(door.outsideYaw) * 2.1;
-      const retZ = door.outsideZ + Math.cos(door.outsideYaw) * 2.1;
+      const retX = door.outsideX + Math.sin(door.outsideYaw) * 3.2;
+      const retZ = door.outsideZ + Math.cos(door.outsideYaw) * 3.2;
       const retY = door.outsideY ?? 0;
       playerPos.set(retX, getGroundY(retX, retZ, retY), retZ);
       playerYaw = door.outsideYaw;
@@ -3665,9 +4073,11 @@ export function mountBunnyburrowEngine(
       chaseStrength = 0;
       autoCamVel = 0;
       backWalkTimer = 0;
-      cameraPitch = 0.28;
+      cameraPitch = 0.32;
       verticalVel = 0;
       isGrounded = true;
+      bunny.root.position.copy(playerPos);
+      bunny.root.rotation.y = playerYaw;
       computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
       camera.position.copy(_desiredCamPos);
       camera.lookAt(_camTarget);
@@ -3675,18 +4085,21 @@ export function mountBunnyburrowEngine(
       return;
     }
     currentInterior = null;
-    doorCooldown = 2.0;
+    doorCooldown = 0.65;
     doorDwellTimer = 0;
+    disarmedDoorId = door.id;
     manualLookCooldown = 0.5;
+    worldEnv.setDoorOpen(door.id, 0);
+    if (door.id === GRAND_LODGE_ID) grandLodge.setDoorOpen(0);
+    animatingDoorId = null;
     scene.background = skyColor;
     scene.fog = outdoorFog;
     setWorldVisibility(null);
-    const outX = door.outsideX + Math.sin(door.outsideYaw) * 2.55;
-    const outZ = door.outsideZ + Math.cos(door.outsideYaw) * 2.55;
-    playerPos.set(outX, getGroundY(outX, outZ), outZ);
-    playerYaw = door.outsideYaw;
-    targetCameraYaw = door.outsideYaw + Math.PI;
-    cameraYaw = door.outsideYaw + Math.PI;
+    const exitPos = findSafeOutdoorExitPos(door);
+    playerPos.set(exitPos.x, getGroundY(exitPos.x, exitPos.z), exitPos.z);
+    playerYaw = exitPos.yaw;
+    targetCameraYaw = exitPos.yaw + Math.PI;
+    cameraYaw = exitPos.yaw + Math.PI;
     chaseStrength = 0;
     autoCamVel = 0;
     backWalkTimer = 0;
@@ -3694,6 +4107,8 @@ export function mountBunnyburrowEngine(
     cameraPitch = 0.12;
     verticalVel = 0;
     isGrounded = true;
+    bunny.root.position.copy(playerPos);
+    bunny.root.rotation.y = playerYaw;
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
     camera.position.copy(_desiredCamPos);
     camera.lookAt(_camTarget);
@@ -3701,19 +4116,20 @@ export function mountBunnyburrowEngine(
   };
 
   const startEnterHouse = (door: HouseDoorDef) => {
-    if (pendingDoorAction || doorCooldown > 0) return;
+    if (pendingDoorAction || doorHoldFrames > 0) return;
     doorDwellTimer = 0;
     pendingDoorAction = { type: 'enter', door };
-    doorFadeTimer = 0.34;
+    animatingDoorId = door.id;
+    doorFadeTimer = 0.24;
     bunnyAudio.playDoorTransition(true);
     callbacks.onDoorTransition?.(true);
   };
 
   const startExitHouse = () => {
-    if (!currentInterior || pendingDoorAction || doorCooldown > 0) return;
+    if (!currentInterior || pendingDoorAction || doorHoldFrames > 0) return;
     doorDwellTimer = 0;
     pendingDoorAction = { type: 'exit' };
-    doorFadeTimer = 0.34;
+    doorFadeTimer = 0.24;
     bunnyAudio.playDoorTransition(false);
     callbacks.onDoorTransition?.(true);
   };
@@ -8314,6 +8730,8 @@ export function mountBunnyburrowEngine(
   if (currentInterior) {
     interiors.update(simElapsed, saveState.completedQuests);
   }
+  bunny.root.position.copy(playerPos);
+  bunny.root.rotation.y = playerYaw;
   computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
   camera.position.copy(_desiredCamPos);
   camera.lookAt(_camTarget);
@@ -8734,6 +9152,14 @@ export function mountBunnyburrowEngine(
 
       if (pendingDoorAction) {
         doorFadeTimer -= dt;
+        const open01 = Math.max(0, Math.min(1, 1 - doorFadeTimer / 0.24));
+        if (animatingDoorId) {
+          if (animatingDoorId === GRAND_LODGE_ID) {
+            grandLodge.setDoorOpen(open01);
+          } else {
+            worldEnv.setDoorOpen(animatingDoorId, open01);
+          }
+        }
         if (doorFadeTimer <= 0) {
           const action = pendingDoorAction;
           pendingDoorAction = null;
@@ -8744,7 +9170,8 @@ export function mountBunnyburrowEngine(
           } else {
             performExitHouse();
           }
-          callbacks.onDoorTransition?.(false);
+          // Hold fade completely dark for 2 rendered frames after camera snap (zero flash, zero swing!)
+          doorHoldFrames = 2;
           pushHudSnapshot(false);
         }
       }
@@ -9547,7 +9974,7 @@ export function mountBunnyburrowEngine(
           }
         }
 
-        if (doorCooldown <= 0 && !pendingDoorAction) {
+        if (doorCooldown <= 0 && !pendingDoorAction && doorHoldFrames <= 0) {
           const onGrandHall =
             currentInterior.id !== BURROW_MANSION_ID || activeBurrowRoom === 'grand_hall';
           if (onGrandHall) {
@@ -9555,9 +9982,12 @@ export function mountBunnyburrowEngine(
               playerPos.x - currentInterior.exitDoorX,
               playerPos.z - currentInterior.exitDoorZ,
             );
-            if (distExit <= 0.95 && playerPos.y < 1.8) {
+            if (distExit >= 1.9 && disarmedDoorId === currentInterior.id) {
+              disarmedDoorId = null;
+            }
+            if (distExit <= 1.15 && playerPos.y < 1.8 && disarmedDoorId !== currentInterior.id) {
               doorDwellTimer += dt;
-              if (doorDwellTimer >= 0.38) {
+              if (doorDwellTimer >= 0.08) {
                 startExitHouse();
               }
             } else {
@@ -9570,20 +10000,26 @@ export function mountBunnyburrowEngine(
           doorDwellTimer = 0;
         }
       } else {
-        // Check if player is currently aloft/on a cottage or burrow rooftop so eaves don't block roof landings
-        let onOrAboveRoofPad = false;
+        // Check if player is genuinely on top of a cottage or burrow rooftop (never disable walls mid-jump beside a wall!)
+        let activeRoofPad: (typeof ROOFTOP_PADS)[number] | null = null;
         for (const pad of ROOFTOP_PADS) {
           if (
-            Math.hypot(playerPos.x - pad.x, playerPos.z - pad.z) <= pad.radius + 1.8 &&
-            playerPos.y >= getTerrainHeight(pad.x, pad.z) + pad.roofHeight - 1.55
+            Math.hypot(playerPos.x - pad.x, playerPos.z - pad.z) <= pad.radius + 0.5 &&
+            playerPos.y >= getTerrainHeight(pad.x, pad.z) + pad.roofHeight - 0.3
           ) {
-            onOrAboveRoofPad = true;
+            activeRoofPad = pad;
             break;
           }
         }
 
         for (const col of WORLD_LAYOUT.colliders) {
-          if (onOrAboveRoofPad && col.radius >= 1.6) continue;
+          if (
+            activeRoofPad &&
+            col.radius >= 1.6 &&
+            Math.hypot(col.x - activeRoofPad.x, col.z - activeRoofPad.z) <= activeRoofPad.radius + 1.2
+          ) {
+            continue;
+          }
           const dx = playerPos.x - col.x;
           const dz = playerPos.z - col.z;
           const dist = Math.hypot(dx, dz);
@@ -9593,6 +10029,12 @@ export function mountBunnyburrowEngine(
             playerPos.x += dx * push;
             playerPos.z += dz * push;
           }
+        }
+
+        // Exact rotated solid box colliders for Burrow porch, cottages, Red Barn, Pinecrest cabins, Mechanic & Tackle shops
+        for (const box of WORLD_LAYOUT.boxColliders) {
+          if (activeRoofPad && box.buildingId === activeRoofPad.buildingId) continue;
+          resolveCircleVsStaticBox(playerPos, bunnyRadius, box);
         }
 
         // Solid collision for every built Village Project pillar, wall, fountain, and structure
@@ -9696,28 +10138,43 @@ export function mountBunnyburrowEngine(
           }
         }
 
-        if (doorCooldown <= 0 && !pendingDoorAction) {
+        if (doorCooldown <= 0 && !pendingDoorAction && doorHoldFrames <= 0) {
           let onMat = false;
           for (const door of HOUSE_DOORS) {
             if (door.parentInteriorId) continue;
             const matR =
               door.id === GRAND_LODGE_ID
-                ? 1.65
+                ? 1.75
                 : door.id === BURROW_MANSION_ID
-                  ? 1.25
-                  : 0.92;
-            const dwellNeeded = door.id === BURROW_MANSION_ID ? 0.16 : 0.42;
-            if (Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ) <= matR) {
+                  ? 1.5
+                  : 1.05;
+            const distToMat = Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ);
+            if (disarmedDoorId === door.id && distToMat >= matR + 0.9) {
+              disarmedDoorId = null;
+            }
+            if (distToMat <= matR) {
               onMat = true;
-              doorDwellTimer += dt;
-              if (doorDwellTimer >= dwellNeeded) {
-                startEnterHouse(door);
+              if (disarmedDoorId !== door.id) {
+                // Start swinging the door open immediately as bunny steps on mat!
+                doorDwellTimer += dt;
+                const preOpen = Math.min(0.45, doorDwellTimer * 4.0);
+                if (door.id === GRAND_LODGE_ID) grandLodge.setDoorOpen(preOpen);
+                else worldEnv.setDoorOpen(door.id, preOpen);
+                if (doorDwellTimer >= 0.08) {
+                  startEnterHouse(door);
+                }
               }
               break;
             }
           }
           if (!onMat) {
             doorDwellTimer = 0;
+            // Ensure no partially-opened door lingers open if bunny brushed the mat and backed away
+            for (const door of HOUSE_DOORS) {
+              if (door.parentInteriorId) continue;
+              if (door.id === GRAND_LODGE_ID) grandLodge.setDoorOpen(0);
+              else worldEnv.setDoorOpen(door.id, 0);
+            }
           }
         } else {
           doorDwellTimer = 0;
@@ -11052,6 +11509,12 @@ export function mountBunnyburrowEngine(
     }
     renderer.render(scene, camera);
     outdoorPerf.afterRender();
+    if (doorHoldFrames > 0) {
+      doorHoldFrames -= 1;
+      if (doorHoldFrames === 0) {
+        callbacks.onDoorTransition?.(false);
+      }
+    }
 
     scheduleNextTick();
   };
@@ -11104,16 +11567,46 @@ export function mountBunnyburrowEngine(
       getGroundY(saveState.playerPos.x, saveState.playerPos.z, saveState.playerPos.y),
       saveState.playerPos.z,
     );
+    // Keep loaded player outside any solid building wall & disarm nearby door so load never yanks player!
+    if (!currentInterior) {
+      for (const box of WORLD_LAYOUT.boxColliders) {
+        resolveCircleVsStaticBox(playerPos, 0.5, box);
+      }
+      grandLodge.resolveExteriorCollisions(playerPos, 0.5);
+      for (const door of HOUSE_DOORS) {
+        if (door.parentInteriorId) continue;
+        if (Math.hypot(playerPos.x - door.outsideX, playerPos.z - door.outsideZ) <= 2.4) {
+          disarmedDoorId = door.id;
+          break;
+        }
+      }
+    } else if (Math.hypot(playerPos.x - currentInterior.exitDoorX, playerPos.z - currentInterior.exitDoorZ) <= 2.0) {
+      disarmedDoorId = currentInterior.id;
+    }
     playerYaw = saveState.playerYaw;
     targetCameraYaw = saveState.cameraYaw;
     cameraYaw = saveState.cameraYaw;
+    cameraPitch = currentInterior ? 0.32 : 0.12;
     chaseStrength = 0;
     autoCamVel = 0;
     backWalkTimer = 0;
     pendingDoorAction = null;
+    doorHoldFrames = 0;
+    doorCooldown = 0.65;
+    doorDwellTimer = 0;
+    if (animatingDoorId) {
+      worldEnv.setDoorOpen(animatingDoorId, 0);
+    }
+    animatingDoorId = null;
+    grandLodge.setDoorOpen(0);
     callbacks.onDoorTransition?.(false);
     verticalVel = 0;
     isGrounded = true;
+    bunny.root.position.copy(playerPos);
+    bunny.root.rotation.y = playerYaw;
+    computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
+    camera.position.copy(_desiredCamPos);
+    camera.lookAt(_camTarget);
 
     if (boatsSystem.getActiveBoat()) {
       boatsSystem.exitBoat();
@@ -11171,6 +11664,8 @@ export function mountBunnyburrowEngine(
     hudStateVersion += 1;
     lastSavedPosX = playerPos.x;
     lastSavedPosZ = playerPos.z;
+    bunny.root.position.copy(playerPos);
+    bunny.root.rotation.y = playerYaw;
     computeDesiredCamPos(_camTarget, _desiredCamPos, 0.016, true);
     camera.position.copy(_desiredCamPos);
     camera.lookAt(_camTarget);

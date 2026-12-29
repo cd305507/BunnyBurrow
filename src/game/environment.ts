@@ -74,6 +74,7 @@ export interface WorldEnvironment {
   setWaypoint: (x: number | null, z: number | null, ready?: boolean) => void;
   setActiveTrial: (courseId: string | null, collectedMask: number) => void;
   setCompletedQuests: (completedQuests: string[]) => void;
+  setDoorOpen: (doorId: string, open01: number) => void;
   attachExteriorLandmark: (landmarkGroup: THREE.Object3D) => void;
   updateShaderUniforms: (camPos: THREE.Vector3, playerPos: THREE.Vector3, time: number) => void;
   update: (
@@ -721,6 +722,8 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     new THREE.MeshStandardMaterial({ color: 0x4ca64a, roughness: 0.85 }),
   );
 
+  const doorPivotMap = new Map<string, { pivot: THREE.Group; sign: number }>();
+
   const buildBurrow = (b: BuildingPlacement) => {
     const g = new THREE.Group();
     const moundMat = trackMat(
@@ -845,32 +848,42 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     frame.castShadow = true;
     g.add(frame);
 
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-1.14, 1.24, 3.96);
+    const doorBackdrop = new THREE.Mesh(
+      trackGeo(new THREE.CircleGeometry(1.12, 22)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0xffd98a })),
+    );
+    doorBackdrop.position.set(0, 1.24, 3.84);
+    g.add(doorBackdrop, doorPivot);
+
     const door = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(1.14, 1.14, 0.2, 26)),
       doorMat,
     );
     door.rotation.x = Math.PI / 2;
-    door.position.set(0, 1.24, 3.96);
+    door.position.set(1.14, 0, 0);
     door.castShadow = true;
-    g.add(door);
+    doorPivot.add(door);
 
     // Carved cross-planks, brass hinges, round center brass doorknob & festive clover wreath on door!
     [-0.45, 0.45].forEach((dx) => {
       const slat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 1.95, 0.05)), doorTrimMat);
-      slat.position.set(dx, 1.24, 4.08);
-      g.add(slat);
+      slat.position.set(1.14 + dx, 0, 0.12);
+      doorPivot.add(slat);
     });
     const knobPlate = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 14)), brassMat);
     knobPlate.rotation.x = Math.PI / 2;
-    knobPlate.position.set(0, 1.18, 4.08);
+    knobPlate.position.set(1.14, -0.06, 0.12);
     const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.12, 12, 10)), brassMat);
-    knob.position.set(0, 1.18, 4.16);
+    knob.position.set(1.14, -0.06, 0.2);
     // Door clover wreath with berry bow
     const wreath = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.36, 0.09, 8, 16)), wreathLeafMat);
-    wreath.position.set(0, 1.68, 4.1);
+    wreath.position.set(1.14, 0.44, 0.14);
     const wreathBow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 8, 8)), berryBowMat);
-    wreathBow.position.set(0, 1.32, 4.15);
-    g.add(knobPlate, knob, wreath, wreathBow);
+    wreathBow.position.set(1.14, 0.08, 0.19);
+    doorPivot.add(knobPlate, knob, wreath, wreathBow);
+    doorPivotMap.set(b.id, { pivot: doorPivot, sign: 1 });
 
     // 4. Five Unmistakably Window-Shaped Rectangular 6-Pane Cottage Windows (Raised above door height with sills, curtains & flowerboxes!)
     const curtainMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.9 }));
@@ -1446,17 +1459,24 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       g.add(dormerBody, dormerRoof, atticWin, atticTrim);
     }
 
+    const cDoorPivot = new THREE.Group();
+    cDoorPivot.position.set(-0.58, 0, 2.13);
+    const cDoorBackdrop = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(1.12, 2.02)),
+      trackMat(new THREE.MeshBasicMaterial({ color: 0xffd98a })),
+    );
+    cDoorBackdrop.position.set(0, 1.48, 2.02);
     const doorArch = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.58, 0.58, 0.2, 18)),
       materials.woodTimber,
     );
     doorArch.rotation.x = Math.PI / 2;
-    doorArch.position.set(0, 2.05, 2.13);
+    doorArch.position.set(0.58, 2.05, 0);
     const doorRect = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.16, 1.65, 0.2)),
       materials.woodTimber,
     );
-    doorRect.position.set(0, 1.25, 2.13);
+    doorRect.position.set(0.58, 1.25, 0);
     const doorFrame = new THREE.Mesh(
       trackGeo(new THREE.TorusGeometry(0.62, 0.09, 10, 18, Math.PI)),
       materials.woodPlank,
@@ -1466,8 +1486,10 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       trackGeo(new THREE.SphereGeometry(0.08, 10, 8)),
       trackMat(new THREE.MeshStandardMaterial({ color: 0xe6b84c, metalness: 0.85, roughness: 0.25 })),
     );
-    doorKnob.position.set(0.35, 1.35, 2.26);
-    g.add(doorArch, doorRect, doorFrame, doorKnob);
+    doorKnob.position.set(0.93, 1.35, 0.13);
+    cDoorPivot.add(doorArch, doorRect, doorKnob);
+    g.add(cDoorBackdrop, doorFrame, cDoorPivot);
+    doorPivotMap.set(id, { pivot: cDoorPivot, sign: 1 });
 
     const doorMat = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.5, 0.08, 0.85)),
@@ -9394,6 +9416,12 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     setWaypoint,
     setActiveTrial,
     setCompletedQuests,
+    setDoorOpen: (doorId: string, open01: number) => {
+      const entry = doorPivotMap.get(doorId);
+      if (!entry) return;
+      const t = Math.max(0, Math.min(1, open01));
+      entry.pivot.rotation.y = entry.sign * t * 1.15;
+    },
     attachExteriorLandmark: (landmarkGroup: THREE.Object3D) => {
       group.add(landmarkGroup);
     },
