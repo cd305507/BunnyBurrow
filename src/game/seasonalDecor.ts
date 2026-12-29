@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { PINECREST_TOWN_POS, RIVER_BRIDGES, RIVER_WATER_Y, TOAD_TACKLE_POS } from './riverData';
+import { PINECREST_TOWN_POS, RIVER_BRIDGES, RIVER_WATER_Y, TOAD_TACKLE_POS, TOAD_TACKLE_ROT } from './riverData';
 import {
   BUILDINGS,
   MEADOW_BARN_POS,
+  MEADOW_BARN_ROT,
   WORLD_LAYOUT,
   getTerrainHeight,
 } from './worldData';
@@ -474,16 +475,33 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       const bx = MEADOW_BARN_POS.x;
       const bz = MEADOW_BARN_POS.z;
       const by = getTerrainHeight(bx, bz);
-      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 15, 0.2, 1, 0.145);
-      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz - 4.4, 15, 0.2, 2, 0.145);
-      addLightStrand(bx - 4.4, by + 3.8, bz - 4.4, bx - 4.4, by + 3.8, bz + 4.4, 13, 0.2, 3, 0.145);
-      addLightStrand(bx + 4.4, by + 3.8, bz - 4.4, bx + 4.4, by + 3.8, bz + 4.4, 13, 0.2, 4, 0.145);
-      addLightStrand(bx - 4.4, by + 3.8, bz + 4.4, bx, by + 6.8, bz + 4.4, 8, 0.08, 5, 0.145);
-      addLightStrand(bx, by + 6.8, bz + 4.4, bx + 4.4, by + 3.8, bz + 4.4, 8, 0.08, 6, 0.145);
-      addWreath(bx, by + 4.5, bz + 4.35, 0, 1.65);
+      // The barn is turned, so place its lights in its own space, below the sign
+      const cos = Math.cos(MEADOW_BARN_ROT);
+      const sin = Math.sin(MEADOW_BARN_ROT);
+      const barnPoint = (lx: number, lz: number): [number, number] => [
+        bx + lx * cos + lz * sin,
+        bz - lx * sin + lz * cos,
+      ];
+      const strand = (
+        lx1: number, y1: number, lz1: number,
+        lx2: number, y2: number, lz2: number,
+        count: number, sag: number, offsetIdx: number,
+      ) => {
+        const [x1, z1] = barnPoint(lx1, lz1);
+        const [x2, z2] = barnPoint(lx2, lz2);
+        addLightStrand(x1, by + y1, z1, x2, by + y2, z2, count, sag, offsetIdx, 0.145);
+      };
+      strand(-3.9, 3.7, 3.95, 3.9, 3.7, 3.95, 15, 0.2, 1);
+      strand(-3.9, 3.7, -3.95, 3.9, 3.7, -3.95, 15, 0.2, 2);
+      strand(-3.95, 3.7, -3.9, -3.95, 3.7, 3.9, 13, 0.2, 3);
+      strand(3.95, 3.7, -3.9, 3.95, 3.7, 3.9, 13, 0.2, 4);
+      // Up the two front edges of the roof
+      strand(-3.95, 4.3, 3.95, 0, 7.05, 0, 8, 0, 5);
+      strand(0, 7.05, 0, 3.95, 4.3, 3.95, 8, 0, 6);
+      const [wreathX, wreathZ] = barnPoint(0, 3.2);
+      addWreath(wreathX, by + 5.6, wreathZ, MEADOW_BARN_ROT, 1.65);
 
-      const sx = bx + 5.2;
-      const sz = bz - 2.2;
+      const [sx, sz] = barnPoint(5.1, -1.6);
       const sy = getTerrainHeight(sx, sz);
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2;
@@ -496,10 +514,19 @@ export function createSeasonalDecorSystem(): SeasonalDecorSystem {
       const tx = TOAD_TACKLE_POS.x;
       const tz = TOAD_TACKLE_POS.z;
       const ty = getTerrainHeight(tx, tz);
-      addLightStrand(tx - 2.6, ty + 3.1, tz + 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 9, 0.14, 2, 0.125);
-      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz - 2.2, 9, 0.14, 4, 0.125);
-      addLightStrand(tx - 2.6, ty + 3.1, tz - 2.2, tx - 2.6, ty + 3.1, tz + 2.2, 7, 0.14, 1, 0.125);
-      addLightStrand(tx + 2.6, ty + 3.1, tz - 2.2, tx + 2.6, ty + 3.1, tz + 2.2, 7, 0.14, 3, 0.125);
+      // The shop is turned, so place the strands in its own space. The front ones hang below the sign.
+      const cos = Math.cos(TOAD_TACKLE_ROT);
+      const sin = Math.sin(TOAD_TACKLE_ROT);
+      const strand = (lx1: number, lz1: number, lx2: number, lz2: number, count: number, offsetIdx: number, y: number) =>
+        addLightStrand(
+          tx + lx1 * cos + lz1 * sin, ty + y, tz - lx1 * sin + lz1 * cos,
+          tx + lx2 * cos + lz2 * sin, ty + y, tz - lx2 * sin + lz2 * cos,
+          count, 0.14, offsetIdx, 0.125,
+        );
+      strand(-2.6, 2.42, 2.6, 2.42, 9, 2, 2.66);
+      strand(-2.6, -2.2, 2.6, -2.2, 9, 4, 3.1);
+      strand(-2.6, -2.2, -2.6, 2.42, 7, 1, 2.66);
+      strand(2.6, -2.2, 2.6, 2.42, 7, 3, 2.66);
       addWreath(tx, ty + 2.75, tz + 2.25, 0, 1.0);
     }
 

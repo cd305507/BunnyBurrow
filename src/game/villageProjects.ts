@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import { ProceduralMaterialSet } from './materials';
 import { QuestCost, VillageProjectId } from './types';
 import { getTerrainHeight } from './worldData';
@@ -669,40 +670,13 @@ export interface VillageProjectsSystem {
 }
 
 function makeBlueprintSignTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#255c8f';
-  ctx.fillRect(0, 0, 256, 128);
-  ctx.strokeStyle = 'rgba(220, 245, 255, 0.35)';
-  ctx.lineWidth = 2;
-  for (let x = 16; x < 256; x += 24) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 128);
-    ctx.stroke();
-  }
-  for (let y = 16; y < 128; y += 24) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(256, y);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = '#fff3c4';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(8, 8, 240, 112);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 28px "Nunito", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('VILLAGE BUILD', 128, 48);
-  ctx.fillStyle = '#ffe58f';
-  ctx.font = '800 18px "Nunito", system-ui, sans-serif';
-  ctx.fillText('PROJECTS & EVENTS', 128, 84);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return createSign({
+    name: 'Village Build',
+    subtitle: 'Projects & Events',
+    aspect: 2.6 / 0.8,
+    look: 'color',
+    face: '#1f4f86',
+  });
 }
 
 export function createVillageProjectsSystem(

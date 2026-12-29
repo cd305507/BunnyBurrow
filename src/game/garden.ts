@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign, setFittedFont, signTextFont } from './signLettering';
 import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import { ProceduralMaterialSet } from './materials';
 import {
@@ -345,24 +346,7 @@ export function createBurrowGardenSystem(
   gardenRoot.add(archTop);
 
   // Painted "Burrow Garden" sign hanging cleanly under the tall arch (readable from both sides!)
-  const signCanvas = document.createElement('canvas');
-  signCanvas.width = 256;
-  signCanvas.height = 80;
-  const sctx = signCanvas.getContext('2d');
-  if (sctx) {
-    sctx.fillStyle = '#fff5dc';
-    sctx.fillRect(0, 0, 256, 80);
-    sctx.strokeStyle = '#7c4d2b';
-    sctx.lineWidth = 8;
-    sctx.strokeRect(4, 4, 248, 72);
-    sctx.fillStyle = '#2d5a34';
-    sctx.font = 'bold 28px sans-serif';
-    sctx.textAlign = 'center';
-    sctx.textBaseline = 'middle';
-    sctx.fillText('Burrow Garden', 128, 42);
-  }
-  const signTex = trackTex(new THREE.CanvasTexture(signCanvas));
-  signTex.colorSpace = THREE.SRGBColorSpace;
+  const signTex = trackTex(createSign({ name: 'Burrow Garden', aspect: 1.85 / 0.46, border: '#3f9a5a' }));
   const signMesh = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(1.85, 0.46, 0.12)),
     trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.65 })),
@@ -704,9 +688,9 @@ export function createBurrowGardenSystem(
         : mode === 'locked'
           ? '#6b5e4c'
           : '#163522';
-    ctx.font = 'bold 28px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    setFittedFont(ctx, signTextFont, text, 30, w - (mode === 'thirsty' ? 88 : 48));
     ctx.fillText(text, textX, h / 2 + 1);
   };
 

@@ -181,6 +181,7 @@ export const PINECREST_TOWN_POS = { x: -134, z: -116 };
 
 export const WATERFALL_START_POS = { x: -58, z: -146 };
 export const TOAD_TACKLE_POS = { x: 20.5, z: 24.5 };
+export const TOAD_TACKLE_ROT = -Math.PI * 0.68;
 export const RIVER_ISLAND_POS = { x: 44, z: 80 };
 export const RIVER_ISLAND_RADIUS = 5.4;
 

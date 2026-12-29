@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import { BunnyRig, createBunnyRig } from './bunnyModel';
 import { isPointInRiverOrLake } from './riverData';
 import { NpcDef, NpcMapPosition } from './types';
@@ -64,52 +65,7 @@ function dampAngle(current: number, target: number, lambda: number, dt: number):
 }
 
 function createNpcLabelTexture(name: string, role: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 360;
-  canvas.height = 104;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  // Soft warm parchment pill
-  const padX = 18;
-  const padY = 12;
-  const w = canvas.width - padX * 2;
-  const h = canvas.height - padY * 2;
-  const r = 24;
-
-  ctx.beginPath();
-  ctx.moveTo(padX + r, padY);
-  ctx.lineTo(padX + w - r, padY);
-  ctx.quadraticCurveTo(padX + w, padY, padX + w, padY + r);
-  ctx.lineTo(padX + w, padY + h - r);
-  ctx.quadraticCurveTo(padX + w, padY + h, padX + w - r, padY + h);
-  ctx.lineTo(padX + r, padY + h);
-  ctx.quadraticCurveTo(padX, padY + h, padX, padY + h - r);
-  ctx.lineTo(padX, padY + r);
-  ctx.quadraticCurveTo(padX, padY, padX + r, padY);
-  ctx.closePath();
-
-  ctx.fillStyle = 'rgba(255, 252, 245, 0.94)';
-  ctx.fill();
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = '#36b564';
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#183322';
-  ctx.font = '800 30px "Nunito", "Quicksand", sans-serif';
-  ctx.fillText(name, canvas.width / 2, 38);
-
-  ctx.fillStyle = '#267847';
-  ctx.font = '700 20px "Nunito", "Quicksand", sans-serif';
-  ctx.fillText(role, canvas.width / 2, 69);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+  return createSign({ name, subtitle: role, border: '#36b564', aspect: 2.25 / 0.65, cutout: true });
 }
 
 export function createNpcSystem(

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign, signFont } from './signLettering';
 import type { ActiveFarmMiniGameHud } from './farmMiniGames';
 import {
   CORNFIELD_ZONE,
@@ -261,29 +262,8 @@ const TRACTOR_GATE_DEFS: TractorGateDef[] = [
   { x: CORNFIELD_ZONE.x, z: CORNFIELD_ZONE.z + 1.5, yaw: Math.PI, halfWidth: 3.8 },
 ];
 
-function createSignTexture(title: string, subtitle: string, accent: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#fff9ec';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
-    ctx.fillStyle = '#2d1f14';
-    ctx.font = '800 44px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(title, canvas.width / 2, 74);
-    ctx.fillStyle = accent;
-    ctx.font = '700 26px system-ui, -apple-system, sans-serif';
-    ctx.fillText(subtitle, canvas.width / 2, 130);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function createSignTexture(title: string, subtitle: string, accent: string, aspect: number): THREE.CanvasTexture {
+  return createSign({ name: title, subtitle, border: accent, aspect });
 }
 
 function createPaddleTexture(score: number): THREE.CanvasTexture {
@@ -300,7 +280,7 @@ function createPaddleTexture(score: number): THREE.CanvasTexture {
     ctx.lineWidth = 14;
     ctx.strokeRect(8, 8, 144, 144);
     ctx.fillStyle = isHigh ? '#b56804' : isMid ? '#1f6a3e' : '#a8341a';
-    ctx.font = '900 84px system-ui, -apple-system, sans-serif';
+    ctx.font = signFont(96);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(score), 80, 84);
@@ -447,14 +427,15 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
 
     const postGeo = track(new THREE.CylinderGeometry(0.11, 0.13, 2.5, 8));
     const pL = new THREE.Mesh(postGeo, darkWoodMat);
-    pL.position.set(-1.15, 1.25, 0);
+    // Posts stand beside the board so they never cover the words
+    pL.position.set(-1.53, 1.25, 0);
     pL.castShadow = true;
     const pR = new THREE.Mesh(postGeo, darkWoodMat);
-    pR.position.set(1.15, 1.25, 0);
+    pR.position.set(1.53, 1.25, 0);
     pR.castShadow = true;
 
     const boardGeo = track(new THREE.BoxGeometry(2.85, 1.08, 0.14));
-    const signTex = track(createSignTexture(title, subtitle, accentHex));
+    const signTex = track(createSignTexture(title, subtitle, accentHex, 2.85 / 1.08));
     const faceMat = track(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45 }));
     const board = new THREE.Mesh(boardGeo, [
       darkWoodMat,
@@ -467,7 +448,7 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
     board.position.set(0, 2.15, 0);
     board.castShadow = true;
 
-    const capGeo = track(new THREE.BoxGeometry(3.05, 0.14, 0.24));
+    const capGeo = track(new THREE.BoxGeometry(3.45, 0.14, 0.24));
     const cap = new THREE.Mesh(capGeo, warmWoodMat);
     cap.position.set(0, 2.74, 0);
 
@@ -1132,7 +1113,7 @@ export function createCoursesAndCornSystem(): CoursesAndCornSystem {
     buildJudgeBunny('Judge Poppy', 'Rhythm & Pace', 2.9, '#c7b09d', '#b8425e'),
   ];
 
-  const boothSignTex = track(createSignTexture('JUDGES BOOTH', 'Show-Jumping Panel', '#1e7e4c'));
+  const boothSignTex = track(createSignTexture('Judges Booth', 'Show-Jumping Panel', '#1e7e4c', 5.0 / 0.88));
   const boothSign = new THREE.Mesh(
     track(new THREE.BoxGeometry(5.0, 0.88, 0.16)),
     [

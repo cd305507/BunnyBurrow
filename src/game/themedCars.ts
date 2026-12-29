@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import { QuestCost, RegionId, ThemedCarId } from './types';
 import {
   getTerrainHeight,
@@ -262,26 +263,13 @@ export interface ThemedCarsAndGarageSystem {
 }
 
 function makeGarageSignTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 176;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#1e3a5f';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-  ctx.fillStyle = '#fef3c7';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 38px Georgia, serif';
-  ctx.fillText('WRENCH & WHISKERS', 256, 66);
-  ctx.fillStyle = '#fde047';
-  ctx.font = 'bold 23px system-ui, sans-serif';
-  ctx.fillText('BUNNY GARAGE · CAR UPGRADES', 256, 124);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return createSign({
+    name: 'Wrench & Whiskers',
+    subtitle: 'Bunny Garage · Car Upgrades',
+    aspect: 4.6 / 1.35,
+    look: 'color',
+    face: '#1e3a5f',
+  });
 }
 
 export function createThemedCarsAndGarageSystem(
@@ -426,9 +414,16 @@ export function createThemedCarsAndGarageSystem(
       trackGeo(new THREE.BoxGeometry(4.6, 1.35, 0.18)),
       trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.55 })),
     );
-    signBoard.position.set(0, 4.35, 2.58);
+    // In front of the roof eave, which otherwise cuts through the sign
+    signBoard.position.set(0, 4.35, 3.55);
     signBoard.castShadow = true;
     garage.add(signBoard);
+    const signBracketGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.14, 1.1));
+    [-1.7, 1.7].forEach((bx) => {
+      const bracket = new THREE.Mesh(signBracketGeo, woodTimberMat);
+      bracket.position.set(bx, 3.74, 2.96);
+      garage.add(bracket);
+    });
 
     // Giant spinning golden mechanic wrench sign on the rooftop peak!
     rooftopWrenchGroup = new THREE.Group();
