@@ -101,11 +101,11 @@ export function NpcChatCard({
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h3 className="font-display text-base font-extrabold text-[#1d3526] sm:text-lg">
+                  <h3 className="font-display text-base text-[#1d3526] sm:text-lg">
                     {chat.name}
                   </h3>
                   <span
-                    className={`rounded-lg px-2 py-0.5 text-[10.5px] font-extrabold ${
+                    className={`rounded-lg px-2 py-0.5 text-tiny font-extrabold ${
                       chat.isBaby
                         ? 'bg-[#ffe8f0] text-[#c72c61]'
                         : 'bg-[#e6f7ec] text-[#1f8a48]'
@@ -114,14 +114,14 @@ export function NpcChatCard({
                     {chat.role}
                   </span>
                   {chat.isFirstMeeting && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#fff2d6] px-2 py-0.5 text-[10.5px] font-extrabold text-[#b86700]">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#fff2d6] px-2 py-0.5 text-tiny font-extrabold text-[#b86700]">
                       <HeartHandshake className="h-3 w-3" />
                       New Friend!
                     </span>
                   )}
                 </div>
                 {chat.isBaby && chat.personality && (
-                  <p className="mt-0.5 text-[11px] font-bold text-[#a64b6e] break-words">
+                  <p className="mt-0.5 text-small font-bold text-[#a64b6e] break-words">
                     {chat.personality}
                   </p>
                 )}
@@ -144,7 +144,7 @@ export function NpcChatCard({
             </div>
 
             {chat.giftNote && (
-              <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-[#9ce0b5] bg-[#ecfff3] px-3 py-1.5 text-[11px] font-extrabold text-[#15783c] break-words">
+              <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-[#9ce0b5] bg-[#ecfff3] px-3 py-1.5 text-small font-extrabold text-[#15783c] break-words">
                 <Gift className="h-3.5 w-3.5 shrink-0" />
                 <span>{chat.giftNote}</span>
               </div>
@@ -152,8 +152,8 @@ export function NpcChatCard({
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               {!isTouchMode ? (
-                <span className="text-[10.5px] font-bold text-[#6c8c78]">
-                  Press <span className="rounded border border-[#cfe5d7] bg-white px-1.5 py-0.5 font-mono text-[10px]">Esc</span> to close
+                <span className="text-tiny font-bold text-[#6c8c78]">
+                  Press <span className="rounded border border-[#cfe5d7] bg-white px-1.5 py-0.5 tabular-nums text-tiny">Esc</span> to close
                 </span>
               ) : (
                 <span />

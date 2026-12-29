@@ -97,7 +97,7 @@ export const BottomBar = React.memo(function BottomBar({
       {activeBoat && (
         <div className="pointer-events-none flex flex-col items-center gap-1.5">
           {activeBoat.bigAirTimer > 0 && (
-            <div className="animate-bounce rounded-full border-2 border-[#fff0a6] bg-gradient-to-r from-[#ff7b1c] to-[#ffb72b] px-4 py-1 font-display text-sm font-extrabold text-white shadow-xl">
+            <div className="animate-bounce rounded-full border-2 border-[#fff0a6] bg-gradient-to-r from-[#ff7b1c] to-[#ffb72b] px-4 py-1 text-sm font-extrabold text-white shadow-xl">
               Big Air! +{activeBoat.bigAirXp} XP
             </div>
           )}
@@ -106,12 +106,12 @@ export const BottomBar = React.memo(function BottomBar({
               <Anchor className="h-3.5 w-3.5 text-[#7be7ff]" />
               <span className="text-xs font-extrabold">{activeBoat.boatName}</span>
               {activeBoat.passengerCount > 0 && (
-                <span className="rounded-full bg-[#ec4880] px-1.5 py-0.5 text-[10px] font-extrabold">
+                <span className="rounded-full bg-[#ec4880] px-1.5 py-0.5 text-tiny font-extrabold">
                   +{activeBoat.passengerCount} Baby
                 </span>
               )}
             </div>
-            <span className="font-mono text-xs font-extrabold text-[#ffe478] tabular-nums">
+            <span className="tabular-nums text-xs font-extrabold text-[#ffe478]">
               {Math.round(activeBoat.speedKmh)} km/h
             </span>
             <div className="flex items-center gap-1.5">
@@ -132,7 +132,7 @@ export const BottomBar = React.memo(function BottomBar({
               </div>
             </div>
             {activeBoat.inRapids && (
-              <span className="rounded-full bg-[#38bdf8]/25 px-2 py-0.5 text-[10px] font-extrabold text-[#b8f1ff]">
+              <span className="rounded-full bg-[#38bdf8]/25 px-2 py-0.5 text-tiny font-extrabold text-[#b8f1ff]">
                 Rapids!
               </span>
             )}
@@ -158,7 +158,7 @@ export const BottomBar = React.memo(function BottomBar({
           }`}
         >
           <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white font-mono text-sm font-extrabold shadow-inner md:h-14 md:w-14 ${
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white tabular-nums text-sm font-extrabold shadow-inner md:h-14 md:w-14 ${
               isBabyAction
                 ? 'text-[#d42a5f]'
                 : isWaterAction
@@ -227,16 +227,16 @@ export const BottomBar = React.memo(function BottomBar({
             )}
           </span>
           <div className="min-w-0 text-left leading-tight">
-            <p className="font-display text-sm font-extrabold tracking-tight break-words md:text-xl">
+            <p className="text-sm font-extrabold tracking-tight break-words md:text-xl">
               {nearby.actionShort}
             </p>
-            <p className="mt-0.5 text-[11px] font-bold text-white/95 md:mt-1 md:text-sm">
+            <p className="mt-0.5 text-small font-bold text-white/95 md:mt-1 md:text-sm">
               Click or Press{' '}
-              <span className="rounded-md bg-white/25 px-2 py-0.5 font-mono font-extrabold text-white shadow-sm">
+              <span className="rounded-md bg-white/25 px-2 py-0.5 tabular-nums font-extrabold text-white shadow-sm">
                 Enter
               </span>{' '}
               /{' '}
-              <span className="rounded-md bg-white/25 px-2 py-0.5 font-mono font-extrabold text-white shadow-sm">
+              <span className="rounded-md bg-white/25 px-2 py-0.5 tabular-nums font-extrabold text-white shadow-sm">
                 E
               </span>
             </p>
@@ -260,7 +260,7 @@ export const BottomBar = React.memo(function BottomBar({
                 ? `Fish ${hud.nearWaterLabel ?? 'Water'}`
                 : `Fish ${hud.nearWaterLabel ?? 'Water'} (Get Free Rod)`}
             </span>
-            <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[11px]">G</span>
+            <span className="rounded bg-black/20 px-1.5 py-0.5 tabular-nums text-small">G</span>
           </button>
         )}
 
@@ -269,7 +269,7 @@ export const BottomBar = React.memo(function BottomBar({
         <button
           type="button"
           onClick={() => setControlsExpanded((prev) => !prev)}
-          className="mb-1 flex items-center gap-1 rounded-full border-2 border-[#a4dfba] bg-white/95 px-3 py-1 text-[11px] font-bold text-[#1d3526] shadow-sm transition-colors hover:bg-[#e5f8ec]"
+          className="mb-1 flex items-center gap-1 rounded-full border-2 border-[#a4dfba] bg-white/95 px-3 py-1 text-small font-bold text-[#1d3526] shadow-sm transition-colors hover:bg-[#e5f8ec]"
         >
           {controlsExpanded ? (
             <>
@@ -285,71 +285,71 @@ export const BottomBar = React.memo(function BottomBar({
         </button>
 
         {controlsExpanded && (
-          <div className="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border-2 border-[#a4dfba] bg-white/95 px-3 py-1.5 text-[11px] font-semibold text-[#1d3526] shadow-lg xl:gap-x-3 xl:px-4 xl:py-2 xl:text-xs">
+          <div className="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border-2 border-[#a4dfba] bg-white/95 px-3 py-1.5 text-small font-semibold text-[#1d3526] shadow-lg xl:gap-x-3 xl:px-4 xl:py-2 xl:text-xs">
             {activeBoat ? (
               <>
                 <span>
-                  <strong className="font-mono text-[#0284c7]">WASD / Arrows</strong> Steer Boat
+                  <strong className="tabular-nums text-[#0284c7]">WASD / Arrows</strong> Steer Boat
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#d97214]">Shift</strong> Boost
+                  <strong className="tabular-nums text-[#d97214]">Shift</strong> Boost
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#7c4dff]">E</strong> Hop Out
+                  <strong className="tabular-nums text-[#7c4dff]">E</strong> Hop Out
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#1b7fb8]">Drag</strong> Look
+                  <strong className="tabular-nums text-[#1b7fb8]">Drag</strong> Look
                 </span>
               </>
             ) : (
               <>
                 <span>
-                  <strong className="font-mono text-[#1b7fb8]">WASD / Arrows</strong> Move
+                  <strong className="tabular-nums text-[#1b7fb8]">WASD / Arrows</strong> Move
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#1b7fb8]">Drag</strong> Look
+                  <strong className="tabular-nums text-[#1b7fb8]">Drag</strong> Look
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#1b7fb8]">Shift</strong> Sprint
+                  <strong className="tabular-nums text-[#1b7fb8]">Shift</strong> Sprint
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#d97214]">Shift+Z</strong> Zoom
+                  <strong className="tabular-nums text-[#d97214]">Shift+Z</strong> Zoom
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#1b7fb8]">Space</strong> Hop
+                  <strong className="tabular-nums text-[#1b7fb8]">Space</strong> Hop
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#7c4dff]">Enter / E</strong> Act
+                  <strong className="tabular-nums text-[#7c4dff]">Enter / E</strong> Act
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  <strong className="font-mono text-[#0284c7]">G</strong> Fish
+                  <strong className="tabular-nums text-[#0284c7]">G</strong> Fish
                 </span>
                 <span className="text-[#9cc7ad]" aria-hidden="true">
                   ·

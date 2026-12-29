@@ -34,11 +34,11 @@ export function HorseScorecardModal({
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-lg font-extrabold tracking-tight sm:text-xl">
+                <h2 className="font-display text-lg sm:text-xl">
                   Judges&apos; Official Scorecard
                 </h2>
                 {result.isNewBest && (
-                  <span className="rounded-md bg-amber-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-950">
+                  <span className="rounded-md bg-amber-300 px-2 py-0.5 text-tiny font-black uppercase tracking-wider text-amber-950">
                     New High Score
                   </span>
                 )}
@@ -61,35 +61,35 @@ export function HorseScorecardModal({
           {/* Course Summary Stats */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="rounded-2xl border border-[#e8dec0] bg-[#fff7e2] p-3 text-center">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8a6a2a]">
+              <div className="text-tiny font-extrabold uppercase tracking-wider text-[#8a6a2a]">
                 Total Score
               </div>
-              <div className="font-display text-2xl font-black text-[#1d3624]">
+              <div className="font-display text-2xl text-[#1d3624]">
                 {result.totalScore}
               </div>
             </div>
             <div className="rounded-2xl border border-[#d6e8d9] bg-[#f1faf3] p-3 text-center">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2e6f46]">
+              <div className="text-tiny font-extrabold uppercase tracking-wider text-[#2e6f46]">
                 Clean Jumps
               </div>
-              <div className="font-display text-2xl font-black text-[#1a5934]">
+              <div className="font-display text-2xl text-[#1a5934]">
                 {result.cleanJumps}/{result.totalJumps}
               </div>
             </div>
             <div className="rounded-2xl border border-[#e6dcd0] bg-[#faf4ee] p-3 text-center">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#87523a]">
+              <div className="text-tiny font-extrabold uppercase tracking-wider text-[#87523a]">
                 Faults
               </div>
-              <div className="font-display text-2xl font-black text-[#692f19]">
+              <div className="font-display text-2xl text-[#692f19]">
                 {result.faults}
               </div>
             </div>
             <div className="rounded-2xl border border-[#d6e4f2] bg-[#f2f7fc] p-3 text-center">
-              <div className="flex items-center justify-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#2f5b8a]">
+              <div className="flex items-center justify-center gap-1 text-tiny font-extrabold uppercase tracking-wider text-[#2f5b8a]">
                 <Clock className="h-3 w-3" />
                 Time
               </div>
-              <div className="font-display text-2xl font-black text-[#1c3e61]">
+              <div className="font-display text-2xl text-[#1c3e61]">
                 {result.elapsedSec.toFixed(1)}s
               </div>
             </div>
@@ -120,7 +120,7 @@ export function HorseScorecardModal({
                           <div className="text-xs font-extrabold text-[#1c3323]">
                             {judge.name}
                           </div>
-                          <div className="text-[10px] font-bold text-[#617867]">
+                          <div className="text-tiny font-bold text-[#617867]">
                             {judge.role}
                           </div>
                         </div>
@@ -129,7 +129,7 @@ export function HorseScorecardModal({
 
                     <div className="my-3 flex items-baseline justify-center rounded-xl border border-[#efe7d0] bg-[#fffaf0] py-2">
                       <span
-                        className="font-display text-3xl font-black"
+                        className="font-display text-3xl"
                         style={{ color: judge.accentColor }}
                       >
                         {judge.score.toFixed(1)}
@@ -171,18 +171,18 @@ export function HorseScorecardModal({
                         <div className="truncate font-extrabold text-[#1e3525]">
                           {jb.jumpNumber}. {jb.jumpName}
                         </div>
-                        <div className="text-[10px] font-semibold text-[#617867]">
+                        <div className="text-tiny font-semibold text-[#617867]">
                           {jb.centeredPct}% center · {jb.heightM.toFixed(2)}m lift
                           {jb.faults > 0 ? ` · +${jb.faults} faults` : ''}
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-black tracking-wide ${badgeCls}`}
+                          className={`rounded-md border px-1.5 py-0.5 text-tiny font-black tracking-wide ${badgeCls}`}
                         >
                           {jb.grade}
                         </span>
-                        <span className="font-mono font-black text-[#1d3624]">
+                        <span className="tabular-nums font-black text-[#1d3624]">
                           +{jb.points}
                         </span>
                       </div>

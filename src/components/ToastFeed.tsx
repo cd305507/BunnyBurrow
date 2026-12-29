@@ -72,8 +72,8 @@ export function ToastFeed({ toast, viewport, onDismiss }: ToastFeedProps) {
           </div>
           <div className="min-w-0 flex-1 leading-tight">
             <p
-              className={`font-display font-extrabold text-[#1d3526] break-words ${
-                isLandscape ? 'text-[11px]' : isDesktop ? 'text-[16px]' : 'text-[13px]'
+              className={`font-extrabold text-[#1d3526] break-words ${
+                isLandscape ? 'text-small' : isDesktop ? 'text-base' : 'text-body'
               }`}
             >
               {toast.title}
@@ -82,10 +82,10 @@ export function ToastFeed({ toast, viewport, onDismiss }: ToastFeedProps) {
               <p
                 className={`mt-0.5 font-semibold text-[#476855] break-words ${
                   isLandscape
-                    ? 'line-clamp-1 text-[10px]'
+                    ? 'line-clamp-1 text-tiny'
                     : isDesktop
-                      ? 'line-clamp-2 text-[13px]'
-                      : 'line-clamp-2 text-[11px]'
+                      ? 'line-clamp-2 text-body'
+                      : 'line-clamp-2 text-small'
                 }`}
               >
                 {toast.subtitle}
@@ -139,15 +139,15 @@ export function ToastFeed({ toast, viewport, onDismiss }: ToastFeedProps) {
           <div className="min-w-0 flex-1 leading-snug">
             <div className="flex items-baseline justify-between gap-2">
               <p
-                className={`font-display font-extrabold text-[#1d3526] ${
-                  isLandscape ? 'text-[11px]' : isDesktop ? 'text-[14.5px]' : 'text-[12.5px]'
+                className={`font-extrabold text-[#1d3526] ${
+                  isLandscape ? 'text-small' : isDesktop ? 'text-sm' : 'text-body'
                 }`}
               >
                 {toast.title}
               </p>
               <span
                 className={`shrink-0 font-semibold text-[#8a6a2f] ${
-                  isLandscape ? 'text-[9px]' : isDesktop ? 'text-[11px]' : 'text-[10px]'
+                  isLandscape ? 'text-micro' : isDesktop ? 'text-small' : 'text-tiny'
                 }`}
               >
                 Tap to close
@@ -155,7 +155,7 @@ export function ToastFeed({ toast, viewport, onDismiss }: ToastFeedProps) {
             </div>
             <ul
               className={`mt-1 space-y-0.5 font-semibold text-[#476855] ${
-                isLandscape ? 'text-[10px]' : isDesktop ? 'text-[12.5px]' : 'text-[11px]'
+                isLandscape ? 'text-tiny' : isDesktop ? 'text-body' : 'text-small'
               }`}
             >
               {toast.lines.map((line, idx) => (
@@ -185,15 +185,15 @@ export function ToastFeed({ toast, viewport, onDismiss }: ToastFeedProps) {
         <div className="min-w-0 leading-tight">
           <span
             className={`block truncate font-extrabold text-[#1d3526] ${
-              isLandscape ? 'text-[11px]' : isDesktop ? 'text-[14.5px]' : 'text-[12.5px]'
+              isLandscape ? 'text-small' : isDesktop ? 'text-sm' : 'text-body'
             }`}
           >
             {toast.title}
           </span>
           {toast.subtitle && (
             <span
-              className={`block truncate font-mono font-bold text-[#22964f] ${
-                isLandscape ? 'text-[9.5px]' : isDesktop ? 'text-[12px]' : 'text-[10.5px]'
+              className={`block truncate tabular-nums font-bold text-[#22964f] ${
+                isLandscape ? 'text-micro' : isDesktop ? 'text-xs' : 'text-tiny'
               }`}
             >
               {toast.subtitle}

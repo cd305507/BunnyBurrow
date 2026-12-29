@@ -497,12 +497,12 @@ export function RootLootOverlay({
                 />
               ))}
               {hud.hasRadish && (
-                <span className="ml-1 font-display text-[10px] font-extrabold text-[#c2235c]">
+                <span className="ml-1 text-tiny font-extrabold text-[#c2235c]">
                   RADISH
                 </span>
               )}
               {hud.zoomieTimeLeft > 0 && (
-                <span className="ml-1 flex items-center gap-0.5 rounded-md bg-[#ffd23f] px-1.5 py-0.5 font-display text-[10px] font-extrabold tabular-nums text-[#472d00]">
+                <span className="ml-1 flex items-center gap-0.5 rounded-md bg-[#ffd23f] px-1.5 py-0.5 text-tiny font-extrabold tabular-nums text-[#472d00]">
                   <Zap className="h-3 w-3" />
                   {hud.zoomieTimeLeft.toFixed(1)}s
                 </span>
@@ -515,7 +515,7 @@ export function RootLootOverlay({
               }`}
             >
               <span
-                className={`flex items-center gap-1 font-display font-extrabold tabular-nums text-[#c95610] ${
+                className={`flex items-center gap-1 font-extrabold tabular-nums text-[#c95610] ${
                   isShortLandscape ? 'text-xs' : 'text-sm'
                 }`}
               >
@@ -538,7 +538,7 @@ export function RootLootOverlay({
             </div>
 
             {hud.room === 'cellar' && (
-              <div className="rounded-xl bg-[#2c1a0e]/90 px-2 py-1 font-display text-[11px] font-bold tracking-wide text-[#ffd96b] shadow-md">
+              <div className="rounded-xl bg-[#2c1a0e]/90 px-2 py-1 text-small font-bold tracking-wide text-[#ffd96b] shadow-md">
                 ROOT CELLAR
               </div>
             )}
@@ -552,11 +552,11 @@ export function RootLootOverlay({
               }`}
             >
               <div className="text-right leading-none">
-                <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#5b7562]">
+                <div className="text-micro font-extrabold uppercase tracking-wider text-[#5b7562]">
                   {hud.stageCode}
                 </div>
                 <div
-                  className={`font-display font-extrabold tabular-nums text-[#1d3526] ${
+                  className={`font-extrabold tabular-nums text-[#1d3526] ${
                     isShortLandscape ? 'text-xs' : 'text-sm'
                   }`}
                 >
@@ -564,13 +564,13 @@ export function RootLootOverlay({
                 </div>
               </div>
               {hud.comboChain >= 2 && (
-                <span className="rounded-lg bg-[#22a055] px-1.5 py-0.5 font-display text-[11px] font-extrabold text-white">
+                <span className="rounded-lg bg-[#22a055] px-1.5 py-0.5 text-small font-extrabold text-white">
                   x{hud.comboChain}
                 </span>
               )}
               <span className="h-4 w-px bg-[#d6ccb6]" />
               <span
-                className={`flex items-center gap-1 font-display font-bold tabular-nums text-[#3f5946] ${
+                className={`flex items-center gap-1 font-bold tabular-nums text-[#3f5946] ${
                   isShortLandscape ? 'text-xs' : 'text-sm'
                 }`}
               >
@@ -626,14 +626,14 @@ export function RootLootOverlay({
           >
             <div
               className={`pointer-events-auto w-full rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2]/95 text-center shadow-2xl backdrop-blur-md ${
-                isShortLandscape ? 'max-w-lg px-4 py-3' : 'max-w-md p-5'
+                isShortLandscape ? 'max-w-lg px-4 py-3' : 'max-w-xl p-5'
               }`}
             >
-              <div className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#22a055]">
+              <div className="text-small font-extrabold uppercase tracking-[0.2em] text-[#22a055]">
                 {hud.stageCode} &middot; LEVEL {hud.levelIndex}/{TOTAL_ROOT_LOOT_LEVELS}
               </div>
               <h1
-                className={`font-display font-black tracking-tight text-[#1d3526] ${
+                className={`font-display tracking-tight text-[#1d3526] ${
                   isShortLandscape ? 'text-xl' : 'text-3xl'
                 }`}
               >
@@ -646,7 +646,7 @@ export function RootLootOverlay({
               </p>
 
               {!isShortLandscape && (
-                <div className="mt-2.5 hidden items-center justify-center gap-2 text-[11px] font-semibold text-[#5f7865] sm:flex">
+                <div className="mt-2.5 hidden items-center justify-center gap-2 text-small font-semibold text-[#5f7865] sm:flex">
                   <span>A/D or Arrows Move</span>
                   <span>&middot;</span>
                   <span>Space / W Jump</span>
@@ -664,8 +664,8 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     engineRef.current?.startRun();
                   }}
-                  className={`flex items-center gap-2 rounded-2xl bg-[#22a055] font-display font-extrabold text-white shadow-lg shadow-[#22a055]/30 transition hover:bg-[#1b8a47] active:scale-95 ${
-                    isShortLandscape ? 'px-5 py-2 text-sm' : 'px-7 py-3 text-base'
+                  className={`flex items-center gap-2 rounded-2xl bg-[#22a055] font-display text-white shadow-lg shadow-[#22a055]/30 transition hover:bg-[#1b8a47] active:scale-95 ${
+                    isShortLandscape ? 'px-5 py-2 text-base' : 'px-7 py-3 text-lg'
                   }`}
                 >
                   <Play className="h-4 w-4 fill-current" />
@@ -678,7 +678,7 @@ export function RootLootOverlay({
                       e.currentTarget.blur();
                       engineRef.current?.selectLevel(1, true);
                     }}
-                    className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#e0b878] bg-[#fff5e2] font-display font-bold text-[#7c4c08] transition hover:bg-[#ffecd0] active:scale-95 ${
+                    className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#e0b878] bg-[#fff5e2] font-bold text-[#7c4c08] transition hover:bg-[#ffecd0] active:scale-95 ${
                       isShortLandscape ? 'px-3.5 py-2 text-xs' : 'px-4 py-3 text-sm'
                     }`}
                   >
@@ -693,7 +693,7 @@ export function RootLootOverlay({
                     setPickerWorld(hud.worldNum);
                     setShowLevelPicker(true);
                   }}
-                  className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] font-display font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95 ${
+                  className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95 ${
                     isShortLandscape ? 'px-3.5 py-2 text-xs' : 'px-4 py-3 text-sm'
                   }`}
                 >
@@ -706,7 +706,7 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     handleExit();
                   }}
-                  className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#c8bfaa] bg-white font-display font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95 ${
+                  className={`flex items-center gap-1.5 rounded-2xl border-2 border-[#c8bfaa] bg-white font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95 ${
                     isShortLandscape ? 'px-3.5 py-2 text-xs' : 'px-4 py-3 text-sm'
                   }`}
                 >
@@ -724,10 +724,10 @@ export function RootLootOverlay({
             <div className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border-2 border-[#2a5c38]/30 bg-[#fdfaf2] shadow-2xl">
               <div className="flex items-center justify-between border-b border-[#e5decb] px-4 py-3">
                 <div>
-                  <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#22a055]">
+                  <div className="text-tiny font-extrabold uppercase tracking-[0.2em] text-[#22a055]">
                     Root &amp; Loot World Map &middot; {totalClearedCount}/{TOTAL_ROOT_LOOT_LEVELS} Cleared
                   </div>
-                  <h2 className="font-display text-lg font-black text-[#1d3526]">
+                  <h2 className="font-display text-lg text-[#1d3526]">
                     World {pickerWorld}: {WORLD_THEME_META[pickerWorld - 1]?.title}
                   </h2>
                 </div>
@@ -737,7 +737,7 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     setShowLevelPicker(false);
                   }}
-                  className="rounded-xl border border-[#d6ccb6] bg-white px-3 py-1.5 font-display text-xs font-bold text-[#3f5946] hover:bg-[#f4f0e4]"
+                  className="rounded-xl border border-[#d6ccb6] bg-white px-3 py-1.5 text-xs font-bold text-[#3f5946] hover:bg-[#f4f0e4]"
                 >
                   Close
                 </button>
@@ -757,7 +757,7 @@ export function RootLootOverlay({
                         e.currentTarget.blur();
                         setPickerWorld(w.worldNum);
                       }}
-                      className={`shrink-0 rounded-xl px-3 py-1.5 font-display text-xs font-extrabold transition ${
+                      className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
                         active
                           ? 'bg-[#22a055] text-white shadow-sm'
                           : unlocked
@@ -797,17 +797,17 @@ export function RootLootOverlay({
                     >
                       <div className="min-w-0 pr-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-display text-xs font-black text-[#22a055]">
+                          <span className="text-xs font-black text-[#22a055]">
                             {stage.code}
                           </span>
                           {rec?.cleared && (
                             <Check className="h-3.5 w-3.5 text-[#1b8a47]" />
                           )}
                         </div>
-                        <div className="truncate font-display text-sm font-extrabold text-[#1d3526]">
+                        <div className="truncate text-sm font-extrabold text-[#1d3526]">
                           {stage.name}
                         </div>
-                        <div className="truncate text-[11px] font-medium text-[#647a69]">
+                        <div className="truncate text-small font-medium text-[#647a69]">
                           {stage.subtitle}
                         </div>
                       </div>
@@ -826,7 +826,7 @@ export function RootLootOverlay({
                                 />
                               ))}
                             </div>
-                            <span className="text-[10px] font-bold tabular-nums text-[#5b7562]">
+                            <span className="text-tiny font-bold tabular-nums text-[#5b7562]">
                               {rec?.bestScore ? rec.bestScore.toLocaleString() : 'Play'}
                             </span>
                           </>
@@ -846,7 +846,7 @@ export function RootLootOverlay({
         {hud.phase === 'paused' && !showLevelPicker && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/55 p-4 backdrop-blur-sm">
             <div className="w-full max-w-xs rounded-3xl border-2 border-[#2a5c38]/25 bg-[#fdfaf2] p-5 text-center shadow-2xl">
-              <h2 className="font-display text-2xl font-black text-[#1d3526]">Paused</h2>
+              <h2 className="font-display text-2xl text-[#1d3526]">Paused</h2>
               <p className="mt-0.5 text-xs font-semibold text-[#5b7562]">
                 {hud.stageCode} &middot; {hud.stageName}
               </p>
@@ -857,7 +857,7 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     engineRef.current?.togglePause();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 py-2.5 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   Resume
@@ -868,7 +868,7 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     engineRef.current?.restart();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-white px-4 py-2 font-display text-sm font-bold text-[#1d3526] transition hover:bg-[#f5f0e3] active:scale-95"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-white px-4 py-2 text-sm font-bold text-[#1d3526] transition hover:bg-[#f5f0e3] active:scale-95"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Restart Stage
@@ -880,7 +880,7 @@ export function RootLootOverlay({
                     setPickerWorld(hud.worldNum);
                     setShowLevelPicker(true);
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] px-4 py-2 font-display text-sm font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] px-4 py-2 text-sm font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95"
                 >
                   <Layers className="h-4 w-4" />
                   Choose Level ({hud.levelIndex}/{TOTAL_ROOT_LOOT_LEVELS})
@@ -891,7 +891,7 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     handleExit();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-[#f4efe2] px-4 py-2 font-display text-sm font-bold text-[#524334] transition hover:bg-[#ebe4d2] active:scale-95"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-[#f4efe2] px-4 py-2 text-sm font-bold text-[#524334] transition hover:bg-[#ebe4d2] active:scale-95"
                 >
                   <LogOut className="h-4 w-4" />
                   Return to Burrow Arch
@@ -917,7 +917,7 @@ export function RootLootOverlay({
                 )}
               </div>
               <h2
-                className={`mt-0.5 font-display font-black text-[#1d3526] ${
+                className={`mt-0.5 font-display text-[#1d3526] ${
                   isShortLandscape ? 'text-xl' : 'text-3xl'
                 }`}
               >
@@ -952,40 +952,40 @@ export function RootLootOverlay({
                 className={`${isShortLandscape ? 'mt-2.5 grid-cols-3' : 'mt-4 grid-cols-2'} grid gap-1.5 text-left text-xs`}
               >
                 <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
-                  <div className="text-[10px] font-bold text-[#617565]">Total Score</div>
-                  <div className="font-display text-sm font-extrabold tabular-nums text-[#d88f12]">
+                  <div className="text-tiny font-bold text-[#617565]">Total Score</div>
+                  <div className="text-sm font-extrabold tabular-nums text-[#d88f12]">
                     {hud.summary.totalScore.toLocaleString()}
                   </div>
                 </div>
                 <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
-                  <div className="text-[10px] font-bold text-[#617565]">Time Bonus</div>
-                  <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
+                  <div className="text-tiny font-bold text-[#617565]">Time Bonus</div>
+                  <div className="text-sm font-extrabold tabular-nums text-[#1d3526]">
                     +{hud.summary.timeBonus} ({formatTime(hud.summary.elapsedSec)})
                   </div>
                 </div>
                 <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
-                  <div className="text-[10px] font-bold text-[#617565]">Sunflower</div>
-                  <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
+                  <div className="text-tiny font-bold text-[#617565]">Sunflower</div>
+                  <div className="text-sm font-extrabold tabular-nums text-[#1d3526]">
                     +{hud.summary.heightBonus}
                   </div>
                 </div>
                 {!isShortLandscape && (
                   <>
                     <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
-                      <div className="text-[10px] font-bold text-[#617565]">Course Score</div>
-                      <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
+                      <div className="text-tiny font-bold text-[#617565]">Course Score</div>
+                      <div className="text-sm font-extrabold tabular-nums text-[#1d3526]">
                         {hud.summary.courseScore.toLocaleString()}
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
-                      <div className="text-[10px] font-bold text-[#617565]">Best Stomp</div>
-                      <div className="font-display text-sm font-extrabold tabular-nums text-[#1d3526]">
+                      <div className="text-tiny font-bold text-[#617565]">Best Stomp</div>
+                      <div className="text-sm font-extrabold tabular-nums text-[#1d3526]">
                         x{hud.summary.bestStompChain}
                       </div>
                     </div>
                     <div className="rounded-xl bg-[#f1ece0] px-2.5 py-1.5">
-                      <div className="text-[10px] font-bold text-[#617565]">Secret Vault</div>
-                      <div className="font-display text-sm font-extrabold text-[#1d3526]">
+                      <div className="text-tiny font-bold text-[#617565]">Secret Vault</div>
+                      <div className="text-sm font-extrabold text-[#1d3526]">
                         {hud.summary.secretVaultFound ? 'Found!' : 'Not yet'}
                       </div>
                     </div>
@@ -1011,7 +1011,7 @@ export function RootLootOverlay({
                       e.currentTarget.blur();
                       engineRef.current?.nextLevel();
                     }}
-                    className="flex items-center gap-1.5 rounded-2xl bg-[#22a055] px-5 py-2.5 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
+                    className="flex items-center gap-1.5 rounded-2xl bg-[#22a055] px-5 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-95"
                   >
                     Next: {nextLevelMeta.code}
                     <ChevronRight className="h-4 w-4" />
@@ -1023,7 +1023,7 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     engineRef.current?.restart();
                   }}
-                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] px-4 py-2.5 font-display text-sm font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95"
+                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] px-4 py-2.5 text-sm font-bold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Replay
@@ -1035,7 +1035,7 @@ export function RootLootOverlay({
                     setPickerWorld(hud.worldNum);
                     setShowLevelPicker(true);
                   }}
-                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#cfc6b0] bg-white px-3.5 py-2.5 font-display text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
+                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#cfc6b0] bg-white px-3.5 py-2.5 text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
                 >
                   <Layers className="h-4 w-4" />
                   Levels
@@ -1046,7 +1046,7 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     handleExit();
                   }}
-                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#cfc6b0] bg-white px-3.5 py-2.5 font-display text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
+                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#cfc6b0] bg-white px-3.5 py-2.5 text-sm font-bold text-[#3f5946] transition hover:bg-[#f4f0e4] active:scale-95"
                 >
                   <LogOut className="h-4 w-4" />
                   Exit
@@ -1120,7 +1120,7 @@ export function RootLootOverlay({
                   }`}
                 >
                   <Zap className="h-4 w-4" />
-                  <span className="font-display text-[8px] font-black leading-none tracking-wide">
+                  <span className="text-micro font-black leading-none tracking-wide">
                     {autoSprint ? 'RUN' : 'WALK'}
                   </span>
                 </button>
@@ -1139,7 +1139,7 @@ export function RootLootOverlay({
                   }`}
                 >
                   <ArrowDown className="h-5 w-5 stroke-[2.6]" />
-                  <span className="font-display text-[8px] font-black leading-none tracking-wide">
+                  <span className="text-micro font-black leading-none tracking-wide">
                     {hud.nearBurrow ? 'ENTER' : 'SLAM'}
                   </span>
                 </button>
@@ -1160,7 +1160,7 @@ export function RootLootOverlay({
                     }`}
                   >
                     <ArrowUp className="h-9 w-9 stroke-[2.8]" />
-                    <span className="font-display text-[10px] font-black leading-none tracking-wider">
+                    <span className="text-tiny font-black leading-none tracking-wider">
                       JUMP
                     </span>
                   </div>
@@ -1185,7 +1185,7 @@ export function RootLootOverlay({
                     }`}
                   >
                     <Zap className="h-4.5 w-4.5" />
-                    <span className="font-display text-[9px] font-black leading-none tracking-wide">
+                    <span className="text-micro font-black leading-none tracking-wide">
                       {autoSprint ? 'RUN ON' : 'RUN'}
                     </span>
                   </button>
@@ -1204,7 +1204,7 @@ export function RootLootOverlay({
                     }`}
                   >
                     <ArrowDown className="h-5.5 w-5.5 stroke-[2.6]" />
-                    <span className="font-display text-[9px] font-black leading-none tracking-wide">
+                    <span className="text-micro font-black leading-none tracking-wide">
                       {hud.nearBurrow ? 'ENTER' : 'SLAM'}
                     </span>
                   </button>
@@ -1226,7 +1226,7 @@ export function RootLootOverlay({
                     }`}
                   >
                     <ArrowUp className="h-10 w-10 stroke-[2.8]" />
-                    <span className="font-display text-[11px] font-black leading-none tracking-wider">
+                    <span className="text-small font-black leading-none tracking-wider">
                       JUMP
                     </span>
                   </div>
@@ -1238,7 +1238,7 @@ export function RootLootOverlay({
 
         {/* Quiet control hint for desktop during play */}
         {!showTouchControls && hud.phase === 'running' && cloverCount < 3 && (
-          <div className="pointer-events-none absolute bottom-2.5 left-1/2 hidden -translate-x-1/2 rounded-full bg-[#1a2e20]/50 px-3.5 py-1 text-[11px] font-semibold text-white/90 backdrop-blur-sm sm:block">
+          <div className="pointer-events-none absolute bottom-2.5 left-1/2 hidden -translate-x-1/2 rounded-full bg-[#1a2e20]/50 px-3.5 py-1 text-small font-semibold text-white/90 backdrop-blur-sm sm:block">
             A/D or Arrows Move &middot; Space / W Jump &middot; Shift Sprint &middot; S / &darr; Slam &amp; Burrow
           </div>
         )}

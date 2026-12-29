@@ -67,7 +67,7 @@ export function MiniGamesHubModal({
               <Gamepad2 className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="font-display text-xl font-extrabold text-[#163623]">
+              <h2 className="font-display text-xl text-[#163623]">
                 Explorer&apos;s Mini-Games Board
               </h2>
               <p className="text-xs font-semibold text-[#4d6e58]">
@@ -104,15 +104,15 @@ export function MiniGamesHubModal({
                         <Users className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Bunny Brigade
                         </h3>
-                        <p className="text-[11px] font-bold text-[#1f8a52]">
+                        <p className="text-small font-bold text-[#1f8a52]">
                           Arcade Runner · Squad {hud.brigadeStartingSquad}
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#fff5db] px-2 py-0.5 text-[11px] font-extrabold text-[#9a5c07]">
+                    <span className="rounded-lg bg-[#fff5db] px-2 py-0.5 text-small font-extrabold text-[#9a5c07]">
                       Best {hud.brigadeBestScore.toLocaleString()}
                     </span>
                   </div>
@@ -139,15 +139,15 @@ export function MiniGamesHubModal({
                         <Trophy className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Grand Hop-Run
                         </h3>
-                        <p className="text-[11px] font-bold text-[#c43a51]">
+                        <p className="text-small font-bold text-[#c43a51]">
                           Full-Screen 3D Course · Judges
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-[11px] font-extrabold text-[#9a5c07]">
+                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-small font-extrabold text-[#9a5c07]">
                       NEW
                     </span>
                   </div>
@@ -174,15 +174,15 @@ export function MiniGamesHubModal({
                         <Wheat className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Hare-vester
                         </h3>
-                        <p className="text-[11px] font-bold text-[#9c6300]">
+                        <p className="text-small font-bold text-[#9c6300]">
                           75s Tractor Derby · Weigh-In
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#e8f8ee] px-2 py-0.5 text-[11px] font-extrabold text-[#146b38]">
+                    <span className="rounded-lg bg-[#e8f8ee] px-2 py-0.5 text-small font-extrabold text-[#146b38]">
                       NEW
                     </span>
                   </div>
@@ -209,15 +209,15 @@ export function MiniGamesHubModal({
                         <Clover className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Root &amp; Loot
                         </h3>
-                        <p className="text-[11px] font-bold text-[#1f8a52]">
+                        <p className="text-small font-bold text-[#1f8a52]">
                           World 1-1 · 2D Platformer
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-[11px] font-extrabold text-[#9a5c07]">
+                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-small font-extrabold text-[#9a5c07]">
                       NEW
                     </span>
                   </div>
@@ -244,15 +244,15 @@ export function MiniGamesHubModal({
                         <Sparkles className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Golden Egg Scramble
                         </h3>
-                        <p className="text-[11px] font-bold text-[#b45309]">
+                        <p className="text-small font-bold text-[#b45309]">
                           Buttercup Farm · 40s Dash
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-[11px] font-extrabold text-[#9a5c07]">
+                    <span className="rounded-lg bg-[#fff4d6] px-2 py-0.5 text-small font-extrabold text-[#9a5c07]">
                       +135 XP
                     </span>
                   </div>
@@ -279,15 +279,15 @@ export function MiniGamesHubModal({
                         <Compass className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Sunny Sheep Roundup
                         </h3>
-                        <p className="text-[11px] font-bold text-[#0369a1]">
+                        <p className="text-small font-bold text-[#0369a1]">
                           Buttercup Farm · 50s Herding
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#e6f3ff] px-2 py-0.5 text-[11px] font-extrabold text-[#0369a1]">
+                    <span className="rounded-lg bg-[#e6f3ff] px-2 py-0.5 text-small font-extrabold text-[#0369a1]">
                       +150 XP
                     </span>
                   </div>
@@ -314,15 +314,15 @@ export function MiniGamesHubModal({
                         <Award className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Horse Show-Jumping
                         </h3>
-                        <p className="text-[11px] font-bold text-[#1e7e4c]">
+                        <p className="text-small font-bold text-[#1e7e4c]">
                           7 Jumps · 3 Bunny Judges
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#e7f7ee] px-2 py-0.5 text-[11px] font-extrabold text-[#1e7e4c]">
+                    <span className="rounded-lg bg-[#e7f7ee] px-2 py-0.5 text-small font-extrabold text-[#1e7e4c]">
                       Scorecard
                     </span>
                   </div>
@@ -349,15 +349,15 @@ export function MiniGamesHubModal({
                         <Wheat className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Tractor Cornfield Course
                         </h3>
-                        <p className="text-[11px] font-bold text-[#c25b0c]">
+                        <p className="text-small font-bold text-[#c25b0c]">
                           12 Gates · Dense Corn Harvest
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#fff1e2] px-2 py-0.5 text-[11px] font-extrabold text-[#b45309]">
+                    <span className="rounded-lg bg-[#fff1e2] px-2 py-0.5 text-small font-extrabold text-[#b45309]">
                       +Carrots
                     </span>
                   </div>
@@ -384,16 +384,16 @@ export function MiniGamesHubModal({
                         <Waves className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Bramble River Boat Race
                         </h3>
-                        <p className="text-[11px] font-bold text-[#0e7490]">
+                        <p className="text-small font-bold text-[#0e7490]">
                           Rapids &amp; Jump Ramps · Time Trial
                         </p>
                       </div>
                     </div>
                     {hud.boating.bestRiverRaceTime != null && (
-                      <span className="rounded-lg bg-[#e1f7ff] px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#0e7490]">
+                      <span className="rounded-lg bg-[#e1f7ff] px-2 py-0.5 tabular-nums text-small font-extrabold text-[#0e7490]">
                         {hud.boating.bestRiverRaceTime.toFixed(1)}s
                       </span>
                     )}
@@ -421,15 +421,15 @@ export function MiniGamesHubModal({
                         <Target className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Carrot-Hoop Carnival Toss
                         </h3>
-                        <p className="text-[11px] font-bold text-[#c2410c]">
+                        <p className="text-small font-bold text-[#c2410c]">
                           Meadow Carnival · Ring Toss
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#fff0eb] px-2 py-0.5 text-[11px] font-extrabold text-[#c2410c]">
+                    <span className="rounded-lg bg-[#fff0eb] px-2 py-0.5 text-small font-extrabold text-[#c2410c]">
                       +Carrots
                     </span>
                   </div>
@@ -456,15 +456,15 @@ export function MiniGamesHubModal({
                         <Eye className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-[#183825]">
+                        <h3 className="font-display text-base text-[#183825]">
                           Village Hide &amp; Seek
                         </h3>
-                        <p className="text-[11px] font-bold text-[#6d28d9]">
+                        <p className="text-small font-bold text-[#6d28d9]">
                           Wins: {hud.hideAndSeekWins}
                         </p>
                       </div>
                     </div>
-                    <span className="rounded-lg bg-[#f4ebff] px-2 py-0.5 text-[11px] font-extrabold text-[#6d28d9]">
+                    <span className="rounded-lg bg-[#f4ebff] px-2 py-0.5 text-small font-extrabold text-[#6d28d9]">
                       3+ Babies
                     </span>
                   </div>
@@ -507,14 +507,14 @@ export function MiniGamesHubModal({
                       {MUSHROOM_COURSE_NAME}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-[#6b4d4d] tabular-nums">
+                  <div className="mt-1 flex items-center gap-2 text-small font-semibold text-[#6b4d4d] tabular-nums">
                     <span>{COURSE_MUSHROOMS.length} mushrooms</span>
                     <span>·</span>
                     <span>{MUSHROOM_COURSE_TIME_LIMIT}s limit</span>
                     {hud.bestTrialTimes[MUSHROOM_COURSE_ID] != null && (
                       <>
                         <span>·</span>
-                        <span className="font-mono font-extrabold text-[#1c8a4c]">
+                        <span className="tabular-nums font-extrabold text-[#1c8a4c]">
                           Best {hud.bestTrialTimes[MUSHROOM_COURSE_ID].toFixed(1)}s
                         </span>
                       </>
@@ -544,14 +544,14 @@ export function MiniGamesHubModal({
                           {course.name}
                         </span>
                       </div>
-                      <div className="mt-1 flex items-center gap-2 text-[11px] font-semibold text-[#5a7563]">
+                      <div className="mt-1 flex items-center gap-2 text-small font-semibold text-[#5a7563]">
                         <span>{course.rings.length} rings</span>
                         <span>·</span>
                         <span>{course.timeLimitSec}s limit</span>
                         {best != null && (
                           <>
                             <span>·</span>
-                            <span className="font-mono font-extrabold text-[#1c8a4c]">
+                            <span className="tabular-nums font-extrabold text-[#1c8a4c]">
                               Best {best.toFixed(1)}s
                             </span>
                           </>

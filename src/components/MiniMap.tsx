@@ -318,7 +318,7 @@ export const MiniMap = React.memo(function MiniMap({
         >
           <MapIcon className="h-3.5 w-3.5 text-[#22a055]" />
           <span>Map</span>
-          <span className="font-mono text-[10px] text-[#28a85a]">M</span>
+          <span className="tabular-nums text-tiny text-[#28a85a]">M</span>
         </button>
         <button
           type="button"
@@ -505,10 +505,10 @@ export const MiniMap = React.memo(function MiniMap({
       <button
         type="button"
         onClick={onOpenFullMap}
-        className="flex w-full items-center justify-between px-1 text-[11px] font-extrabold text-[#1d3526] hover:text-[#1b8546]"
+        className="flex w-full items-center justify-between px-1 text-small font-extrabold text-[#1d3526] hover:text-[#1b8546]"
       >
         <span>Map · Trail</span>
-        <span className="font-mono text-[10px] text-[#28a85a]">M</span>
+        <span className="tabular-nums text-tiny text-[#28a85a]">M</span>
       </button>
     </div>
   );

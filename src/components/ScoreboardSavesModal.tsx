@@ -141,11 +141,11 @@ export function ScoreboardSavesModal({
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#183828]/40 p-3 sm:p-4">
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-2 border-[#f6c453] bg-[#fcfef9] text-[#1d3526] shadow-2xl">
         {/* Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efe4c8] bg-[#fffdf5] px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-[#efe4c8] bg-[#fffdf5] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <Trophy className="h-5 w-5 text-[#d97706]" />
+            <Trophy className="h-5 w-5 shrink-0 text-[#d97706]" />
             <div>
-              <h2 className="font-display text-xl font-bold text-[#1d3526]">
+              <h2 className="font-display text-xl text-[#1d3526]">
                 Valley Scoreboard &amp; Google Saves
               </h2>
               <p className="text-xs font-medium text-[#526d5c]">
@@ -157,7 +157,7 @@ export function ScoreboardSavesModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-[#5b7d68] transition-colors hover:bg-[#fef3d6] hover:text-[#1d3526]"
+            className="shrink-0 rounded-xl p-1.5 text-[#5b7d68] transition-colors hover:bg-[#fef3d6] hover:text-[#1d3526]"
             aria-label="Close scoreboard and saves"
           >
             <X className="h-5 w-5" />
@@ -177,7 +177,7 @@ export function ScoreboardSavesModal({
                     referrerPolicy="no-referrer"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2da0e8] font-display text-base font-extrabold text-white">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#2da0e8] text-base font-extrabold text-white">
                     {(user.displayName ?? 'B').charAt(0).toUpperCase()}
                   </div>
                 )}
@@ -187,7 +187,7 @@ export function ScoreboardSavesModal({
                       {user.displayName ?? 'Bunny Explorer'}
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      className={`rounded-full px-2 py-0.5 text-tiny font-extrabold ${
                         syncStatus === 'error'
                           ? 'bg-[#fee2e2] text-[#b91c1c]'
                           : syncStatus === 'syncing'
@@ -248,7 +248,7 @@ export function ScoreboardSavesModal({
                   <p className="text-xs font-extrabold text-[#1d3526]">
                     Save with your Google account
                   </p>
-                  <p className="text-[11px] font-medium text-[#4e6f5b]">
+                  <p className="text-small font-medium text-[#4e6f5b]">
                     Keep multiple Bunnyburrow adventures and appear on the live valley scoreboard
                   </p>
                 </div>
@@ -308,7 +308,7 @@ export function ScoreboardSavesModal({
             </button>
           </div>
 
-          <div className="hidden items-center gap-2 font-mono text-xs font-extrabold text-[#d97706] sm:flex">
+          <div className="hidden items-center gap-2 tabular-nums text-xs font-extrabold text-[#d97706] sm:flex">
             <span>Your Score: {hud.score} pts</span>
           </div>
         </div>
@@ -318,7 +318,7 @@ export function ScoreboardSavesModal({
           {!user ? (
             <div className="rounded-3xl border-2 border-dashed border-[#b6dfc5] bg-[#f8fdf9] p-6 text-center">
               <Sparkles className="mx-auto h-8 w-8 text-[#28a85a]" />
-              <h3 className="mt-2 font-display text-lg font-bold text-[#1d3526]">
+              <h3 className="mt-2 font-display text-lg text-[#1d3526]">
                 Sign In to Unlock Cloud Saves &amp; Live Players
               </h3>
               <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#4e6f5b]">
@@ -371,7 +371,7 @@ export function ScoreboardSavesModal({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-xs font-extrabold tabular-nums ${
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${
                             rank === 1
                               ? 'bg-[#ffd23f] text-[#593b00]'
                               : rank === 2
@@ -409,21 +409,21 @@ export function ScoreboardSavesModal({
                             <span className="truncate text-xs font-extrabold text-[#1d3526] sm:text-sm">
                               {entry.displayName}
                             </span>
-                            <span className="truncate font-mono text-[10px] font-bold text-[#526d5c]">
+                            <span className="truncate tabular-nums text-tiny font-bold text-[#526d5c]">
                               {entry.accountHandle}
                             </span>
                             {isSelf && (
-                              <span className="rounded-md bg-[#fde68a] px-1.5 py-0.5 text-[9px] font-extrabold text-[#92400e]">
+                              <span className="rounded-md bg-[#fde68a] px-1.5 py-0.5 text-micro font-extrabold text-[#92400e]">
                                 You
                               </span>
                             )}
                             {entry.isOnline && (
-                              <span className="rounded-md bg-[#dcfce7] px-1.5 py-0.5 text-[9px] font-extrabold text-[#166534]">
+                              <span className="rounded-md bg-[#dcfce7] px-1.5 py-0.5 text-micro font-extrabold text-[#166534]">
                                 Active
                               </span>
                             )}
                           </div>
-                          <p className="truncate text-[11px] font-medium text-[#4e6f5b]">
+                          <p className="truncate text-small font-medium text-[#4e6f5b]">
                             Lv.{displayLevel} {displayLevelTitle} · {entry.totalClovers} Clovers ·{' '}
                             {entry.questsCompleted} Goals ·{' '}
                             <span className="text-[#6c8b77]">{entry.activeSlotName}</span>
@@ -432,10 +432,10 @@ export function ScoreboardSavesModal({
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <p className="font-mono text-sm font-extrabold text-[#d97706] tabular-nums sm:text-base">
+                        <p className="tabular-nums text-sm font-extrabold text-[#d97706] sm:text-base">
                           {displayScore.toLocaleString()}
                         </p>
-                        <p className="text-[10px] font-bold text-[#6c8b77]">pts</p>
+                        <p className="text-tiny font-bold text-[#6c8b77]">pts</p>
                       </div>
                     </div>
                   );
@@ -523,13 +523,13 @@ export function ScoreboardSavesModal({
                                   {slot.slotName}
                                 </span>
                                 {isCurrent && (
-                                  <span className="rounded-full bg-[#2fb85d] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                                  <span className="rounded-full bg-[#2fb85d] px-2 py-0.5 text-tiny font-extrabold text-white">
                                     Playing Now
                                   </span>
                                 )}
                               </div>
                             )}
-                            <p className="mt-0.5 text-[11px] font-medium text-[#4e6f5b]">
+                            <p className="mt-0.5 text-small font-medium text-[#4e6f5b]">
                               Lv.{slot.level} · {slot.score} pts · {slot.regionName} ·{' '}
                               {slot.carrots} Carrots · {slot.clovers} Clovers ·{' '}
                               {slot.completedQuestsCount} Goals

@@ -86,7 +86,7 @@ export const GardenModal: React.FC<GardenModalProps> = ({
               <Sprout className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display truncate text-lg font-extrabold text-[#1d3526]">
+              <h2 className="font-display truncate text-lg text-[#1d3526]">
                 Plant Garden Patch #{activePatchId + 1}
               </h2>
               <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-[#477554] tabular-nums">
@@ -151,7 +151,7 @@ export const GardenModal: React.FC<GardenModalProps> = ({
                         </span>
                         <div>
                           <div className="text-sm font-extrabold text-[#1d3526]">{def.name}</div>
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#4a7457] tabular-nums">
+                          <div className="flex items-center gap-1.5 text-small font-bold text-[#4a7457] tabular-nums">
                             <span className="inline-flex items-center gap-0.5">
                               <Clock className="h-3 w-3" />
                               {formatGardenTimer(def.growDurationSec)}
@@ -174,7 +174,7 @@ export const GardenModal: React.FC<GardenModalProps> = ({
                       {def.description}
                     </p>
                     {seedId === 'sunflower' && (
-                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#b45309]">
+                      <p className="mt-1 inline-flex items-center gap-1 text-small font-bold text-[#b45309]">
                         <Sun className="h-3 w-3" /> Full Sunflower Garden = +1 Brigade Bunny
                       </p>
                     )}

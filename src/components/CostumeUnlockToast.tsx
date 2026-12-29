@@ -84,21 +84,21 @@ export function CostumeUnlockToast({
         </div>
 
         <div className="relative z-10 min-w-0 flex-1 pr-4">
-          <div className="flex items-center gap-1 text-[9.5px] font-extrabold tracking-wide text-[#d9366e] uppercase">
+          <div className="flex items-center gap-1 text-micro font-extrabold tracking-wide text-[#d9366e] uppercase">
             <Sparkles className="h-3 w-3 shrink-0" />
             <span>Prize Unlocked!</span>
           </div>
-          <p className="font-display mt-0.5 text-xs font-bold leading-snug text-[#1d3526] break-words">
+          <p className="mt-0.5 text-xs font-bold leading-snug text-[#1d3526] break-words">
             {event.itemName}
           </p>
-          <p className="text-[10px] font-semibold text-[#476855]">
+          <p className="text-tiny font-semibold text-[#476855]">
             {event.totalUnlocked}/{event.totalBubbles} costumes · +50 XP
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => onWearNow(previewAppearance)}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#ec4880] px-2.5 py-1 text-[10.5px] font-extrabold text-white shadow-sm transition-colors hover:bg-[#d9366e]"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#ec4880] px-2.5 py-1 text-tiny font-extrabold text-white shadow-sm transition-colors hover:bg-[#d9366e]"
             >
               <Check className="h-3 w-3" />
               <span>Wear</span>
@@ -106,7 +106,7 @@ export function CostumeUnlockToast({
             <button
               type="button"
               onClick={onDismiss}
-              className="rounded-lg border border-[#e3efe7] bg-white px-2 py-1 text-[10.5px] font-bold text-[#476855] transition-colors hover:bg-[#f4fbf7]"
+              className="rounded-lg border border-[#e3efe7] bg-white px-2 py-1 text-tiny font-bold text-[#476855] transition-colors hover:bg-[#f4fbf7]"
             >
               Keep
             </button>

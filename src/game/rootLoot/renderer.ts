@@ -929,7 +929,7 @@ export class RootLootRenderer {
         ctx.fill();
       }
       // Question mark
-      ctx.font = '800 28px "Outfit", sans-serif';
+      ctx.font = '400 30px "Lilita One", "Nunito", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#753f0a';
@@ -1011,7 +1011,7 @@ export class RootLootRenderer {
     ctx.lineTo(9, 0);
     ctx.closePath();
     ctx.fill();
-    ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '800 11px "Nunito", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#1f2b22';
     ctx.fillText(hole.isExit ? 'EXIT ↓' : 'SECRET ↓', 0, -16);
@@ -1045,7 +1045,7 @@ export class RootLootRenderer {
     ctx.fill();
     if (cp.activated) {
       ctx.fillStyle = '#fff9d6';
-      ctx.font = '800 11px "Outfit", sans-serif';
+      ctx.font = '800 11px "Nunito", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('CHECK', cp.x + 25, cp.y - 73);
     }
@@ -1078,7 +1078,7 @@ export class RootLootRenderer {
       ctx.moveTo(baseX - 18, ty);
       ctx.lineTo(baseX + 18, ty);
       ctx.stroke();
-      ctx.font = '800 10px "Outfit", sans-serif';
+      ctx.font = '800 10px "Nunito", sans-serif';
       ctx.textAlign = 'left';
       ctx.fillStyle = tier.color;
       ctx.fillText(tier.label, baseX + 24, ty + 3);
@@ -1694,7 +1694,7 @@ export class RootLootRenderer {
       ctx.globalAlpha = Math.max(0, alpha);
       ctx.translate(c.x, c.y);
       ctx.scale(scale, scale);
-      ctx.font = '800 14px "Outfit", sans-serif';
+      ctx.font = '800 14px "Nunito", sans-serif';
       const tw = ctx.measureText(c.text).width;
       ctx.fillStyle = c.bgColor;
       roundRect(ctx, -tw * 0.5 - 9, -13, tw + 18, 25, 12.5);

@@ -276,7 +276,7 @@ export function OrderBoardModal({
               <Store className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display truncate text-lg font-extrabold tracking-tight text-[#1d3526] sm:text-xl">
+              <h2 className="font-display truncate text-lg text-[#1d3526] sm:text-xl">
                 Cloverfield Village Market
               </h2>
               <p className="truncate text-xs font-semibold text-[#4e6f5b]">
@@ -302,7 +302,7 @@ export function OrderBoardModal({
             <button
               type="button"
               onClick={() => setTab('orders')}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors sm:text-[13px] ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors sm:text-body ${
                 tab === 'orders'
                   ? 'bg-white text-[#1d3526] shadow-sm'
                   : 'text-[#4c6b58] hover:text-[#1d3526]'
@@ -315,7 +315,7 @@ export function OrderBoardModal({
             <button
               type="button"
               onClick={() => setTab('seeds')}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors sm:text-[13px] ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors sm:text-body ${
                 tab === 'seeds'
                   ? 'bg-white text-[#1d3526] shadow-sm'
                   : 'text-[#4c6b58] hover:text-[#1d3526]'
@@ -328,7 +328,7 @@ export function OrderBoardModal({
             <button
               type="button"
               onClick={() => setTab('trades')}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors sm:text-[13px] ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors sm:text-body ${
                 tab === 'trades'
                   ? 'bg-white text-[#1d3526] shadow-sm'
                   : 'text-[#4c6b58] hover:text-[#1d3526]'
@@ -363,7 +363,7 @@ export function OrderBoardModal({
                     Delivered {sessionTotal.count} {sessionTotal.count === 1 ? 'order' : 'orders'}{' '}
                     this visit (+{sessionTotal.xp} XP · +{sessionTotal.score} pts)
                   </span>
-                  <span className="text-[11px] font-semibold text-[#3f7553]">
+                  <span className="text-small font-semibold text-[#3f7553]">
                     New slips cycle in automatically
                   </span>
                 </div>
@@ -392,7 +392,7 @@ export function OrderBoardModal({
                       {isStamped && (
                         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-[#fffef9]/80">
                           <div className="-rotate-6 rounded-2xl border-2 border-[#27a85a] bg-[#edfff3] px-4 py-2 text-center shadow-md">
-                            <p className="font-display text-base font-black text-[#187a40]">
+                            <p className="font-display text-base text-[#187a40]">
                               Delivered!
                             </p>
                           </div>
@@ -405,16 +405,16 @@ export function OrderBoardModal({
                             <BunnyPortraitSvg appearance={portrait} className="h-10 w-10" />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-[11px] font-bold text-[#617d6b]">
+                            <p className="text-small font-bold leading-snug text-[#617d6b]">
                               {order.requester}
                             </p>
-                            <h3 className="font-display text-sm font-extrabold leading-snug text-[#1d3526]">
+                            <h3 className="text-sm font-extrabold leading-snug text-[#1d3526]">
                               {order.title}
                             </h3>
                           </div>
                         </div>
 
-                        <p className="mt-2.5 line-clamp-2 min-h-[32px] text-xs font-medium leading-snug text-[#566e5f]">
+                        <p className="mt-2.5 line-clamp-3 min-h-[32px] text-xs font-medium leading-snug text-[#566e5f]">
                           &ldquo;{note}&rdquo;
                         </p>
 
@@ -434,7 +434,7 @@ export function OrderBoardModal({
                                   <CollectibleIcon kind={row.iconKind} className="h-4 w-4 shrink-0" />
                                   <span>{row.label}</span>
                                 </div>
-                                <div className="flex items-center gap-1 font-mono text-[11px] font-extrabold tabular-nums">
+                                <div className="flex items-center gap-1 tabular-nums text-small font-extrabold">
                                   <span>
                                     {Math.min(row.have, row.need)}/{row.need}
                                   </span>
@@ -563,7 +563,7 @@ export function OrderBoardModal({
                               In Pouch: {owned}
                             </span>
                             {seedId === 'sunflower' && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#b45309]">
+                              <span className="inline-flex items-center gap-1 text-small font-bold text-[#b45309]">
                                 <Sun className="h-3 w-3" /> Full Garden = +1 Brigade Bunny
                               </span>
                             )}
@@ -652,7 +652,7 @@ export function OrderBoardModal({
                     >
                       <div>
                         <div className="flex items-baseline justify-between gap-2">
-                          <h3 className="font-display text-sm font-extrabold text-[#1d3526]">
+                          <h3 className="text-sm font-extrabold text-[#1d3526]">
                             {offer.title}
                           </h3>
                           <span className="shrink-0 text-xs font-extrabold text-[#b36606]">
@@ -663,7 +663,7 @@ export function OrderBoardModal({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#edf2ee] pt-3">
-                        <div className="flex flex-wrap items-center gap-2.5 font-mono text-xs font-extrabold tabular-nums">
+                        <div className="flex flex-wrap items-center gap-2.5 tabular-nums text-xs font-extrabold">
                           {offer.cost.carrots && (
                             <span className="inline-flex items-center gap-1 text-[#c25408]">
                               <CarrotIcon className="h-3.5 w-3.5" />
@@ -719,7 +719,7 @@ export function OrderBoardModal({
 
         {/* Bottom Satchel Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#dff0e5] bg-[#f4fbf6] px-4 py-2.5 text-xs font-extrabold text-[#2a4a36] sm:px-5">
-          <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+          <div className="flex flex-wrap items-center gap-3 tabular-nums">
             <span className="inline-flex items-center gap-1 text-[#c25408]" title="Carrots">
               <CollectibleIcon kind="carrot" className="h-4 w-4" />
               {hud.carrots}

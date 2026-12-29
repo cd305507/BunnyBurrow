@@ -3,10 +3,37 @@
 @custom-variant short (@media (max-height: 520px));
 @custom-variant full-hud (@media (min-width: 640px) and (min-height: 521px));
 
+/*
+  Two fonts, used the same way on every screen:
+  - font-display (Lilita One): screen titles, big numbers and the main button. Never for small text.
+  - font-sans (Nunito): everything else. Add tabular-nums to counters so digits do not jump.
+
+  Sizes below are the phone sizes. The full-hud screens (tablet and desktop) get their own
+  sizes further down. Use these names instead of pixel values such as text-[11px].
+*/
 @theme {
-  --font-display: "Outfit", system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Lilita One", "Nunito", system-ui, sans-serif;
+  --font-sans: "Nunito", system-ui, sans-serif;
+
+  --text-micro: 11px;
+  --text-tiny: 11.5px;
+  --text-small: 12px;
+  --text-xs: 12.5px;
+  --text-body: 13px;
+}
+
+@media (min-width: 640px) and (min-height: 521px) {
+  :root {
+    --text-micro: 12px;
+    --text-tiny: 12.5px;
+    --text-small: 13px;
+    --text-xs: 13.5px;
+    --text-body: 14px;
+    --text-sm: 15px;
+    --text-lg: 20px;
+    --text-xl: 23px;
+    --text-2xl: 27px;
+  }
 }
 
 @layer base {
@@ -25,6 +52,8 @@
     -webkit-user-select: none;
     user-select: none;
     font-family: var(--font-sans);
+    /* Lilita One has a single weight. Never let the browser fake a bolder one. */
+    font-synthesis-weight: none;
   }
 
   .overflow-y-auto {

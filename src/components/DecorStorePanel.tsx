@@ -414,7 +414,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
         {/* Mobile Floating Paint Swatch Tray */}
         {mobilePopover === 'paint' && (
           <div className="pointer-events-auto mb-2 flex w-full max-w-[360px] items-center justify-between gap-2 rounded-2xl border-2 border-[#a4dfba] bg-[#fffef9]/96 px-3 py-2.5 shadow-xl backdrop-blur-md sm:hidden">
-            <span className="text-[11px] font-extrabold text-[#3c5e49]">Paint</span>
+            <span className="text-small font-extrabold text-[#3c5e49]">Paint</span>
             <div className="flex items-center gap-2">
               {FREE_DECOR_COLORS.slice(0, 6).map((sw) => {
                 const isSelectedColor = (activeEdit.c ?? 0) === sw.index;
@@ -565,10 +565,10 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                 />
               </div>
               <div className="min-w-0">
-                <div className="truncate font-display text-xs font-extrabold leading-tight text-[#1d3526] sm:text-sm">
+                <div className="truncate text-xs font-extrabold leading-tight text-[#1d3526] sm:text-sm">
                   {itemDisplayName}
                 </div>
-                <div className="truncate text-[10px] font-semibold text-[#557461] sm:text-[11px]">
+                <div className="truncate text-tiny font-semibold text-[#557461] sm:text-small">
                   {isPreviewMode
                     ? activeItem.mount === 'c'
                       ? 'Tap or drag on ceiling · Tap Place'
@@ -1057,11 +1057,11 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
           )}
         </div>
 
-        <div className="mt-1 line-clamp-1 w-full text-[11px] font-extrabold text-[#1d3526] sm:text-xs">
+        <div className="mt-1 line-clamp-1 w-full text-small font-extrabold text-[#1d3526] sm:text-xs">
           {isLockedFound ? 'Mystery' : item.name}
         </div>
 
-        <div className="mt-0.5 line-clamp-1 w-full text-[10px] font-semibold text-[#5a7965] tabular-nums sm:text-[11px]">
+        <div className="mt-0.5 line-clamp-1 w-full text-tiny font-semibold text-[#5a7965] tabular-nums sm:text-small">
           {isLockedFound ? (
             <span className="text-[#2a6e46]">{priceText}</span>
           ) : (
@@ -1115,10 +1115,10 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
               <Paintbrush className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <div className="truncate font-display text-xs font-extrabold leading-tight text-[#1d3526] sm:text-sm">
+              <div className="truncate text-xs font-extrabold leading-tight text-[#1d3526] sm:text-sm">
                 {isOutdoors ? 'Burrow Shop' : `${roomDef?.shortLabel ?? 'Burrow'} Decorator`}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold text-[#557461] tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small font-bold text-[#557461] tabular-nums">
                 <span className="inline-flex items-center gap-0.5" data-testid="decor-carrots">
                   <CarrotIcon className="h-3.5 w-3.5" /> {hud.carrots}
                 </span>
@@ -1229,7 +1229,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
               type="button"
               onClick={() => setTab('mine')}
               data-testid="decor-tab-mine"
-              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-[11px] font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
+              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-small font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
                 effectiveTab === 'mine'
                   ? 'bg-[#1d3526] text-white shadow-xs'
                   : 'bg-[#eff8f2] text-[#355c44] hover:bg-[#e2f4e8]'
@@ -1246,7 +1246,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
               type="button"
               onClick={() => setTab('shop')}
               data-testid="decor-tab-shop"
-              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-[11px] font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
+              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-small font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
                 effectiveTab === 'shop'
                   ? 'bg-[#1d3526] text-white shadow-xs'
                   : 'bg-[#eff8f2] text-[#355c44] hover:bg-[#e2f4e8]'
@@ -1264,7 +1264,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                   setMobileExpanded(true);
                 }}
                 data-testid="decor-tab-surfaces"
-                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-[11px] font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
+                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-small font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
                   effectiveTab === 'surfaces'
                     ? 'bg-[#1d3526] text-white shadow-xs'
                     : 'bg-[#eff8f2] text-[#355c44] hover:bg-[#e2f4e8]'
@@ -1284,7 +1284,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                 setMobileExpanded(true);
               }}
               data-testid="decor-tab-crate"
-              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-[11px] font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
+              className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-small font-extrabold transition active:scale-95 sm:h-9 sm:gap-1.5 sm:px-3 sm:text-xs ${
                 effectiveTab === 'crate'
                   ? 'bg-[#c96a1c] text-white shadow-xs'
                   : 'bg-[#fff3e2] text-[#9b4c14] hover:bg-[#ffe8c8]'
@@ -1303,7 +1303,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
               <button
                 type="button"
                 onClick={cycleTierFilter}
-                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2 text-[11px] font-extrabold transition active:scale-95 lg:hidden ${
+                className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2 text-small font-extrabold transition active:scale-95 lg:hidden ${
                   tierFilter === 'all'
                     ? 'border-[#d6e5db] bg-[#f4fbf6] text-[#446652]'
                     : 'border-[#28b45a] bg-[#e6f8ec] text-[#1a6b39]'
@@ -1323,7 +1323,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                       key={tf.id}
                       type="button"
                       onClick={() => setTierFilter(tf.id)}
-                      className={`h-7 whitespace-nowrap rounded-lg px-2 text-[11px] font-extrabold transition active:scale-95 ${
+                      className={`h-7 whitespace-nowrap rounded-lg px-2 text-small font-extrabold transition active:scale-95 ${
                         active
                           ? 'bg-[#1d3526] text-white shadow-xs'
                           : 'text-[#4d6e5a] hover:bg-[#e4f5ea]'
@@ -1349,7 +1349,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                     key={id}
                     type="button"
                     onClick={() => setTypeFilter(id)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-extrabold transition active:scale-95 ${
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-small font-extrabold transition active:scale-95 ${
                       active
                         ? 'bg-[#28b45a] text-white shadow-xs'
                         : 'text-[#496956] hover:bg-[#e6f5eb]'
@@ -1376,7 +1376,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setMineSourceFilter(opt.id)}
-                      className={`h-6 rounded-md px-2 text-[10.5px] font-extrabold transition ${
+                      className={`h-6 rounded-md px-2 text-tiny font-extrabold transition ${
                         mineSourceFilter === opt.id
                           ? 'bg-[#1d3526] text-white'
                           : 'text-[#4c6b58] hover:bg-[#eef7f1]'
@@ -1395,7 +1395,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search items..."
-                  className="h-8 w-full rounded-lg border border-[#d6e7dc] bg-white pl-7 pr-6 text-[11px] font-semibold text-[#1d3526] placeholder:text-[#7c9486] focus:border-[#28b45a] focus:outline-none"
+                  className="h-8 w-full rounded-lg border border-[#d6e7dc] bg-white pl-7 pr-6 text-small font-semibold text-[#1d3526] placeholder:text-[#7c9486] focus:border-[#28b45a] focus:outline-none"
                 />
                 {searchQuery && (
                   <button
@@ -1424,7 +1424,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                       <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1">
                         {ownedItems.map((item) => renderItemCard(item, true))}
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[10px] font-bold text-[#62806d]">
+                      <div className="mt-1.5 flex items-center justify-between text-tiny font-bold text-[#62806d]">
                         <span>Swipe sideways · Tap any item to place</span>
                         <button
                           type="button"
@@ -1475,7 +1475,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                         {buyableShopItems.map((item) => renderItemCard(item, true))}
                         {lockedMysteryItems.slice(0, 6).map((item) => renderItemCard(item, true))}
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[10px] font-bold text-[#62806d]">
+                      <div className="mt-1.5 flex items-center justify-between text-tiny font-bold text-[#62806d]">
                         <span>Swipe items · Pull up for full catalog</span>
                         <button
                           type="button"
@@ -1549,7 +1549,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                             </span>
                           )}
                         </span>
-                        <span className="mt-1 truncate text-[10px] font-bold text-[#2b4936] sm:text-[11px]">
+                        <span className="mt-1 truncate text-tiny font-bold text-[#2b4936] sm:text-small">
                           {w.name}
                         </span>
                       </button>
@@ -1583,7 +1583,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                             </span>
                           )}
                         </span>
-                        <span className="mt-1 truncate text-[10px] font-bold text-[#2b4936] sm:text-[11px]">
+                        <span className="mt-1 truncate text-tiny font-bold text-[#2b4936] sm:text-small">
                           {f.name}
                         </span>
                       </button>
@@ -1600,7 +1600,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                 <DecorCatalogThumb itemId="mystery_crate" className="h-18 w-18 sm:h-20 sm:w-20" />
               </div>
               <div className="max-w-sm text-center sm:text-left landscape:sm:text-center lg:landscape:text-left">
-                <div className="font-display text-base font-extrabold text-[#1d3526]">
+                <div className="font-display text-base text-[#1d3526]">
                   Mystery Furniture Crate
                 </div>
                 <p className="mt-0.5 text-xs font-semibold text-[#557461]">
@@ -1648,7 +1648,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
             </div>
             {crateReveal.item ? (
               <>
-                <div className="font-display text-lg font-extrabold text-[#1d3526]">
+                <div className="font-display text-lg text-[#1d3526]">
                   {crateReveal.item.name}
                 </div>
                 <div
@@ -1662,7 +1662,7 @@ export const DecorStorePanel: React.FC<DecorStorePanelProps> = ({
                 </p>
               </>
             ) : (
-              <div className="font-display text-base font-extrabold text-[#1d3526]">
+              <div className="text-base font-extrabold text-[#1d3526]">
                 Collection complete · +{crateReveal.bonusCarrots ?? 60} carrots
               </div>
             )}
