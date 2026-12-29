@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BuiltWingRoom,
@@ -345,50 +346,18 @@ class BatchBuilder {
   }
 }
 
-function makeRoomPlaqueTex(
-  label: string,
-  aniso: number,
-  bgHex: string,
-  borderHex: string,
-  accentHex: string,
-): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = bgHex;
-  g.fillRect(0, 0, 512, 128);
-  g.strokeStyle = borderHex;
-  g.lineWidth = 8;
-  g.strokeRect(8, 8, 496, 112);
-  g.strokeStyle = accentHex;
-  g.lineWidth = 3;
-  g.strokeRect(18, 18, 476, 92);
-  g.fillStyle = accentHex;
-  for (const [dx, dy, dr] of [[44, 64, 9], [468, 64, 9]] as const) {
-    g.beginPath();
-    g.arc(dx, dy, dr, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.fillStyle = '#fff9e6';
-  g.font = 'bold 34px "Trebuchet MS", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(label, 256, 66);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, aniso);
-  return tex;
+function makeRoomPlaqueTex(label: string, bgHex: string): THREE.CanvasTexture {
+  return createSign({ name: label, aspect: 2.82 / 0.7, look: 'color', face: bgHex });
 }
 
-export function createTopRoomPlaqueTexture(roomId: TopRoomId, aniso: number): THREE.CanvasTexture {
+export function createTopRoomPlaqueTexture(roomId: TopRoomId): THREE.CanvasTexture {
   if (roomId === GRAND_LODGE_OBSERVATORY_ID) {
-    return makeRoomPlaqueTex('OBSERVATORY', aniso, '#1b2654', '#f0c869', '#8ce8ff');
+    return makeRoomPlaqueTex('OBSERVATORY', '#1b2654');
   }
   if (roomId === GRAND_LODGE_COSTUME_ATTIC_ID) {
-    return makeRoomPlaqueTex('COSTUME ATTIC', aniso, '#5b2247', '#f0c869', '#ffb8d2');
+    return makeRoomPlaqueTex('COSTUME ATTIC', '#5b2247');
   }
-  return makeRoomPlaqueTex('TOY WORKSHOP', aniso, '#7c3424', '#f0c869', '#8be89c');
+  return makeRoomPlaqueTex('TOY WORKSHOP', '#7c3424');
 }
 
 function makeRoomFloorTex(roomId: TopRoomId, aniso: number): THREE.CanvasTexture {
@@ -682,7 +651,7 @@ function buildBaseTopRoomShell(
   addBox(shelfLocal.x - 2.38, shelfLocal.x + 2.38, 0, 2.95, -10.96, -9.85, true);
 
   // EXIT TO HALL plaque
-  const exitTex = trackTex(makeRoomPlaqueTex('EXIT TO HALL', aniso, plaqueBgHex, '#f0c869', '#ffe8a3'));
+  const exitTex = trackTex(makeRoomPlaqueTex('EXIT TO HALL', plaqueBgHex));
   const exitMat = trackMat(new THREE.MeshBasicMaterial({ map: exitTex }));
   const exitPlaque = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.2, 0.78)), exitMat);
   exitPlaque.position.set(0, 6.18, 10.65);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { signFont } from './signLettering';
 import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import { ProceduralMaterialSet } from './materials';
 import {
@@ -205,7 +206,7 @@ function createPeekBubbleTexture(): THREE.CanvasTexture {
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#e03e74';
-  ctx.font = '900 44px "Nunito", system-ui, sans-serif';
+  ctx.font = signFont(52);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('?', 64, 58);

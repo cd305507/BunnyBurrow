@@ -877,6 +877,7 @@ export const HARE_VESTER_BOOTH_POS = { x: 164.5, z: 6.5 };
 export const CELEBRATION_CAKE_POS = { x: 0.0, z: -24.0 };
 export const RIDGE_CRYSTAL_ARCH_POS = { x: -62, z: 74 };
 export const MEADOW_BARN_POS = { x: 84, z: 36 };
+export const MEADOW_BARN_ROT = -0.55;
 export const MEADOW_COTTAGE_POS = { x: 116, z: 18 };
 export const PINECREST_CABIN_POS = { x: -138, z: -122 };
 export const RIDGE_CHALET_POS = { x: -108, z: 108 };

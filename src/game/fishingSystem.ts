@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import {
   FISH_BY_ID,
   FISHING_RODS,
@@ -95,26 +96,7 @@ const _tipPos = new THREE.Vector3();
 const _midVec = new THREE.Vector3();
 
 function makeStandSignTexture(title: string, subtitle: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 192;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#fff9eb';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = '#1995ad';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-  ctx.fillStyle = '#14333b';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 42px system-ui, sans-serif';
-  ctx.fillText(title, c.width / 2, 72, c.width - 48);
-  ctx.fillStyle = '#d97706';
-  ctx.font = 'bold 28px system-ui, sans-serif';
-  ctx.fillText(subtitle, c.width / 2, 132, c.width - 48);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return createSign({ name: title, subtitle, border: '#1995ad', aspect: 1.25 / 0.52 });
 }
 
 interface HotspotSlot {
@@ -808,7 +790,7 @@ export function createFishingWorldVisuals(): FishingWorldVisuals {
   // 6. 4 Free Twig Rod Pickup Stands at Major Docks & Lakes
   // ---------------------------------------------------------------------------
   const standWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7a502c, roughness: 0.88 }));
-  const standSignTex = trackTex(makeStandSignTexture('FREE TWIG ROD', 'GRAB & FISH!'));
+  const standSignTex = trackTex(makeStandSignTexture('Free Twig Rod', 'Grab & Fish!'));
   const standSignMat = trackMat(new THREE.MeshStandardMaterial({ map: standSignTex, roughness: 0.6 }));
   const standGlowMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -855,7 +837,7 @@ export function createFishingWorldVisuals(): FishingWorldVisuals {
       standSignMat,
       standSignMat,
     ]);
-    sign.position.set(0, 1.55, 0);
+    sign.position.set(0, 1.8, 0); // Sits on top of the posts so they never cover the words
     sign.castShadow = true;
 
     const rodDisplay = new THREE.Group();
@@ -873,6 +855,8 @@ export function createFishingWorldVisuals(): FishingWorldVisuals {
     );
     dBobberBot.position.copy(dBobber.position);
     rodDisplay.add(dShaft, dBobber, dBobberBot);
+    // Keep the rod and bobber below the sign
+    rodDisplay.scale.setScalar(0.7);
 
     const glowRing = new THREE.Mesh(standGlowGeo, standGlowMat);
     glowRing.position.set(0, 0.06, 0);

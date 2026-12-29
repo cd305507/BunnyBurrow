@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import {
   BURROW_ROOMS,
   BurrowRoomDef,
@@ -110,26 +111,7 @@ export function createFurnitureStoreSign(): THREE.Group {
   const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff5e0, roughness: 0.65 });
 
   // Painted sign canvas texture
-  const cv = document.createElement('canvas');
-  cv.width = 256;
-  cv.height = 128;
-  const ctx = cv.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#fff6e1';
-    ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = '#6f4526';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, 246, 118);
-    ctx.fillStyle = '#4c9a63';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('FURNITURE', 128, 56);
-    ctx.fillStyle = '#c45b1a';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.fillText('STORE · OPEN', 128, 94);
-  }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = createSign({ name: 'Furniture', subtitle: 'Store · Open', aspect: 2.05 / 1.02, border: '#4c9a63' });
   const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
 
   const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.35, 10), postMat);

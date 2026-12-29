@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { signFont } from './signLettering';
 import {
   BabyBunnyDef,
   BabyMapState,
@@ -179,7 +180,7 @@ function createExclamationBubbleTexture(): THREE.CanvasTexture {
 
   // Crisp "!" mark
   ctx.fillStyle = '#e03e62';
-  ctx.font = '900 48px "Nunito", system-ui, sans-serif';
+  ctx.font = signFont(54);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('!', 64, 56);

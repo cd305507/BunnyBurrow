@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setFittedFont, signFont, signTextFont, toTitleCase } from '../signLettering';
 import { GateOption } from './types';
 
 export interface BrigadeTextureBundle {
@@ -442,18 +443,19 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
 
-  ctx.font = '900 84px "Fredoka", "Nunito", system-ui, sans-serif';
+  setFittedFont(ctx, signFont, opt.labelTop, 96, w - 40);
   ctx.lineWidth = 10;
   ctx.strokeStyle = opt.positive ? 'rgba(12, 68, 76, 0.85)' : 'rgba(84, 12, 20, 0.88)';
   ctx.strokeText(opt.labelTop, w * 0.5, h * 0.54);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(opt.labelTop, w * 0.5, h * 0.54);
 
-  ctx.font = '900 32px "Nunito", system-ui, sans-serif';
+  const bottomLabel = toTitleCase(opt.labelBottom);
+  setFittedFont(ctx, signTextFont, bottomLabel, 38, w - 40);
   ctx.lineWidth = 6;
-  ctx.strokeText(opt.labelBottom, w * 0.5, h * 0.81);
+  ctx.strokeText(bottomLabel, w * 0.5, h * 0.81);
   ctx.fillStyle = opt.positive ? '#f0fffa' : '#ffece8';
-  ctx.fillText(opt.labelBottom, w * 0.5, h * 0.81);
+  ctx.fillText(bottomLabel, w * 0.5, h * 0.81);
   ctx.restore();
 }
 

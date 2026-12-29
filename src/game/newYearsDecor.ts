@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setFittedFont, signFont, toTitleCase } from './signLettering';
 import { HOLIDAY_TREE_SPOTS } from './seasonalDecor';
 import { getTerrainHeight } from './worldData';
 
@@ -122,7 +123,8 @@ function createMarqueeYearTexture(year: string): THREE.CanvasTexture {
   drawStar(426, 140, 9);
 
   // Glowing "2027" typography
-  ctx.font = '900 116px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+  ctx.font = signFont(124);
+  ctx.lineJoin = 'round';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = '#ffb703';
@@ -160,11 +162,12 @@ function createSubBannerTexture(canvas: HTMLCanvasElement, text: string, accent:
   ctx.lineWidth = 6;
   ctx.strokeRect(5, 5, w - 10, h - 10);
 
-  ctx.font = '800 34px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+  const label = toTitleCase(text);
+  setFittedFont(ctx, signFont, label, 40, w - 44);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff9d6';
-  ctx.fillText(text, w / 2, h / 2 + 1);
+  ctx.fillText(label, w / 2, h / 2 + 1);
 }
 
 function createClockFaceTexture(): THREE.CanvasTexture {
@@ -198,11 +201,11 @@ function createClockFaceTexture(): THREE.CanvasTexture {
     ctx.fill();
   }
 
-  ctx.font = '900 28px "Trebuchet MS", system-ui, sans-serif';
+  ctx.font = signFont(32);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#182452';
-  ctx.fillText('12', 128, 56);
+  ctx.fillText('12', 128, 64);
   ctx.fillText('2027', 128, 184);
 
   const tex = new THREE.CanvasTexture(canvas);

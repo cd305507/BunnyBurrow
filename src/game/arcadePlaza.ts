@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setFittedFont, signFont, signTextFont } from './signLettering';
 import { ARCADE_BOOTH_LOCATIONS, getTerrainHeight } from './worldData';
 
 /**
@@ -130,23 +131,24 @@ function createArcadeMarqueeTexture(): THREE.CanvasTexture {
   drawStar(644, 58, 10, '#ff8ac0');
 
   // Eyebrow kicker
-  ctx.font = '800 22px "Trebuchet MS", system-ui, sans-serif';
+  ctx.font = signTextFont(28);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#9be9ff';
-  ctx.fillText('CLOVERFIELD', 384, 54);
+  ctx.fillText('Cloverfield', 384, 50);
 
   // Big bold glowing "ARCADE" headline
-  ctx.font = '900 84px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+  ctx.font = signFont(98);
+  ctx.lineJoin = 'round';
   ctx.lineWidth = 8;
   ctx.strokeStyle = '#8d3600';
-  ctx.strokeText('ARCADE', 384, 114);
+  ctx.strokeText('Arcade', 384, 114);
   const tg = ctx.createLinearGradient(0, 74, 0, 152);
   tg.addColorStop(0, '#fffbe0');
   tg.addColorStop(0.5, '#ffd74f');
   tg.addColorStop(1, '#ff9824');
   ctx.fillStyle = tg;
-  ctx.fillText('ARCADE', 384, 114);
+  ctx.fillText('Arcade', 384, 114);
 
   // Game list strip at bottom so it's unmistakable all 4 games live together
   ctx.fillStyle = 'rgba(10, 18, 42, 0.72)';
@@ -155,9 +157,10 @@ function createArcadeMarqueeTexture(): THREE.CanvasTexture {
   ctx.lineWidth = 2;
   ctx.strokeRect(46, 160, 676, 36);
 
-  ctx.font = '800 18px "Trebuchet MS", system-ui, sans-serif';
+  const gameList = 'Hare-Vester  ·  Root & Loot  ·  Bunny Brigade  ·  Hop-Run';
+  setFittedFont(ctx, signTextFont, gameList, 26, 640);
   ctx.fillStyle = '#fff9df';
-  ctx.fillText('HARE-VESTER  •  ROOT & LOOT  •  BUNNY BRIGADE  •  HOP-RUN', 384, 179);
+  ctx.fillText(gameList, 384, 180);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

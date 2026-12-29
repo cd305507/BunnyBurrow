@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setFittedFont, signFont, toTitleCase } from './signLettering';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ProceduralMaterialSet } from './materials';
 import { LodgeSaveState } from './types';
@@ -658,10 +659,11 @@ function createLodgeTextureSheets(isMobile: boolean, maxAniso: number): LodgeTex
       g2.lineWidth = Math.max(2, H * 0.007);
       g2.strokeRect(x + w * 0.045, y + h * 0.15, w * 0.91, h * 0.7);
       g2.fillStyle = darkBg ? '#ffe4a8' : '#331a0a';
-      g2.font = `900 ${Math.floor(h * 0.48)}px Georgia, serif`;
+      const text = toTitleCase(label);
+      setFittedFont(g2, signFont, text, Math.floor(h * 0.56), w * 0.8);
       g2.textAlign = 'center';
       g2.textBaseline = 'middle';
-      g2.fillText(label, x + w * 0.5, y + h * 0.54);
+      g2.fillText(text, x + w * 0.5, y + h * 0.53);
     };
     const pw = H * 0.5;
     drawPlaque(0, 0, pw, rowH, 'KITCHEN', '#e08b3e');
@@ -2786,7 +2788,7 @@ export function createGrandHareLodge(
         lodgeRoomsExtra
           ? trackMat(
               new THREE.MeshBasicMaterial({
-                map: trackTex(lodgeRoomsExtra.createRoomPlaqueTexture(roomId, maxAniso)),
+                map: trackTex(lodgeRoomsExtra.createRoomPlaqueTexture(roomId)),
               }),
             )
           : undefined;

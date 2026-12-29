@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign, type SignOptions } from './signLettering';
 
 export interface ProceduralMaterialSet {
   woodBark: THREE.MeshLambertMaterial;
@@ -80,64 +81,12 @@ export function createSoftSpriteTexture(): THREE.CanvasTexture {
 }
 
 export function createSignLabelTexture(
-  line1: string,
-  line2?: string,
+  name: string,
+  subtitle: string | undefined,
+  aspect: number,
+  extra: Pick<SignOptions, 'border' | 'framed'> = {},
 ): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d')!;
-
-  // Rich oak outer frame
-  ctx.fillStyle = '#6b3f1d';
-  ctx.fillRect(0, 0, 512, 192);
-
-  // Warm sunlit cream parchment placard
-  const g = ctx.createLinearGradient(0, 12, 0, 180);
-  g.addColorStop(0, '#fffdf5');
-  g.addColorStop(0.55, '#fff5dc');
-  g.addColorStop(1, '#f7e5be');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.roundRect(14, 14, 484, 164, 16);
-  ctx.fill();
-
-  // Inner sage-gold trim line
-  ctx.strokeStyle = '#c48f45';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(22, 22, 468, 148, 12);
-  ctx.stroke();
-
-  // Corner brass rivets
-  ctx.fillStyle = '#d49a35';
-  [
-    [34, 34],
-    [478, 34],
-    [34, 158],
-    [478, 158],
-  ].forEach(([rx, ry]) => {
-    ctx.beginPath();
-    ctx.arc(rx, ry, 5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // High-contrast dark forest ink lettering
-  ctx.fillStyle = '#183322';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 54px "Nunito", "Trebuchet MS", Georgia, sans-serif';
-  ctx.fillText(line1, 256, line2 ? 70 : 96, 444);
-  if (line2) {
-    ctx.fillStyle = '#7c3f16';
-    ctx.font = '800 44px "Nunito", "Trebuchet MS", Georgia, sans-serif';
-    ctx.fillText(line2, 256, 128, 444);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+  return createSign({ name, subtitle, aspect, ...extra });
 }
 
 export function createProceduralMaterials(

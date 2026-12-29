@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import { ProceduralMaterialSet } from './materials';
 import {
   MEADOW_PICNIC_DOCK,
@@ -24,6 +25,7 @@ import {
   SUNBEAM_LAKE_RADIUS,
   SUNKEN_CHESTS,
   TOAD_TACKLE_POS,
+  TOAD_TACKLE_ROT,
   WATERFALL_START_POS,
 } from './riverData';
 import { RiverRaceGhostSample } from './types';
@@ -57,31 +59,10 @@ export interface RiverWorldSystem {
 function makePaintedSignTexture(
   title: string,
   subtitle: string,
-  bgHex: string,
   borderHex: string,
-  textHex: string,
+  aspect: number,
 ): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 192;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = borderHex;
-  ctx.lineWidth = 14;
-  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-  ctx.fillStyle = textHex;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const maxTextW = c.width - 56;
-  ctx.font = 'bold 42px Georgia, serif';
-  ctx.fillText(title, c.width / 2, 74, maxTextW);
-  ctx.font = 'bold 24px system-ui, sans-serif';
-  ctx.globalAlpha = 0.88;
-  ctx.fillText(subtitle, c.width / 2, 134, maxTextW);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return createSign({ name: title, subtitle, border: borderHex, aspect });
 }
 
 function makeRiverFlowTexture(): THREE.CanvasTexture {
@@ -597,9 +578,8 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
       makePaintedSignTexture(
         'SUNBEAM MIRROR LAKE',
         'FISH ANY SHORE · TROPHY HOTSPOTS',
-        '#fff9eb',
         '#d98b2b',
-        '#3a2a16',
+        2.8 / 1.05,
       ),
     );
     const signGroup = new THREE.Group();
@@ -610,9 +590,10 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.14, 2.6, 8));
     const postMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4728, roughness: 0.9 }));
     const pL = new THREE.Mesh(postGeo, postMat);
-    pL.position.set(-1.1, 1.25, 0);
+    // Posts stand beside the board so they never cover the words
+    pL.position.set(-1.51, 1.25, 0);
     const pR = new THREE.Mesh(postGeo, postMat);
-    pR.position.set(1.1, 1.25, 0);
+    pR.position.set(1.51, 1.25, 0);
     const boardMat = trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.65 }));
     const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 1.05, 0.14)), [
       postMat,
@@ -1129,7 +1110,7 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     const shop = new THREE.Group();
     const sy = getTerrainHeight(TOAD_TACKLE_POS.x, TOAD_TACKLE_POS.z);
     shop.position.set(TOAD_TACKLE_POS.x, sy, TOAD_TACKLE_POS.z);
-    shop.rotation.y = -Math.PI * 0.68;
+    shop.rotation.y = TOAD_TACKLE_ROT;
 
     const wallMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b8f9c, roughness: 0.78 }));
     const roofMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x265866, roughness: 0.82 }));
@@ -1179,7 +1160,7 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
 
     // Crisp un-obscured front signboard mounted cleanly above the striped awning (z = 2.38)!
     const signTex = trackTex(
-      makePaintedSignTexture("Toad's Tackle", 'BOATS · PAINTS · FISHING', '#fdf5e6', '#257080', '#184954'),
+      makePaintedSignTexture("Toad's Tackle", 'Boats · Paints · Fishing', '#257080', 3.56 / 0.98),
     );
     const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.75, 1.15, 0.14)), materials.woodTimber);
     signFrame.position.set(0, 3.42, 2.36);
@@ -1424,7 +1405,7 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
 
     // Welcome sign for Pinecrest Lake & Mountain Town
     const townSignTex = trackTex(
-      makePaintedSignTexture('Pinecrest Lake', 'MOUNTAIN TOWN & FISHING COVE', '#f4f8fb', '#3b6b7a', '#1e3f4d'),
+      makePaintedSignTexture('Pinecrest Lake', 'Mountain Town & Fishing Cove', '#3b6b7a', 3.2 / 1.08),
     );
     const signGroup = new THREE.Group();
     const sx = PINECREST_TOWN_POS.x + 8;
@@ -1930,7 +1911,7 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     const poleR = new THREE.Mesh(poleGeo, materials.woodTimber);
     poleR.position.set(4.8, 2.4, 0);
     const bannerTex = trackTex(
-      makePaintedSignTexture('BRAMBLE RIVER RACE', 'WATERFALL -> VILLAGE DOCK', '#fef3c7', '#d97706', '#92400e'),
+      makePaintedSignTexture('BRAMBLE RIVER RACE', 'Waterfall to Village Dock', '#d97706', 9.6 / 1.5),
     );
     const banner = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(9.6, 1.5, 0.22)),

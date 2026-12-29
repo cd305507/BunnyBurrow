@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import { getTerrainHeight } from './worldData';
 
 export const MUSHROOM_COURSE_ID = 'mushroom_bounce_woods';
@@ -96,26 +97,12 @@ export interface MushroomCourseRuntime {
 }
 
 function makeCourseSignTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 192;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#3b2416';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = '#ffd166';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-  ctx.fillStyle = '#fff8e1';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 40px Georgia, serif';
-  ctx.fillText('TOADSTOOL HOP', 256, 70);
-  ctx.fillStyle = '#ffd166';
-  ctx.font = 'bold 24px system-ui, sans-serif';
-  ctx.fillText('Bounce Mushroom to Mushroom!', 256, 130);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return createSign({
+    name: 'Toadstool Hop',
+    subtitle: 'Bounce Mushroom to Mushroom!',
+    aspect: 3.15 / 1.1,
+    border: '#b8433c',
+  });
 }
 
 export function createMushroomCourseSystem(): MushroomCourseRuntime {

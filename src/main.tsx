@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { loadSignFonts } from './game/signLettering';
 import './index.css';
 
 // Prevent accidental iOS Safari left/right-edge swipe-back & macOS trackpad horizontal back navigation
@@ -44,8 +45,11 @@ if (typeof window !== 'undefined') {
   );
 }
 
-createRoot(document.getElementById('root')!).render(
-  <ErrorBoundary>
-    <App />
-  </ErrorBoundary>,
-);
+// Signs are drawn on canvas, so their fonts must be ready before the world is built
+void loadSignFonts().then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>,
+  );
+});

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign, setFittedFont, signFont, signTextFont, toTitleCase } from './signLettering';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCurvedBunnyEarGeometries } from './bunnyModel';
 import { createSignLabelTexture, ProceduralMaterialSet } from './materials';
@@ -26,6 +27,7 @@ import {
   HOUSE_DOORS,
   LAND_CHESTS,
   MEADOW_BARN_POS,
+  MEADOW_BARN_ROT,
   MEADOW_HAY_COORDS,
   NORTH_BRIDGE_X,
   NORTH_BRIDGE_Z,
@@ -1075,17 +1077,17 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     burrowPost.position.set(2.38, 1.22, 4.55);
     burrowPost.castShadow = true;
     const burrowArm = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.68, 0.1, 0.1)),
+      trackGeo(new THREE.BoxGeometry(1.88, 0.1, 0.1)),
       materials.woodTimber,
     );
-    burrowArm.position.set(2.96, 2.38, 4.55);
+    burrowArm.position.set(3.06, 2.38, 4.55);
     burrowArm.castShadow = true;
-    const burrowSignTex = trackTex(createSignLabelTexture('Home', 'Burrow'));
+    const burrowSignTex = trackTex(createSignLabelTexture('Home', 'Burrow', 1.52 / 0.58));
     const burrowSign = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.52, 0.58, 0.1)),
       trackMat(new THREE.MeshStandardMaterial({ map: burrowSignTex, roughness: 0.65 })),
     );
-    burrowSign.position.set(3.06, 1.98, 4.55);
+    burrowSign.position.set(3.24, 1.98, 4.55);
     burrowSign.rotation.y = -0.18;
     burrowSign.castShadow = true;
     g.add(burrowPost, burrowArm, burrowSign);
@@ -1523,6 +1525,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       line1: string,
       line2: string,
       side: 'left' | 'right' = 'right',
+      border?: string,
     ) => {
       const dir = side === 'right' ? 1 : -1;
       const postX = dir * 2.15;
@@ -1539,17 +1542,18 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       );
       cap.position.set(postX, 2.46, postZ);
       const crossArm = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(1.76, 0.1, 0.1)),
+        trackGeo(new THREE.BoxGeometry(1.98, 0.1, 0.1)),
         trimMat,
       );
-      crossArm.position.set(postX + dir * 0.68, 2.34, postZ);
+      crossArm.position.set(postX + dir * 0.79, 2.34, postZ);
       crossArm.castShadow = true;
-      const tex = trackTex(createSignLabelTexture(line1, line2));
+      const tex = trackTex(createSignLabelTexture(line1, line2, 1.56 / 0.58, { border }));
       const board = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(1.56, 0.58, 0.1)),
         trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 })),
       );
-      board.position.set(postX + dir * 0.78, 1.94, postZ);
+      // Clear of the post, so the whole border shows
+      board.position.set(postX + dir * 0.96, 1.94, postZ);
       board.rotation.y = dir * -0.18;
       board.castShadow = true;
       g.add(post, cap, crossArm, board);
@@ -1560,7 +1564,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     // -------------------------------------------------------------------------
     if (isGarden) {
       // Poppy's Flower Shop: Glass Conservatory Side Wing + Striped Garden Awning + Flower Cart
-      addHangingShopSign("Poppy's", 'Flower Shop', 'right');
+      addHangingShopSign("Poppy's", 'Flower Shop', 'right', '#3f9a5a');
 
       const glassMat = trackMat(
         new THREE.MeshStandardMaterial({
@@ -1634,7 +1638,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       });
     } else if (isBakery) {
       // Hazel's Bakery: Striped Berry-Red Awning + Exterior Brick Baker's Oven + Café Bistro Table
-      addHangingShopSign("Hazel's", 'Bakery', 'left');
+      addHangingShopSign("Hazel's", 'Bakery', 'left', '#cf4a45');
 
       const awnR = trackMat(new THREE.MeshStandardMaterial({ color: 0xd94e5c, roughness: 0.78 }));
       const awnC = trackMat(new THREE.MeshStandardMaterial({ color: 0xfff3de, roughness: 0.78 }));
@@ -1716,7 +1720,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       g.add(bistroTop, bistroLeg, miniTart);
     } else if (isExplorer) {
       // Oliver's Explorer Den: Timber Porch Canopy + Crates & Trail Barrel + Giant Toadstools
-      addHangingShopSign("Oliver's", 'Explorer Den', 'right');
+      addHangingShopSign("Oliver's", 'Explorer Den', 'right', '#c9762a');
 
       const porchDeck = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(3.8, 0.25, 0.95)),
@@ -1780,7 +1784,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       });
     } else if (isMillhouse) {
       // Windmill Millhouse: Turning Side Timber Wheel + Loft Grain Pulley + Burlap Flour Sacks
-      addHangingShopSign('Windmill', 'Millhouse', 'left');
+      addHangingShopSign('Windmill', 'Millhouse', 'left', '#b5842c');
 
       const wheelPivot = new THREE.Group();
       wheelPivot.position.set(2.85, 2.15, 0);
@@ -1833,7 +1837,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       });
     } else if (isObservatory) {
       // Barnaby's Observatory: Stone Stargazing Turret + Starlight Crystal Lantern Posts
-      addHangingShopSign("Barnaby's", 'Observatory', 'right');
+      addHangingShopSign("Barnaby's", 'Observatory', 'right', '#4a68b0');
 
       const turretMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2c3c73, metalness: 0.38, roughness: 0.4 }));
       const turretBase = new THREE.Mesh(
@@ -2026,7 +2030,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     marketBasketVisual = restockGroup;
 
     // Crisp "Oliver's Seeds" hanging sign on the front awning of the market stall
-    const seedSignTex = trackTex(createSignLabelTexture("Oliver's", 'Seed Shop'));
+    const seedSignTex = trackTex(createSignLabelTexture("Oliver's", 'Seed Shop', 1.55 / 0.52, { border: '#3f9a5a' }));
     const seedSign = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.55, 0.52, 0.09)),
       trackMat(new THREE.MeshStandardMaterial({ map: seedSignTex, roughness: 0.65 })),
@@ -2091,7 +2095,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     post.castShadow = true;
     g.add(post);
 
-    const signTex1 = trackTex(createSignLabelTexture('Cloverfield', 'Village'));
+    const signTex1 = trackTex(createSignLabelTexture('Cloverfield', 'Village', 1.42 / 0.44));
     const signMat1 = trackMat(
       new THREE.MeshStandardMaterial({ map: signTex1, roughness: 0.78 }),
     );
@@ -2104,7 +2108,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     sign1.castShadow = true;
     g.add(sign1);
 
-    const signTex2 = trackTex(createSignLabelTexture('Meadows ->'));
+    const signTex2 = trackTex(createSignLabelTexture('Meadows →', undefined, 1.32 / 0.38));
     const signMat2 = trackMat(
       new THREE.MeshStandardMaterial({ map: signTex2, roughness: 0.78 }),
     );
@@ -2237,10 +2241,10 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     ctx.fillStyle = accentHex;
     ctx.fillRect(14, 16, 228, 36);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 22px "Nunito", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, 128, 35);
+    setFittedFont(ctx, signFont, toTitleCase(title), 24, 212);
+    ctx.fillText(toTitleCase(title), 128, 35);
 
     // Cute hand-drawn harvest illustration
     ctx.save();
@@ -2484,7 +2488,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     orderWeathervanePivot = weathervanePivot;
 
     // Large readable fascia signboard mounted proud of awning scallops: "VILLAGE ORDERS · Delivery Market"
-    const headerTex = trackTex(createSignLabelTexture('VILLAGE ORDERS', 'Delivery Market'));
+    const headerTex = trackTex(createSignLabelTexture('Village Orders', 'Delivery Market', 2.6 / 0.68, { framed: true }));
     const headerFrame = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(2.78, 0.84, 0.14)),
       materials.woodTimber,
@@ -3425,7 +3429,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       g.add(ck);
     }
 
-    const signTex = trackTex(createSignLabelTexture('BUNNY BRIGADE', 'Squad Rally Arena!'));
+    const signTex = trackTex(createSignLabelTexture('Bunny Brigade', 'Squad Rally Arena!', 2.58 / 0.74, { framed: true }));
     const signFrame = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(2.78, 0.9, 0.14)),
       roseMat,
@@ -3767,25 +3771,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     }
 
     // Bold double-sided "HOP-RUN! MINI-GAME" overhead sign
-    const signCanvas = document.createElement('canvas');
-    signCanvas.width = 512;
-    signCanvas.height = 160;
-    const ctx = signCanvas.getContext('2d')!;
-    ctx.fillStyle = '#fff9e6';
-    ctx.fillRect(0, 0, 512, 160);
-    ctx.strokeStyle = '#1d8c52';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, 492, 140);
-    ctx.fillStyle = '#e04250';
-    ctx.font = 'bold 58px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('HOP-RUN!', 256, 62);
-    ctx.fillStyle = '#1a5c38';
-    ctx.font = 'bold 30px system-ui, sans-serif';
-    ctx.fillText('★ MINI-GAME · ENTER ★', 256, 118);
-    const signTex = new THREE.CanvasTexture(signCanvas);
-    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signTex = createSign({ name: 'Hop-Run!', subtitle: 'Mini-Game · Enter', aspect: 2.98 / 0.88, border: '#1d8c52' });
     const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.15, 1.02, 0.16)), darkWoodMat);
     signFrame.position.set(0, 3.68, 0.55);
     signFrame.castShadow = true;
@@ -3978,25 +3964,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.add(awningRoof);
 
     // Bold painted wooden "HARE-VESTER" overhead sign
-    const signCanvas = document.createElement('canvas');
-    signCanvas.width = 512;
-    signCanvas.height = 160;
-    const ctx = signCanvas.getContext('2d')!;
-    ctx.fillStyle = '#fff6de';
-    ctx.fillRect(0, 0, 512, 160);
-    ctx.strokeStyle = '#2a964f';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, 492, 140);
-    ctx.fillStyle = '#195f32';
-    ctx.font = 'bold 56px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('HARE-VESTER', 256, 62);
-    ctx.fillStyle = '#c87707';
-    ctx.font = 'bold 28px system-ui, sans-serif';
-    ctx.fillText('★ TRACTOR DERBY · PLAY ★', 256, 118);
-    const signTex = new THREE.CanvasTexture(signCanvas);
-    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signTex = createSign({ name: 'Hare-Vester', subtitle: 'Tractor Derby · Play', aspect: 3.26 / 0.92, border: '#2a964f' });
     const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.45, 1.06, 0.16)), darkWoodMat);
     signFrame.position.set(0, 3.78, 0.56);
     signFrame.castShadow = true;
@@ -4172,29 +4140,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.add(ropeArch, ropePostL, ropePostR);
 
     // Painted wooden "ROOT & LOOT" signpost above the burrow arch
-    const signCanvas = document.createElement('canvas');
-    signCanvas.width = 512;
-    signCanvas.height = 128;
-    const sctx = signCanvas.getContext('2d');
-    if (sctx) {
-      sctx.fillStyle = '#3b2412';
-      sctx.fillRect(0, 0, 512, 128);
-      sctx.fillStyle = '#fdf4dc';
-      sctx.strokeStyle = '#d49a24';
-      sctx.lineWidth = 10;
-      sctx.fillRect(10, 10, 492, 108);
-      sctx.strokeRect(10, 10, 492, 108);
-      sctx.fillStyle = '#1b5e35';
-      sctx.font = '900 54px "Outfit", sans-serif';
-      sctx.textAlign = 'center';
-      sctx.textBaseline = 'middle';
-      sctx.fillText('ROOT & LOOT', 256, 54);
-      sctx.fillStyle = '#b8680a';
-      sctx.font = '800 22px "Plus Jakarta Sans", sans-serif';
-      sctx.fillText('★ 2D PLATFORMER ★', 256, 94);
-    }
-    const signTex = trackTex(new THREE.CanvasTexture(signCanvas));
-    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signTex = trackTex(
+      createSign({ name: 'Root & Loot', subtitle: '2D Platformer', aspect: 3.25 / 0.84, border: '#d49a24' }),
+    );
     const signBoard = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(3.25, 0.84, 0.18)),
       trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.55 })),
@@ -5083,12 +5031,13 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     trackGeo(new THREE.BoxGeometry(1.65, 0.58, 0.1)),
     trackMat(
       new THREE.MeshStandardMaterial({
-        map: createSignLabelTexture('STARLIGHT ARCH', '#4a3285'),
+        map: createSignLabelTexture('Starlight Arch', undefined, 1.65 / 0.58, { border: '#6a4fb0' }),
         roughness: 0.7,
       }),
     ),
   );
-  archPlaque.position.set(2.85, 1.38, 1.15);
+  // In front of its post, not around it
+  archPlaque.position.set(2.85 - Math.sin(0.25) * 0.16, 1.38, 1.15 + Math.cos(0.25) * 0.16);
   archPlaque.rotation.y = -0.25;
   ridgeArchGroup.add(archSignPost, archPlaque);
   group.add(ridgeArchGroup);
@@ -5103,7 +5052,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const barnGroup = new THREE.Group();
   const barnY = getTerrainHeight(MEADOW_BARN_POS.x, MEADOW_BARN_POS.z);
   barnGroup.position.set(MEADOW_BARN_POS.x, barnY, MEADOW_BARN_POS.z);
-  barnGroup.rotation.y = -0.55;
+  barnGroup.rotation.y = MEADOW_BARN_ROT;
   const barnRedMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc24338, roughness: 0.78 }));
   const barnTrimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf7efe0, roughness: 0.82 }));
   const barnRoofMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x614434, roughness: 0.85 }));
@@ -5170,12 +5119,13 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     trackGeo(new THREE.BoxGeometry(2.6, 0.62, 0.1)),
     trackMat(
       new THREE.MeshStandardMaterial({
-        map: trackTex(createSignLabelTexture('BUTTERCUP BARN', 'Step Inside!')),
+        map: trackTex(createSignLabelTexture('Buttercup Barn', 'Step Inside!', 2.6 / 0.62, { border: '#cf4a45' })),
         roughness: 0.55,
       }),
     ),
   );
-  barnSign.position.set(0, 4.05, 2.8);
+  // On the front edge of the roof, which hides anything mounted on the wall below it
+  barnSign.position.set(0, 4.2, 4.0);
   barnGroup.add(
     barnFoundation,
     barnBody,
@@ -5858,7 +5808,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     });
 
     // Hanging "BUNNY HUT" welcome plaque
-    const hutSignTex = createSignLabelTexture('BUNNY HUT', 'Farm Sanctuary');
+    const hutSignTex = createSignLabelTexture('Bunny Hut', 'Farm Sanctuary', 2.3 / 0.78);
     trackTex(hutSignTex);
     const hutSignMat = trackMat(new THREE.MeshStandardMaterial({ map: hutSignTex, roughness: 0.6 }));
     const signBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.3, 0.78, 0.1)), hutSignMat);
@@ -6004,7 +5954,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     );
     bigEgg.scale.set(0.85, 1.25, 0.85);
     bigEgg.position.y = 2.55;
-    const signTex = createSignLabelTexture('EGG SCRAMBLE', 'Farm Mini-Game');
+    const signTex = createSignLabelTexture('Egg Scramble', 'Farm Mini-Game', 1.85 / 0.66);
     trackTex(signTex);
     const sign = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.85, 0.66, 0.08)),
@@ -6026,7 +5976,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     arm.position.set(0.45, 2.25, 0);
     const sBell = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.24, 0.36, 10)), animalBellMat);
     sBell.position.set(0.85, 1.98, 0);
-    const signTex = createSignLabelTexture('SHEEP ROUNDUP', 'Herd the Lambs!');
+    const signTex = createSignLabelTexture('Sheep Roundup', 'Herd the Lambs!', 1.95 / 0.66);
     trackTex(signTex);
     const sign = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.95, 0.66, 0.08)),
@@ -6270,11 +6220,12 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     ctx.strokeStyle = '#6e2800';
     ctx.lineWidth = 6;
     ctx.textAlign = 'center';
-    ctx.font = '900 44px system-ui, sans-serif';
+    setFittedFont(ctx, signFont, title, 54, 440);
+    ctx.lineJoin = 'round';
     ctx.strokeText(title, 256, 78);
     ctx.fillText(title, 256, 78);
 
-    ctx.font = '800 26px system-ui, sans-serif';
+    setFittedFont(ctx, signTextFont, subtitle, 28, 440);
     ctx.fillStyle = '#fff5cc';
     ctx.fillText(subtitle, 256, 122);
 
@@ -6435,7 +6386,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     });
 
     // Bright Double-Sided "HOP DASH!" Overhead Sign
-    const bannerTex = makeDashBannerTex('HOP DASH!', `${course.rings.length} Rings · ${course.timeLimitSec}s`);
+    const bannerTex = makeDashBannerTex('Hop Dash!', `${course.rings.length} Rings · ${course.timeLimitSec}s`);
     const banner = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(3.25, 0.92, 0.2)),
       trackMat(new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.45 })),

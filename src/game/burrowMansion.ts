@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign } from './signLettering';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ProceduralMaterialSet } from './materials';
 import { BurrowDiggableRoomId, BurrowRoomId } from './types';
@@ -744,34 +745,8 @@ function createSunbeamTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createArchSignTexture(title: string, subtitle: string, bgHex: string, borderHex: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 384, 128);
-  ctx.fillStyle = bgHex;
-  ctx.beginPath();
-  ctx.roundRect(8, 8, 368, 112, 26);
-  ctx.fill();
-  ctx.strokeStyle = borderHex;
-  ctx.lineWidth = 8;
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#3b2414';
-  ctx.font = 'bold 34px "Trebuchet MS", "Nunito", sans-serif';
-  ctx.fillText(title, 192, subtitle ? 48 : 64);
-
-  if (subtitle) {
-    ctx.fillStyle = '#9c4318';
-    ctx.font = 'bold 26px "Trebuchet MS", "Nunito", sans-serif';
-    ctx.fillText(subtitle, 192, 88);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+function createArchSignTexture(title: string, subtitle: string, aspect: number, borderHex: string): THREE.CanvasTexture {
+  return createSign({ name: title, subtitle, aspect, border: borderHex, cutout: true });
 }
 
 function createBrickHearthTexture(): THREE.CanvasTexture {
@@ -1026,78 +1001,26 @@ function createExitDoorCanvasTexture(): THREE.CanvasTexture {
 }
 
 function createExitSignTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 160;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 512, 160);
-
-  // Rich meadow-emerald plaque with golden sunlit border (stands out instantly from cream room signs!)
-  const grad = ctx.createLinearGradient(0, 10, 0, 150);
-  grad.addColorStop(0, '#2e8b47');
-  grad.addColorStop(1, '#1d6634');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.roundRect(10, 10, 492, 140, 28);
-  ctx.fill();
-
-  ctx.strokeStyle = '#ffd966';
-  ctx.lineWidth = 10;
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(22, 22, 468, 116, 20);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff9dc';
-  ctx.font = 'bold 46px "Trebuchet MS", "Nunito", sans-serif';
-  ctx.fillText('☀ EXIT OUTSIDE ☀', 256, 62);
-
-  ctx.fillStyle = '#ffe588';
-  ctx.font = 'bold 28px "Trebuchet MS", "Nunito", sans-serif';
-  ctx.fillText('TO CLOVERFIELD MEADOW', 256, 114);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return createSign({
+    name: 'Exit Outside',
+    subtitle: 'To Cloverfield Meadow',
+    aspect: 3.45 / 1.08,
+    look: 'color',
+    face: '#24763c',
+    cutout: true,
+    suns: true,
+  });
 }
 
 function createExitDoormatTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
-  // Warm woven coir base with bright emerald outer border
-  ctx.fillStyle = '#2c7e42';
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.fillStyle = '#e7c17c';
-  ctx.beginPath();
-  ctx.roundRect(18, 18, 476, 220, 22);
-  ctx.fill();
-  ctx.strokeStyle = '#b47a38';
-  ctx.lineWidth = 8;
-  ctx.stroke();
-  // Subtle woven fiber lines
-  ctx.fillStyle = 'rgba(130, 82, 32, 0.14)';
-  for (let y = 32; y < 226; y += 12) {
-    ctx.fillRect(28, y, 456, 3);
-  }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#1f5e31';
-  ctx.font = 'bold 54px "Trebuchet MS", "Nunito", sans-serif';
-  ctx.fillText('☀ EXIT OUTSIDE ☀', 256, 108);
-  ctx.fillStyle = '#6c3e16';
-  ctx.font = 'bold 30px "Trebuchet MS", "Nunito", sans-serif';
-  ctx.fillText('STEP HERE TO LEAVE', 256, 174);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return createSign({
+    name: 'Exit Outside',
+    subtitle: 'Step Here to Leave',
+    aspect: 3.7 / 1.95,
+    look: 'mat',
+    border: '#2c7e42',
+    suns: true,
+  });
 }
 
 function formatCostShort(cost?: BurrowRoomCost): string {
@@ -1547,10 +1470,9 @@ export function createBurrowMansionSystem(
     rotY: number,
     width = 2.6,
     height = 0.86,
-    bgHex = '#f9ebd2',
     borderHex = '#8f5b34',
   ) => {
-    const tex = trackTex(createArchSignTexture(title, subtitle, bgHex, borderHex));
+    const tex = trackTex(createArchSignTexture(title, subtitle, width / height, borderHex));
     const sMat = trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05 }));
     const board = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(width, height)), sMat);
     board.position.set(x, y, z);
@@ -1594,7 +1516,7 @@ export function createBurrowMansionSystem(
     // Cozy round doormat pointing back to the Grand Hall
     bm.add(matRugCozy, txGeo(new THREE.CylinderGeometry(1.25, 1.28, 0.04, 18), 0, 0.025, def.returnLocalZ - 0.55));
     // Overhead wooden sign (inward-facing so exterior camera culls it cleanly!)
-    addWallSign(roomGroup, '← Grand Hall', '', 0, 4.45, az - 0.04, Math.PI, 2.1, 0.62, '#f9ebd2', '#8f5b34');
+    addWallSign(roomGroup, '← Grand Hall', '', 0, 4.54, az - 0.04, Math.PI, 2.72, 0.8, '#8f5b34');
     // Flanking pillar colliders only (keep doorway wide open!)
     cols.push({ x: def.centerX - 1.9, z: def.centerZ + az, r: 0.45 });
     cols.push({ x: def.centerX + 1.9, z: def.centerZ + az, r: 0.45 });
@@ -1794,7 +1716,7 @@ export function createBurrowMansionSystem(
         exitSign,
       );
 
-      // Stone threshold sill + distinctive rectangular woven "☀ EXIT OUTSIDE ☀" welcome mat
+      // Stone threshold sill + distinctive rectangular woven "Exit Outside" welcome mat
       bm.add(matStone, txGeo(new THREE.BoxGeometry(doorW + 0.9, 0.12, 0.55), 0, 0.06, ez - 0.2));
       const exitMatMesh = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(3.7, 0.055, 1.95)),
@@ -2081,7 +2003,7 @@ export function createBurrowMansionSystem(
         txGeo(new THREE.CylinderGeometry(1.42, 1.48, 0.05, 18), 0, 0.025, 1.15),
       );
       oBm.flush(openG, trackGeo);
-      addWallSign(openG, rDef.shortLabel, '', 0, 4.75, 0.38, 0, 2.4, 0.68, '#fff2d8', `#${rDef.trimColor.toString(16).padStart(6, '0')}`);
+      addWallSign(openG, rDef.shortLabel, '', 0, 4.86, 0.38, 0, 3.1, 0.88, `#${rDef.trimColor.toString(16).padStart(6, '0')}`);
       rg.add(openG);
       archwayOpenVisuals.set(arch.roomId, openG);
 
@@ -2121,7 +2043,6 @@ export function createBurrowMansionSystem(
           0,
           2.75,
           0.98,
-          '#fff6e4',
           '#a65c28',
         );
         moundG.add(shakeG);
@@ -2235,7 +2156,7 @@ export function createBurrowMansionSystem(
       rg.add(bedG);
       defaultBedGroup = bedG;
       cols.push({ x: def.centerX + bx, z: def.centerZ + bz, r: 1.85 });
-      addWallSign(rg, 'Cozy Nap Bed', '', bx, 3.5, bz - 1.65, 0, 2.1, 0.58, '#fff2df', '#c97d68');
+      addWallSign(rg, 'Cozy Nap Bed', '', bx, 3.5, bz - 1.65, 0, 2.1, 0.58, '#c97d68');
       // Floating nap star visual
       const napStars = new THREE.Group();
       napStars.position.set(bx, 1.9, bz);
@@ -2258,7 +2179,7 @@ export function createBurrowMansionSystem(
       glass.scale.set(0.84, 1.24, 1);
       glass.position.set(mx + 0.1, 2.0, mz);
       rg.add(glass);
-      addWallSign(rg, 'Wardrobe Mirror', '', mx + 0.25, 3.7, mz, Math.PI * 0.35, 2.2, 0.58, '#fff2df', '#c97d68');
+      addWallSign(rg, 'Wardrobe Mirror', '', mx + 0.25, 3.7, mz, Math.PI * 0.35, 2.2, 0.58, '#c97d68');
       cols.push({ x: def.centerX + mx, z: def.centerZ + mz, r: 1.15 });
     } else if (roomId === 'kitchen') {
       buildRoomBase(def, rg, bm, cols, 2.6);
@@ -2286,7 +2207,7 @@ export function createBurrowMansionSystem(
       bm.add(matCream, txGeo(new THREE.CylinderGeometry(0.14, 0.11, 0.2, 10), tx + 0.3, 1.02, tz + 0.22));
       // Cute round stool
       bm.add(matFabricSage, txGeo(new THREE.CylinderGeometry(0.45, 0.42, 0.52, 12), tx + 1.45, 0.26, tz + 0.75));
-      addWallSign(rg, 'Carrot Tea', '', tx, 2.25, tz, 0, 1.9, 0.56, '#fff6df', '#c66b46');
+      addWallSign(rg, 'Carrot Tea', '', tx, 2.25, tz, 0, 1.9, 0.56, '#c66b46');
       cols.push({ x: def.centerX + tx, z: def.centerZ + tz, r: 1.28 });
 
       // Tea steam visual
@@ -2578,7 +2499,7 @@ export function createBurrowMansionSystem(
       }
 
       addReturnArchway(rg, bm, def, cols);
-      addWallSign(rg, 'Spiral Stair Up ↑', '', 2.8, 2.2, 4.8, 0, 2.1, 0.58, '#fff4dc', '#5f8f47');
+      addWallSign(rg, 'Spiral Stair Up ↑', '', 2.8, 2.2, 4.8, 0, 2.1, 0.58, '#5f8f47');
     }
 
     bm.flush(rg, trackGeo);

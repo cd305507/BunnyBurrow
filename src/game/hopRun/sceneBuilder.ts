@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { signFont } from '../signLettering';
 import { BunnyRig, createBunnyRig, createCurvedBunnyEarGeometries } from '../bunnyModel';
 import { BunnyAppearance } from '../types';
 import { HOP_RUN_JUDGES } from './judges';
@@ -269,10 +270,10 @@ function createFinishBannerTexture(): THREE.CanvasTexture {
   ctx.lineWidth = 6;
   ctx.strokeRect(114, 28, 284, 72);
   ctx.fillStyle = '#fffdf7';
-  ctx.font = '800 44px system-ui, -apple-system, sans-serif';
+  ctx.font = signFont(56);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('FINISH!', 256, 66);
+  ctx.fillText('Finish!', 256, 66);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -299,7 +300,7 @@ function drawPaddleScore(
 
   // Score number
   ctx.fillStyle = '#261c14';
-  ctx.font = '900 112px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.font = signFont(124);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(score.toFixed(1), w / 2, h / 2 + 4);

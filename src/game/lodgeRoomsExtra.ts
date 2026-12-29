@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSign, setFittedFont, signFont, signTextFont } from './signLettering';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   GRAND_LODGE_BATHHOUSE_ID,
@@ -85,7 +86,7 @@ export interface LodgeRoomsExtraSystem {
     trackTex: <T extends THREE.Texture>(t: T) => T,
   ) => BuiltWingRoom;
   /** Build procedural door plaque textures for Bathhouse and 3rd-floor wing rooms. */
-  createRoomPlaqueTexture: (roomId: LodgeWingRoomId, maxAniso: number) => THREE.CanvasTexture;
+  createRoomPlaqueTexture: (roomId: LodgeWingRoomId) => THREE.CanvasTexture;
   /** Custom floor elevation inside themed wing rooms (e.g. wading inside Bubble Bath tub or Attic runway stage). */
   getRoomFloorHeight: (roomId: LodgeWingRoomId, localX: number, localZ: number) => number;
   /** Toggle active room visibility & cancel temporary room challenge when leaving. */
@@ -531,47 +532,17 @@ function makeBathSkylightTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
-function makeDoorPlaqueTexture(label: string, maxAniso: number, bgHex = '#2a5c62'): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = bgHex;
-  g.fillRect(0, 0, 512, 128);
-  g.strokeStyle = '#f0c869';
-  g.lineWidth = 8;
-  g.strokeRect(8, 8, 496, 112);
-  g.strokeStyle = '#8be2d8';
-  g.lineWidth = 3;
-  g.strokeRect(18, 18, 476, 92);
-  // Cute tiny soap-bubble dots flanking the title
-  g.fillStyle = '#bff6ff';
-  for (const [bx, by, br] of [
-    [42, 64, 11],
-    [58, 46, 6],
-    [470, 64, 11],
-    [454, 46, 6],
-  ]) {
-    g.beginPath();
-    g.arc(bx, by, br, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.fillStyle = '#fff9e6';
-  g.font = 'bold 34px "Trebuchet MS", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(label, 256, 66);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAniso);
-  return tex;
+function makeDoorPlaqueTexture(label: string, bgHex: string): THREE.CanvasTexture {
+  return createSign({ name: label, aspect: 2.82 / 0.7, look: 'color', face: bgHex });
 }
 
 function makeHallLodgeMapTexture(maxAniso: number, lodgeState?: LodgeSaveState): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 384;
+  // Drawn at double size so the small room names stay sharp
+  c.width = 1024;
+  c.height = 768;
   const g = c.getContext('2d')!;
+  g.scale(2, 2);
   // Warm parchment background
   g.fillStyle = '#f7ecd3';
   g.fillRect(0, 0, 512, 384);
@@ -583,9 +554,9 @@ function makeHallLodgeMapTexture(maxAniso: number, lodgeState?: LodgeSaveState):
   g.strokeRect(18, 18, 476, 348);
 
   g.fillStyle = '#4e2a12';
-  g.font = 'bold 26px "Trebuchet MS", sans-serif';
+  g.font = signFont(28);
   g.textAlign = 'center';
-  g.fillText('GRAND HARE LODGE — 10 ROOMS', 256, 48);
+  g.fillText('Grand Hare Lodge · 10 Rooms', 256, 48);
 
   const discovered = new Set(lodgeState?.discoveredRooms ?? []);
   const floors: Array<{ label: string; y: number; col: string; rooms: Array<{ id: string; short: string; secret?: boolean }> }> = [
@@ -624,7 +595,7 @@ function makeHallLodgeMapTexture(maxAniso: number, lodgeState?: LodgeSaveState):
 
   for (const fl of floors) {
     g.fillStyle = '#734521';
-    g.font = 'bold 14px sans-serif';
+    g.font = signTextFont(16);
     g.textAlign = 'left';
     g.fillText(fl.label, 36, fl.y + 12);
     const count = fl.rooms.length;
@@ -641,11 +612,11 @@ function makeHallLodgeMapTexture(maxAniso: number, lodgeState?: LodgeSaveState):
       g.lineWidth = foundCount >= 6 ? 3.5 : 2;
       g.strokeRect(rx, ry, boxW, 52);
       g.fillStyle = '#3f220e';
-      g.font = 'bold 13px sans-serif';
       g.textAlign = 'center';
+      setFittedFont(g, signTextFont, hidden ? '???' : rm.short, 16, boxW - 10);
       g.fillText(hidden ? '???' : rm.short, rx + boxW * 0.5, ry + 22);
       g.fillStyle = foundCount >= 6 ? '#b86e00' : '#6c4d32';
-      g.font = 'bold 12px sans-serif';
+      g.font = signTextFont(14);
       g.fillText(hidden ? 'Hidden' : `${foundCount}/6`, rx + boxW * 0.5, ry + 41);
     });
   }
@@ -1152,7 +1123,7 @@ export function createLodgeRoomsExtraSystem(maxAniso: number): LodgeRoomsExtraSy
     batch.flush(roomGroup, vcMats, trackGeo);
 
     // Crisp "EXIT TO HALL" plaque right above South Exit Arch (single-sided facing -Z!)
-    const exitPlaqueTex = trackTex(makeDoorPlaqueTexture('EXIT TO HALL', aniso, '#2f6d6c'));
+    const exitPlaqueTex = trackTex(makeDoorPlaqueTexture('Exit to Hall', '#2f6d6c'));
     const exitPlaqueMat = trackMat(new THREE.MeshBasicMaterial({ map: exitPlaqueTex }));
     const exitPlaque = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.2, 0.78)), exitPlaqueMat);
     exitPlaque.position.set(0, 6.22, 10.65);
@@ -1437,11 +1408,11 @@ export function createLodgeRoomsExtraSystem(maxAniso: number): LodgeRoomsExtraSy
       return buildBubbleBathhouse(aniso, trackGeo, trackMat, trackTex);
     },
 
-    createRoomPlaqueTexture: (roomId, aniso) => {
+    createRoomPlaqueTexture: (roomId) => {
       if (isTopRoomId(roomId)) {
-        return createTopRoomPlaqueTexture(roomId, aniso);
+        return createTopRoomPlaqueTexture(roomId);
       }
-      return makeDoorPlaqueTexture('BUBBLE BATHHOUSE', aniso, '#28666e');
+      return makeDoorPlaqueTexture('Bubble Bathhouse', '#28666e');
     },
 
     getRoomFloorHeight: (roomId, lx, lz) => {
