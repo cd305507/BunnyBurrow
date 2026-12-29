@@ -252,7 +252,27 @@ export interface LodgeSearchSpotDef {
 }
 
 export const LODGE_SEARCH_SPOTS: LodgeSearchSpotDef[] = [
-  // --- GRAND HALL: 8 Spots Across Ground (4), Level 1 (2), Level 2 (2) ---
+  // --- GRAND HALL: 17 Spots Across Foyer, Ground Hallways (8), Level 1 Galleries (5), Level 2 Sky Balconies (4) ---
+  {
+    id: 'hall_foyer_welcome_trunk',
+    roomId: 'grand_hare_lodge',
+    label: 'Foyer Welcome Chest',
+    kind: 'trunk',
+    localX: 4.5,
+    localY: 0,
+    localZ: 8.6,
+    rotY: -0.55,
+  },
+  {
+    id: 'hall_foyer_treat_barrel',
+    roomId: 'grand_hare_lodge',
+    label: 'Foyer Spiced Barrel',
+    kind: 'barrel',
+    localX: -4.6,
+    localY: 0,
+    localZ: 9.2,
+    rotY: 0.45,
+  },
   {
     id: 'hall_reception_drawer',
     roomId: 'grand_hare_lodge',
@@ -262,6 +282,26 @@ export const LODGE_SEARCH_SPOTS: LodgeSearchSpotDef[] = [
     localY: 0,
     localZ: 11.45,
     rotY: Math.PI,
+  },
+  {
+    id: 'hall_west_corridor_trunk',
+    roomId: 'grand_hare_lodge',
+    label: 'West Hallway Explorer Chest',
+    kind: 'trunk',
+    localX: -19.5,
+    localY: 0,
+    localZ: 10.6,
+    rotY: 0.4,
+  },
+  {
+    id: 'hall_east_corridor_trunk',
+    roomId: 'grand_hare_lodge',
+    label: 'East Hallway Pantry Chest',
+    kind: 'trunk',
+    localX: 23.4,
+    localY: 0,
+    localZ: -1.2,
+    rotY: -Math.PI * 0.5,
   },
   {
     id: 'hall_hearth_trunk',
@@ -294,6 +334,36 @@ export const LODGE_SEARCH_SPOTS: LodgeSearchSpotDef[] = [
     rotY: -Math.PI * 0.5,
   },
   {
+    id: 'hall_l1_west_hall_trunk',
+    roomId: 'grand_hare_lodge',
+    label: 'West Gallery Treasure Chest',
+    kind: 'trunk',
+    localX: -20.4,
+    localY: 5.4,
+    localZ: -1.8,
+    rotY: Math.PI * 0.5,
+  },
+  {
+    id: 'hall_l1_east_hall_cupboard',
+    roomId: 'grand_hare_lodge',
+    label: 'East Gallery Curio Cupboard',
+    kind: 'cupboard',
+    localX: 26.2,
+    localY: 5.4,
+    localZ: 2.2,
+    rotY: -Math.PI * 0.5,
+  },
+  {
+    id: 'hall_l1_north_bridge_barrel',
+    roomId: 'grand_hare_lodge',
+    label: 'North Bridge Spiced Barrel',
+    kind: 'barrel',
+    localX: -10.8,
+    localY: 5.4,
+    localZ: -17.6,
+    rotY: 0.25,
+  },
+  {
     id: 'hall_l1_tea_trunk',
     roomId: 'grand_hare_lodge',
     label: 'Mezzanine Quilt Trunk',
@@ -312,6 +382,26 @@ export const LODGE_SEARCH_SPOTS: LodgeSearchSpotDef[] = [
     localY: 5.4,
     localZ: 18.8,
     rotY: Math.PI,
+  },
+  {
+    id: 'hall_l2_north_bridge_trunk',
+    roomId: 'grand_hare_lodge',
+    label: 'Sky Bridge Keepsake Chest',
+    kind: 'trunk',
+    localX: -11.4,
+    localY: 10.8,
+    localZ: -17.6,
+    rotY: 0.25,
+  },
+  {
+    id: 'hall_l2_east_hall_barrel',
+    roomId: 'grand_hare_lodge',
+    label: 'Top Gallery Surprise Barrel',
+    kind: 'barrel',
+    localX: 25.4,
+    localY: 10.8,
+    localZ: 2.0,
+    rotY: -Math.PI * 0.5,
   },
   {
     id: 'hall_l2_stargazer_trunk',
@@ -804,7 +894,14 @@ export interface SearchSpotRuntime {
   def: LodgeSearchSpotDef;
   group: THREE.Group;
   animPart: THREE.Object3D;
-  sparkle: THREE.Mesh;
+  /** Whole ready-to-search golden beacon container (floor ring + shimmer column + floating emblem). */
+  sparkle: THREE.Group;
+  /** Spinning floating golden diamond + orbiting halo inside the beacon. */
+  beaconGem: THREE.Group;
+  /** Pulsing golden floor aura ring around the treasure base. */
+  beaconRing: THREE.Mesh;
+  /** Base local Y of the floating beacon gem for smooth bobbing. */
+  beaconBaseY: number;
   popGroup: THREE.Group;
   popMeshes: Record<LodgeSearchPopKind, THREE.Mesh>;
   animTimer: number; // >0 while playing <0.7s open + pop animation
@@ -814,77 +911,175 @@ export interface SearchSpotRuntime {
   basePartRot: THREE.Euler;
 }
 
+export interface SharedSearchSpotResources {
+  sparkleGeo: THREE.BufferGeometry;
+  beaconHaloGeo: THREE.BufferGeometry;
+  beaconRingGeo: THREE.BufferGeometry;
+  beaconBeamGeo: THREE.BufferGeometry;
+  beaconRingMat: THREE.Material;
+  beaconBeamMat: THREE.Material;
+  beaconGemMat: THREE.Material;
+  beaconSpriteMat: THREE.SpriteMaterial;
+  carrotPopGeo: THREE.BufferGeometry;
+  berryPopGeo: THREE.BufferGeometry;
+  cloverPopGeo: THREE.BufferGeometry;
+  keepsakePopGeo: THREE.BufferGeometry;
+  berryPopMat: THREE.Material;
+  carrotPopMat: THREE.Material;
+}
+
+export function createTreasureBadgeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, 256, 256);
+
+  // Soft warm golden outer aura
+  const halo = g.createRadialGradient(128, 128, 28, 128, 128, 122);
+  halo.addColorStop(0, 'rgba(255, 240, 150, 0.95)');
+  halo.addColorStop(0.55, 'rgba(255, 198, 56, 0.55)');
+  halo.addColorStop(1, 'rgba(255, 180, 32, 0)');
+  g.fillStyle = halo;
+  g.beginPath();
+  g.arc(128, 128, 122, 0, Math.PI * 2);
+  g.fill();
+
+  // Crisp gold-rimmed rounded medallion disc
+  g.fillStyle = '#3f2209';
+  g.beginPath();
+  g.arc(128, 128, 72, 0, Math.PI * 2);
+  g.fill();
+
+  const innerGrad = g.createLinearGradient(64, 56, 192, 200);
+  innerGrad.addColorStop(0, '#fff4b8');
+  innerGrad.addColorStop(0.45, '#ffca3a');
+  innerGrad.addColorStop(1, '#d97706');
+  g.strokeStyle = innerGrad;
+  g.lineWidth = 14;
+  g.beginPath();
+  g.arc(128, 128, 66, 0, Math.PI * 2);
+  g.stroke();
+
+  // Radiant 4-point treasure sparkle star in center
+  g.fillStyle = '#fff9d6';
+  g.beginPath();
+  const cx = 128;
+  const cy = 128;
+  const spikes = 4;
+  for (let i = 0; i < spikes * 2; i++) {
+    const r = i % 2 === 0 ? 48 : 16;
+    const ang = (i * Math.PI) / spikes - Math.PI * 0.5;
+    const x = cx + Math.cos(ang) * r;
+    const y = cy + Math.sin(ang) * r;
+    if (i === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  g.closePath();
+  g.fill();
+
+  // Diagonal mini twinkle rays
+  g.fillStyle = '#ffe57f';
+  for (let i = 0; i < 4; i++) {
+    const ang = (i * Math.PI) / 2 + Math.PI / 4;
+    g.beginPath();
+    g.arc(cx + Math.cos(ang) * 34, cy + Math.sin(ang) * 34, 6.5, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createSearchSpotRig(
   def: LodgeSearchSpotDef,
   mats: SharedLodgeMaterials,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  sharedGeos: {
-    sparkleGeo: THREE.BufferGeometry;
-    carrotPopGeo: THREE.BufferGeometry;
-    berryPopGeo: THREE.BufferGeometry;
-    cloverPopGeo: THREE.BufferGeometry;
-    keepsakePopGeo: THREE.BufferGeometry;
-    berryPopMat: THREE.Material;
-    carrotPopMat: THREE.Material;
-  },
+  sharedGeos: SharedSearchSpotResources,
 ): SearchSpotRuntime {
   const group = new THREE.Group();
   group.position.set(def.localX, def.localY, def.localZ);
   group.rotation.y = def.rotY;
 
   let animPart: THREE.Object3D = new THREE.Group();
-  let sparkleY = 1.45;
+  let sparkleY = 1.65;
 
   if (def.kind === 'trunk') {
-    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.32, 0.62, 0.84)), mats.timberMat);
-    body.position.set(0, 0.31, 0);
-    const band = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.12, 0.88)), mats.matIron);
-    band.position.set(0, 0.36, 0);
-    const clasp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.22, 0.08)), mats.matCarvedGold);
-    clasp.position.set(0, 0.56, 0.44);
+    // Rich sculpted Treasure Chest with vaulted lid, brass straps, corner mounts & golden clasp!
+    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.38, 0.64, 0.88)), mats.timberMat);
+    body.position.set(0, 0.32, 0);
+    const band = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.11, 0.92)), mats.matIron);
+    band.position.set(0, 0.34, 0);
+    const strapL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.13, 0.68, 0.93)), mats.matCarvedGold);
+    strapL.position.set(-0.46, 0.34, 0);
+    const strapR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.13, 0.68, 0.93)), mats.matCarvedGold);
+    strapR.position.set(0.46, 0.34, 0);
+    const clasp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.28, 0.1)), mats.matCarvedGold);
+    clasp.position.set(0, 0.56, 0.46);
+    const lockGem = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.08, 0)), sharedGeos.beaconGemMat);
+    lockGem.position.set(0, 0.56, 0.52);
+
     const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, 0.62, -0.42);
-    const lid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.22, 0.86)), mats.matAccentRed);
-    lid.position.set(0, 0.1, 0.42);
-    const lidTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.38, 0.08, 0.14)), mats.matCarvedGold);
-    lidTrim.position.set(0, 0.2, 0.42);
-    lidPivot.add(lid, lidTrim);
-    group.add(body, band, clasp, lidPivot);
+    lidPivot.position.set(0, 0.64, -0.44);
+    const lidBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.18, 0.9)), mats.matAccentRed);
+    lidBase.position.set(0, 0.09, 0.44);
+    const lidVault = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.43, 0.43, 1.4, 10, 1, false, 0, Math.PI)),
+      mats.matAccentRed,
+    );
+    lidVault.rotation.z = Math.PI * 0.5;
+    lidVault.position.set(0, 0.16, 0.44);
+    const lidStrapL = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.445, 0.04, 6, 12, Math.PI)), mats.matCarvedGold);
+    lidStrapL.rotation.y = Math.PI * 0.5;
+    lidStrapL.position.set(-0.46, 0.16, 0.44);
+    const lidStrapR = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.445, 0.04, 6, 12, Math.PI)), mats.matCarvedGold);
+    lidStrapR.rotation.y = Math.PI * 0.5;
+    lidStrapR.position.set(0.46, 0.16, 0.44);
+    const lidTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.44, 0.08, 0.12)), mats.matCarvedGold);
+    lidTrim.position.set(0, 0.04, 0.88);
+    lidPivot.add(lidBase, lidVault, lidStrapL, lidStrapR, lidTrim);
+    group.add(body, band, strapL, strapR, clasp, lockGem, lidPivot);
     animPart = lidPivot;
-    sparkleY = 1.18;
+    sparkleY = 1.62;
   } else if (def.kind === 'drawer') {
     const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.16, 0.62, 0.72)), mats.timberMat);
     frame.position.set(0, 0.52, -0.06);
     const drawerSlide = new THREE.Group();
     drawerSlide.position.set(0, 0.54, 0.06);
     const front = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.02, 0.42, 0.58)), mats.matInteriorArch);
-    const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 7, 6)), mats.matCarvedGold);
+    const trim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.06, 0.06, 0.6)), mats.matCarvedGold);
+    trim.position.set(0, 0.18, 0);
+    const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.095, 8, 6)), mats.matCarvedGold);
     knob.position.set(0, 0, 0.34);
-    drawerSlide.add(front, knob);
+    drawerSlide.add(front, trim, knob);
     group.add(frame, drawerSlide);
     animPart = drawerSlide;
-    sparkleY = 1.15;
+    sparkleY = 1.52;
   } else if (def.kind === 'cupboard') {
     const cab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.24, 1.55, 0.72)), mats.timberMat);
     cab.position.set(0, 0.78, -0.08);
+    const crown = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.34, 0.12, 0.8)), mats.matCarvedGold);
+    crown.position.set(0, 1.58, -0.06);
     const doorPivot = new THREE.Group();
     doorPivot.position.set(-0.56, 0.8, 0.28);
     const doorLeaf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.12, 1.36, 0.1)), mats.matInteriorArch);
     doorLeaf.position.set(0.56, 0, 0);
-    const handle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 7, 6)), mats.matCarvedGold);
+    const handle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.095, 8, 6)), mats.matCarvedGold);
     handle.position.set(0.96, 0, 0.08);
     doorPivot.add(doorLeaf, handle);
-    group.add(cab, doorPivot);
+    group.add(cab, crown, doorPivot);
     animPart = doorPivot;
-    sparkleY = 1.85;
+    sparkleY = 2.15;
   } else if (def.kind === 'barrel') {
     const barrelPivot = new THREE.Group();
     const cask = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.48, 0.54, 1.08, 10)), mats.barkMat);
     cask.position.set(0, 0.54, 0);
-    const hoop1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.52, 0.04, 6, 12)), mats.matIron);
+    const hoop1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.52, 0.045, 6, 12)), mats.matCarvedGold);
     hoop1.rotation.x = Math.PI * 0.5;
     hoop1.position.set(0, 0.32, 0);
-    const hoop2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.51, 0.04, 6, 12)), mats.matIron);
+    const hoop2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.51, 0.045, 6, 12)), mats.matCarvedGold);
     hoop2.rotation.x = Math.PI * 0.5;
     hoop2.position.set(0, 0.78, 0);
     const lid = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.44, 0.44, 0.08, 10)), mats.timberMat);
@@ -892,20 +1087,23 @@ export function createSearchSpotRig(
     barrelPivot.add(cask, hoop1, hoop2, lid);
     group.add(barrelPivot);
     animPart = barrelPivot;
-    sparkleY = 1.48;
+    sparkleY = 1.68;
   } else if (def.kind === 'floorboard') {
-    const recess = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.22, 0.03, 0.58)), mats.matIron);
+    const recess = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.24, 0.03, 0.62)), mats.matIron);
     recess.position.set(0, 0.02, 0);
     const boardPivot = new THREE.Group();
     boardPivot.position.set(0, 0.04, -0.26);
     const plank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.07, 0.52)), mats.timberMat);
     plank.position.set(0, 0.03, 0.26);
-    const nail = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.09, 6)), mats.matCarvedGold);
+    const nail = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 6)), mats.matCarvedGold);
     nail.position.set(0.42, 0.05, 0.44);
-    boardPivot.add(plank, nail);
+    const pullRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.11, 0.028, 6, 12)), mats.matCarvedGold);
+    pullRing.rotation.x = Math.PI * 0.5;
+    pullRing.position.set(0, 0.08, 0.26);
+    boardPivot.add(plank, nail, pullRing);
     group.add(recess, boardPivot);
     animPart = boardPivot;
-    sparkleY = 0.62;
+    sparkleY = 0.98;
   } else {
     // 'click_book' — ornate tilted storybook on shelf ledge
     const ledge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.14, 0.5)), mats.timberMat);
@@ -919,12 +1117,36 @@ export function createSearchSpotRig(
     bookPivot.add(book, spineBand);
     group.add(ledge, bookPivot);
     animPart = bookPivot;
-    sparkleY = 2.15;
+    sparkleY = 2.32;
   }
 
-  // Subtle ready-to-search sparkle beacon (hidden when on 20-min cooldown!)
-  const sparkle = new THREE.Mesh(sharedGeos.sparkleGeo, mats.matWarmGlow);
-  sparkle.position.set(0, sparkleY, 0);
+  // Unmistakable multi-part Golden Treasure Beacon (hidden automatically when on 20-min cooldown!)
+  const sparkle = new THREE.Group();
+  sparkle.name = `treasure_beacon_${def.id}`;
+
+  // 1. Pulsing golden floor aura ring directly around the treasure base
+  const beaconRing = new THREE.Mesh(sharedGeos.beaconRingGeo, sharedGeos.beaconRingMat);
+  beaconRing.rotation.x = -Math.PI * 0.5;
+  beaconRing.position.set(0, 0.075, 0);
+  sparkle.add(beaconRing);
+
+  // 2. Soft rising golden shimmer column so players spot treasures from down the hall
+  const beaconBeam = new THREE.Mesh(sharedGeos.beaconBeamGeo, sharedGeos.beaconBeamMat);
+  beaconBeam.position.set(0, 1.12, 0);
+  sparkle.add(beaconBeam);
+
+  // 3. Floating faceted golden star-gem + orbiting tilted halo ring + crisp glowing star medallion
+  const beaconGem = new THREE.Group();
+  beaconGem.position.set(0, sparkleY, 0);
+  const gemMesh = new THREE.Mesh(sharedGeos.sparkleGeo, sharedGeos.beaconGemMat);
+  const haloMesh = new THREE.Mesh(sharedGeos.beaconHaloGeo, sharedGeos.beaconRingMat);
+  haloMesh.rotation.x = Math.PI * 0.36;
+  const badgeSprite = new THREE.Sprite(sharedGeos.beaconSpriteMat);
+  badgeSprite.position.set(0, 0.56, 0);
+  badgeSprite.scale.set(0.76, 0.76, 1);
+  beaconGem.add(gemMesh, haloMesh, badgeSprite);
+  sparkle.add(beaconGem);
+
   group.add(sparkle);
 
   // Pop-out loot visual group (animates upward during <0.7s search open!)
@@ -947,6 +1169,9 @@ export function createSearchSpotRig(
     group,
     animPart,
     sparkle,
+    beaconGem,
+    beaconRing,
+    beaconBaseY: sparkleY,
     popGroup,
     popMeshes: {
       carrot: carrotMesh,
@@ -1615,9 +1840,20 @@ export function buildWingRoom(
     const gcLeaf2 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.09, 0.3, 6)), mats.matAccentPine);
     gcLeaf2.position.set(0.1, 0.52, 0.05);
     gcLeaf2.rotation.z = -0.35;
-    const gcHalo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.48, 0.035, 6, 18)), mats.matWarmGlow);
+    const gcHalo = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.56, 0.045, 7, 20)), mats.matWarmGlow);
     gcHalo.rotation.x = Math.PI * 0.5;
-    gcGroup.add(gcBody, gcLeaf1, gcLeaf2, gcHalo);
+    const gcBeamMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffe47a,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const gcBeam = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.62, 3.2, 12, 1, true)), gcBeamMat);
+    gcBeam.position.set(0, 0.45, 0);
+    gcGroup.add(gcBody, gcLeaf1, gcLeaf2, gcHalo, gcBeam);
     group.add(gcGroup);
     goldenCarrotGroup = gcGroup;
 

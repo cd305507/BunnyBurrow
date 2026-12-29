@@ -516,11 +516,11 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   );
   const matLanternUnlit = trackMat(
     new THREE.MeshLambertMaterial({
-      color: 0x4b5b6e,
-      emissive: 0x162230,
-      emissiveIntensity: 0.25,
+      color: 0x78bce6,
+      emissive: 0x265c85,
+      emissiveIntensity: 0.48,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.9,
     }),
   );
   const matLanternLit = trackMat(
@@ -547,8 +547,8 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   const matSlipper = trackMat(
     new THREE.MeshLambertMaterial({
       vertexColors: true,
-      emissive: 0x4f3524,
-      emissiveIntensity: 0.16,
+      emissive: 0x7a4858,
+      emissiveIntensity: 0.24,
     }),
   );
   const matSparkleBurst = trackMat(
@@ -556,6 +556,73 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
       color: 0xffe46b,
     }),
   );
+  const matBeaconGoldRing = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffdf66,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const matBeaconGoldBeam = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffe066,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const matBeaconLanternRing = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x8be4ff,
+      transparent: true,
+      opacity: 0.84,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const matBeaconLanternBeam = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x8be4ff,
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const matBeaconSlipperRing = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffa6d0,
+      transparent: true,
+      opacity: 0.84,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const matBeaconSlipperBeam = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffb8db,
+      transparent: true,
+      opacity: 0.17,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  const matBeaconStar = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfff3a8,
+    }),
+  );
+
+  // Shared beacon geometries (zero extra lights, minimal draw calls)
+  const floorRingGeo = trackGeo(new THREE.RingGeometry(0.62, 0.88, 24));
+  const wideFloorRingGeo = trackGeo(new THREE.RingGeometry(0.86, 1.16, 24));
+  const tallBeamGeo = trackGeo(new THREE.CylinderGeometry(0.2, 0.56, 2.8, 12, 1, true));
+  const shortBeamGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.48, 2.05, 12, 1, true));
+  const floatingHaloGeo = trackGeo(new THREE.TorusGeometry(0.42, 0.036, 6, 18));
+  const floatingStarGeo = trackGeo(new THREE.OctahedronGeometry(0.22, 0));
 
   // Root container + per-room containers
   const rootGroup = new THREE.Group();
@@ -608,7 +675,10 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   const displayOutlineInst = new THREE.InstancedMesh(slotCarrotGeo, matDisplayOutlineCarrot, 6);
   displayFoundInst.count = 0;
   displayOutlineInst.count = 6;
-  displayGroup.add(displayFoundInst, displayOutlineInst);
+  const displayAuraRing = new THREE.Mesh(wideFloorRingGeo, matBeaconGoldRing);
+  displayAuraRing.rotation.x = -Math.PI * 0.5;
+  displayAuraRing.position.set(0, 0.06, 0.35);
+  displayGroup.add(displayFoundInst, displayOutlineInst, displayAuraRing);
   hallGroup.add(displayGroup);
 
   // Precompute the 6 neat display slot local transforms on the tilted lectern face (2 rows of 3)
@@ -635,21 +705,39 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
     }
   }
 
-  // 1B. 3 Hall Lanterns (1 merged posts mesh + 3 individual globe meshes = 4 draw calls!)
+  // 1B. 3 Hall Lanterns (1 merged posts mesh + 3 globes + beckoning unlit beacons!)
   const lanternPostsMesh = new THREE.Mesh(trackGeo(buildMergedHallLanternPostsGeo()), matVertexProp);
   hallGroup.add(lanternPostsMesh);
 
   const lanternGlobeGeo = trackGeo(new THREE.OctahedronGeometry(0.24, 1));
   const lanternGlobeById = new Map<string, THREE.Mesh>();
+  const lanternBeaconById = new Map<
+    string,
+    { group: THREE.Group; ring: THREE.Mesh; halo: THREE.Mesh }
+  >();
   for (const l of LODGE_HUNT_LANTERNS) {
     const globe = new THREE.Mesh(lanternGlobeGeo, matLanternUnlit);
     globe.position.set(l.x, l.y + 2.12, l.z);
     globe.scale.set(0.95, 1.25, 0.95);
     hallGroup.add(globe);
     lanternGlobeById.set(l.id, globe);
+
+    const beaconGroup = new THREE.Group();
+    beaconGroup.position.set(l.x, l.y, l.z);
+    const ring = new THREE.Mesh(floorRingGeo, matBeaconLanternRing);
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.07;
+    const beam = new THREE.Mesh(shortBeamGeo, matBeaconLanternBeam);
+    beam.position.y = 1.2;
+    const halo = new THREE.Mesh(floatingHaloGeo, matBeaconLanternRing);
+    halo.position.y = 2.12;
+    halo.rotation.x = Math.PI * 0.36;
+    beaconGroup.add(ring, beam, halo);
+    hallGroup.add(beaconGroup);
+    lanternBeaconById.set(l.id, { group: beaconGroup, ring, halo });
   }
 
-  // 1C. Balcony Explore Golden Carrot (1 draw call!)
+  // 1C. Balcony Explore Golden Carrot + tall golden shimmer beacon
   const bigGoldenCarrotGeo = trackGeo(buildSculptedGoldenCarrotGeo(1.18, true));
   const balconyCarrotMesh = new THREE.Mesh(bigGoldenCarrotGeo, matGoldenPickup);
   balconyCarrotMesh.position.set(
@@ -659,7 +747,21 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   );
   hallGroup.add(balconyCarrotMesh);
 
-  // 1D. Fireplace Puzzle Golden Carrot (1 draw call, visible only after all 3 lanterns lit!)
+  const balconyCarrotBeaconGroup = new THREE.Group();
+  balconyCarrotBeaconGroup.position.set(
+    BALCONY_CARROT_LOCAL.x,
+    BALCONY_CARROT_LOCAL.y,
+    BALCONY_CARROT_LOCAL.z,
+  );
+  const balconyCarrotRing = new THREE.Mesh(wideFloorRingGeo, matBeaconGoldRing);
+  balconyCarrotRing.rotation.x = -Math.PI * 0.5;
+  balconyCarrotRing.position.y = 0.07;
+  const balconyCarrotBeam = new THREE.Mesh(tallBeamGeo, matBeaconGoldBeam);
+  balconyCarrotBeam.position.y = 1.45;
+  balconyCarrotBeaconGroup.add(balconyCarrotRing, balconyCarrotBeam);
+  hallGroup.add(balconyCarrotBeaconGroup);
+
+  // 1D. Fireplace Puzzle Golden Carrot + shimmer beacon (visible only after all 3 lanterns lit!)
   const fireplaceCarrotMesh = new THREE.Mesh(bigGoldenCarrotGeo, matGoldenPickup);
   fireplaceCarrotMesh.position.set(
     FIREPLACE_CARROT_LOCAL.x,
@@ -668,6 +770,21 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   );
   fireplaceCarrotMesh.visible = false;
   hallGroup.add(fireplaceCarrotMesh);
+
+  const fireplaceCarrotBeaconGroup = new THREE.Group();
+  fireplaceCarrotBeaconGroup.position.set(
+    FIREPLACE_CARROT_LOCAL.x,
+    FIREPLACE_CARROT_LOCAL.y,
+    FIREPLACE_CARROT_LOCAL.z,
+  );
+  const fireplaceCarrotRing = new THREE.Mesh(wideFloorRingGeo, matBeaconGoldRing);
+  fireplaceCarrotRing.rotation.x = -Math.PI * 0.5;
+  fireplaceCarrotRing.position.y = 0.07;
+  const fireplaceCarrotBeam = new THREE.Mesh(tallBeamGeo, matBeaconGoldBeam);
+  fireplaceCarrotBeam.position.y = 1.45;
+  fireplaceCarrotBeaconGroup.add(fireplaceCarrotRing, fireplaceCarrotBeam);
+  fireplaceCarrotBeaconGroup.visible = false;
+  hallGroup.add(fireplaceCarrotBeaconGroup);
 
   // 1E. Golden Hare Statue (2 draw calls: pedestal + golden hare, visible only at 6/6!)
   const statueGroup = new THREE.Group();
@@ -683,11 +800,25 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   hallGroup.add(statueGroup);
 
   // --------------------------------------------------------------------------
-  // 2. KITCHEN VISUALS (1 Dinner Bell + 8 Glowing Ingredients = 9 draw calls max!)
+  // 2. KITCHEN VISUALS (1 Dinner Bell + beacon + 8 Glowing Ingredients)
   // --------------------------------------------------------------------------
   const kitchenBellMesh = new THREE.Mesh(trackGeo(buildKitchenBellGeo()), matVertexProp);
   kitchenBellMesh.position.set(KITCHEN_BELL_LOCAL.x, KITCHEN_BELL_LOCAL.y, KITCHEN_BELL_LOCAL.z);
   kitchenGroup.add(kitchenBellMesh);
+
+  const kitchenBellBeaconGroup = new THREE.Group();
+  kitchenBellBeaconGroup.position.set(
+    KITCHEN_BELL_LOCAL.x,
+    KITCHEN_BELL_LOCAL.y,
+    KITCHEN_BELL_LOCAL.z,
+  );
+  const kitchenBellHalo = new THREE.Mesh(floatingHaloGeo, matBeaconGoldRing);
+  kitchenBellHalo.rotation.x = Math.PI * 0.5;
+  kitchenBellHalo.position.y = 0.24;
+  const kitchenBellStar = new THREE.Mesh(floatingStarGeo, matBeaconStar);
+  kitchenBellStar.position.y = 0.94;
+  kitchenBellBeaconGroup.add(kitchenBellHalo, kitchenBellStar);
+  kitchenGroup.add(kitchenBellBeaconGroup);
 
   const ingredientMeshes: Array<{ def: KitchenIngredientDef; mesh: THREE.Mesh }> = [];
   for (const def of LODGE_HUNT_KITCHEN_INGREDIENTS) {
@@ -699,21 +830,44 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
   }
 
   // --------------------------------------------------------------------------
-  // 3. LOST BUNNY SLIPPERS (2 Library + 2 Guest Rooms + 1 Cellar = 1-2 draw calls/room!)
+  // 3. LOST BUNNY SLIPPERS (with rose-gold floor rings, shimmer beams & floating stars!)
   // --------------------------------------------------------------------------
   const sharedSlipperGeo = trackGeo(buildLostBunnySlipperGeo());
   const slipperMeshById = new Map<string, THREE.Mesh>();
+  const slipperBeaconById = new Map<
+    string,
+    { group: THREE.Group; ring: THREE.Mesh; gem: THREE.Group }
+  >();
   const roomGroupForSlipper = (roomId: BunnySlipperDef['roomId']): THREE.Group => {
     if (roomId === GRAND_LODGE_LIBRARY_ID) return libraryGroup;
     if (roomId === GRAND_LODGE_GUESTS_ID) return guestsGroup;
     return cellarGroup;
   };
   for (const s of LODGE_HUNT_SLIPPERS) {
+    const parent = roomGroupForSlipper(s.roomId);
     const mesh = new THREE.Mesh(sharedSlipperGeo, matSlipper);
     mesh.position.set(s.x, 0.02, s.z);
     mesh.rotation.y = s.rotY;
-    roomGroupForSlipper(s.roomId).add(mesh);
+    parent.add(mesh);
     slipperMeshById.set(s.id, mesh);
+
+    const beaconGroup = new THREE.Group();
+    beaconGroup.position.set(s.x, 0, s.z);
+    const ring = new THREE.Mesh(floorRingGeo, matBeaconSlipperRing);
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.06;
+    const beam = new THREE.Mesh(shortBeamGeo, matBeaconSlipperBeam);
+    beam.position.y = 1.04;
+    const gem = new THREE.Group();
+    gem.position.y = 1.26;
+    const star = new THREE.Mesh(floatingStarGeo, matBeaconStar);
+    const halo = new THREE.Mesh(floatingHaloGeo, matBeaconSlipperRing);
+    halo.rotation.x = Math.PI * 0.38;
+    halo.scale.setScalar(0.84);
+    gem.add(star, halo);
+    beaconGroup.add(ring, beam, gem);
+    parent.add(beaconGroup);
+    slipperBeaconById.set(s.id, { group: beaconGroup, ring, gem });
   }
 
   // --------------------------------------------------------------------------
@@ -785,27 +939,42 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
     displayFoundInst.instanceMatrix.needsUpdate = true;
     displayOutlineInst.instanceMatrix.needsUpdate = true;
 
-    // Update 3 Hall lantern globes
+    // Update 3 Hall lantern globes + unlit beckoning beacons
     const litSet = new Set<string>(lodgeState.litLanterns);
     for (const l of LODGE_HUNT_LANTERNS) {
+      const isLit = litSet.has(l.id);
       const globe = lanternGlobeById.get(l.id);
       if (globe) {
-        globe.material = litSet.has(l.id) ? matLanternLit : matLanternUnlit;
+        globe.material = isLit ? matLanternLit : matLanternUnlit;
+      }
+      const beacon = lanternBeaconById.get(l.id);
+      if (beacon) {
+        beacon.group.visible = !isLit;
       }
     }
 
-    // Update Balcony & Fireplace Golden Carrots + Golden Hare Statue
+    // Update Balcony & Fireplace Golden Carrots + beacons + Display Stand aura + Golden Hare Statue
     balconyCarrotMesh.visible = !foundCarrots.has('balcony');
+    balconyCarrotBeaconGroup.visible = balconyCarrotMesh.visible;
     const allLanternsLit = LODGE_HUNT_LANTERNS.every((l) => litSet.has(l.id));
     fireplaceCarrotMesh.visible = allLanternsLit && !foundCarrots.has('lanterns');
-    statueGroup.visible = foundCarrots.size >= LODGE_HUNT_CARROT_ORDER.length;
+    fireplaceCarrotBeaconGroup.visible = fireplaceCarrotMesh.visible;
+    const allFound = foundCarrots.size >= LODGE_HUNT_CARROT_ORDER.length;
+    displayAuraRing.visible = !allFound;
+    statueGroup.visible = allFound;
+    kitchenBellBeaconGroup.visible = !foundCarrots.has('kitchen') && !kitchenRush;
 
-    // Update 5 Lost Bunny Slippers
+    // Update 5 Lost Bunny Slippers + rose-gold beacons
     const slipperSet = new Set<string>(lodgeState.foundSlippers);
     for (const s of LODGE_HUNT_SLIPPERS) {
+      const show = !slipperSet.has(s.id);
       const mesh = slipperMeshById.get(s.id);
       if (mesh) {
-        mesh.visible = !slipperSet.has(s.id);
+        mesh.visible = show;
+      }
+      const beacon = slipperBeaconById.get(s.id);
+      if (beacon) {
+        beacon.group.visible = show;
       }
     }
   };
@@ -1146,6 +1315,7 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
       if (balconyCarrotMesh.visible) {
         balconyCarrotMesh.rotation.y = time * 1.6;
         balconyCarrotMesh.position.y = BALCONY_CARROT_LOCAL.y + 1.52 + Math.sin(time * 2.8) * 0.14;
+        balconyCarrotRing.scale.setScalar(0.92 + Math.sin(time * 3.6) * 0.12);
         if (
           Math.abs(playerPos.y - BALCONY_CARROT_LOCAL.y) <= 1.8 &&
           Math.hypot(lx - BALCONY_CARROT_LOCAL.x, lz - BALCONY_CARROT_LOCAL.z) <= 1.85
@@ -1169,6 +1339,7 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
       if (fireplaceCarrotMesh.visible) {
         fireplaceCarrotMesh.rotation.y = time * 1.8;
         fireplaceCarrotMesh.position.y = FIREPLACE_CARROT_LOCAL.y + 1.15 + Math.sin(time * 3.1) * 0.12;
+        fireplaceCarrotRing.scale.setScalar(0.92 + Math.sin(time * 3.8 + 1.1) * 0.12);
         if (
           Math.abs(playerPos.y - FIREPLACE_CARROT_LOCAL.y) <= 1.8 &&
           Math.hypot(lx - FIREPLACE_CARROT_LOCAL.x, lz - FIREPLACE_CARROT_LOCAL.z) <= 1.85
@@ -1188,16 +1359,31 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
         }
       }
 
-      // Subtle pulse on lit lantern globes
-      const litSet = new Set<string>(lodgeState.litLanterns ?? []);
-      for (const l of LODGE_HUNT_LANTERNS) {
+      // Gentle pulse on 6-Carrot Display Stand aura while incomplete
+      if (displayAuraRing.visible) {
+        displayAuraRing.scale.setScalar(0.94 + Math.sin(time * 3.1) * 0.09);
+      }
+
+      // Subtle pulse on lit lantern globes & beckoning motion on unlit lanterns
+      const litLanternsArr = lodgeState.litLanterns ?? [];
+      for (let i = 0; i < LODGE_HUNT_LANTERNS.length; i++) {
+        const l = LODGE_HUNT_LANTERNS[i];
         const globe = lanternGlobeById.get(l.id);
-        if (!globe) continue;
-        if (litSet.has(l.id)) {
-          const pulse = 1 + Math.sin(time * 5.2 + l.x) * 0.06;
-          globe.scale.set(0.95 * pulse, 1.25 * pulse, 0.95 * pulse);
-        } else {
-          globe.scale.set(0.95, 1.25, 0.95);
+        const beacon = lanternBeaconById.get(l.id);
+        const isLit = litLanternsArr.includes(l.id);
+        if (globe) {
+          if (isLit) {
+            const pulse = 1 + Math.sin(time * 5.2 + l.x) * 0.06;
+            globe.scale.set(0.95 * pulse, 1.25 * pulse, 0.95 * pulse);
+          } else {
+            const pulse = 1 + Math.sin(time * 3.6 + i) * 0.08;
+            globe.scale.set(0.98 * pulse, 1.28 * pulse, 0.98 * pulse);
+          }
+        }
+        if (beacon && beacon.group.visible) {
+          beacon.ring.scale.setScalar(0.92 + Math.sin(time * 3.8 + i * 1.4) * 0.13);
+          beacon.halo.rotation.z = time * 2.1 + i;
+          beacon.halo.position.y = 2.12 + Math.sin(time * 3.2 + i) * 0.12;
         }
       }
     } else if (activeRoomId === GRAND_LODGE_KITCHEN_ID) {
@@ -1206,6 +1392,14 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
         kitchenBellMesh.rotation.z = Math.sin(bellWobbleTimer * 34) * 0.18 * (bellWobbleTimer / 0.65);
       } else {
         kitchenBellMesh.rotation.z = 0;
+      }
+
+      const showBellBeacon = !(lodgeState.huntCarrots ?? []).includes('kitchen') && !kitchenRush;
+      kitchenBellBeaconGroup.visible = showBellBeacon;
+      if (showBellBeacon) {
+        kitchenBellHalo.scale.setScalar(0.92 + Math.sin(time * 3.8) * 0.12);
+        kitchenBellStar.rotation.y = time * 2.4;
+        kitchenBellStar.position.y = 0.94 + Math.sin(time * 3.6) * 0.1;
       }
 
       if (kitchenRush) {
@@ -1245,11 +1439,18 @@ export function createLodgeHuntSystem(): LodgeHuntSystem {
       const cfg = LODGE_WING_ROOM_MAP[activeRoomId];
       const lx = playerPos.x - cfg.centerX;
       const lz = playerPos.z - cfg.centerZ;
-      for (const s of LODGE_HUNT_SLIPPERS) {
+      for (let i = 0; i < LODGE_HUNT_SLIPPERS.length; i++) {
+        const s = LODGE_HUNT_SLIPPERS[i];
         if (s.roomId !== activeRoomId) continue;
         const mesh = slipperMeshById.get(s.id);
         if (!mesh || !mesh.visible) continue;
         mesh.position.y = 0.04 + Math.sin(time * 2.8 + s.x) * 0.03;
+        const beacon = slipperBeaconById.get(s.id);
+        if (beacon && beacon.group.visible) {
+          beacon.ring.scale.setScalar(0.92 + Math.sin(time * 3.8 + i) * 0.12);
+          beacon.gem.rotation.y = time * 2.3 + i;
+          beacon.gem.position.y = 1.26 + Math.sin(time * 3.4 + i) * 0.12;
+        }
         // Easy walk-over pickup on phone if you walk right onto the slipper!
         if (Math.hypot(lx - s.x, lz - s.z) <= 1.25) {
           collectSlipper(s, lodgeState, callbacks);

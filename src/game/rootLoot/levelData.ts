@@ -37,46 +37,46 @@ export const WORLD_THEME_META: WorldThemeMeta[] = [
 
 export const ROOT_LOOT_LEVEL_META: LevelMeta[] = [
   // WORLD 1 — CLOVER MEADOWS
-  { index: 1, worldNum: 1, stageNum: 1, code: '1-1', name: 'Clover Garden', theme: 'meadow', subtitle: 'Sunny meadow kickoff' },
-  { index: 2, worldNum: 1, stageNum: 2, code: '1-2', name: 'Picket Fence Sprint', theme: 'meadow', subtitle: 'Rolling hills & berry crates' },
-  { index: 3, worldNum: 1, stageNum: 3, code: '1-3', name: 'Toadstool Bounce', theme: 'meadow', subtitle: 'High trellis skyways' },
-  { index: 4, worldNum: 1, stageNum: 4, code: '1-4', name: 'Roly-Poly Alley', theme: 'meadow', subtitle: 'Shell bowling bonanza' },
-  { index: 5, worldNum: 1, stageNum: 5, code: '1-5', name: 'Sunburst Barn Fort', theme: 'meadow', subtitle: 'World 1 castle climb' },
+  { index: 1, worldNum: 1, stageNum: 1, code: '1-1', name: 'Clover Garden', theme: 'meadow', subtitle: 'Sunny hills, toadstools & boost dash' },
+  { index: 2, worldNum: 1, stageNum: 2, code: '1-2', name: 'Picket Fence Sprint', theme: 'meadow', subtitle: 'Turbo boost pads & meadow hoppers' },
+  { index: 3, worldNum: 1, stageNum: 3, code: '1-3', name: 'Toadstool Bounce', theme: 'meadow', subtitle: 'Wind updrafts & bumble skyways' },
+  { index: 4, worldNum: 1, stageNum: 4, code: '1-4', name: 'Roly-Poly Alley', theme: 'meadow', subtitle: 'Shell bowling & crumbling bridges' },
+  { index: 5, worldNum: 1, stageNum: 5, code: '1-5', name: 'Sunburst Barn Fort', theme: 'meadow', subtitle: 'World 1 fort climb & glider bridge' },
 
   // WORLD 2 — WHISPERING WOODS
-  { index: 6, worldNum: 2, stageNum: 1, code: '2-1', name: 'Mossy Trailhead', theme: 'woods', subtitle: 'Shady forest canopy' },
-  { index: 7, worldNum: 2, stageNum: 2, code: '2-2', name: 'Canopy Shuttles', theme: 'woods', subtitle: 'Gliding wooden bridges' },
-  { index: 8, worldNum: 2, stageNum: 3, code: '2-3', name: 'Sporecap Steps', theme: 'woods', subtitle: 'Double toadstool leaps' },
-  { index: 9, worldNum: 2, stageNum: 4, code: '2-4', name: 'Root Cellar Maze', theme: 'woods', subtitle: 'Secret tunnels & vaults' },
-  { index: 10, worldNum: 2, stageNum: 5, code: '2-5', name: 'Elder Oak Keep', theme: 'woods', subtitle: 'World 2 canopy fortress' },
+  { index: 6, worldNum: 2, stageNum: 1, code: '2-1', name: 'Mossy Trailhead', theme: 'woods', subtitle: 'Raised forest hills & hoppers' },
+  { index: 7, worldNum: 2, stageNum: 2, code: '2-2', name: 'Canopy Shuttles', theme: 'woods', subtitle: 'Gliding ferries & crumble planks' },
+  { index: 8, worldNum: 2, stageNum: 3, code: '2-3', name: 'Sporecap Steps', theme: 'woods', subtitle: 'Bumble air-chains & toadstools' },
+  { index: 9, worldNum: 2, stageNum: 4, code: '2-4', name: 'Root Cellar Maze', theme: 'woods', subtitle: 'Updraft shafts & spiky patrols' },
+  { index: 10, worldNum: 2, stageNum: 5, code: '2-5', name: 'Elder Oak Keep', theme: 'woods', subtitle: 'World 2 treetop fortress' },
 
   // WORLD 3 — BLOSSOM ORCHARD
-  { index: 11, worldNum: 3, stageNum: 1, code: '3-1', name: 'Petal Promenade', theme: 'orchard', subtitle: 'Floating cherry blossoms' },
-  { index: 12, worldNum: 3, stageNum: 2, code: '3-2', name: 'Terracotta Towers', theme: 'orchard', subtitle: 'Flower-pot vertical hops' },
-  { index: 13, worldNum: 3, stageNum: 3, code: '3-3', name: 'Orchard Elevators', theme: 'orchard', subtitle: 'Rising & falling lifts' },
-  { index: 14, worldNum: 3, stageNum: 4, code: '3-4', name: 'Cider Press Dash', theme: 'orchard', subtitle: 'Zoomie clover speedrun' },
-  { index: 15, worldNum: 3, stageNum: 5, code: '3-5', name: 'Blossom Belltower', theme: 'orchard', subtitle: 'World 3 high-road finale' },
+  { index: 11, worldNum: 3, stageNum: 1, code: '3-1', name: 'Petal Promenade', theme: 'orchard', subtitle: 'Breezy updrafts & petal terraces' },
+  { index: 12, worldNum: 3, stageNum: 2, code: '3-2', name: 'Terracotta Towers', theme: 'orchard', subtitle: 'Flower-pot climbs & bumble hops' },
+  { index: 13, worldNum: 3, stageNum: 3, code: '3-3', name: 'Orchard Elevators', theme: 'orchard', subtitle: 'Rising lifts & crumbling catwalks' },
+  { index: 14, worldNum: 3, stageNum: 4, code: '3-4', name: 'Cider Press Dash', theme: 'orchard', subtitle: 'Turbo boost speedway & zoomies' },
+  { index: 15, worldNum: 3, stageNum: 5, code: '3-5', name: 'Blossom Belltower', theme: 'orchard', subtitle: 'World 3 high-road sky finale' },
 
   // WORLD 4 — SUNBEAM CANYON
-  { index: 16, worldNum: 4, stageNum: 1, code: '4-1', name: 'Amber Mesa Leap', theme: 'canyon', subtitle: 'Wide sunlit chasms' },
-  { index: 17, worldNum: 4, stageNum: 2, code: '4-2', name: 'Canyon Ferryway', theme: 'canyon', subtitle: 'Chain moving ferries' },
-  { index: 18, worldNum: 4, stageNum: 3, code: '4-3', name: 'Sandstone Pyramid', theme: 'canyon', subtitle: 'Multi-tier stone climbs' },
-  { index: 19, worldNum: 4, stageNum: 4, code: '4-4', name: 'Beetle Stampede', theme: 'canyon', subtitle: 'Turbo roly-poly bowling' },
-  { index: 20, worldNum: 4, stageNum: 5, code: '4-5', name: 'Sunbeam Citadel', theme: 'canyon', subtitle: 'World 4 cliffside keep' },
+  { index: 16, worldNum: 4, stageNum: 1, code: '4-1', name: 'Amber Mesa Leap', theme: 'canyon', subtitle: 'Stepped mesas & crumble canyons' },
+  { index: 17, worldNum: 4, stageNum: 2, code: '4-2', name: 'Canyon Ferryway', theme: 'canyon', subtitle: 'Wind thermals & moving ferries' },
+  { index: 18, worldNum: 4, stageNum: 3, code: '4-3', name: 'Sandstone Pyramid', theme: 'canyon', subtitle: 'Spiky bridges & pyramid climbs' },
+  { index: 19, worldNum: 4, stageNum: 4, code: '4-4', name: 'Beetle Stampede', theme: 'canyon', subtitle: 'Turbo strips & shell cascades' },
+  { index: 20, worldNum: 4, stageNum: 5, code: '4-5', name: 'Sunbeam Citadel', theme: 'canyon', subtitle: 'World 4 cliffside gauntlet' },
 
   // WORLD 5 — PINECREST FROST
-  { index: 21, worldNum: 5, stageNum: 1, code: '5-1', name: 'Snowdrift Meadow', theme: 'frost', subtitle: 'Sparkling alpine air' },
-  { index: 22, worldNum: 5, stageNum: 2, code: '5-2', name: 'Icicle Skybridge', theme: 'frost', subtitle: 'High narrow trellises' },
-  { index: 23, worldNum: 5, stageNum: 3, code: '5-3', name: 'Glacier Lifts', theme: 'frost', subtitle: 'Synced vertical shuttles' },
-  { index: 24, worldNum: 5, stageNum: 4, code: '5-4', name: 'Frostcap Bounceway', theme: 'frost', subtitle: 'Toadstool canyon chain' },
-  { index: 25, worldNum: 5, stageNum: 5, code: '5-5', name: 'Summit Ice Spire', theme: 'frost', subtitle: 'World 5 alpine fortress' },
+  { index: 21, worldNum: 5, stageNum: 1, code: '5-1', name: 'Snowdrift Meadow', theme: 'frost', subtitle: 'Icy glide hills & snow hoppers' },
+  { index: 22, worldNum: 5, stageNum: 2, code: '5-2', name: 'Icicle Skybridge', theme: 'frost', subtitle: 'Crumbling ice spans & bumbles' },
+  { index: 23, worldNum: 5, stageNum: 3, code: '5-3', name: 'Glacier Lifts', theme: 'frost', subtitle: 'Alpine updrafts & synced lifts' },
+  { index: 24, worldNum: 5, stageNum: 4, code: '5-4', name: 'Frostcap Bounceway', theme: 'frost', subtitle: 'Icy boost chutes & toadstools' },
+  { index: 25, worldNum: 5, stageNum: 5, code: '5-5', name: 'Summit Ice Spire', theme: 'frost', subtitle: 'World 5 glacial fortress' },
 
   // WORLD 6 — STARLIGHT SKY-KEEP
-  { index: 26, worldNum: 6, stageNum: 1, code: '6-1', name: 'Moonbeam Crossing', theme: 'starlight', subtitle: 'Starry floating bridges' },
-  { index: 27, worldNum: 6, stageNum: 2, code: '6-2', name: 'Aurora Trampolines', theme: 'starlight', subtitle: 'Sky-high toadstool leaps' },
-  { index: 28, worldNum: 6, stageNum: 3, code: '6-3', name: 'Comet Speedway', theme: 'starlight', subtitle: 'Non-stop sprint & shells' },
-  { index: 29, worldNum: 6, stageNum: 4, code: '6-4', name: 'Nebula Ramparts', theme: 'starlight', subtitle: 'Precision sky castle' },
-  { index: 30, worldNum: 6, stageNum: 5, code: '6-5', name: 'Starlight Grand Finale', theme: 'starlight', subtitle: 'Ultimate bunny gauntlet!' },
+  { index: 26, worldNum: 6, stageNum: 1, code: '6-1', name: 'Moonbeam Crossing', theme: 'starlight', subtitle: 'Starlight updrafts & sky ferries' },
+  { index: 27, worldNum: 6, stageNum: 2, code: '6-2', name: 'Aurora Trampolines', theme: 'starlight', subtitle: 'Bumble bounce-chains & chasms' },
+  { index: 28, worldNum: 6, stageNum: 3, code: '6-3', name: 'Comet Speedway', theme: 'starlight', subtitle: 'Turbo boost sprint & shell bowling' },
+  { index: 29, worldNum: 6, stageNum: 4, code: '6-4', name: 'Nebula Ramparts', theme: 'starlight', subtitle: 'Crumble drawbridges & spiky guards' },
+  { index: 30, worldNum: 6, stageNum: 5, code: '6-5', name: 'Starlight Grand Finale', theme: 'starlight', subtitle: 'Every mechanic in one epic run!' },
 ];
 
 type SegmentKind =
@@ -91,49 +91,56 @@ type SegmentKind =
   | 'mushroom_chasm_chain'
   | 'double_pot_vault'
   | 'zoomie_sprint_run'
-  | 'castle_ramparts';
+  | 'castle_ramparts'
+  | 'boost_sprint_run'
+  | 'updraft_sky_garden'
+  | 'crumble_canyon'
+  | 'hopper_terrace'
+  | 'bumble_gauntlet'
+  | 'spiky_bridge_run'
+  | 'frost_glide_chute';
 
 const LEVEL_BLUEPRINTS: Record<number, SegmentKind[]> = {
-  // World 1: Clover Meadows
-  2: ['crate_arch', 'flowerpot_alley', 'bowling_strip', 'crate_arch', 'stone_pyramid'],
-  3: ['toadstool_highroad', 'sky_trellis_chain', 'flowerpot_alley', 'toadstool_highroad', 'double_pot_vault'],
-  4: ['bowling_strip', 'crate_arch', 'bowling_strip', 'double_pot_vault', 'stone_pyramid'],
-  5: ['flowerpot_alley', 'toadstool_highroad', 'stone_pyramid', 'bowling_strip', 'castle_ramparts'],
+  // World 1: Clover Meadows (each stage introduces a signature new thrill!)
+  2: ['boost_sprint_run', 'hopper_terrace', 'crate_arch', 'crumble_canyon', 'bowling_strip'],
+  3: ['toadstool_highroad', 'updraft_sky_garden', 'bumble_gauntlet', 'sky_trellis_chain', 'double_pot_vault'],
+  4: ['bowling_strip', 'crumble_canyon', 'hopper_terrace', 'bowling_strip', 'stone_pyramid'],
+  5: ['hopper_terrace', 'moving_ferry_gap', 'crumble_canyon', 'updraft_sky_garden', 'castle_ramparts'],
 
   // World 2: Whispering Woods
-  6: ['toadstool_highroad', 'crate_arch', 'moving_ferry_gap', 'bowling_strip', 'sky_trellis_chain'],
-  7: ['moving_ferry_gap', 'sky_trellis_chain', 'moving_ferry_gap', 'flowerpot_alley', 'double_pot_vault'],
-  8: ['mushroom_chasm_chain', 'toadstool_highroad', 'double_pot_vault', 'mushroom_chasm_chain', 'stone_pyramid'],
-  9: ['crate_arch', 'double_pot_vault', 'bowling_strip', 'moving_ferry_gap', 'zoomie_sprint_run', 'stone_pyramid'],
-  10: ['toadstool_highroad', 'moving_ferry_gap', 'mushroom_chasm_chain', 'bowling_strip', 'castle_ramparts'],
+  6: ['hopper_terrace', 'toadstool_highroad', 'bumble_gauntlet', 'moving_ferry_gap', 'spiky_bridge_run'],
+  7: ['moving_ferry_gap', 'crumble_canyon', 'updraft_sky_garden', 'moving_ferry_gap', 'double_pot_vault'],
+  8: ['mushroom_chasm_chain', 'bumble_gauntlet', 'toadstool_highroad', 'crumble_canyon', 'stone_pyramid'],
+  9: ['updraft_sky_garden', 'spiky_bridge_run', 'bowling_strip', 'boost_sprint_run', 'zoomie_sprint_run'],
+  10: ['crumble_canyon', 'moving_ferry_gap', 'bumble_gauntlet', 'spiky_bridge_run', 'castle_ramparts'],
 
   // World 3: Blossom Orchard
-  11: ['sky_trellis_chain', 'crate_arch', 'vertical_lift_tower', 'flowerpot_alley', 'toadstool_highroad'],
-  12: ['double_pot_vault', 'flowerpot_alley', 'vertical_lift_tower', 'stone_pyramid', 'double_pot_vault'],
-  13: ['vertical_lift_tower', 'moving_ferry_gap', 'sky_trellis_chain', 'vertical_lift_tower', 'stone_pyramid'],
-  14: ['zoomie_sprint_run', 'bowling_strip', 'toadstool_highroad', 'zoomie_sprint_run', 'moving_ferry_gap', 'double_pot_vault'],
-  15: ['vertical_lift_tower', 'sky_trellis_chain', 'double_pot_vault', 'mushroom_chasm_chain', 'castle_ramparts'],
+  11: ['updraft_sky_garden', 'hopper_terrace', 'vertical_lift_tower', 'bumble_gauntlet', 'toadstool_highroad'],
+  12: ['double_pot_vault', 'bumble_gauntlet', 'vertical_lift_tower', 'crumble_canyon', 'stone_pyramid'],
+  13: ['vertical_lift_tower', 'crumble_canyon', 'moving_ferry_gap', 'updraft_sky_garden', 'spiky_bridge_run'],
+  14: ['boost_sprint_run', 'zoomie_sprint_run', 'bowling_strip', 'boost_sprint_run', 'bumble_gauntlet'],
+  15: ['vertical_lift_tower', 'updraft_sky_garden', 'crumble_canyon', 'mushroom_chasm_chain', 'castle_ramparts'],
 
   // World 4: Sunbeam Canyon
-  16: ['mushroom_chasm_chain', 'moving_ferry_gap', 'stone_pyramid', 'toadstool_highroad', 'moving_ferry_gap'],
-  17: ['moving_ferry_gap', 'vertical_lift_tower', 'moving_ferry_gap', 'sky_trellis_chain', 'moving_ferry_gap'],
-  18: ['stone_pyramid', 'double_pot_vault', 'stone_pyramid', 'vertical_lift_tower', 'castle_ramparts'],
-  19: ['bowling_strip', 'zoomie_sprint_run', 'bowling_strip', 'mushroom_chasm_chain', 'bowling_strip', 'stone_pyramid'],
-  20: ['moving_ferry_gap', 'stone_pyramid', 'mushroom_chasm_chain', 'vertical_lift_tower', 'castle_ramparts'],
+  16: ['hopper_terrace', 'crumble_canyon', 'mushroom_chasm_chain', 'moving_ferry_gap', 'stone_pyramid'],
+  17: ['updraft_sky_garden', 'moving_ferry_gap', 'vertical_lift_tower', 'bumble_gauntlet', 'moving_ferry_gap'],
+  18: ['spiky_bridge_run', 'stone_pyramid', 'crumble_canyon', 'vertical_lift_tower', 'castle_ramparts'],
+  19: ['boost_sprint_run', 'bowling_strip', 'zoomie_sprint_run', 'spiky_bridge_run', 'bowling_strip'],
+  20: ['crumble_canyon', 'updraft_sky_garden', 'mushroom_chasm_chain', 'spiky_bridge_run', 'castle_ramparts'],
 
   // World 5: Pinecrest Frost
-  21: ['sky_trellis_chain', 'toadstool_highroad', 'moving_ferry_gap', 'double_pot_vault', 'zoomie_sprint_run', 'stone_pyramid'],
-  22: ['sky_trellis_chain', 'moving_ferry_gap', 'sky_trellis_chain', 'vertical_lift_tower', 'mushroom_chasm_chain'],
-  23: ['vertical_lift_tower', 'moving_ferry_gap', 'vertical_lift_tower', 'double_pot_vault', 'vertical_lift_tower', 'stone_pyramid'],
-  24: ['mushroom_chasm_chain', 'toadstool_highroad', 'mushroom_chasm_chain', 'sky_trellis_chain', 'mushroom_chasm_chain'],
-  25: ['vertical_lift_tower', 'mushroom_chasm_chain', 'sky_trellis_chain', 'bowling_strip', 'castle_ramparts'],
+  21: ['frost_glide_chute', 'hopper_terrace', 'moving_ferry_gap', 'bumble_gauntlet', 'stone_pyramid'],
+  22: ['crumble_canyon', 'frost_glide_chute', 'bumble_gauntlet', 'vertical_lift_tower', 'crumble_canyon'],
+  23: ['updraft_sky_garden', 'vertical_lift_tower', 'frost_glide_chute', 'spiky_bridge_run', 'vertical_lift_tower'],
+  24: ['frost_glide_chute', 'mushroom_chasm_chain', 'boost_sprint_run', 'toadstool_highroad', 'mushroom_chasm_chain'],
+  25: ['frost_glide_chute', 'crumble_canyon', 'spiky_bridge_run', 'updraft_sky_garden', 'castle_ramparts'],
 
   // World 6: Starlight Sky-Keep
-  26: ['moving_ferry_gap', 'sky_trellis_chain', 'vertical_lift_tower', 'moving_ferry_gap', 'mushroom_chasm_chain', 'double_pot_vault'],
-  27: ['mushroom_chasm_chain', 'toadstool_highroad', 'vertical_lift_tower', 'mushroom_chasm_chain', 'sky_trellis_chain', 'stone_pyramid'],
-  28: ['zoomie_sprint_run', 'bowling_strip', 'moving_ferry_gap', 'zoomie_sprint_run', 'mushroom_chasm_chain', 'castle_ramparts'],
-  29: ['castle_ramparts', 'vertical_lift_tower', 'moving_ferry_gap', 'sky_trellis_chain', 'mushroom_chasm_chain', 'castle_ramparts'],
-  30: ['toadstool_highroad', 'moving_ferry_gap', 'vertical_lift_tower', 'zoomie_sprint_run', 'mushroom_chasm_chain', 'sky_trellis_chain', 'castle_ramparts'],
+  26: ['updraft_sky_garden', 'moving_ferry_gap', 'bumble_gauntlet', 'crumble_canyon', 'vertical_lift_tower'],
+  27: ['mushroom_chasm_chain', 'bumble_gauntlet', 'updraft_sky_garden', 'mushroom_chasm_chain', 'sky_trellis_chain'],
+  28: ['boost_sprint_run', 'zoomie_sprint_run', 'spiky_bridge_run', 'boost_sprint_run', 'crumble_canyon', 'castle_ramparts'],
+  29: ['castle_ramparts', 'crumble_canyon', 'spiky_bridge_run', 'updraft_sky_garden', 'bumble_gauntlet', 'castle_ramparts'],
+  30: ['boost_sprint_run', 'updraft_sky_garden', 'crumble_canyon', 'bumble_gauntlet', 'frost_glide_chute', 'spiky_bridge_run', 'castle_ramparts'],
 };
 
 function createRng(seed: number): () => number {
@@ -162,7 +169,7 @@ class RoomBuilder {
     return `${this.prefix}_${tag}_${this.seq++}`;
   }
 
-  public addGround(x: number, w: number, kind: PlatformKind = 'ground'): void {
+  public addGround(x: number, w: number, kind: PlatformKind = 'ground', slippery = false): void {
     if (w < 32) return;
     this.platforms.push({
       id: this.uid('gnd'),
@@ -171,7 +178,29 @@ class RoomBuilder {
       w,
       h: 480, // Extra deep so portrait mobile never exposes bottom edge!
       kind,
+      ...(slippery ? { slippery: true } : {}),
     });
+  }
+
+  public addTerrace(
+    x: number,
+    topY: number,
+    w: number,
+    kind: PlatformKind = 'ground',
+    slippery = false,
+  ): PlatformDef {
+    const p: PlatformDef = {
+      id: this.uid('terrace'),
+      x,
+      y: topY,
+      w,
+      h: GROUND_Y - topY + 24,
+      kind,
+      oneWay: true,
+      ...(slippery ? { slippery: true } : {}),
+    };
+    this.platforms.push(p);
+    return p;
   }
 
   public addPlatform(
@@ -182,6 +211,7 @@ class RoomBuilder {
     kind: PlatformKind,
     oneWay = false,
     motion?: { moveAxis: 'x' | 'y'; moveAmp: number; moveSpeed: number; movePhase?: number },
+    extra?: { slippery?: boolean; boostDir?: 1 | -1; updraftHeight?: number },
   ): PlatformDef {
     const p: PlatformDef = {
       id: this.uid(kind),
@@ -203,6 +233,7 @@ class RoomBuilder {
             prevY: y,
           }
         : {}),
+      ...(extra ?? {}),
     };
     this.platforms.push(p);
     return p;
@@ -210,6 +241,18 @@ class RoomBuilder {
 
   public addToadstool(x: number, y = GROUND_Y - 32): PlatformDef {
     return this.addPlatform(x, y, 74, 32, 'toadstool', true);
+  }
+
+  public addCrumbleBridge(x: number, y: number, w = 88): PlatformDef {
+    return this.addPlatform(x, y, w, 22, 'crumble_bridge', true);
+  }
+
+  public addBoostPad(x: number, y = GROUND_Y - 12, w = 116, dir: 1 | -1 = 1): PlatformDef {
+    return this.addPlatform(x, y, w, 14, 'boost_pad', true, undefined, { boostDir: dir });
+  }
+
+  public addUpdraft(x: number, y = GROUND_Y - 18, w = 78, updraftHeight = 275): PlatformDef {
+    return this.addPlatform(x, y, w, 18, 'updraft', true, undefined, { updraftHeight });
   }
 
   public addBlock(
@@ -271,21 +314,54 @@ class RoomBuilder {
     patrolMaxX: number,
     speedMult = 1,
     groundY = GROUND_Y,
+    hoverAmp = 24,
   ): void {
-    const w = kind === 'rolypoly' ? 40 : 38;
-    const h = kind === 'rolypoly' ? 36 : 32;
-    const baseSpeed = kind === 'rolypoly' ? 72 : 60;
+    const w =
+      kind === 'rolypoly'
+        ? 40
+        : kind === 'bumble'
+          ? 38
+          : kind === 'hopper'
+            ? 38
+            : kind === 'spiky'
+              ? 40
+              : 38;
+    const h =
+      kind === 'rolypoly'
+        ? 36
+        : kind === 'bumble'
+          ? 32
+          : kind === 'hopper'
+            ? 34
+            : kind === 'spiky'
+              ? 34
+              : 32;
+    const baseSpeed =
+      kind === 'rolypoly'
+        ? 72
+        : kind === 'bumble'
+          ? 84
+          : kind === 'hopper'
+            ? 92
+            : kind === 'spiky'
+              ? 64
+              : 60;
+    const spawnY = kind === 'bumble' ? groundY : groundY - h;
     this.enemies.push({
       id: this.uid(kind),
       kind,
       x,
-      y: groundY - h,
+      y: spawnY,
       w,
       h,
       vx: -Math.round(baseSpeed * speedMult),
+      vy: 0,
       patrolMinX: Math.min(patrolMinX, x - 20),
       patrolMaxX: Math.max(patrolMaxX, x + w + 20),
       state: 'walk',
+      baseY: spawnY,
+      hopTimer: kind === 'hopper' ? 0.55 + ((x % 70) / 100) : undefined,
+      hoverAmp: kind === 'bumble' ? hoverAmp : undefined,
     });
   }
 }
@@ -296,7 +372,8 @@ function buildCellarRoom(
   rng: () => number,
 ): RoomData {
   const b = new RoomBuilder(`l${levelIndex}_cellar`);
-  const cellarW = 2500;
+  // Extra right margin beyond the elevated exit dais so the exit is NEVER tucked behind bottom-right touch buttons!
+  const cellarW = 2660;
   b.addGround(0, cellarW, 'cellar_floor');
   b.addPlatform(0, 60, 44, GROUND_Y - 60, 'stone_wall', false);
   b.addPlatform(cellarW - 44, 60, 44, GROUND_Y - 60, 'stone_wall', false);
@@ -318,38 +395,34 @@ function buildCellarRoom(
   b.addEnemy('beetle', 610, 440, 820, 0.9);
   b.addPlatform(740, GROUND_Y - 96, 155, 22, 'trellis', true);
   b.addCarrotArc(758, GROUND_Y - 138, 4, 36, 14);
-  b.addEnemy('beetle', 860, 740, 960, 0.9);
+  b.addEnemy('bumble', 835, 720, 960, 0.85, GROUND_Y - 195, 18);
 
-  // Chamber 2 (x: 980..1780): Distinct subterranean centerpiece per cellar variant
+  // Chamber 2 (x: 980..1820): Distinct subterranean centerpiece per cellar variant
   if (variant === 0) {
-    // Vault A: Toadstool Mushroom Cavern + Gliding Subterranean Bridge
-    b.addToadstool(1020);
-    b.addPlatform(1115, GROUND_Y - 210, 210, 22, 'trellis', true);
-    b.addCarrotArc(1135, GROUND_Y - 255, 6, 36, 18);
-    b.addBlock(1205, GROUND_Y - 315, 'wicker_crate', 'carrots');
+    // Vault A: Toadstool Mushroom Cavern + Crumble Treasure Catwalk
+    b.addToadstool(1015);
+    b.addPlatform(1110, GROUND_Y - 210, 195, 22, 'trellis', true);
+    b.addCarrotArc(1130, GROUND_Y - 255, 6, 36, 18);
+    b.addBlock(1195, GROUND_Y - 315, 'wicker_crate', 'carrots');
     b.addEnemy('rolypoly', 1210, 1080, 1440, 0.9);
-    b.addEnemy('beetle', 1350, 1140, 1520, 0.9);
+    b.addEnemy('hopper', 1370, 1140, 1560, 0.9);
 
-    b.addPlatform(1425, GROUND_Y - 155, 138, 22, 'trellis', true, {
-      moveAxis: 'x',
-      moveAmp: 82,
-      moveSpeed: 1.25,
-      movePhase: levelIndex * 0.7,
-    });
-    b.addCarrotArc(1395, GROUND_Y - 222, 6, 40, 22);
+    b.addCrumbleBridge(1365, GROUND_Y - 196, 92);
+    b.addCrumbleBridge(1490, GROUND_Y - 196, 92);
+    b.addCarrotArc(1375, GROUND_Y - 242, 6, 38, 16);
     b.addCarrotArc(1140, GROUND_Y - 40, 9, 46, 0);
-    b.addToadstool(1655);
-    b.addPlatform(1720, GROUND_Y - 225, 160, 22, 'trellis', true);
-    b.addBlock(1780, GROUND_Y - 325, 'wicker_crate', rng() > 0.45 ? 'zoomie' : 'radish');
+    b.addToadstool(1640);
+    b.addPlatform(1710, GROUND_Y - 220, 155, 22, 'trellis', true);
+    b.addBlock(1765, GROUND_Y - 320, 'wicker_crate', rng() > 0.45 ? 'zoomie' : 'radish');
   } else if (variant === 1) {
-    // Vault B: Roly-Poly Shell Bowling Tunnel + Double Brick Treasure Bank
-    b.addPlatform(985, GROUND_Y - 76, 62, 76, 'flower_pot');
-    b.addEnemy('rolypoly', 1105, 1060, 1240, 0.85);
+    // Vault B: Turbo Boost Strip + Roly-Poly Shell Bowling Tunnel
+    b.addBoostPad(990, GROUND_Y - 12, 120, 1);
+    b.addEnemy('rolypoly', 1145, 1100, 1280, 0.85);
     for (let i = 0; i < 4; i++) {
-      b.addEnemy('beetle', 1280 + i * 74, 1180, 1650, 0.85);
+      b.addEnemy('beetle', 1310 + i * 74, 1200, 1680, 0.85);
     }
     for (let i = 0; i < 7; i++) {
-      const bx = 1140 + i * BLOCK_SIZE;
+      const bx = 1150 + i * BLOCK_SIZE;
       b.addBlock(
         bx,
         GROUND_Y - 144,
@@ -357,24 +430,19 @@ function buildCellarRoom(
         i === 3 ? 'zoomie' : 'carrots',
       );
     }
-    b.addCarrotArc(1156, GROUND_Y - 204, 8, 40, 16);
-    b.addCarrotArc(1156, GROUND_Y - 262, 8, 40, 16);
-    b.addPlatform(1665, GROUND_Y - 84, 62, 84, 'flower_pot');
+    b.addCarrotArc(1166, GROUND_Y - 204, 8, 40, 16);
+    b.addCarrotArc(1166, GROUND_Y - 262, 8, 40, 16);
+    b.addPlatform(1690, GROUND_Y - 84, 62, 84, 'flower_pot');
   } else {
-    // Vault C: Rising & Falling Cellar Lift Shaft + Tiered Treasure Shelves
-    b.addPlatform(1015, GROUND_Y - 115, 132, 22, 'trellis', true, {
-      moveAxis: 'y',
-      moveAmp: 78,
-      moveSpeed: 1.3,
-      movePhase: 0.4,
-    });
-    b.addCarrotArc(1035, GROUND_Y - 225, 3, 38, 14);
-    b.addPlatform(1210, GROUND_Y - 205, 220, 22, 'trellis', true);
-    b.addCarrotArc(1230, GROUND_Y - 252, 6, 36, 18);
-    b.addBlock(1295, GROUND_Y - 315, 'wicker_crate', 'zoomie');
-    b.addEnemy('beetle', 1240, 1140, 1490, 0.9);
+    // Vault C: Subterranean Wind Updraft Shaft + Rising Lifts
+    b.addUpdraft(1015, GROUND_Y - 18, 86, 265);
+    b.addCarrotArc(1030, GROUND_Y - 235, 3, 38, 16);
+    b.addPlatform(1185, GROUND_Y - 210, 225, 22, 'trellis', true);
+    b.addCarrotArc(1205, GROUND_Y - 255, 6, 36, 18);
+    b.addBlock(1275, GROUND_Y - 315, 'wicker_crate', 'zoomie');
+    b.addEnemy('bumble', 1270, 1160, 1480, 0.9, GROUND_Y - 145, 20);
     b.addEnemy('rolypoly', 1390, 1180, 1560, 0.9);
-    b.addPlatform(1500, GROUND_Y - 135, 132, 22, 'trellis', true, {
+    b.addPlatform(1490, GROUND_Y - 135, 132, 22, 'trellis', true, {
       moveAxis: 'y',
       moveAmp: 74,
       moveSpeed: 1.35,
@@ -385,19 +453,21 @@ function buildCellarRoom(
     b.addCarrotArc(1150, GROUND_Y - 40, 8, 48, 0);
   }
 
-  // Chamber 3 (x: 1870..2440): Deep Treasure Dais, Bonus Crate Vault & Glowing Exit Burrow
-  b.addPlatform(1915, GROUND_Y - 44, 56, 44, 'stone_wall', false);
-  b.addPlatform(1971, GROUND_Y - 88, 56, 88, 'stone_wall', false);
-  b.addPlatform(2027, GROUND_Y - 132, 120, 132, 'stone_wall', false);
-  b.addBlock(2063, GROUND_Y - 265, 'wicker_crate', rng() > 0.4 ? 'zoomie' : 'radish');
-  b.addCarrotArc(1930, GROUND_Y - 180, 7, 38, 28);
-  b.addCarrotArc(2175, GROUND_Y - 42, 4, 38, 0);
+  // Chamber 3 (x: 1875..2615): Elevated Exit Dais WELL ABOVE & LEFT of the bottom-right Jump button!
+  b.addPlatform(1905, GROUND_Y - 44, 56, 44, 'stone_wall', false);
+  b.addPlatform(1961, GROUND_Y - 84, 56, 84, 'stone_wall', false);
+  b.addPlatform(2017, GROUND_Y - 120, 260, 120, 'stone_wall', false);
+  b.addBlock(2042, GROUND_Y - 254, 'wicker_crate', rng() > 0.4 ? 'zoomie' : 'radish');
+  b.addCarrotArc(1920, GROUND_Y - 172, 6, 38, 26);
+  // Bonus treasure alcove past the exit dais so the camera frames the Exit cleanly in open mid-right space!
+  b.addPlatform(2355, GROUND_Y - 90, 180, 22, 'trellis', true);
+  b.addCarrotArc(2375, GROUND_Y - 132, 4, 38, 12);
 
   b.burrowHoles.push({
     id: `l${levelIndex}_cellar_exit`,
-    x: 2295,
-    y: GROUND_Y - 22,
-    w: 76,
+    x: 2155,
+    y: GROUND_Y - 120 - 22,
+    w: 80,
     h: 22,
     targetRoom: 'surface',
     targetX: returnX,
@@ -421,19 +491,19 @@ function buildCellarRoom(
 }
 
 // ============================================================================
-// Stage 1-1: Clover Garden (Welcoming Mario 1-1 opening course)
+// Stage 1-1: Clover Garden (Dynamic Act 1 -> Act 2 -> Act 3 Showcase!)
 // ============================================================================
 export function createWorld11Stage(): StageData {
   const meta = ROOT_LOOT_LEVEL_META[0];
   const s = new RoomBuilder('l1_surf');
 
-  // Ground segments with forgiving starter gaps
-  s.addGround(0, 1320);
-  s.addGround(1445, 760);
-  s.addGround(2325, 1140);
-  s.addGround(3595, 1245);
+  // Ground segments with forgiving starter gaps & varied chasm thrills
+  s.addGround(0, 1340);
+  s.addGround(1465, 860);
+  s.addGround(2595, 1180);
+  s.addGround(3895, 1180);
 
-  // Opening carrot arc & iconic crate row
+  // ACT 1: Welcoming meadow crates, raised grassy terrace, bumblebee arc & Secret Cellar!
   s.addCarrotArc(285, GROUND_Y - 52, 4, 38, 24);
   s.addBlock(410, GROUND_Y - 142, 'wicker_crate', 'carrots');
   s.addBlock(536, GROUND_Y - 142, 'cracked_dirt', 'none');
@@ -444,13 +514,13 @@ export function createWorld11Stage(): StageData {
   s.addCarrotArc(542, GROUND_Y - 196, 5, 38, 24);
 
   s.addEnemy('beetle', 650, 480, 860);
-  s.addEnemy('beetle', 880, 740, 1020);
+  // Gentle elevated meadow terrace with a hovering bumblebee!
+  s.addTerrace(835, GROUND_Y - 76, 175, 'ground');
+  s.addCarrotArc(860, GROUND_Y - 120, 4, 36, 14);
+  s.addEnemy('bumble', 910, 815, 1085, 0.85, GROUND_Y - 185, 20);
 
-  // Flower pots + secret cellar burrow hole
-  s.addPlatform(960, GROUND_Y - 76, 68, 76, 'flower_pot');
-  s.addPlatform(1115, GROUND_Y - 112, 68, 112, 'flower_pot');
-  s.addEnemy('rolypoly', 1050, 1030, 1110);
-
+  // Flower pot + secret cellar burrow hole
+  s.addPlatform(1085, GROUND_Y - 96, 68, 96, 'flower_pot');
   s.burrowHoles.push({
     id: 'l1_burrow_in',
     x: 1215,
@@ -463,65 +533,65 @@ export function createWorld11Stage(): StageData {
   });
 
   // Gap #1
-  s.addCarrotArc(1335, GROUND_Y - 110, 4, 32, 40);
+  s.addCarrotArc(1355, GROUND_Y - 110, 4, 32, 40);
 
-  // Toadstool High-Road (Clover #1)
-  s.addToadstool(1515);
-  s.addPlatform(1615, GROUND_Y - 215, 220, 22, 'trellis', true);
-  s.addCarrotArc(1635, GROUND_Y - 258, 5, 38, 16);
-  s.addClover(1725, GROUND_Y - 302, 0);
+  // ACT 2: Toadstool High-Road (Clover #1) + First Crumble Bridge Thrill!
+  s.addToadstool(1535);
+  s.addPlatform(1635, GROUND_Y - 215, 225, 22, 'trellis', true);
+  s.addCarrotArc(1655, GROUND_Y - 258, 5, 38, 16);
+  s.addClover(1745, GROUND_Y - 302, 0);
 
-  s.addEnemy('beetle', 1700, 1580, 1920);
-  s.addEnemy('beetle', 1860, 1650, 2060);
-  s.addBlock(1940, GROUND_Y - 142, 'cracked_dirt', 'none');
-  s.addBlock(1988, GROUND_Y - 142, 'wicker_crate', 'zoomie');
-  s.addBlock(2036, GROUND_Y - 142, 'cracked_dirt', 'carrots');
+  s.addEnemy('hopper', 1730, 1590, 1945, 0.85);
+  s.addEnemy('beetle', 1930, 1760, 2140);
+  s.addBlock(1995, GROUND_Y - 142, 'cracked_dirt', 'none');
+  s.addBlock(2043, GROUND_Y - 142, 'wicker_crate', 'zoomie');
+  s.addBlock(2091, GROUND_Y - 142, 'cracked_dirt', 'carrots');
 
-  // Gap #2
-  s.addCarrotArc(2215, GROUND_Y - 110, 4, 32, 42);
+  // Exciting Crumble Bridge Crossing over Gap #2!
+  s.addCrumbleBridge(2365, GROUND_Y - 48, 92);
+  s.addCrumbleBridge(2480, GROUND_Y - 68, 92);
+  s.addCarrotArc(2375, GROUND_Y - 122, 5, 42, 26);
 
-  // Checkpoint + Roly-Poly Bowling Alley (Clover #2)
-  const checkpoint = { x: 2410, y: GROUND_Y, activated: false };
-  s.addPlatform(2485, GROUND_Y - 80, 68, 80, 'flower_pot');
-  s.addEnemy('rolypoly', 2625, 2565, 2940);
-  s.addEnemy('beetle', 2740, 2600, 3050);
-  s.addEnemy('beetle', 2815, 2600, 3050);
-  s.addEnemy('beetle', 2890, 2600, 3050);
+  // ACT 3: Checkpoint + Turbo Clover Boost Strip into Roly-Poly Bowling Alley (Clover #2)!
+  const checkpoint = { x: 2665, y: GROUND_Y, activated: false };
+  s.addBoostPad(2745, GROUND_Y - 12, 120, 1);
+  s.addCarrotArc(2785, GROUND_Y - 56, 6, 46, 0);
 
-  s.addBlock(2720, GROUND_Y - 142, 'cracked_dirt', 'none');
-  s.addBlock(2768, GROUND_Y - 142, 'wicker_crate', 'radish');
-  s.addBlock(2816, GROUND_Y - 142, 'cracked_dirt', 'none');
-  s.addPlatform(2925, GROUND_Y - 196, 225, 22, 'trellis', true);
-  s.addCarrotArc(2948, GROUND_Y - 238, 5, 38, 18);
-  s.addClover(3035, GROUND_Y - 282, 1);
+  s.addEnemy('rolypoly', 2985, 2910, 3260);
+  s.addEnemy('beetle', 3110, 2960, 3360);
+  s.addEnemy('beetle', 3190, 2960, 3360);
+  s.addEnemy('beetle', 3270, 2960, 3360);
 
-  s.addToadstool(3165);
-  s.addPlatform(3260, GROUND_Y - 235, 170, 22, 'trellis', true);
-  s.addCarrotArc(3282, GROUND_Y - 278, 4, 38, 12);
+  s.addBlock(3080, GROUND_Y - 142, 'cracked_dirt', 'none');
+  s.addBlock(3128, GROUND_Y - 142, 'wicker_crate', 'radish');
+  s.addBlock(3176, GROUND_Y - 142, 'cracked_dirt', 'none');
+  s.addPlatform(3265, GROUND_Y - 196, 225, 22, 'trellis', true);
+  s.addCarrotArc(3288, GROUND_Y - 238, 5, 38, 18);
+  s.addClover(3375, GROUND_Y - 282, 1);
 
-  // Gap #3
-  s.addCarrotArc(3478, GROUND_Y - 116, 4, 34, 44);
+  // Gentle Wind Updraft lifting you over Gap #3!
+  s.addUpdraft(3630, GROUND_Y - 18, 82, 250);
+  s.addCarrotArc(3675, GROUND_Y - 210, 5, 44, 34);
 
-  // Final run + Clover #3 + Staircase to Sunflower Goal
-  s.addEnemy('rolypoly', 3690, 3620, 3920);
-  s.addEnemy('beetle', 3825, 3650, 3950);
-  const cloverCracked = s.addBlock(3760, GROUND_Y - 142, 'cracked_dirt', 'carrots');
-  s.addBlock(3808, GROUND_Y - 142, 'wicker_crate', 'carrots');
-  s.addToadstool(3920);
-  s.addClover(3956, GROUND_Y - 295, 2, undefined);
-  void cloverCracked;
+  // Finale + Clover #3 + Staircase to Sunflower Goal
+  s.addEnemy('rolypoly', 3990, 3920, 4210);
+  s.addEnemy('hopper', 4130, 3960, 4240, 0.9);
+  s.addBlock(4045, GROUND_Y - 142, 'cracked_dirt', 'carrots');
+  s.addBlock(4093, GROUND_Y - 142, 'wicker_crate', 'carrots');
+  s.addToadstool(4205);
+  s.addClover(4242, GROUND_Y - 295, 2, undefined);
 
-  // Classic terraced flower-pot / stone stair climb to Sunflower top!
-  const stairStartX = 4035;
+  // Classic terraced stone stair climb to Sunflower top!
+  const stairStartX = 4315;
   for (let col = 0; col < 5; col++) {
     const h = (col + 1) * 44;
     s.addPlatform(stairStartX + col * 56, GROUND_Y - h, 56, h, 'stone_wall', false);
   }
 
-  const goalX = 4520;
+  const goalX = 4780;
   const surface: RoomData = {
     id: 'surface',
-    width: 4840,
+    width: 5075,
     pitKillY: GROUND_Y + 190,
     spawnX: 225,
     spawnY: GROUND_Y - 56,
@@ -542,9 +612,9 @@ export function createWorld11Stage(): StageData {
     theme: meta.theme,
     code: `WORLD ${meta.code}`,
     name: meta.name,
-    parTimeSec: 95,
+    parTimeSec: 98,
     surface,
-    cellar: buildCellarRoom(1, 3330, createRng(101)),
+    cellar: buildCellarRoom(1, 3550, createRng(101)),
   };
 }
 
@@ -558,21 +628,22 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
   const meta = ROOT_LOOT_LEVEL_META[levelIndex - 1];
   const worldNum = meta.worldNum; // 1..6
   const stageNum = meta.stageNum; // 1..5
+  const isFrostWorld = meta.theme === 'frost';
   const rng = createRng(levelIndex * 7919 + worldNum * 131 + stageNum * 37);
   const s = new RoomBuilder(`l${levelIndex}_surf`);
 
   const segments = LEVEL_BLUEPRINTS[levelIndex] ?? LEVEL_BLUEPRINTS[2];
-  const speedScale = 1 + (worldNum - 1) * 0.095 + (stageNum - 1) * 0.02;
+  const speedScale = 1 + (worldNum - 1) * 0.085 + (stageNum - 1) * 0.02;
 
   let cursorX = 0;
   let groundStart = 0;
-  const closeGround = (endX: number) => {
+  const closeGround = (endX: number, slippery = false) => {
     if (endX > groundStart + 44) {
-      s.addGround(groundStart, endX - groundStart);
+      s.addGround(groundStart, endX - groundStart, 'ground', slippery);
     }
   };
   const makeGap = (gapWidth: number) => {
-    closeGround(cursorX);
+    closeGround(cursorX, isFrostWorld && rng() > 0.55);
     const safeGap = Math.min(136, Math.max(92, gapWidth));
     s.addCarrotArc(
       cursorX + 12,
@@ -585,17 +656,45 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
     groundStart = cursorX;
   };
   const makeWideChasm = (chasmWidth: number) => {
-    closeGround(cursorX);
+    closeGround(cursorX, isFrostWorld && rng() > 0.6);
     cursorX += chasmWidth;
     groundStart = cursorX;
   };
 
-  // Safe Mario-style opening runway with starter power-up box!
-  s.addCarrotArc(285, GROUND_Y - 52, 3, 38, 18);
-  s.addBlock(385, GROUND_Y - 142, 'wicker_crate', 'radish');
-  s.addBlock(433, GROUND_Y - 142, 'cracked_dirt', 'none');
-  s.addBlock(481, GROUND_Y - 142, 'wicker_crate', 'carrots');
-  cursorX = 565;
+  // Distinct Stage Opening per stageNum (1..5) so every course feels immediately fresh!
+  if (stageNum === 1) {
+    s.addCarrotArc(285, GROUND_Y - 52, 4, 38, 22);
+    s.addBlock(395, GROUND_Y - 142, 'wicker_crate', 'radish');
+    s.addBlock(443, GROUND_Y - 142, 'cracked_dirt', 'none');
+    s.addBlock(491, GROUND_Y - 142, 'wicker_crate', 'carrots');
+    cursorX = 585;
+  } else if (stageNum === 2) {
+    // Turbo launch opening!
+    s.addBoostPad(295, GROUND_Y - 12, 118, 1);
+    s.addCarrotArc(330, GROUND_Y - 56, 5, 44, 16);
+    s.addBlock(485, GROUND_Y - 142, 'wicker_crate', 'radish');
+    cursorX = 590;
+  } else if (stageNum === 3) {
+    // Sky-breeze updraft opening!
+    s.addUpdraft(315, GROUND_Y - 18, 82, 235);
+    s.addPlatform(430, GROUND_Y - 185, 145, 22, 'trellis', true);
+    s.addBlock(478, GROUND_Y - 290, 'wicker_crate', 'radish');
+    s.addCarrotArc(445, GROUND_Y - 225, 4, 36, 12);
+    cursorX = 605;
+  } else if (stageNum === 4) {
+    // Raised terrace hill intro!
+    s.addTerrace(300, GROUND_Y - 78, 225, 'ground', isFrostWorld);
+    s.addBlock(385, GROUND_Y - 210, 'wicker_crate', 'radish');
+    s.addCarrotArc(325, GROUND_Y - 124, 5, 38, 18);
+    cursorX = 590;
+  } else {
+    // Fortress gatehouse opening with bouncy toadstool!
+    s.addPlatform(300, GROUND_Y - 82, 58, 82, 'stone_wall', false);
+    s.addToadstool(390);
+    s.addBlock(475, GROUND_Y - 225, 'wicker_crate', 'radish');
+    s.addCarrotArc(430, GROUND_Y - 165, 4, 38, 24);
+    cursorX = 600;
+  }
 
   let cloversPlaced = 0;
   const targetCloverSegs = new Set<number>([
@@ -607,6 +706,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
   let checkpointX = 2000;
   let burrowInPlaced = false;
   let burrowReturnX = 2800;
+  const burrowTargetSeg = stageNum % 2 === 0 ? 2 : 1;
 
   for (let sIdx = 0; sIdx < segments.length; sIdx++) {
     const kind = segments[sIdx];
@@ -617,7 +717,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
       cursorX += 115;
     }
 
-    if (!burrowInPlaced && sIdx === 1) {
+    if (!burrowInPlaced && sIdx === Math.min(burrowTargetSeg, segments.length - 2)) {
       s.burrowHoles.push({
         id: `l${levelIndex}_burrow_in`,
         x: cursorX + 24,
@@ -648,8 +748,8 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
           cloversPlaced++;
         }
         s.addEnemy('beetle', bx + 75, start + 40, start + 460, speedScale);
-        if (worldNum >= 2) s.addEnemy('rolypoly', bx + 235, start + 80, start + 500, speedScale);
-        if (worldNum >= 4) s.addEnemy('beetle', bx + 340, start + 140, start + 520, speedScale);
+        if (worldNum >= 2) s.addEnemy('hopper', bx + 235, start + 80, start + 500, speedScale);
+        if (worldNum >= 4) s.addEnemy('bumble', bx + 220, start + 90, start + 480, speedScale, GROUND_Y - 210, 22);
         cursorX = start + 560;
         makeGap(96 + worldNum * 5);
         break;
@@ -665,10 +765,10 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
           s.addClover(start + 299, GROUND_Y - 186, cloversPlaced as 0 | 1 | 2);
           cloversPlaced++;
         }
-        s.addEnemy('rolypoly', start + 385, start + 340, start + 468, speedScale);
+        s.addEnemy('hopper', start + 385, start + 340, start + 468, speedScale);
         s.addBlock(start + 380, GROUND_Y - 205, 'wicker_crate', rng() > 0.5 ? 'radish' : 'carrots');
         s.addPlatform(start + 478, GROUND_Y - 88, 68, 88, 'flower_pot');
-        if (worldNum >= 3) s.addEnemy('beetle', start + 580, start + 552, start + 650, speedScale);
+        if (worldNum >= 3) s.addEnemy('bumble', start + 520, start + 420, start + 650, speedScale, GROUND_Y - 180, 24);
         cursorX = start + 675;
         makeGap(100 + worldNum * 4);
         break;
@@ -683,13 +783,12 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
           s.addClover(start + 276, GROUND_Y - 304, cloversPlaced as 0 | 1 | 2);
           cloversPlaced++;
         }
-        // Lower route enemies & crates
         s.addEnemy('beetle', start + 220, start + 155, start + 425, speedScale);
         s.addEnemy('rolypoly', start + 355, start + 170, start + 530, speedScale);
         s.addBlock(start + 255, GROUND_Y - 122, 'wicker_crate', 'carrots');
-        // Second high sky-trellis
         s.addPlatform(start + 455, GROUND_Y - 252, 180, 22, 'trellis', true);
         s.addCarrotArc(start + 478, GROUND_Y - 294, 4, 38, 14);
+        s.addEnemy('bumble', start + 495, start + 390, start + 650, speedScale, GROUND_Y - 175, 20);
         s.addBlock(start + 520, GROUND_Y - 142, 'cracked_dirt', 'carrots');
         s.addBlock(start + 568, GROUND_Y - 142, 'wicker_crate', 'carrots');
         cursorX = start + 720;
@@ -703,7 +802,13 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
         s.addEnemy('rolypoly', start + 185, start + 125, start + 300, speedScale);
         const count = Math.min(5, 2 + Math.floor((worldNum + 1) / 2));
         for (let i = 0; i < count; i++) {
-          s.addEnemy('beetle', start + 320 + i * 64, start + 220, start + 640, speedScale);
+          s.addEnemy(
+            worldNum >= 3 && i === count - 1 ? 'spiky' : 'beetle',
+            start + 320 + i * 64,
+            start + 220,
+            start + 640,
+            speedScale,
+          );
         }
         for (let i = 0; i < 4; i++) {
           s.addBlock(
@@ -729,11 +834,11 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
         const start = cursorX;
         s.addBlock(start + 52, GROUND_Y - 142, 'wicker_crate', 'carrots');
         cursorX = start + 145;
-        const chasmW = worldNum >= 4 ? 410 : 345;
+        const chasmW = worldNum >= 4 ? 415 : 350;
         const chasmStart = cursorX;
         makeWideChasm(chasmW);
 
-        const platW = worldNum >= 5 ? 122 : 142;
+        const platW = worldNum >= 5 ? 124 : 144;
         const centerX = chasmStart + chasmW * 0.5 - platW * 0.5;
         const amp = Math.max(46, Math.floor((chasmW - platW - 108) * 0.5));
         s.addPlatform(centerX, GROUND_Y - 46, platW, 22, 'trellis', true, {
@@ -749,8 +854,11 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
           Math.floor((chasmW - 120) / 4),
           36,
         );
+        if (worldNum >= 2) {
+          s.addEnemy('bumble', chasmStart + chasmW * 0.5, chasmStart + 70, chasmStart + chasmW - 70, speedScale, GROUND_Y - 190, 22);
+        }
         if (placeClover) {
-          s.addClover(chasmStart + chasmW * 0.5, GROUND_Y - 205, cloversPlaced as 0 | 1 | 2);
+          s.addClover(chasmStart + chasmW * 0.5, GROUND_Y - 225, cloversPlaced as 0 | 1 | 2);
           cloversPlaced++;
         }
         s.addEnemy('beetle', cursorX + 120, cursorX + 36, cursorX + 210, speedScale);
@@ -774,7 +882,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
           s.addClover(start + 356, GROUND_Y - 385, cloversPlaced as 0 | 1 | 2);
           cloversPlaced++;
         }
-        s.addEnemy('rolypoly', start + 295, start + 225, start + 485, speedScale);
+        s.addEnemy('hopper', start + 295, start + 225, start + 485, speedScale);
         s.addEnemy('beetle', start + 425, start + 260, start + 505, speedScale);
         s.addPlatform(start + 520, GROUND_Y - 135, 124, 22, 'trellis', true, {
           moveAxis: 'y',
@@ -800,7 +908,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
         } else {
           s.addCarrotArc(start + 465, GROUND_Y - 290, 4, 36, 14);
         }
-        s.addEnemy('beetle', start + 225, start + 120, start + 420, speedScale);
+        s.addEnemy('bumble', start + 275, start + 150, start + 470, speedScale, GROUND_Y - 130, 22);
         s.addEnemy('rolypoly', start + 400, start + 260, start + 620, speedScale);
         s.addBlock(start + 345, GROUND_Y - 102, 'wicker_crate', 'carrots');
         s.addPlatform(start + 650, GROUND_Y - 155, 134, 22, 'trellis', true);
@@ -831,7 +939,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
           s.addPlatform(rightStart + c * 52, GROUND_Y - h, 52, h, 'stone_wall', false);
         }
         const afterX = rightStart + steps * 52;
-        s.addEnemy('beetle', afterX + 68, afterX + 18, afterX + 180, speedScale);
+        s.addEnemy('hopper', afterX + 68, afterX + 18, afterX + 180, speedScale);
         cursorX = afterX + 210;
         break;
       }
@@ -867,7 +975,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
         s.addBlock(start + 226, GROUND_Y - 155, 'wicker_crate', 'carrots');
         s.addBlock(start + 274, GROUND_Y - 155, 'cracked_dirt', 'carrots');
         s.addEnemy('beetle', start + 200, start + 138, start + 345, speedScale);
-        s.addEnemy('beetle', start + 275, start + 138, start + 345, speedScale);
+        s.addEnemy('hopper', start + 275, start + 138, start + 345, speedScale);
         s.addPlatform(start + 365, GROUND_Y - 118, 68, 118, 'flower_pot');
         if (placeClover) {
           s.addClover(start + 399, GROUND_Y - 210, cloversPlaced as 0 | 1 | 2);
@@ -884,12 +992,13 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
       case 'zoomie_sprint_run': {
         const start = cursorX;
         s.addBlock(start + 55, GROUND_Y - 142, 'wicker_crate', 'zoomie');
-        s.addCarrotArc(start + 140, GROUND_Y - 54, 8, 50, 0);
-        s.addEnemy('beetle', start + 235, start + 160, start + 640, speedScale);
-        s.addEnemy('rolypoly', start + 325, start + 180, start + 660, speedScale);
-        s.addEnemy('beetle', start + 415, start + 200, start + 680, speedScale);
-        s.addEnemy('beetle', start + 500, start + 220, start + 690, speedScale);
-        s.addEnemy('rolypoly', start + 585, start + 240, start + 700, speedScale);
+        s.addBoostPad(start + 125, GROUND_Y - 12, 110, 1);
+        s.addCarrotArc(start + 150, GROUND_Y - 54, 8, 50, 0);
+        s.addEnemy('beetle', start + 245, start + 160, start + 640, speedScale);
+        s.addEnemy('rolypoly', start + 335, start + 180, start + 660, speedScale);
+        s.addEnemy(worldNum >= 2 ? 'spiky' : 'beetle', start + 425, start + 200, start + 680, speedScale);
+        s.addEnemy('hopper', start + 510, start + 220, start + 690, speedScale);
+        s.addEnemy('rolypoly', start + 595, start + 240, start + 700, speedScale);
         s.addPlatform(start + 265, GROUND_Y - 188, 245, 22, 'trellis', true);
         if (placeClover) {
           s.addClover(start + 388, GROUND_Y - 252, cloversPlaced as 0 | 1 | 2);
@@ -899,6 +1008,157 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
         }
         cursorX = start + 745;
         makeGap(108 + worldNum * 4);
+        break;
+      }
+
+      case 'boost_sprint_run': {
+        // Exhilarating Turbo Clover Strip runway with aerial jump & elevated terrace!
+        const start = cursorX;
+        s.addBoostPad(start + 48, GROUND_Y - 12, 126, 1);
+        s.addCarrotArc(start + 85, GROUND_Y - 54, 6, 46, 0);
+        s.addTerrace(start + 285, GROUND_Y - 76, 190, 'ground', isFrostWorld);
+        s.addBoostPad(start + 320, GROUND_Y - 88, 118, 1);
+        s.addCarrotArc(start + 315, GROUND_Y - 134, 5, 42, 26);
+        s.addEnemy('bumble', start + 495, start + 410, start + 640, speedScale, GROUND_Y - 175, 20);
+        if (placeClover) {
+          s.addClover(start + 545, GROUND_Y - 255, cloversPlaced as 0 | 1 | 2);
+          cloversPlaced++;
+        }
+        s.addBlock(start + 545, GROUND_Y - 142, 'wicker_crate', 'carrots');
+        s.addEnemy('beetle', start + 600, start + 495, start + 725, speedScale);
+        cursorX = start + 755;
+        makeGap(110 + worldNum * 4);
+        break;
+      }
+
+      case 'updraft_sky_garden': {
+        // Shimmering Wind / Starlight Updraft columns lifting bunny across high cloud islands!
+        const start = cursorX;
+        s.addUpdraft(start + 58, GROUND_Y - 18, 86, 285);
+        s.addCarrotArc(start + 74, GROUND_Y - 210, 3, 32, 34);
+        s.addPlatform(start + 190, GROUND_Y - 235, 190, 22, 'trellis', true);
+        s.addBlock(start + 260, GROUND_Y - 340, 'wicker_crate', rng() > 0.45 ? 'radish' : 'carrots');
+        s.addCarrotArc(start + 206, GROUND_Y - 278, 4, 38, 14);
+        if (placeClover) {
+          s.addClover(start + 450, GROUND_Y - 320, cloversPlaced as 0 | 1 | 2);
+          cloversPlaced++;
+        }
+        s.addEnemy('bumble', start + 425, start + 340, start + 560, speedScale, GROUND_Y - 245, 22);
+        s.addEnemy('beetle', start + 265, start + 165, start + 460, speedScale);
+        s.addUpdraft(start + 420, GROUND_Y - 18, 84, 295);
+        s.addPlatform(start + 545, GROUND_Y - 215, 170, 22, 'trellis', true);
+        s.addCarrotArc(start + 565, GROUND_Y - 258, 4, 38, 14);
+        cursorX = start + 760;
+        makeGap(100 + worldNum * 4);
+        break;
+      }
+
+      case 'crumble_canyon': {
+        // Exciting chain of shaking Crumble Bridges spanning a canyon with optional high toadstool!
+        const start = cursorX;
+        s.addToadstool(start + 48);
+        cursorX = start + 145;
+        const chasmW = worldNum >= 4 ? 470 : 410;
+        const cStart = cursorX;
+        makeWideChasm(chasmW);
+
+        const count = worldNum >= 4 ? 4 : 3;
+        const step = Math.floor((chasmW - 60) / count);
+        for (let i = 0; i < count; i++) {
+          const bx = cStart + 26 + i * step;
+          const by = GROUND_Y - 42 - (i % 2) * 34;
+          s.addCrumbleBridge(bx, by, 90);
+          s.addCarrotArc(bx + 10, by - 46, 2, 42, 8);
+        }
+        if (placeClover) {
+          s.addClover(cStart + chasmW * 0.5, GROUND_Y - 225, cloversPlaced as 0 | 1 | 2);
+          cloversPlaced++;
+        }
+        s.addBlock(cursorX + 68, GROUND_Y - 142, 'wicker_crate', 'carrots');
+        s.addEnemy('hopper', cursorX + 140, cursorX + 42, cursorX + 230, speedScale);
+        cursorX += 255;
+        break;
+      }
+
+      case 'hopper_terrace': {
+        // Multi-elevation grassy hills / mesas with lively Meadow Hoppers & split routes!
+        const start = cursorX;
+        s.addTerrace(start + 55, GROUND_Y - 72, 210, 'ground', isFrostWorld);
+        s.addCarrotArc(start + 80, GROUND_Y - 118, 4, 38, 14);
+        s.addEnemy('hopper', start + 145, start + 70, start + 245, speedScale, GROUND_Y - 72);
+        s.addTerrace(start + 295, GROUND_Y - 134, 225, 'ground', isFrostWorld);
+        s.addBlock(start + 382, GROUND_Y - 262, 'wicker_crate', rng() > 0.5 ? 'radish' : 'carrots');
+        s.addCarrotArc(start + 322, GROUND_Y - 180, 5, 38, 18);
+        if (placeClover) {
+          s.addClover(start + 406, GROUND_Y - 320, cloversPlaced as 0 | 1 | 2);
+          cloversPlaced++;
+        }
+        s.addEnemy('beetle', start + 355, start + 260, start + 555, speedScale);
+        s.addTerrace(start + 555, GROUND_Y - 78, 175, 'ground', isFrostWorld);
+        s.addEnemy('hopper', start + 625, start + 565, start + 715, speedScale, GROUND_Y - 78);
+        cursorX = start + 775;
+        makeGap(98 + worldNum * 4);
+        break;
+      }
+
+      case 'bumble_gauntlet': {
+        // Aerial bounce-chain across hovering Bumble Wasps with high-road platforms!
+        const start = cursorX;
+        s.addToadstool(start + 54);
+        s.addPlatform(start + 150, GROUND_Y - 180, 125, 22, 'trellis', true);
+        s.addEnemy('bumble', start + 325, start + 265, start + 425, speedScale * 0.9, GROUND_Y - 185, 24);
+        s.addEnemy('bumble', start + 475, start + 410, start + 585, speedScale * 0.9, GROUND_Y - 220, 26);
+        s.addCarrotArc(start + 295, GROUND_Y - 255, 6, 44, 24);
+        if (placeClover) {
+          s.addClover(start + 455, GROUND_Y - 315, cloversPlaced as 0 | 1 | 2);
+          cloversPlaced++;
+        }
+        // Safe lower path with blocks & beetle so it's always fair!
+        s.addBlock(start + 355, GROUND_Y - 122, 'wicker_crate', 'carrots');
+        s.addEnemy('beetle', start + 415, start + 260, start + 580, speedScale);
+        s.addPlatform(start + 595, GROUND_Y - 175, 145, 22, 'trellis', true);
+        cursorX = start + 785;
+        makeGap(100 + worldNum * 4);
+        break;
+      }
+
+      case 'spiky_bridge_run': {
+        // Tactical vault & Roly-Poly counterplay against Spiky critters!
+        const start = cursorX;
+        s.addEnemy('rolypoly', start + 95, start + 40, start + 210, speedScale);
+        s.addEnemy('spiky', start + 290, start + 215, start + 425, speedScale);
+        s.addPlatform(start + 225, GROUND_Y - 148, 175, 22, 'trellis', true);
+        s.addCarrotArc(start + 245, GROUND_Y - 190, 4, 38, 16);
+        s.addCrumbleBridge(start + 440, GROUND_Y - 165, 96);
+        s.addEnemy('spiky', start + 520, start + 435, start + 655, speedScale);
+        if (placeClover) {
+          s.addClover(start + 488, GROUND_Y - 245, cloversPlaced as 0 | 1 | 2);
+          cloversPlaced++;
+        }
+        s.addBlock(start + 550, GROUND_Y - 148, 'wicker_crate', 'radish');
+        cursorX = start + 715;
+        makeGap(104 + worldNum * 4);
+        break;
+      }
+
+      case 'frost_glide_chute': {
+        // Exhilarating icy downhill terraced slide with boost pads & high jump finish!
+        const start = cursorX;
+        s.addUpdraft(start + 48, GROUND_Y - 18, 78, 225);
+        s.addTerrace(start + 150, GROUND_Y - 164, 185, 'ground', true);
+        s.addBoostPad(start + 185, GROUND_Y - 176, 112, 1);
+        s.addCarrotArc(start + 175, GROUND_Y - 216, 4, 38, 12);
+        s.addTerrace(start + 375, GROUND_Y - 102, 195, 'ground', true);
+        s.addCarrotArc(start + 398, GROUND_Y - 150, 5, 36, 16);
+        s.addEnemy('hopper', start + 465, start + 385, start + 555, speedScale, GROUND_Y - 102);
+        if (placeClover) {
+          s.addClover(start + 615, GROUND_Y - 220, cloversPlaced as 0 | 1 | 2);
+          cloversPlaced++;
+        }
+        s.addBoostPad(start + 615, GROUND_Y - 12, 115, 1);
+        s.addEnemy('bumble', start + 650, start + 555, start + 760, speedScale, GROUND_Y - 165, 20);
+        cursorX = start + 785;
+        makeGap(112 + worldNum * 4);
         break;
       }
 
@@ -916,17 +1176,18 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
 
         cursorX = start + 445;
         const cStart = cursorX;
-        makeWideChasm(305);
-        s.addPlatform(cStart + 88, GROUND_Y - 112, 128, 22, 'trellis', true, {
+        makeWideChasm(335);
+        s.addCrumbleBridge(cStart + 28, GROUND_Y - 110, 86);
+        s.addPlatform(cStart + 150, GROUND_Y - 116, 128, 22, 'trellis', true, {
           moveAxis: 'x',
-          moveAmp: 58,
+          moveAmp: 46,
           moveSpeed: 1.65 * speedScale,
           movePhase: 0.7,
         });
-        s.addCarrotArc(cStart + 65, GROUND_Y - 178, 5, 42, 26);
+        s.addCarrotArc(cStart + 65, GROUND_Y - 184, 5, 46, 26);
 
         s.addPlatform(cursorX + 55, GROUND_Y - 122, 60, 122, 'stone_wall', false);
-        s.addEnemy('beetle', cursorX + 165, cursorX + 122, cursorX + 305, speedScale);
+        s.addEnemy(worldNum >= 2 ? 'spiky' : 'beetle', cursorX + 165, cursorX + 122, cursorX + 305, speedScale);
         s.addEnemy('rolypoly', cursorX + 245, cursorX + 122, cursorX + 305, speedScale);
         s.addPlatform(cursorX + 318, GROUND_Y - 96, 60, 96, 'stone_wall', false);
         cursorX += 440;
@@ -958,7 +1219,7 @@ export function createStageByIndex(rawLevelIndex: number): StageData {
 
   const goalX = stairStartX + stairSteps * 54 + 195;
   const totalWidth = goalX + 320;
-  closeGround(totalWidth);
+  closeGround(totalWidth, false);
 
   const surface: RoomData = {
     id: 'surface',

@@ -103,6 +103,7 @@ export function RootLootOverlay({
   const [exiting, setExiting] = useState(false);
   const [diveFlash, setDiveFlash] = useState<'none' | 'burrow_dive' | 'finish'>('none');
   const [showLevelPicker, setShowLevelPicker] = useState(false);
+  const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [pickerWorld, setPickerWorld] = useState<number>(() => INITIAL_HUD.worldNum);
 
   // Mobile tactile control feedback state
@@ -114,7 +115,7 @@ export function RootLootOverlay({
   // Refs for native non-passive multi-touch handling (simultaneous D-pad + Jump + Slam + Run!)
   const dpadRef = useRef<HTMLDivElement | null>(null);
   const jumpBtnRef = useRef<HTMLDivElement | null>(null);
-  const slamBtnRef = useRef<HTMLButtonElement | null>(null);
+  const slamBtnRef = useRef<HTMLDivElement | null>(null);
   const runBtnRef = useRef<HTMLButtonElement | null>(null);
   const dpadTouchIdRef = useRef<number | null>(null);
   const jumpTouchIdsRef = useRef<Set<number>>(new Set());
@@ -214,11 +215,23 @@ export function RootLootOverlay({
 
   const handleExit = () => {
     if (exiting) return;
+    setShowExitConfirm(false);
     setExiting(true);
     setIrisOpen(false);
     window.setTimeout(() => {
       onExit();
     }, 340);
+  };
+
+  const handleTopExitClick = () => {
+    if (hud.phase === 'running') {
+      engineRef.current?.togglePause();
+      setShowExitConfirm(true);
+    } else if (hud.phase === 'paused') {
+      setShowExitConfirm(true);
+    } else {
+      handleExit();
+    }
   };
 
   // Continuous slide D-pad helper (zero dead gap between Left & Right)
@@ -598,18 +611,38 @@ export function RootLootOverlay({
               )}
             </button>
 
+            {(hud.phase === 'running' || hud.phase === 'paused') && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setShowExitConfirm(false);
+                  engineRef.current?.togglePause();
+                }}
+                className={`pointer-events-auto flex items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md transition hover:bg-white active:scale-95 ${
+                  isShortLandscape ? 'h-8 w-8' : 'h-10 w-10'
+                }`}
+                aria-label="Pause"
+                title="Pause"
+              >
+                <Pause className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={(e) => {
                 e.currentTarget.blur();
-                engineRef.current?.togglePause();
+                handleTopExitClick();
               }}
-              className={`pointer-events-auto flex items-center justify-center rounded-2xl border-2 border-[#1f3b28]/20 bg-[#fdfaf2]/92 text-[#1d3526] shadow-md backdrop-blur-sm transition hover:bg-white active:scale-95 ${
-                isShortLandscape ? 'h-8 w-8' : 'h-10 w-10'
+              className={`pointer-events-auto flex items-center justify-center gap-1 rounded-2xl border-2 border-[#c94a3f]/35 bg-[#fff3f1]/95 font-extrabold text-[#a62a21] shadow-md transition hover:bg-white active:scale-95 ${
+                isShortLandscape ? 'h-8 px-2.5 text-xs' : 'h-10 px-3 text-sm'
               }`}
-              aria-label="Pause"
+              aria-label="Exit Root & Loot"
+              title="Exit to Village"
             >
-              <Pause className={isShortLandscape ? 'h-4 w-4' : 'h-4.5 w-4.5'} />
+              <LogOut className={isShortLandscape ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+              <span>Exit</span>
             </button>
           </div>
         </div>
@@ -842,9 +875,48 @@ export function RootLootOverlay({
           </div>
         )}
 
+        {/* Quick Exit Confirmation Card (triggered by top-right Exit button during an active run) */}
+        {showExitConfirm && !showLevelPicker && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#122015]/58 p-4">
+            <div className="w-full max-w-xs rounded-3xl border-2 border-[#c94a3f]/30 bg-[#fdfaf2] p-5 text-center shadow-2xl">
+              <h2 className="font-display text-2xl text-[#1d3526]">Leave Root &amp; Loot?</h2>
+              <p className="mt-1 text-xs font-semibold text-[#5b7562]">
+                Your best scores and unlocked levels are saved. Return to the village?
+              </p>
+              <div className="mt-4 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleExit();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#c9453a] px-4 py-2.5 text-sm font-extrabold text-white shadow-md transition hover:bg-[#b0382e] active:scale-95"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Yes, Exit to Village
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setShowExitConfirm(false);
+                    if (hud.phase === 'paused') {
+                      engineRef.current?.togglePause();
+                    }
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#2a5c38]/25 bg-[#eef7f0] px-4 py-2.5 text-sm font-extrabold text-[#1d4c2c] transition hover:bg-[#e0f2e4] active:scale-95"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  Keep Playing
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Pause Overlay */}
-        {hud.phase === 'paused' && !showLevelPicker && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/55 p-4 backdrop-blur-sm">
+        {hud.phase === 'paused' && !showLevelPicker && !showExitConfirm && (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#122015]/55 p-4">
             <div className="w-full max-w-xs rounded-3xl border-2 border-[#2a5c38]/25 bg-[#fdfaf2] p-5 text-center shadow-2xl">
               <h2 className="font-display text-2xl text-[#1d3526]">Paused</h2>
               <p className="mt-0.5 text-xs font-semibold text-[#5b7562]">
@@ -891,10 +963,10 @@ export function RootLootOverlay({
                     e.currentTarget.blur();
                     handleExit();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d4cbb8] bg-[#f4efe2] px-4 py-2 text-sm font-bold text-[#524334] transition hover:bg-[#ebe4d2] active:scale-95"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#c94a3f]/35 bg-[#fff3f1] px-4 py-2 text-sm font-extrabold text-[#a62a21] transition hover:bg-[#ffe5e1] active:scale-95"
                 >
                   <LogOut className="h-4 w-4" />
-                  Return to Burrow Arch
+                  Exit to Village
                 </button>
               </div>
             </div>
@@ -1056,23 +1128,23 @@ export function RootLootOverlay({
           </div>
         )}
 
-        {/* Ergonomic Multi-Touch Mobile Controls (lifted cleanly above Safari bottom bar!) */}
+        {/* Ergonomic Multi-Touch Mobile Controls (generous hit halos + translucent clarity!) */}
         {showTouchControls && (
           <div
             className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between"
             style={{
               paddingLeft: isShortLandscape
-                ? 'max(20px, calc(env(safe-area-inset-left) + 10px))'
+                ? 'max(22px, calc(env(safe-area-inset-left) + 12px))'
                 : 'max(16px, env(safe-area-inset-left))',
               paddingRight: isShortLandscape
-                ? 'max(20px, calc(env(safe-area-inset-right) + 10px))'
+                ? 'max(22px, calc(env(safe-area-inset-right) + 12px))'
                 : 'max(16px, env(safe-area-inset-right))',
               paddingBottom: isShortLandscape
-                ? 'max(12px, calc(env(safe-area-inset-bottom) + 8px))'
+                ? 'max(10px, calc(env(safe-area-inset-bottom) + 6px))'
                 : 'max(46px, calc(env(safe-area-inset-bottom) + 36px))',
             }}
           >
-            {/* Left Thumb: Unified Continuous Slide Rocker D-Pad (independent multi-touch finger!) */}
+            {/* Left Thumb: Large Continuous Slide Rocker D-Pad with generous invisible touch halo */}
             <div
               ref={dpadRef}
               onMouseDown={handleDpadMouseDown}
@@ -1081,70 +1153,81 @@ export function RootLootOverlay({
               onMouseLeave={handleDpadMouseUp}
               role="group"
               aria-label="Slide left or right to move"
-              className={`pointer-events-auto grid grid-cols-2 overflow-hidden border-2 border-white/70 bg-[#15291c]/68 shadow-xl backdrop-blur-md touch-none ${
-                isShortLandscape ? 'h-13 w-36 rounded-[20px]' : 'h-18 w-44 rounded-[26px]'
-              }`}
+              className="pointer-events-auto -ml-3 -mb-3 cursor-pointer p-3 touch-none"
             >
               <div
-                className={`flex items-center justify-center border-r border-white/25 transition-colors ${
-                  dpadDir === 'left' ? 'bg-[#22a055]/92 text-white' : 'text-white/95'
+                className={`grid grid-cols-2 overflow-hidden border-2 border-white/75 bg-[#13261a]/52 shadow-xl ${
+                  isShortLandscape ? 'h-16 w-46 rounded-[24px]' : 'h-18 w-46 rounded-[26px]'
                 }`}
               >
-                <ArrowLeft className={isShortLandscape ? 'h-6.5 w-6.5 stroke-[2.6]' : 'h-8 w-8 stroke-[2.6]'} />
-              </div>
-              <div
-                className={`flex items-center justify-center transition-colors ${
-                  dpadDir === 'right' ? 'bg-[#22a055]/92 text-white' : 'text-white/95'
-                }`}
-              >
-                <ArrowRight className={isShortLandscape ? 'h-6.5 w-6.5 stroke-[2.6]' : 'h-8 w-8 stroke-[2.6]'} />
+                <div
+                  className={`flex items-center justify-center border-r border-white/25 transition-colors ${
+                    dpadDir === 'left' ? 'bg-[#22a055]/90 text-white' : 'text-white/95'
+                  }`}
+                >
+                  <ArrowLeft className={isShortLandscape ? 'h-7.5 w-7.5 stroke-[2.7]' : 'h-8 w-8 stroke-[2.6]'} />
+                </div>
+                <div
+                  className={`flex items-center justify-center transition-colors ${
+                    dpadDir === 'right' ? 'bg-[#22a055]/90 text-white' : 'text-white/95'
+                  }`}
+                >
+                  <ArrowRight className={isShortLandscape ? 'h-7.5 w-7.5 stroke-[2.7]' : 'h-8 w-8 stroke-[2.6]'} />
+                </div>
               </div>
             </div>
 
-            {/* Right Thumb: Simultaneous Multi-Touch Action Cluster */}
+            {/* Right Thumb: Natural Thumb-Arc Multi-Touch Action Cluster */}
             {isShortLandscape ? (
-              /* Compact Landscape Arc: [RUN] [SLAM] [GIANT JUMP] with expanded touch hit-zone */
+              /* Ergonomic Landscape Arc: Stacked [RUN] over generous [SLAM/ENTER] beside translucent [JUMP] */
               <div className="pointer-events-auto flex items-end gap-2.5 touch-none">
-                <button
-                  ref={runBtnRef}
-                  type="button"
-                  onMouseDown={(e) => {
-                    if (e.button !== 0) return;
-                    setAutoSprint((prev) => !prev);
-                  }}
-                  aria-label="Toggle Run Speed"
-                  className={`flex h-12 w-12 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition active:scale-95 touch-none ${
-                    autoSprint
-                      ? 'border-[#fff2a6] bg-[#e5940c]/95 shadow-[#e5940c]/40'
-                      : 'border-white/60 bg-[#2a2319]/68'
-                  }`}
-                >
-                  <Zap className="h-4 w-4" />
-                  <span className="text-micro font-black leading-none tracking-wide">
-                    {autoSprint ? 'RUN' : 'WALK'}
-                  </span>
-                </button>
+                <div className="flex flex-col items-center gap-1.5">
+                  <button
+                    ref={runBtnRef}
+                    type="button"
+                    onMouseDown={(e) => {
+                      if (e.button !== 0) return;
+                      setAutoSprint((prev) => !prev);
+                    }}
+                    aria-label="Toggle Run Speed"
+                    className={`flex h-9 w-16 items-center justify-center gap-1 rounded-2xl border-2 text-white shadow-md transition active:scale-95 touch-none ${
+                      autoSprint
+                        ? 'border-[#fff2a6] bg-[#e5940c]/88 shadow-[#e5940c]/35'
+                        : 'border-white/60 bg-[#2a2319]/52'
+                    }`}
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    <span className="text-micro font-black leading-none tracking-wide">
+                      {autoSprint ? 'RUN' : 'WALK'}
+                    </span>
+                  </button>
 
-                <button
-                  ref={slamBtnRef}
-                  type="button"
-                  {...bindActionMouse('slam', setSlamActive)}
-                  aria-label="Slam or Enter Burrow"
-                  className={`flex h-13 w-13 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition touch-none ${
-                    hud.nearBurrow
-                      ? 'scale-105 border-[#ffe47a] bg-[#d98a16]/95'
-                      : slamActive
-                        ? 'scale-92 border-white bg-[#8f5b2e]/95'
-                        : 'border-white/65 bg-[#5c3c21]/78'
-                  }`}
-                >
-                  <ArrowDown className="h-5 w-5 stroke-[2.6]" />
-                  <span className="text-micro font-black leading-none tracking-wide">
-                    {hud.nearBurrow ? 'ENTER' : 'SLAM'}
-                  </span>
-                </button>
+                  {/* Expanded invisible touch halo around SLAM / ENTER button */}
+                  <div
+                    ref={slamBtnRef}
+                    {...bindActionMouse('slam', setSlamActive)}
+                    role="button"
+                    aria-label="Slam or Enter Burrow"
+                    className="-m-1.5 cursor-pointer p-1.5 touch-none"
+                  >
+                    <div
+                      className={`flex h-14 w-16 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg transition ${
+                        hud.nearBurrow
+                          ? 'scale-105 border-[#ffe47a] bg-[#d98a16]/90'
+                          : slamActive
+                            ? 'scale-92 border-white bg-[#8f5b2e]/90'
+                            : 'border-white/70 bg-[#5c3c21]/62'
+                      }`}
+                    >
+                      <ArrowDown className="h-5.5 w-5.5 stroke-[2.7]" />
+                      <span className="text-micro font-black leading-none tracking-wide">
+                        {hud.nearBurrow ? 'ENTER' : 'SLAM'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
 
-                {/* Expanded invisible touch pad around giant Jump button for instant 0-miss response */}
+                {/* Expanded invisible touch pad around translucent Jump button for instant 0-miss response */}
                 <div
                   ref={jumpBtnRef}
                   {...bindActionMouse('jump', setJumpActive)}
@@ -1153,13 +1236,13 @@ export function RootLootOverlay({
                   className="-mr-3 -mb-3 flex cursor-pointer items-center justify-center p-3 touch-none"
                 >
                   <div
-                    className={`flex h-20 w-20 flex-col items-center justify-center rounded-full border-3 border-white/90 text-white shadow-2xl backdrop-blur-md transition-transform duration-75 ${
+                    className={`flex h-[78px] w-[78px] flex-col items-center justify-center rounded-full border-3 border-white/90 text-white shadow-xl transition-transform duration-75 ${
                       jumpActive
-                        ? 'scale-92 bg-[#168542]'
-                        : 'bg-[#22a055]/95 shadow-[#22a055]/45'
+                        ? 'scale-92 bg-[#168542]/95'
+                        : 'bg-[#1fa054]/72 shadow-[#1fa054]/30'
                     }`}
                   >
-                    <ArrowUp className="h-9 w-9 stroke-[2.8]" />
+                    <ArrowUp className="h-8.5 w-8.5 stroke-[2.8]" />
                     <span className="text-tiny font-black leading-none tracking-wider">
                       JUMP
                     </span>
@@ -1178,10 +1261,10 @@ export function RootLootOverlay({
                       setAutoSprint((prev) => !prev);
                     }}
                     aria-label="Toggle Run Speed"
-                    className={`flex h-12 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition active:scale-95 touch-none ${
+                    className={`flex h-12 w-15 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg transition active:scale-95 touch-none ${
                       autoSprint
-                        ? 'border-[#fff2a6] bg-[#e5940c]/95 shadow-[#e5940c]/40'
-                        : 'border-white/60 bg-[#2a2319]/68'
+                        ? 'border-[#fff2a6] bg-[#e5940c]/90 shadow-[#e5940c]/40'
+                        : 'border-white/60 bg-[#2a2319]/58'
                     }`}
                   >
                     <Zap className="h-4.5 w-4.5" />
@@ -1190,24 +1273,28 @@ export function RootLootOverlay({
                     </span>
                   </button>
 
-                  <button
+                  <div
                     ref={slamBtnRef}
-                    type="button"
                     {...bindActionMouse('slam', setSlamActive)}
+                    role="button"
                     aria-label="Slam or Enter Burrow"
-                    className={`flex h-14 w-14 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg backdrop-blur-md transition touch-none ${
-                      hud.nearBurrow
-                        ? 'scale-105 border-[#ffe47a] bg-[#d98a16]/95'
-                        : slamActive
-                          ? 'scale-92 border-white bg-[#8f5b2e]/95'
-                          : 'border-white/65 bg-[#5c3c21]/78'
-                    }`}
+                    className="-m-1.5 cursor-pointer p-1.5 touch-none"
                   >
-                    <ArrowDown className="h-5.5 w-5.5 stroke-[2.6]" />
-                    <span className="text-micro font-black leading-none tracking-wide">
-                      {hud.nearBurrow ? 'ENTER' : 'SLAM'}
-                    </span>
-                  </button>
+                    <div
+                      className={`flex h-14 w-15 flex-col items-center justify-center rounded-2xl border-2 text-white shadow-lg transition ${
+                        hud.nearBurrow
+                          ? 'scale-105 border-[#ffe47a] bg-[#d98a16]/92'
+                          : slamActive
+                            ? 'scale-92 border-white bg-[#8f5b2e]/92'
+                            : 'border-white/65 bg-[#5c3c21]/68'
+                      }`}
+                    >
+                      <ArrowDown className="h-5.5 w-5.5 stroke-[2.6]" />
+                      <span className="text-micro font-black leading-none tracking-wide">
+                        {hud.nearBurrow ? 'ENTER' : 'SLAM'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Expanded invisible touch pad around giant Jump button for instant 0-miss response */}
@@ -1219,10 +1306,10 @@ export function RootLootOverlay({
                   className="-mr-3 -mb-3 flex cursor-pointer items-center justify-center p-3.5 touch-none"
                 >
                   <div
-                    className={`flex h-24 w-24 flex-col items-center justify-center rounded-full border-3 border-white/90 text-white shadow-2xl backdrop-blur-md transition-transform duration-75 ${
+                    className={`flex h-24 w-24 flex-col items-center justify-center rounded-full border-3 border-white/90 text-white shadow-2xl transition-transform duration-75 ${
                       jumpActive
-                        ? 'scale-92 bg-[#168542]'
-                        : 'bg-[#22a055]/95 shadow-[#22a055]/45'
+                        ? 'scale-92 bg-[#168542]/95'
+                        : 'bg-[#22a055]/82 shadow-[#22a055]/35'
                     }`}
                   >
                     <ArrowUp className="h-10 w-10 stroke-[2.8]" />

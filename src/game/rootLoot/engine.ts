@@ -83,6 +83,9 @@ export class RootLootEngine {
   private hearts: number = RL_PHYSICS.maxHearts;
   private hasRadish = false;
   private zoomieTimeLeft = 0;
+  private boostTimer = 0;
+  private onSlippery = false;
+  private inUpdraft = false;
   private invulnTimer = 0;
   private stompGraceTimer = 0;
   private carrots = 0;
@@ -331,6 +334,9 @@ export class RootLootEngine {
     this.hearts = RL_PHYSICS.maxHearts;
     this.hasRadish = false;
     this.zoomieTimeLeft = 0;
+    this.boostTimer = 0;
+    this.onSlippery = false;
+    this.inUpdraft = false;
     this.invulnTimer = 0;
     this.stompGraceTimer = 0;
     this.carrots = 0;
@@ -441,8 +447,9 @@ export class RootLootEngine {
       }
     }
 
-    // Animate moving platforms (gliding bridges & vertical elevators) and carry standing bunny!
+    // Animate moving platforms & special course platforms (crumble bridges, boost pads, updrafts)
     this.updateMovingPlatforms();
+    this.updateCrumbleBridges(dt);
 
     if (this.phase === 'finishing') {
       this.stepSunflowerCeremony(dt);
@@ -456,6 +463,25 @@ export class RootLootEngine {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.stompGraceTimer > 0) this.stompGraceTimer = Math.max(0, this.stompGraceTimer - dt);
     if (this.burrowCooldown > 0) this.burrowCooldown = Math.max(0, this.burrowCooldown - dt);
+    if (this.boostTimer > 0) {
+      this.boostTimer = Math.max(0, this.boostTimer - dt);
+      if (Math.random() < 0.55) {
+        this.particles.push({
+          x: this.px + (this.facing > 0 ? 2 : PLAYER_W - 2),
+          y: this.py + PLAYER_H - 12 + (Math.random() - 0.5) * 16,
+          vx: -this.facing * (70 + Math.random() * 60),
+          vy: (Math.random() - 0.5) * 35,
+          size: 3 + Math.random() * 2.5,
+          color: Math.random() < 0.5 ? '#5ef29d' : '#fff078',
+          life: 0.28,
+          maxLife: 0.28,
+          gravity: 30,
+          kind: 'sparkle',
+          rot: 0,
+          vRot: 0,
+        });
+      }
+    }
     if (this.zoomieTimeLeft > 0) {
       this.zoomieTimeLeft = Math.max(0, this.zoomieTimeLeft - dt);
       if (Math.random() < 0.45) {
@@ -495,15 +521,22 @@ export class RootLootEngine {
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     }
 
-    // Horizontal run + sprint + crisp turnaround skid
-    const maxSpeed = input.sprint || this.zoomieTimeLeft > 0 ? RL_PHYSICS.sprintSpeed : RL_PHYSICS.runSpeed;
+    // Horizontal run + sprint + boost pads + frost ice glide + crisp turnaround skid
+    const baseMaxSpeed =
+      input.sprint || this.zoomieTimeLeft > 0 ? RL_PHYSICS.sprintSpeed : RL_PHYSICS.runSpeed;
+    const maxSpeed = this.boostTimer > 0 ? Math.max(baseMaxSpeed, 455) : baseMaxSpeed;
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const accel = this.onGround ? RL_PHYSICS.groundAccel : RL_PHYSICS.airAccel;
-    const decel = this.onGround ? RL_PHYSICS.groundDecel : RL_PHYSICS.airDecel;
+    const iceMult = this.onGround && this.onSlippery ? 0.38 : 1.0;
+    const accel = (this.onGround ? RL_PHYSICS.groundAccel : RL_PHYSICS.airAccel) * iceMult;
+    const decel = (this.onGround ? RL_PHYSICS.groundDecel : RL_PHYSICS.airDecel) * iceMult;
 
     if (moveDir !== 0 && !this.isSlamming) {
       const targetVx = moveDir * maxSpeed;
-      const reversing = this.onGround && Math.sign(this.vx) !== 0 && Math.sign(this.vx) !== moveDir && Math.abs(this.vx) > 120;
+      const reversing =
+        this.onGround &&
+        Math.sign(this.vx) !== 0 &&
+        Math.sign(this.vx) !== moveDir &&
+        Math.abs(this.vx) > 120;
       const stepAccel = reversing ? accel * 1.9 : accel;
       if (this.vx < targetVx) this.vx = Math.min(targetVx, this.vx + stepAccel * dt);
       else if (this.vx > targetVx) this.vx = Math.max(targetVx, this.vx - stepAccel * dt);
@@ -511,7 +544,12 @@ export class RootLootEngine {
       if (reversing && this.skidSoundTimer <= 0) {
         this.playSfx(() => bunnyAudio.playRlSkid());
         this.skidSoundTimer = 0.2;
-        this.spawnDust(this.px + PLAYER_W * 0.5, this.py + PLAYER_H, 4, '#e5d4b3');
+        this.spawnDust(
+          this.px + PLAYER_W * 0.5,
+          this.py + PLAYER_H,
+          4,
+          this.onSlippery ? '#d4f2ff' : '#e5d4b3',
+        );
       }
     } else {
       if (Math.abs(this.vx) <= decel * dt) this.vx = 0;
@@ -526,19 +564,20 @@ export class RootLootEngine {
     }
 
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
-      this.vy = RL_PHYSICS.jumpVel * (input.sprint ? 1.04 : 1.0);
+      const boostJumpMult = this.boostTimer > 0 ? 1.09 : input.sprint ? 1.04 : 1.0;
+      this.vy = RL_PHYSICS.jumpVel * boostJumpMult;
       this.onGround = false;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
       this.isSlamming = false;
       this.scaleX = 0.78;
       this.scaleY = 1.26;
-      this.playSfx(() => bunnyAudio.playRlJump(input.sprint));
+      this.playSfx(() => bunnyAudio.playRlJump(input.sprint || this.boostTimer > 0));
       this.spawnDust(this.px + PLAYER_W * 0.5, this.py + PLAYER_H, 5, '#e8e0cf');
     }
 
     // Variable jump height cut
-    if (jumpReleased && this.vy < -160 && !this.isSlamming) {
+    if (jumpReleased && this.vy < -160 && !this.isSlamming && !this.inUpdraft) {
       this.vy *= RL_PHYSICS.jumpCutMult;
     }
 
@@ -560,8 +599,41 @@ export class RootLootEngine {
       }
     }
 
+    // Wind / Starlight Updraft Buoyancy Check
+    this.inUpdraft = false;
+    for (const p of this.room.platforms) {
+      if (p.kind !== 'updraft') continue;
+      const colH = p.updraftHeight ?? 250;
+      const inColX = this.px + PLAYER_W > p.x + 6 && this.px < p.x + p.w - 6;
+      const inColY = this.py + PLAYER_H > p.y - colH && this.py < p.y + 8;
+      if (inColX && inColY && !this.isSlamming) {
+        this.inUpdraft = true;
+        const targetVy = input.jump ? -460 : -310;
+        if (this.vy > targetVy) {
+          this.vy = Math.max(targetVy, this.vy - 2450 * dt);
+        }
+        this.onGround = false;
+        if (Math.random() < 0.35) {
+          this.particles.push({
+            x: p.x + 8 + Math.random() * (p.w - 16),
+            y: this.py + PLAYER_H,
+            vx: (Math.random() - 0.5) * 30,
+            vy: -180 - Math.random() * 140,
+            size: 2.5 + Math.random() * 2,
+            color: 'rgba(220, 255, 245, 0.9)',
+            life: 0.4,
+            maxLife: 0.4,
+            gravity: -60,
+            kind: 'sparkle',
+            rot: 0,
+            vRot: 0,
+          });
+        }
+      }
+    }
+
     // Gravity
-    if (!this.isSlamming) {
+    if (!this.isSlamming && !this.inUpdraft) {
       this.vy = Math.min(RL_PHYSICS.maxFallSpeed, this.vy + RL_PHYSICS.gravity * dt);
     }
 
@@ -581,8 +653,8 @@ export class RootLootEngine {
       return;
     }
 
-    // Collectibles, checkpoints, power-ups, enemies, sunflower goal
-    this.checkCarrotsAndClovers();
+    // Collectibles (with smooth magnetic pull!), checkpoints, power-ups, enemies, sunflower goal
+    this.checkCarrotsAndClovers(dt);
     this.checkCheckpoint();
     this.updatePowerUps(dt);
     this.updateEnemies(dt, input.jump);
@@ -631,10 +703,33 @@ export class RootLootEngine {
     }
   }
 
+  private updateCrumbleBridges(dt: number): void {
+    for (const p of this.room.platforms) {
+      if (p.kind !== 'crumble_bridge') continue;
+      if (p.crumbleState === 'shaking') {
+        p.crumbleTimer = (p.crumbleTimer ?? 0.58) - dt;
+        if (Math.random() < 0.35) {
+          this.spawnDust(p.x + Math.random() * p.w, p.y + p.h, 1, '#c79a6b');
+        }
+        if (p.crumbleTimer <= 0) {
+          p.crumbleState = 'fallen';
+          p.crumbleTimer = 2.8;
+          this.spawnDust(p.x + p.w * 0.5, p.y + p.h * 0.5, 6, '#9c6b3d');
+        }
+      } else if (p.crumbleState === 'fallen') {
+        p.crumbleTimer = (p.crumbleTimer ?? 2.8) - dt;
+        if (p.crumbleTimer <= 0) {
+          p.crumbleState = 'solid';
+          p.crumbleTimer = 0;
+        }
+      }
+    }
+  }
+
   private isNearGap(x: number, probeY: number): boolean {
     const cx = x + PLAYER_W * 0.5;
     for (const p of this.room.platforms) {
-      if (p.oneWay) continue;
+      if (p.oneWay || p.kind === 'crumble_bridge' || p.kind === 'updraft') continue;
       if (cx >= p.x + 18 && cx <= p.x + p.w - 18 && probeY >= p.y - 2 && probeY <= p.y + 30) {
         return false;
       }
@@ -655,7 +750,7 @@ export class RootLootEngine {
     }
 
     for (const p of this.room.platforms) {
-      if (p.oneWay) continue;
+      if (p.oneWay || p.kind === 'updraft' || p.crumbleState === 'fallen') continue;
       if (this.overlaps(this.px, this.py, PLAYER_W, PLAYER_H, p.x, p.y, p.w, p.h)) {
         if (this.vx > 0) this.px = p.x - PLAYER_W;
         else if (this.vx < 0) this.px = p.x + p.w;
@@ -678,14 +773,16 @@ export class RootLootEngine {
     const prevTop = this.py;
     const wasOnGround = this.onGround;
     this.onGround = false;
+    this.onSlippery = false;
     this.py += this.vy * dt;
 
-    // 1. Platforms (solid + one-way top-only!)
+    // 1. Platforms (solid + one-way top-only + toadstools + crumble bridges + turbo boost pads!)
     for (const p of this.room.platforms) {
+      if (p.crumbleState === 'fallen') continue;
       if (this.px + PLAYER_W <= p.x + 2 || this.px >= p.x + p.w - 2) continue;
 
-      if (p.oneWay) {
-        if (this.vy >= 0 && prevBottom <= p.y + 10 && this.py + PLAYER_H >= p.y) {
+      if (p.oneWay || p.kind === 'crumble_bridge' || p.kind === 'boost_pad' || p.kind === 'updraft') {
+        if (this.vy >= 0 && prevBottom <= p.y + 12 && this.py + PLAYER_H >= p.y) {
           if (p.kind === 'toadstool') {
             this.py = p.y - PLAYER_H;
             this.vy = RL_PHYSICS.toadstoolBounceVel * (jumpHeld ? 1.07 : 1.0);
@@ -695,9 +792,28 @@ export class RootLootEngine {
             this.scaleY = 1.35;
             this.playSfx(() => bunnyAudio.playRlToadstoolBounce());
             this.spawnShock(p.x + p.w * 0.5, p.y, '#ffdf6b', 22);
+          } else if (p.kind === 'updraft') {
+            // Standable vent grille at base while updraft gently lifts you
+            this.py = p.y - PLAYER_H;
+            this.handleLanding();
           } else {
             this.py = p.y - PLAYER_H;
             this.handleLanding();
+            if (p.slippery) this.onSlippery = true;
+            if (p.kind === 'crumble_bridge' && (!p.crumbleState || p.crumbleState === 'solid')) {
+              p.crumbleState = 'shaking';
+              p.crumbleTimer = 0.58;
+            }
+            if (p.kind === 'boost_pad') {
+              const dir = p.boostDir ?? 1;
+              this.facing = dir;
+              this.vx = dir * 465;
+              if (this.boostTimer < 0.35) {
+                this.playSfx(() => bunnyAudio.playRlJump(true));
+                this.spawnShock(this.px + PLAYER_W * 0.5, p.y, '#64f5a3', 18);
+              }
+              this.boostTimer = 0.85;
+            }
           }
         }
         continue;
@@ -707,6 +823,7 @@ export class RootLootEngine {
         if (this.vy >= 0 && prevBottom <= p.y + 20) {
           this.py = p.y - PLAYER_H;
           this.handleLanding();
+          if (p.slippery) this.onSlippery = true;
         } else if (this.vy < 0 && prevTop >= p.y + p.h - 20) {
           this.py = p.y + p.h;
           this.vy = 0;
@@ -888,20 +1005,53 @@ export class RootLootEngine {
     }
   }
 
-  private checkCarrotsAndClovers(): void {
+  private checkCarrotsAndClovers(dt: number): void {
+    // Use the bunny's FULL visual silhouette (including tall ears & radish scale!) so any
+    // floating carrot slice or clover you visually brush across collects smoothly every time.
+    const extraScale = this.hasRadish ? 6 : 0;
+    const visLeft = this.px - 16 - extraScale;
+    const visRight = this.px + PLAYER_W + 16 + extraScale;
+    const visTop = this.py - 30 - extraScale; // covers tall ears!
+    const visBottom = this.py + PLAYER_H + 8;
     const pcx = this.px + PLAYER_W * 0.5;
-    const pcy = this.py + PLAYER_H * 0.5;
+    const pcy = this.py + 12; // centered between bunny's torso & head/ears
+    const magnetRadius = this.zoomieTimeLeft > 0 ? 122 : 84;
 
     for (const c of this.room.carrots) {
       if (c.collected) continue;
-      if (Math.hypot(pcx - c.x, pcy - c.y) < 30) {
+      if (c.origX === undefined) {
+        c.origX = c.x;
+        c.origY = c.y;
+      }
+
+      const dx = pcx - c.x;
+      const dy = pcy - c.y;
+      const dist = Math.hypot(dx, dy);
+
+      // Gentle magnetic swoop when bunny jumps or runs near floating carrot slices!
+      if (!c.magnetized && dist < magnetRadius) {
+        c.magnetized = true;
+      }
+      if (c.magnetized) {
+        const pullSpeed = 620;
+        if (dist > 1) {
+          const step = Math.min(dist, pullSpeed * dt);
+          c.x += (dx / dist) * step;
+          c.y += (dy / dist) * step;
+        }
+      }
+
+      const inVisualBox =
+        c.x >= visLeft && c.x <= visRight && c.y >= visTop && c.y <= visBottom;
+
+      if (inVisualBox || dist < 38) {
         c.collected = true;
         this.carrots += 1;
         this.carrotStreak += 1;
         this.carrotStreakTimer = 1.6;
         this.addScore(25);
         this.playSfx(() => bunnyAudio.playRlCarrotChime(this.carrotStreak));
-        this.spawnSparkles(c.x, c.y, '#ffb33f', 5);
+        this.spawnSparkles(c.x, c.y, '#ffb33f', 6);
         if (this.carrots % 50 === 0) {
           this.addScore(500);
           this.hearts = Math.min(RL_PHYSICS.maxHearts, this.hearts + 1);
@@ -916,7 +1066,12 @@ export class RootLootEngine {
         const bk = this.room.blocks.find((b) => b.id === cl.hiddenUntilBlockId);
         if (bk && !bk.broken && !bk.used) continue;
       }
-      if (Math.hypot(pcx - cl.x, pcy - cl.y) < 38) {
+      const inCloverBox =
+        cl.x >= visLeft - 6 &&
+        cl.x <= visRight + 6 &&
+        cl.y >= visTop - 8 &&
+        cl.y <= visBottom + 6;
+      if (inCloverBox || Math.hypot(pcx - cl.x, pcy - cl.y) < 46) {
         cl.collected = true;
         this.clovers[cl.slotIndex] = true;
         this.cloverIds.add(cl.id);
@@ -1002,13 +1157,55 @@ export class RootLootEngine {
       }
 
       if (e.state === 'walk') {
-        e.x += e.vx * dt;
-        if (e.x < e.patrolMinX) {
-          e.x = e.patrolMinX;
-          e.vx = Math.abs(e.vx);
-        } else if (e.x + e.w > e.patrolMaxX) {
-          e.x = e.patrolMaxX - e.w;
-          e.vx = -Math.abs(e.vx);
+        if (e.kind === 'bumble') {
+          // Hovering aerial critter patrolling sky lanes in smooth sine arcs!
+          if (e.baseY === undefined) e.baseY = e.y;
+          e.x += e.vx * dt;
+          if (e.x < e.patrolMinX) {
+            e.x = e.patrolMinX;
+            e.vx = Math.abs(e.vx);
+          } else if (e.x + e.w > e.patrolMaxX) {
+            e.x = e.patrolMaxX - e.w;
+            e.vx = -Math.abs(e.vx);
+          }
+          e.y = e.baseY + Math.sin(this.worldTime * 3.4 + (e.animPhase ?? 0)) * (e.hoverAmp ?? 24);
+        } else if (e.kind === 'hopper') {
+          // Lively Meadow Hopper: crouches briefly then springs in parabolic arcs!
+          if (e.baseY === undefined) e.baseY = e.y;
+          const onFloor = e.y >= e.baseY - 0.5 && (e.vy ?? 0) >= 0;
+          if (onFloor) {
+            e.y = e.baseY;
+            e.vy = 0;
+            e.hopTimer = (e.hopTimer ?? 0.65) - dt;
+            if (e.hopTimer <= 0) {
+              e.vy = -445;
+              e.hopTimer = 1.05;
+            }
+          } else {
+            e.vy = (e.vy ?? 0) + 1280 * dt;
+            e.x += e.vx * dt;
+            e.y += e.vy * dt;
+            if (e.y > e.baseY) {
+              e.y = e.baseY;
+              e.vy = 0;
+            }
+            if (e.x < e.patrolMinX) {
+              e.x = e.patrolMinX;
+              e.vx = Math.abs(e.vx);
+            } else if (e.x + e.w > e.patrolMaxX) {
+              e.x = e.patrolMaxX - e.w;
+              e.vx = -Math.abs(e.vx);
+            }
+          }
+        } else {
+          e.x += e.vx * dt;
+          if (e.x < e.patrolMinX) {
+            e.x = e.patrolMinX;
+            e.vx = Math.abs(e.vx);
+          } else if (e.x + e.w > e.patrolMaxX) {
+            e.x = e.patrolMaxX - e.w;
+            e.vx = -Math.abs(e.vx);
+          }
         }
       } else if (e.state === 'shell_roll') {
         e.x += e.vx * dt;
@@ -1024,7 +1221,7 @@ export class RootLootEngine {
             }
           }
         }
-        // Bowl into other enemies!
+        // Bowl into other enemies (including spiky ones!)
         for (const other of this.room.enemies) {
           if (other.id === e.id || other.state === 'knocked' || other.state === 'squashed') continue;
           if (this.overlaps(e.x, e.y, e.w, e.h, other.x, other.y, other.w, other.h)) {
@@ -1079,6 +1276,26 @@ export class RootLootEngine {
           continue;
         }
 
+        // Spiky critters cannot be bare-stomped — leap over them or bowl them with a shell!
+        if (e.kind === 'spiky') {
+          if (
+            this.overlaps(
+              this.px + 6,
+              this.py + 6,
+              PLAYER_W - 12,
+              PLAYER_H - 10,
+              e.x + 5,
+              e.y + 4,
+              e.w - 10,
+              e.h - 4,
+            )
+          ) {
+            this.damagePlayer(false);
+          }
+          alive.push(e);
+          continue;
+        }
+
         // Super-forgiving Mario aerial stomp check:
         // Any airborne downward/cresting approach whose feet are above the lower part of the bug counts as a stomp!
         const prevFeetY = this.py + PLAYER_H - this.vy * RL_PHYSICS.fixedDt;
@@ -1128,11 +1345,17 @@ export class RootLootEngine {
     this.triggerShake(4, 0.1);
     this.playSfx(() => bunnyAudio.playRlStomp(this.comboChain));
 
-    const pts = 100 * this.comboChain;
+    const pts = (e.kind === 'bumble' || e.kind === 'hopper' ? 150 : 100) * this.comboChain;
     this.addScore(pts);
     this.spawnSparkles(e.x + e.w * 0.5, e.y, '#ffe66d', 10);
 
-    if (e.kind === 'beetle') {
+    if (e.kind === 'rolypoly') {
+      // Roly-Poly curls up (or stops rolling!) ready to kick!
+      e.state = 'shell_idle';
+      e.vx = 0;
+      e.shellCooldown = 0.25;
+      this.addCallout(e.x + e.w * 0.5, e.y - 12, 'KICK IT!', '#fffce0', '#41658a');
+    } else {
       e.state = 'squashed';
       e.timer = 0.42;
       this.addCallout(
@@ -1142,12 +1365,6 @@ export class RootLootEngine {
         '#ffffff',
         '#299e56',
       );
-    } else {
-      // Roly-Poly curls up (or stops rolling!) ready to kick!
-      e.state = 'shell_idle';
-      e.vx = 0;
-      e.shellCooldown = 0.25;
-      this.addCallout(e.x + e.w * 0.5, e.y - 12, 'KICK IT!', '#fffce0', '#41658a');
     }
   }
 
@@ -1472,12 +1689,11 @@ export class RootLootEngine {
 
   private computeTargetCamY(viewH: number, isCompactLandscape: boolean, isPortrait: boolean): number {
     if (isCompactLandscape) {
-      // Place the grass floor ~115 virtual px (~70 CSS px) above the bottom edge so the bunny
-      // stands cleanly ABOVE the D-pad, and keep camY locked on the floor during all normal jumps!
-      // Only softly pan upward when bouncing way up onto high toadstool/sky trellises.
-      const maxCamY = GROUND_Y + 115 - viewH;
-      const minCamY = -125;
-      const ceilingMargin = 95;
+      // Place the floor ~162 virtual px (~95 CSS px) above the bottom edge so the bunny,
+      // ground burrow entrances, and underground exit sit cleanly ABOVE the landscape touch buttons!
+      const maxCamY = GROUND_Y + 162 - viewH;
+      const minCamY = -135;
+      const ceilingMargin = 92;
       return this.py < maxCamY + ceilingMargin
         ? Math.max(minCamY, this.py - ceilingMargin)
         : maxCamY;

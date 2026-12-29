@@ -110,10 +110,10 @@ export class RootLootRenderer {
 
     let scale: number;
     if (isCompactLandscape) {
-      // Landscape mobile (e.g. iPhone Safari ~852x315): frame ~520 virtual px vertically
-      // so the floor sits cleanly above touch controls AND stays in view through full jumps.
-      const scaleByH = height / 520;
-      const maxScaleForMinW = width / 860;
+      // Landscape mobile: frame ~555 virtual px vertically so the floor sits cleanly above
+      // the thumb controls while leaving generous upward sightline for high jumps & updrafts.
+      const scaleByH = height / 555;
+      const maxScaleForMinW = width / 900;
       scale = Math.min(scaleByH, maxScaleForMinW);
     } else if (isPortrait) {
       // Portrait mobile: preserve generous horizontal sightline (~540px wide) so upcoming gaps are clear
@@ -419,10 +419,12 @@ export class RootLootRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Tiny cozy red barn silhouette on distant hill (0.22x)
-    const barnX = 760 - camX * 0.22;
-    if (barnX > -140 && barnX < viewW + 140) {
-      this.drawDistantBarn(ctx, barnX, 344 + hillBaseShift);
+    // Distinct world-themed distant landmark silhouette (0.22x parallax)
+    const landmarkSpan = 1350;
+    const landmarkX =
+      ((760 - camX * 0.22) % landmarkSpan + landmarkSpan) % landmarkSpan - 120;
+    if (landmarkX > -160 && landmarkX < viewW + 160) {
+      this.drawWorldLandmark(ctx, landmarkX, 344 + hillBaseShift, theme, time);
     }
 
     // Closer rolling hills (0.36x parallax)
@@ -512,38 +514,121 @@ export class RootLootRenderer {
     ctx.restore();
   }
 
-  private drawDistantBarn(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  private drawWorldLandmark(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    theme: StageThemeId,
+    time: number,
+  ): void {
     ctx.save();
     ctx.translate(x, y);
-    // Silo
-    ctx.fillStyle = '#e8dfd0';
-    ctx.fillRect(58, -12, 22, 54);
-    ctx.fillStyle = '#c45848';
-    ctx.beginPath();
-    ctx.arc(69, -12, 11, Math.PI, 0);
-    ctx.fill();
-    // Main barn body
-    ctx.fillStyle = '#c95c4b';
-    ctx.fillRect(0, 0, 58, 42);
-    ctx.beginPath();
-    ctx.moveTo(-6, 4);
-    ctx.lineTo(29, -22);
-    ctx.lineTo(64, 4);
-    ctx.closePath();
-    ctx.fillStyle = '#9e4033';
-    ctx.fill();
-    // Crossed barn door
-    ctx.fillStyle = '#f8f0df';
-    ctx.fillRect(20, 16, 18, 26);
-    ctx.strokeStyle = '#9e4033';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(21, 17, 16, 24);
-    ctx.beginPath();
-    ctx.moveTo(21, 17);
-    ctx.lineTo(37, 41);
-    ctx.moveTo(37, 17);
-    ctx.lineTo(21, 41);
-    ctx.stroke();
+    if (theme === 'meadow') {
+      // Silo + Cozy Red Barn
+      ctx.fillStyle = '#e8dfd0';
+      ctx.fillRect(58, -12, 22, 54);
+      ctx.fillStyle = '#c45848';
+      ctx.beginPath();
+      ctx.arc(69, -12, 11, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#c95c4b';
+      ctx.fillRect(0, 0, 58, 42);
+      ctx.beginPath();
+      ctx.moveTo(-6, 4);
+      ctx.lineTo(29, -22);
+      ctx.lineTo(64, 4);
+      ctx.closePath();
+      ctx.fillStyle = '#9e4033';
+      ctx.fill();
+      ctx.fillStyle = '#f8f0df';
+      ctx.fillRect(20, 16, 18, 26);
+    } else if (theme === 'woods') {
+      // Giant Ancient Hollow Oak silhouette
+      ctx.fillStyle = '#3b5c48';
+      ctx.fillRect(18, -28, 24, 72);
+      ctx.fillStyle = '#285e42';
+      ctx.beginPath();
+      ctx.arc(30, -46, 36, 0, Math.PI * 2);
+      ctx.arc(6, -34, 24, 0, Math.PI * 2);
+      ctx.arc(54, -34, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd97a';
+      ctx.beginPath();
+      ctx.arc(30, 8, 6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (theme === 'orchard') {
+      // Blossom Gazebo Pagoda
+      ctx.fillStyle = '#c46f8a';
+      ctx.fillRect(14, -4, 42, 46);
+      ctx.fillStyle = '#fff0e6';
+      ctx.fillRect(22, 8, 26, 34);
+      ctx.fillStyle = '#9e4163';
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.quadraticCurveTo(35, -30, 74, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffb5d2';
+      ctx.beginPath();
+      ctx.arc(8, -14, 14, 0, Math.PI * 2);
+      ctx.arc(62, -12, 12, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (theme === 'canyon') {
+      // Sunlit Sandstone Mesa Arch
+      ctx.fillStyle = '#b85b33';
+      roundRect(ctx, 0, -24, 86, 68, 12);
+      ctx.fill();
+      ctx.fillStyle = '#e89b5a';
+      ctx.beginPath();
+      ctx.arc(43, 44, 22, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#d67442';
+      ctx.fillRect(12, -34, 62, 14);
+    } else if (theme === 'frost') {
+      // Snow-Capped Alpine Pine Trio & Chalet
+      ctx.fillStyle = '#5c7c99';
+      for (const [tx, s] of [
+        [-8, 0.9],
+        [68, 1.05],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(tx, -38 * s);
+        ctx.lineTo(tx - 18 * s, 42);
+        ctx.lineTo(tx + 18 * s, 42);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#73513a';
+      ctx.fillRect(14, 6, 40, 36);
+      ctx.fillStyle = '#eff8ff';
+      ctx.beginPath();
+      ctx.moveTo(8, 8);
+      ctx.lineTo(34, -18);
+      ctx.lineTo(60, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe285';
+      ctx.fillRect(28, 18, 12, 12);
+    } else {
+      // Starlight Floating Crystal Spire
+      const hover = Math.sin(time * 1.8) * 5;
+      ctx.translate(0, hover);
+      ctx.fillStyle = '#4e489c';
+      ctx.beginPath();
+      ctx.moveTo(32, -52);
+      ctx.lineTo(54, 4);
+      ctx.lineTo(32, 34);
+      ctx.lineTo(10, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#a79dff';
+      ctx.beginPath();
+      ctx.moveTo(32, -52);
+      ctx.lineTo(44, 0);
+      ctx.lineTo(32, 24);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -745,16 +830,30 @@ export class RootLootRenderer {
         ctx.arc(gx, p.y + 20, 9, 0, Math.PI);
         ctx.fill();
       }
-      // Tiny blossoms along turf
-      for (let dx = p.x + 48; dx < p.x + p.w - 40; dx += 140) {
-        ctx.fillStyle = tp.flower;
-        ctx.beginPath();
-        ctx.arc(dx, p.y - 2, 4, 0, Math.PI * 2);
+      // Tiny blossoms along turf (or crystalline ice glint on slippery frost ledges!)
+      if (p.slippery) {
+        ctx.fillStyle = 'rgba(220, 248, 255, 0.72)';
+        roundRect(ctx, p.x + 2, p.y + 1, p.w - 4, 8, 4);
         ctx.fill();
-        ctx.fillStyle = '#ffd24a';
-        ctx.beginPath();
-        ctx.arc(dx, p.y - 2, 1.8, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.strokeStyle = 'rgba(130, 220, 255, 0.85)';
+        ctx.lineWidth = 2;
+        for (let ix = p.x + 24; ix < p.x + p.w - 20; ix += 58) {
+          ctx.beginPath();
+          ctx.moveTo(ix, p.y + 2);
+          ctx.lineTo(ix + 12, p.y + 14);
+          ctx.stroke();
+        }
+      } else {
+        for (let dx = p.x + 48; dx < p.x + p.w - 40; dx += 140) {
+          ctx.fillStyle = tp.flower;
+          ctx.beginPath();
+          ctx.arc(dx, p.y - 2, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffd24a';
+          ctx.beginPath();
+          ctx.arc(dx, p.y - 2, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     } else if (p.kind === 'cellar_floor') {
       ctx.fillStyle = '#5c412d';
@@ -871,6 +970,110 @@ export class RootLootRenderer {
       // Soil top hint
       ctx.fillStyle = '#5c3b20';
       ctx.fillRect(p.x + 5, p.y + 2, p.w - 10, 4);
+    } else if (p.kind === 'crumble_bridge') {
+      if (p.crumbleState === 'fallen') {
+        // Subtle dashed ghost outline while bridge reforms
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 240, 200, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        roundRect(ctx, p.x + 2, p.y + 2, p.w - 4, p.h - 4, 6);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      const jitterX = p.crumbleState === 'shaking' ? Math.sin(time * 55) * 3.5 : 0;
+      const jitterY = p.crumbleState === 'shaking' ? Math.cos(time * 48) * 1.6 : 0;
+      ctx.save();
+      ctx.translate(jitterX, jitterY);
+      ctx.fillStyle = p.crumbleState === 'shaking' ? '#c96f36' : '#b8814a';
+      roundRect(ctx, p.x, p.y, p.w, p.h, 6);
+      ctx.fill();
+      ctx.strokeStyle = p.crumbleState === 'shaking' ? '#7a2b12' : '#6b421f';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      // Plank seams & crack marks so players recognize crumbling bridges immediately!
+      ctx.strokeStyle = '#522f14';
+      ctx.lineWidth = 2;
+      for (let sx = p.x + 22; sx < p.x + p.w - 12; sx += 24) {
+        ctx.beginPath();
+        ctx.moveTo(sx, p.y + 2);
+        ctx.lineTo(sx - 3, p.y + p.h * 0.55);
+        ctx.lineTo(sx + 2, p.y + p.h - 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (p.kind === 'boost_pad') {
+      // Glowing Turbo Clover Speed Strip with animated scrolling chevrons!
+      const dir = p.boostDir ?? 1;
+      ctx.save();
+      const grad = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y);
+      grad.addColorStop(0, '#1aa858');
+      grad.addColorStop(0.5, '#58f287');
+      grad.addColorStop(1, '#ffd94a');
+      ctx.fillStyle = grad;
+      roundRect(ctx, p.x, p.y, p.w, p.h, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#14522d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Animated chevrons
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const spacing = 22;
+      const offset = ((time * 85 * dir) % spacing + spacing) % spacing;
+      for (let cx = p.x + 12 + offset; cx < p.x + p.w - 10; cx += spacing) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 5 * dir, p.y + 3.5);
+        ctx.lineTo(cx + 2 * dir, p.y + p.h * 0.5);
+        ctx.lineTo(cx - 5 * dir, p.y + p.h - 3.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (p.kind === 'updraft') {
+      // Shimmering Wind / Starlight Updraft Column + Vent Base!
+      const colH = p.updraftHeight ?? 260;
+      const isStarlight = theme === 'starlight';
+      ctx.save();
+      const colGrad = ctx.createLinearGradient(0, p.y, 0, p.y - colH);
+      colGrad.addColorStop(0, isStarlight ? 'rgba(170, 165, 255, 0.34)' : 'rgba(185, 255, 238, 0.36)');
+      colGrad.addColorStop(0.65, isStarlight ? 'rgba(155, 235, 255, 0.16)' : 'rgba(220, 255, 245, 0.15)');
+      colGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = colGrad;
+      ctx.fillRect(p.x + 4, p.y - colH, p.w - 8, colH);
+
+      // Rising animated wind ribbons
+      ctx.strokeStyle = isStarlight ? 'rgba(224, 218, 255, 0.72)' : 'rgba(255, 255, 255, 0.74)';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const rx = p.x + 16 + i * ((p.w - 32) / 2);
+        const progress = ((time * 1.15 + i * 0.33) % 1);
+        const ry = p.y - progress * (colH - 34);
+        const wave = Math.sin(time * 5 + i * 2) * 5;
+        ctx.globalAlpha = Math.sin(progress * Math.PI) * 0.85;
+        ctx.beginPath();
+        ctx.moveTo(rx + wave, ry);
+        ctx.quadraticCurveTo(rx - wave, ry - 18, rx + wave * 0.5, ry - 36);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Stone/wooden vent grille at base
+      ctx.fillStyle = isStarlight ? '#4d4685' : '#6f7e78';
+      roundRect(ctx, p.x, p.y, p.w, p.h, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#33403c';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = isStarlight ? '#b9b5ff' : '#aaf5e0';
+      for (let gx = p.x + 10; gx < p.x + p.w - 10; gx += 14) {
+        roundRect(ctx, gx, p.y + 4, 8, p.h - 8, 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
@@ -996,11 +1199,11 @@ export class RootLootRenderer {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Prompt bobbing arrow above burrow hole
+    // Prompt bobbing arrow + high-contrast readable pill badge above burrow hole!
     const bob = Math.sin(time * 4.6) * 5;
     ctx.save();
-    ctx.translate(cx, hole.y - 32 + bob);
-    ctx.fillStyle = nearAny ? '#ffd24a' : 'rgba(255, 248, 220, 0.88)';
+    ctx.translate(cx, hole.y - 34 + bob);
+    ctx.fillStyle = hole.isExit ? '#78ff9b' : nearAny ? '#ffd24a' : '#fff6d4';
     ctx.beginPath();
     ctx.moveTo(0, 12);
     ctx.lineTo(-9, 0);
@@ -1011,10 +1214,20 @@ export class RootLootRenderer {
     ctx.lineTo(9, 0);
     ctx.closePath();
     ctx.fill();
-    ctx.font = '800 11px "Nunito", sans-serif';
+
+    const label = hole.isExit ? 'EXIT ↓' : 'SECRET ↓';
+    ctx.font = '800 12px "Nunito", sans-serif';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = hole.isExit ? '#175e34' : '#3a220c';
+    roundRect(ctx, -tw * 0.5 - 9, -31, tw + 18, 20, 10);
+    ctx.fill();
+    ctx.strokeStyle = hole.isExit ? '#8cffad' : '#ffd24a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#1f2b22';
-    ctx.fillText(hole.isExit ? 'EXIT ↓' : 'SECRET ↓', 0, -16);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, 0, -21);
     ctx.restore();
   }
 
@@ -1167,14 +1380,17 @@ export class RootLootRenderer {
   }
 
   private drawCarrotSlice(ctx: CanvasRenderingContext2D, c: CarrotSliceDef, time: number): void {
-    const bob = Math.sin(time * 4.2 + c.x * 0.03) * 4;
+    const bob = c.magnetized ? 0 : Math.sin(time * 4.2 + c.x * 0.03) * 4;
     ctx.save();
     ctx.translate(c.x, c.y + bob);
+    if (c.magnetized) {
+      ctx.scale(1.18, 1.18);
+    }
     ctx.rotate(Math.sin(time * 2.5 + c.x * 0.04) * 0.12);
-    // Soft glow
-    ctx.fillStyle = 'rgba(255, 166, 48, 0.25)';
+    // Soft glow (brighter golden shimmer as it smoothly zips into the bunny!)
+    ctx.fillStyle = c.magnetized ? 'rgba(255, 220, 96, 0.52)' : 'rgba(255, 166, 48, 0.25)';
     ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.arc(0, 0, c.magnetized ? 19 : 16, 0, Math.PI * 2);
     ctx.fill();
     // Crisp round orange carrot coin slice
     ctx.fillStyle = '#ff7a22';
@@ -1363,6 +1579,132 @@ export class RootLootRenderer {
       ctx.moveTo(5, -21);
       ctx.lineTo(14, -18);
       ctx.stroke();
+    } else if (e.kind === 'hopper') {
+      // Lively Spring Meadow Frog (crouches before jumping!)
+      const crouching = (e.vy ?? 0) === 0 && (e.hopTimer ?? 1) < 0.25;
+      const inAir = (e.vy ?? 0) < -30 || (e.vy ?? 0) > 30;
+      ctx.scale(crouching ? 1.16 : 1, crouching ? 0.78 : inAir ? 1.12 : 1);
+      // Springy hind legs
+      ctx.fillStyle = '#2d9e4d';
+      ctx.beginPath();
+      ctx.ellipse(-10, -7, 10, 6.5, inAir ? 0.4 : -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#195e2d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Plump emerald frog body
+      ctx.fillStyle = '#42c462';
+      ctx.beginPath();
+      ctx.ellipse(2, -16, 17, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#195e2d';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      // Cream belly
+      ctx.fillStyle = '#eef8b8';
+      ctx.beginPath();
+      ctx.ellipse(6, -12, 10, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Big cheerful frog eyes on top
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(8, -28, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#195e2d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#1a241b';
+      ctx.beginPath();
+      ctx.arc(10, -28, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (e.kind === 'bumble') {
+      // Hovering Bumble Wasp with fluttering translucent wings!
+      const wingFlap = Math.sin(time * 34 + (e.animPhase ?? 0)) * 0.45;
+      // Fluttering wings
+      ctx.save();
+      ctx.translate(-2, -26);
+      ctx.rotate(wingFlap - 0.3);
+      ctx.fillStyle = 'rgba(232, 248, 255, 0.85)';
+      ctx.strokeStyle = 'rgba(130, 175, 200, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, -8, 7, 12, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // Fuzzy golden body
+      ctx.fillStyle = '#ffcb36';
+      ctx.beginPath();
+      ctx.ellipse(0, -16, 18, 13.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Dark chocolate stripes
+      ctx.fillStyle = '#362317';
+      ctx.fillRect(-10, -28, 5, 24);
+      ctx.fillRect(0, -29, 5, 26);
+      ctx.strokeStyle = '#362317';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -16, 18, 13.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Expressive eyes
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(11, -18, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1f1612';
+      ctx.beginPath();
+      ctx.arc(12.5, -18, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (e.kind === 'spiky') {
+      // Unmistakable Spiky Urchin-Bug (don't stomp — vault over or bowl with a shell!)
+      const legBob = Math.sin(time * 11 + (e.animPhase ?? 0)) * 2.5;
+      ctx.fillStyle = '#3a1622';
+      ctx.beginPath();
+      ctx.arc(-9 + legBob, -3, 3.5, 0, Math.PI * 2);
+      ctx.arc(9 - legBob, -3, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Bright warning ivory spikes along dorsal crest
+      ctx.fillStyle = '#fff5d6';
+      ctx.strokeStyle = '#751b2b';
+      ctx.lineWidth = 1.8;
+      for (const [sx, sy, ang] of [
+        [-13, -24, -0.55],
+        [-4, -30, -0.18],
+        [5, -30, 0.18],
+        [13, -24, 0.55],
+      ]) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(-4.5, 6);
+        ctx.lineTo(0, -8);
+        ctx.lineTo(4.5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Crimson armored shell
+      ctx.fillStyle = '#cf324f';
+      ctx.beginPath();
+      ctx.ellipse(0, -14, 19.5, 14, 0, Math.PI, 0);
+      ctx.lineTo(19.5, -6);
+      ctx.lineTo(-19.5, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#6b1424';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      // Grumpy eyes
+      ctx.fillStyle = '#fff6df';
+      ctx.beginPath();
+      ctx.arc(10, -14, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1f1216';
+      ctx.beginPath();
+      ctx.arc(11.4, -14, 2, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // Roly-Poly (walks OR curls into armored bowling shell!)
       if (e.state === 'shell_idle' || e.state === 'shell_roll') {

@@ -9,6 +9,7 @@ import {
   BuiltWingRoom,
   CELLAR_GOLDEN_CARROT_LOCAL,
   createSearchSpotRig,
+  createTreasureBadgeTexture,
   getSearchSpotRemainingMinutes,
   GRAND_LODGE_BATHHOUSE_ID,
   GRAND_LODGE_CELLAR_ID,
@@ -32,6 +33,7 @@ import {
   LodgeWingRoomId,
   SearchSpotRuntime,
   SharedLodgeMaterials,
+  SharedSearchSpotResources,
 } from './grandLodgeRooms';
 import type { LodgeRoomsExtraSystem } from './lodgeRoomsExtra';
 
@@ -2148,8 +2150,37 @@ export function createGrandHareLodge(
     barkMat: materials.woodBark,
   };
 
-  const sharedSpotGeos = {
-    sparkleGeo: trackGeo(new THREE.OctahedronGeometry(0.18, 0)),
+  const sharedSpotGeos: SharedSearchSpotResources = {
+    sparkleGeo: trackGeo(new THREE.OctahedronGeometry(0.28, 0)),
+    beaconHaloGeo: trackGeo(new THREE.TorusGeometry(0.46, 0.036, 6, 18)),
+    beaconRingGeo: trackGeo(new THREE.RingGeometry(0.68, 0.94, 24)),
+    beaconBeamGeo: trackGeo(new THREE.CylinderGeometry(0.18, 0.54, 2.15, 12, 1, true)),
+    beaconRingMat: trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffdf66,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+    beaconBeamMat: trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffe066,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+    beaconGemMat: trackMat(new THREE.MeshBasicMaterial({ color: 0xfff099 })),
+    beaconSpriteMat: trackMat(
+      new THREE.SpriteMaterial({
+        map: trackTex(createTreasureBadgeTexture()),
+        transparent: true,
+        depthWrite: false,
+      }),
+    ),
     carrotPopGeo: trackGeo(new THREE.ConeGeometry(0.16, 0.54, 8)),
     berryPopGeo: trackGeo(new THREE.SphereGeometry(0.2, 8, 6)),
     cloverPopGeo: trackGeo(new THREE.TorusGeometry(0.2, 0.08, 6, 12)),
@@ -3486,9 +3517,10 @@ export function createGrandHareLodge(
             const ready = isSearchSpotReady(rig.def.id, lodgeState, nowMs);
             rig.sparkle.visible = ready;
             if (ready) {
-              rig.sparkle.rotation.y = time * 2.4 + i;
-              const pulse = 0.85 + Math.sin(time * 4.2 + i * 1.7) * 0.22;
-              rig.sparkle.scale.setScalar(pulse);
+              rig.beaconGem.rotation.y = time * 2.2 + i;
+              rig.beaconGem.position.y = rig.beaconBaseY + Math.sin(time * 3.4 + i * 1.5) * 0.14;
+              const ringPulse = 0.92 + Math.sin(time * 3.8 + i * 1.7) * 0.12;
+              rig.beaconRing.scale.setScalar(ringPulse);
             }
           }
         }

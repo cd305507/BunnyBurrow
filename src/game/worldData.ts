@@ -36,7 +36,17 @@ import {
   GRAND_LODGE_POS,
   GRAND_LODGE_ROTATION,
 } from './grandLodge';
-import { GRAND_LODGE_WING_ROOMS } from './grandLodgeRooms';
+import {
+  GRAND_LODGE_BATHHOUSE_ID,
+  GRAND_LODGE_CELLAR_ID,
+  GRAND_LODGE_COSTUME_ATTIC_ID,
+  GRAND_LODGE_GUESTS_ID,
+  GRAND_LODGE_KITCHEN_ID,
+  GRAND_LODGE_LIBRARY_ID,
+  GRAND_LODGE_OBSERVATORY_ID,
+  GRAND_LODGE_TOY_WORKSHOP_ID,
+  GRAND_LODGE_WING_ROOMS,
+} from './grandLodgeRooms';
 
 export const WORLD_PLAYABLE_RADIUS = 236;
 export const WORLD_MESH_SIZE = 576;
@@ -4152,15 +4162,21 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
     });
   });
 
-  // Rich themed indoor collectibles inside all 6 enterable houses (4–5 per house, regrows over time!)
+  // Rich themed indoor collectibles inside all enterable houses & Grand Hare Lodge (regrows over time!)
   HOUSE_DOORS.forEach((door) => {
-    const addIndoor = (id: string, type: CollectibleDef['type'], lx: number, lz: number) => {
+    const addIndoor = (
+      id: string,
+      type: CollectibleDef['type'],
+      lx: number,
+      lz: number,
+      yOffset = 0.08,
+    ) => {
       collectibles.push({
         id,
         type,
         x: door.interiorCenterX + lx,
         z: door.interiorCenterZ + lz,
-        yOffset: 0.08,
+        yOffset,
         region: door.region,
         interiorId: door.id,
       });
@@ -4221,6 +4237,94 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       addIndoor('indoor_chalet_clover', 'clover', 3.4, -2.4);
       addIndoor('indoor_chalet_mushroom', 'mushroom', -3.4, 4.2);
       addIndoor('indoor_chalet_apple', 'apple', 3.2, 4.4);
+    } else if (door.theme === 'grand_lodge') {
+      if (door.id === GRAND_LODGE_ID) {
+        // --- FOYER WALK-IN (immediately visible right when stepping inside!) ---
+        addIndoor('indoor_lodge_foyer_carrot_c', 'carrot', 0.0, 10.0, 0.06);
+        addIndoor('indoor_lodge_foyer_berry_w', 'berry', -2.4, 7.6, 0.06);
+        addIndoor('indoor_lodge_foyer_apple_e', 'apple', 2.4, 7.6, 0.06);
+        addIndoor('indoor_lodge_foyer_clover_n', 'clover', 0.0, 3.4, 0.06);
+        addIndoor('indoor_lodge_foyer_carrot_w', 'carrot', -5.6, 5.2, 0.06);
+        addIndoor('indoor_lodge_foyer_carrot_e', 'carrot', 5.6, 5.2, 0.06);
+
+        // --- GROUND HALLWAYS & WING APPROACHES (y = 0) ---
+        addIndoor('indoor_lodge_g_west_berry', 'berry', -11.8, 3.2, 0.06);
+        addIndoor('indoor_lodge_g_west_carrot', 'carrot', -17.6, 8.2, 0.06);
+        addIndoor('indoor_lodge_g_west_mush', 'mushroom', -18.2, -6.5, 0.06);
+        addIndoor('indoor_lodge_g_lib_clover', 'clover', -23.2, -13.2, 0.06);
+        addIndoor('indoor_lodge_g_east_apple', 'apple', 19.4, 11.2, 0.06);
+        addIndoor('indoor_lodge_g_kitchen_carrot', 'carrot', 23.4, 5.0, 0.06);
+        addIndoor('indoor_lodge_g_east_berry', 'berry', 19.6, -3.4, 0.06);
+        addIndoor('indoor_lodge_g_cellar_clover', 'clover', 15.2, -15.4, 0.06);
+        addIndoor('indoor_lodge_g_hearth_w', 'carrot', -4.8, -11.4, 0.06);
+        addIndoor('indoor_lodge_g_hearth_e', 'carrot', 4.8, -11.4, 0.06);
+
+        // --- LEVEL 1 BALCONY HALLWAYS & PORTRAIT GALLERY (y = 5.4) ---
+        const L1 = 5.46;
+        addIndoor('indoor_lodge_l1_south_w', 'carrot', -7.8, 11.4, L1);
+        addIndoor('indoor_lodge_l1_south_gold', 'golden_carrot', 0.0, 10.6, L1);
+        addIndoor('indoor_lodge_l1_south_e', 'carrot', 7.8, 11.4, L1);
+        addIndoor('indoor_lodge_l1_west_berry', 'berry', -18.6, 8.5, L1);
+        addIndoor('indoor_lodge_l1_west_clover', 'clover', -18.6, -2.5, L1);
+        addIndoor('indoor_lodge_l1_west_carrot', 'carrot', -18.6, -13.5, L1);
+        addIndoor('indoor_lodge_l1_north_mush', 'mushroom', -4.2, -14.5, L1);
+        addIndoor('indoor_lodge_l1_north_apple', 'apple', 4.2, -14.5, L1);
+        addIndoor('indoor_lodge_l1_east_clover', 'clover', 21.2, 10.5, L1);
+        addIndoor('indoor_lodge_l1_east_carrot', 'carrot', 21.0, 1.5, L1);
+        addIndoor('indoor_lodge_l1_east_berry', 'berry', 19.0, -6.8, L1);
+
+        // --- LEVEL 2 SKY BALCONY HALLWAYS & MEZZANINE (y = 10.8) ---
+        const L2 = 10.86;
+        addIndoor('indoor_lodge_l2_west_clover', 'clover', -21.2, 10.5, L2);
+        addIndoor('indoor_lodge_l2_west_berry', 'berry', -18.6, -2.0, L2);
+        addIndoor('indoor_lodge_l2_north_w', 'carrot', -5.0, -13.5, L2);
+        addIndoor('indoor_lodge_l2_north_gold', 'golden_carrot', 0.0, -13.5, L2);
+        addIndoor('indoor_lodge_l2_north_e', 'carrot', 5.0, -13.5, L2);
+        addIndoor('indoor_lodge_l2_east_apple', 'apple', 21.2, 10.5, L2);
+        addIndoor('indoor_lodge_l2_east_mush', 'mushroom', 20.6, 1.0, L2);
+        addIndoor('indoor_lodge_l2_south_w', 'carrot', -4.4, 13.0, L2);
+        addIndoor('indoor_lodge_l2_south_e', 'berry', 4.4, 13.0, L2);
+      } else if (door.id === GRAND_LODGE_KITCHEN_ID) {
+        addIndoor('indoor_lodge_kitchen_carrot', 'carrot', 0.0, 3.6);
+        addIndoor('indoor_lodge_kitchen_apple', 'apple', -5.4, 3.0);
+        addIndoor('indoor_lodge_kitchen_berry', 'berry', 5.4, 2.8);
+        addIndoor('indoor_lodge_kitchen_clover', 'clover', -5.2, -3.6);
+      } else if (door.id === GRAND_LODGE_LIBRARY_ID) {
+        addIndoor('indoor_lodge_library_clover', 'clover', 0.6, 3.8);
+        addIndoor('indoor_lodge_library_carrot', 'carrot', 4.8, 3.0);
+        addIndoor('indoor_lodge_library_berry', 'berry', -2.8, -1.2);
+        addIndoor('indoor_lodge_library_mush', 'mushroom', 4.6, -3.8);
+      } else if (door.id === GRAND_LODGE_GUESTS_ID) {
+        addIndoor('indoor_lodge_guests_berry', 'berry', 0.0, 3.8);
+        addIndoor('indoor_lodge_guests_carrot', 'carrot', -4.8, 3.2);
+        addIndoor('indoor_lodge_guests_clover', 'clover', 4.4, 3.4);
+        addIndoor('indoor_lodge_guests_apple', 'apple', 0.2, -1.6);
+      } else if (door.id === GRAND_LODGE_CELLAR_ID) {
+        addIndoor('indoor_lodge_cellar_mush', 'mushroom', 0.0, 3.8);
+        addIndoor('indoor_lodge_cellar_carrot', 'carrot', -4.4, 2.4);
+        addIndoor('indoor_lodge_cellar_berry', 'berry', 4.2, 2.4);
+        addIndoor('indoor_lodge_cellar_clover', 'clover', -4.0, -3.6);
+      } else if (door.id === GRAND_LODGE_BATHHOUSE_ID) {
+        addIndoor('indoor_lodge_bath_clover', 'clover', 0.0, 6.2);
+        addIndoor('indoor_lodge_bath_berry', 'berry', -7.8, 3.0);
+        addIndoor('indoor_lodge_bath_carrot', 'carrot', 7.8, 3.0);
+        addIndoor('indoor_lodge_bath_apple', 'apple', 0.0, -7.8);
+      } else if (door.id === GRAND_LODGE_OBSERVATORY_ID) {
+        addIndoor('indoor_lodge_obs_clover', 'clover', 0.0, 6.2);
+        addIndoor('indoor_lodge_obs_berry', 'berry', -7.8, 1.5);
+        addIndoor('indoor_lodge_obs_carrot', 'carrot', 7.8, 1.5);
+        addIndoor('indoor_lodge_obs_mush', 'mushroom', 0.0, -6.2);
+      } else if (door.id === GRAND_LODGE_COSTUME_ATTIC_ID) {
+        addIndoor('indoor_lodge_attic_berry', 'berry', 0.0, 6.2);
+        addIndoor('indoor_lodge_attic_carrot', 'carrot', -7.8, 1.8);
+        addIndoor('indoor_lodge_attic_apple', 'apple', 7.8, 1.8);
+        addIndoor('indoor_lodge_attic_clover', 'clover', 0.0, -3.2);
+      } else if (door.id === GRAND_LODGE_TOY_WORKSHOP_ID) {
+        addIndoor('indoor_lodge_toy_apple', 'apple', 0.0, 6.2);
+        addIndoor('indoor_lodge_toy_clover', 'clover', -7.8, 1.8);
+        addIndoor('indoor_lodge_toy_carrot', 'carrot', 7.8, 1.8);
+        addIndoor('indoor_lodge_toy_berry', 'berry', 0.0, -5.8);
+      }
     }
   });
 

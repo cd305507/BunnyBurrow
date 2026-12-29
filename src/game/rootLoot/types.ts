@@ -14,13 +14,16 @@ export type PlatformKind =
   | 'stone_wall'
   | 'trellis'
   | 'toadstool'
-  | 'flower_pot';
+  | 'flower_pot'
+  | 'crumble_bridge'
+  | 'boost_pad'
+  | 'updraft';
 
 export type BlockKind = 'wicker_crate' | 'cracked_dirt';
 
 export type BlockRewardKind = 'carrots' | 'radish' | 'zoomie' | 'none';
 
-export type EnemyKind = 'beetle' | 'rolypoly';
+export type EnemyKind = 'beetle' | 'rolypoly' | 'hopper' | 'bumble' | 'spiky';
 
 export type EnemyState = 'walk' | 'shell_idle' | 'shell_roll' | 'squashed' | 'knocked';
 
@@ -60,6 +63,12 @@ export interface PlatformDef {
   baseY?: number;
   prevX?: number;
   prevY?: number;
+  // Varied course mechanics: slippery ice, turbo boost pads, updraft vents, crumbling bridges
+  slippery?: boolean;
+  boostDir?: 1 | -1;
+  updraftHeight?: number;
+  crumbleState?: 'solid' | 'shaking' | 'fallen';
+  crumbleTimer?: number;
 }
 
 export interface BlockDef {
@@ -80,6 +89,9 @@ export interface CarrotSliceDef {
   x: number;
   y: number;
   collected?: boolean;
+  magnetized?: boolean;
+  origX?: number;
+  origY?: number;
 }
 
 export interface GoldenCloverDef {
@@ -106,6 +118,9 @@ export interface EnemyDef {
   timer?: number;
   shellCooldown?: number;
   animPhase?: number;
+  baseY?: number;
+  hopTimer?: number;
+  hoverAmp?: number;
 }
 
 export interface BurrowHoleDef {
