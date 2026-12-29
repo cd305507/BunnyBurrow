@@ -145,7 +145,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
           <div className="flex items-center gap-2.5">
             <Backpack className="h-5 w-5 text-[#e87917]" />
             <div>
-              <h2 className="font-display text-xl font-bold text-[#1d3526]">Your Backpack</h2>
+              <h2 className="font-display text-xl text-[#1d3526]">Your Backpack</h2>
               <p className="text-xs font-medium text-[#476855]">
                 Treasure Chests Opened: {hud.openedLandChests.length}/{LAND_CHESTS.length} · Check
                 harvest &amp; track quests below
@@ -173,12 +173,12 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <CollectibleIcon kind={item.kind} className="h-7 w-7 shrink-0" />
-                  <span className="font-mono text-lg font-extrabold text-[#1d3526] tabular-nums">
+                  <span className="tabular-nums text-lg font-extrabold text-[#1d3526]">
                     {item.count}
                   </span>
                 </div>
                 <p className="mt-2 text-xs font-extrabold text-[#1d3526]">{item.name}</p>
-                <p className="mt-0.5 text-[10px] leading-snug text-[#5b7d68]">{item.hint}</p>
+                <p className="mt-0.5 text-tiny leading-snug text-[#5b7d68]">{item.hint}</p>
               </div>
             ))}
           </div>
@@ -193,7 +193,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                     <p className="text-xs font-extrabold text-[#1d3526]">
                       Village Order: {hud.activeOrder.title}
                     </p>
-                    <p className="text-[11px] font-medium text-[#6e5628]">
+                    <p className="text-small font-medium text-[#6e5628]">
                       Deliver at Cloverfield Order Board · +{hud.activeOrder.xpReward} XP · +
                       {hud.activeOrder.scoreReward} pts
                     </p>
@@ -205,7 +205,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                     onTrackGoal('active_order');
                     onClose();
                   }}
-                  className="flex items-center gap-1 rounded-xl bg-[#ff8c24] px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#eb7a14] whitespace-nowrap"
+                  className="flex items-center gap-1 rounded-xl bg-[#ff8c24] px-3 py-1.5 text-small font-extrabold text-white shadow-sm hover:bg-[#eb7a14] whitespace-nowrap"
                 >
                   <Navigation className="h-3.5 w-3.5" />
                   <span>Track Board</span>
@@ -218,7 +218,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                   return (
                     <div
                       key={row.key}
-                      className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
+                      className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-small font-bold ${
                         missing === 0
                           ? 'border-[#7fd99b] bg-[#edfff2] text-[#17783a]'
                           : 'border-[#f3c68f] bg-white text-[#9c5308]'
@@ -229,7 +229,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                         {row.label}: {Math.min(row.have, row.need)}/{row.need}
                       </span>
                       {missing > 0 ? (
-                        <span className="font-mono text-[10px] text-[#c95308]">
+                        <span className="tabular-nums text-tiny text-[#c95308]">
                           (Need {missing} more)
                         </span>
                       ) : (
@@ -249,7 +249,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                 Countryside &amp; House Activities ({hud.completedQuests.length}/{QUESTS.length}{' '}
                 Done)
               </h3>
-              <span className="text-[11px] font-semibold text-[#5b7d68]">
+              <span className="text-small font-semibold text-[#5b7d68]">
                 Click Track to set compass beacon
               </span>
             </div>
@@ -291,7 +291,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-xs font-extrabold text-[#1d3526]">{q.title}</p>
-                          <p className="text-[11px] font-medium text-[#476855]">
+                          <p className="text-small font-medium text-[#476855]">
                             {q.stationName} · +{q.xpReward} XP · +{q.scoreReward} pts
                           </p>
                         </div>
@@ -301,7 +301,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                             onTrackGoal(q.id);
                             onClose();
                           }}
-                          className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm whitespace-nowrap ${
+                          className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-small font-extrabold text-white shadow-sm whitespace-nowrap ${
                             allReady
                               ? 'bg-[#7c4dff] hover:bg-[#6a38f2]'
                               : 'bg-[#2da0e8] hover:bg-[#1e8fd6]'
@@ -314,7 +314,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
 
                       <div className="mt-2.5 flex flex-wrap gap-2">
                         {babyGoal > 0 && (
-                          <div className="flex items-center gap-1.5 rounded-xl border border-[#f5b8cd] bg-[#fff5f8] px-2.5 py-1 text-[11px] font-bold text-[#c93469]">
+                          <div className="flex items-center gap-1.5 rounded-xl border border-[#f5b8cd] bg-[#fff5f8] px-2.5 py-1 text-small font-bold text-[#c93469]">
                             <Heart className="h-3.5 w-3.5 fill-current" />
                             <span>
                               Lost Babies Rescued: {Math.min(hud.rescuedBabies.length, babyGoal)}/{babyGoal}
@@ -322,7 +322,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                           </div>
                         )}
                         {costumeGoal > 0 && (
-                          <div className="flex items-center gap-1.5 rounded-xl border border-[#d6c2ff] bg-[#f6f2ff] px-2.5 py-1 text-[11px] font-bold text-[#6638cc]">
+                          <div className="flex items-center gap-1.5 rounded-xl border border-[#d6c2ff] bg-[#f6f2ff] px-2.5 py-1 text-small font-bold text-[#6638cc]">
                             <Gift className="h-3.5 w-3.5" />
                             <span>
                               Costume Bubbles: {Math.min(hud.unlockedCostumes.length, costumeGoal)}/{costumeGoal}
@@ -330,7 +330,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                           </div>
                         )}
                         {minBabies > 0 && hud.rescuedBabies.length < minBabies && (
-                          <div className="flex items-center gap-1.5 rounded-xl border border-[#f5b8cd] bg-[#fff5f8] px-2.5 py-1 text-[11px] font-bold text-[#c93469]">
+                          <div className="flex items-center gap-1.5 rounded-xl border border-[#f5b8cd] bg-[#fff5f8] px-2.5 py-1 text-small font-bold text-[#c93469]">
                             <Heart className="h-3.5 w-3.5 fill-current" />
                             <span>
                               Requires {minBabies} Rescued Babies ({hud.rescuedBabies.length}/{minBabies})
@@ -342,7 +342,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                           return (
                             <div
                               key={row.key}
-                              className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
+                              className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-small font-bold ${
                                 missing === 0
                                   ? 'border-[#7fd99b] bg-white text-[#17783a]'
                                   : 'border-[#f3c68f] bg-[#fffaf2] text-[#9c5308]'
@@ -353,7 +353,7 @@ export function BackpackModal({ hud, onTrackGoal, onClose }: BackpackModalProps)
                                 {row.label}: {Math.min(row.have, row.need)}/{row.need}
                               </span>
                               {missing > 0 ? (
-                                <span className="font-mono text-[10px] text-[#c95308]">
+                                <span className="tabular-nums text-tiny text-[#c95308]">
                                   (Missing {missing})
                                 </span>
                               ) : (

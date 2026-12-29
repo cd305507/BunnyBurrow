@@ -102,7 +102,7 @@ export function PauseModal({
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border-2 border-[#7ecdf2] bg-[#fcfef9] p-6 text-[#1d3526] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#dcf0e3] pb-4">
           <div>
-            <h2 className="font-display text-xl font-bold tracking-tight text-[#1d3526]">
+            <h2 className="font-display text-xl text-[#1d3526]">
               Bunnyburrow Menu
             </h2>
             <p className="text-xs font-medium text-[#476855]">
@@ -150,7 +150,7 @@ export function PauseModal({
                   ? `${user.displayName ?? 'Bunny Explorer'} · ${slotName}`
                   : 'Google Sign-In · Cloud Saves & Scoreboard'}
               </p>
-              <p className="truncate text-[11px] font-medium text-[#526d5c]">
+              <p className="truncate text-small font-medium text-[#526d5c]">
                 {user
                   ? `${score.toLocaleString()} pts · Switch saves or view live players`
                   : 'Save multiple worlds to your account & view live players'}
@@ -213,7 +213,7 @@ export function PauseModal({
                 )}
                 <span className="text-xs font-extrabold">Controls Mode</span>
               </div>
-              <span className="text-[11px] font-semibold text-[#476855]">
+              <span className="text-small font-semibold text-[#476855]">
                 Detected: {deviceLabel.split(' ')[0]}
               </span>
             </div>
@@ -245,7 +245,7 @@ export function PauseModal({
                 <Trees className="h-4 w-4 text-[#1f8a4c]" />
                 <span className="text-xs font-extrabold">Holiday &amp; Seasonal Decor</span>
               </div>
-              <span className="text-[11px] font-semibold text-[#476855]">
+              <span className="text-small font-semibold text-[#476855]">
                 {getSeasonThemeLabel(activeSeasonTheme)}
               </span>
             </div>
@@ -316,7 +316,7 @@ export function PauseModal({
           <div className="rounded-2xl border-2 border-[#dceee3] bg-white px-4 py-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-extrabold">Volume</span>
-              <span className="font-mono font-extrabold text-[#1b7fb8] tabular-nums">
+              <span className="tabular-nums font-extrabold text-[#1b7fb8]">
                 {Math.round(settings.volume * 100)}%
               </span>
             </div>
@@ -337,7 +337,7 @@ export function PauseModal({
           <div className="rounded-2xl border-2 border-[#dceee3] bg-white px-4 py-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-extrabold">Camera Look Sensitivity</span>
-              <span className="font-mono font-extrabold text-[#1b7fb8] tabular-nums">
+              <span className="tabular-nums font-extrabold text-[#1b7fb8]">
                 {settings.mouseSensitivity.toFixed(1)}x
               </span>
             </div>

@@ -98,7 +98,7 @@ export function BurrowDecorBar({
             setTab('spots');
             onSetDecorMode(true);
           }}
-          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl border-2 border-[#7ad39c] bg-[#fffdf7] px-3 py-1.5 text-xs font-extrabold text-[#1d4b2f] shadow-[0_3px_0_#4c9e6c] transition hover:bg-[#effcf3] active:translate-y-0.5 sm:px-3.5 sm:py-2 sm:text-[13px]"
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl border-2 border-[#7ad39c] bg-[#fffdf7] px-3 py-1.5 text-xs font-extrabold text-[#1d4b2f] shadow-[0_3px_0_#4c9e6c] transition hover:bg-[#effcf3] active:translate-y-0.5 sm:px-3.5 sm:py-2 sm:text-body"
         >
           <Paintbrush className="h-3.5 w-3.5 text-[#239c50] sm:h-4 sm:w-4" />
           <span>Decorate</span>
@@ -107,7 +107,7 @@ export function BurrowDecorBar({
           type="button"
           onClick={onOpenCollection}
           aria-label="Open Decor Collection"
-          className="pointer-events-auto inline-flex items-center gap-1 rounded-2xl border-2 border-[#e3c894] bg-[#fffdf7] px-2.5 py-1.5 text-[11px] font-extrabold text-[#704b12] shadow-[0_3px_0_#c29f61] transition hover:bg-[#fff7e3] active:translate-y-0.5 sm:px-3 sm:py-2 sm:text-xs"
+          className="pointer-events-auto inline-flex items-center gap-1 rounded-2xl border-2 border-[#e3c894] bg-[#fffdf7] px-2.5 py-1.5 text-small font-extrabold text-[#704b12] shadow-[0_3px_0_#c29f61] transition hover:bg-[#fff7e3] active:translate-y-0.5 sm:px-3 sm:py-2 sm:text-xs"
         >
           <Grid className="h-3.5 w-3.5 text-[#c77e14]" />
           <span>{ownedBaseCount}/48</span>
@@ -145,7 +145,7 @@ export function BurrowDecorBar({
 
   const headerChipRow = (
     <div className="pointer-events-none flex w-full items-center justify-between gap-2">
-      <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl border-2 border-[#7ad39c] bg-[#fffdf7] px-2.5 py-1 text-[11px] font-extrabold text-[#1d3526] shadow-md sm:px-3 sm:py-1.5 sm:text-xs">
+      <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-2xl border-2 border-[#7ad39c] bg-[#fffdf7] px-2.5 py-1 text-small font-extrabold text-[#1d3526] shadow-md sm:px-3 sm:py-1.5 sm:text-xs">
         <Sparkles className="h-3.5 w-3.5 text-[#239c50]" />
         <span>{roomMeta.name}</span>
         {!isLandscape && (
@@ -158,7 +158,7 @@ export function BurrowDecorBar({
         <button
           type="button"
           onClick={onOpenCollection}
-          className="inline-flex items-center gap-1 rounded-2xl border-2 border-[#e3c894] bg-[#fffdf7] px-2.5 py-1 text-[11px] font-extrabold text-[#704b12] shadow-md hover:bg-[#fff7e3] sm:px-3 sm:py-1.5 sm:text-xs"
+          className="inline-flex items-center gap-1 rounded-2xl border-2 border-[#e3c894] bg-[#fffdf7] px-2.5 py-1 text-small font-extrabold text-[#704b12] shadow-md hover:bg-[#fff7e3] sm:px-3 sm:py-1.5 sm:text-xs"
         >
           <Grid className="h-3.5 w-3.5 text-[#c77e14]" />
           <span>{ownedBaseCount}/48</span>
@@ -166,7 +166,7 @@ export function BurrowDecorBar({
         <button
           type="button"
           onClick={() => onSetDecorMode(false)}
-          className="inline-flex items-center gap-1 rounded-2xl border-2 border-[#25964d] bg-[#2eb85c] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-md hover:bg-[#25a450] sm:px-3.5 sm:py-1.5 sm:text-xs"
+          className="inline-flex items-center gap-1 rounded-2xl border-2 border-[#25964d] bg-[#2eb85c] px-2.5 py-1 text-small font-extrabold text-white shadow-md hover:bg-[#25a450] sm:px-3.5 sm:py-1.5 sm:text-xs"
         >
           <Check className="h-3.5 w-3.5" />
           <span>Done</span>
@@ -220,7 +220,7 @@ export function BurrowDecorBar({
                   type="button"
                   onClick={() => setTab(t.id)}
                   className={`inline-flex items-center gap-1 rounded-xl font-extrabold transition ${
-                    isLandscape ? 'px-2 py-0.5 text-[10.5px]' : 'px-2.5 py-1 text-[11px] sm:text-xs'
+                    isLandscape ? 'px-2 py-0.5 text-tiny' : 'px-2.5 py-1 text-small sm:text-xs'
                   } ${
                     tab === t.id
                       ? 'bg-[#2eb85c] text-white shadow-sm'
@@ -241,7 +241,7 @@ export function BurrowDecorBar({
                     type="button"
                     onClick={() => onPlaceItem(activeSpot.id, previewItemId)}
                     className={`inline-flex items-center gap-1 rounded-xl bg-[#2eb85c] font-extrabold text-white shadow-[0_2px_0_#1e8a42] hover:bg-[#25a450] ${
-                      isLandscape ? 'px-2.5 py-0.5 text-[10.5px]' : 'px-3 py-1 text-[11px] sm:text-xs'
+                      isLandscape ? 'px-2.5 py-0.5 text-tiny' : 'px-3 py-1 text-small sm:text-xs'
                     }`}
                   >
                     <Check className="h-3 w-3" />
@@ -253,7 +253,7 @@ export function BurrowDecorBar({
                     type="button"
                     onClick={() => onPreviewItem(null)}
                     aria-label="Cancel preview"
-                    className="inline-flex items-center rounded-xl border border-[#d6e4da] bg-white px-2 py-1 text-[10.5px] font-bold text-[#526e5c] hover:bg-[#f2f7f3]"
+                    className="inline-flex items-center rounded-xl border border-[#d6e4da] bg-white px-2 py-1 text-tiny font-bold text-[#526e5c] hover:bg-[#f2f7f3]"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -263,7 +263,7 @@ export function BurrowDecorBar({
                     type="button"
                     onClick={() => onRemoveItem(activeSpot.id)}
                     className={`inline-flex items-center gap-1 rounded-xl border border-[#f0c7be] bg-[#fff4f2] font-extrabold text-[#b53d28] hover:bg-[#ffe8e3] ${
-                      isLandscape ? 'px-2 py-0.5 text-[10.5px]' : 'px-2.5 py-1 text-[11px]'
+                      isLandscape ? 'px-2 py-0.5 text-tiny' : 'px-2.5 py-1 text-small'
                     }`}
                   >
                     <Trash2 className="h-3 w-3" />
@@ -293,8 +293,8 @@ export function BurrowDecorBar({
                       onClick={() => onSelectSpot(spot.id)}
                       className={`shrink-0 rounded-xl border font-extrabold transition ${
                         isLandscape
-                          ? 'px-2 py-1 text-[10px]'
-                          : 'px-2.5 py-1 text-[11px]'
+                          ? 'px-2 py-1 text-tiny'
+                          : 'px-2.5 py-1 text-small'
                       } ${
                         isActive
                           ? 'border-[#25964d] bg-[#2eb85c] text-white'
@@ -368,10 +368,10 @@ export function BurrowDecorBar({
                           )}
                         </div>
                         <div className={isLandscape ? 'min-w-0 flex-1' : 'w-full min-w-0'}>
-                          <p className="truncate text-[10px] font-extrabold leading-tight text-[#1d3526] sm:text-[10.5px]">
+                          <p className="truncate text-tiny font-extrabold leading-tight text-[#1d3526] sm:text-tiny">
                             {item.name}
                           </p>
-                          <p className="truncate text-[9px] font-bold text-[#617d6b]">
+                          <p className="truncate text-micro font-bold text-[#617d6b]">
                             {!owned
                               ? item.source === 'shop'
                                 ? 'Shop'
@@ -394,14 +394,14 @@ export function BurrowDecorBar({
                   })}
                 </div>
               ) : (
-                <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-[#b6dcc3] bg-[#f4fbf6] px-3 py-2 text-center text-[11px] font-bold text-[#416b50]">
+                <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-[#b6dcc3] bg-[#f4fbf6] px-3 py-2 text-center text-small font-bold text-[#416b50]">
                   Tap a glowing spot in the room or pick a spot name to preview furniture live.
                 </div>
               )}
 
               {/* Subtle helper line on portrait/desktop */}
               {!isLandscape && activeSpot && (
-                <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[#5a7965]">
+                <div className="flex items-center justify-between gap-2 text-tiny font-bold text-[#5a7965]">
                   <span className="truncate">
                     {activeSpot.id === 'br_bed'
                       ? 'Nap works with any bed placed here! '
@@ -443,7 +443,7 @@ export function BurrowDecorBar({
                         background: `linear-gradient(135deg, ${wp.swatchHex} 55%, ${wp.accentHex} 55%)`,
                       }}
                     />
-                    <span className="whitespace-nowrap text-[11px] font-extrabold text-[#233d2e]">
+                    <span className="whitespace-nowrap text-small font-extrabold text-[#233d2e]">
                       {wp.name}
                     </span>
                     {active && <Check className="h-3.5 w-3.5 text-[#229e4c]" />}
@@ -476,7 +476,7 @@ export function BurrowDecorBar({
                         background: `linear-gradient(135deg, ${fl.swatchHex} 55%, ${fl.accentHex} 55%)`,
                       }}
                     />
-                    <span className="whitespace-nowrap text-[11px] font-extrabold text-[#233d2e]">
+                    <span className="whitespace-nowrap text-small font-extrabold text-[#233d2e]">
                       {fl.name}
                     </span>
                     {active && <Check className="h-3.5 w-3.5 text-[#229e4c]" />}

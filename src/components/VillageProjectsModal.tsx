@@ -106,7 +106,7 @@ function CostChips({ hud, cost }: { hud: HudSnapshot; cost: QuestCost }) {
         return (
           <span
             key={e.key}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-extrabold tabular-nums ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 tabular-nums text-small font-extrabold tabular-nums ${
               ok
                 ? 'border-[#8edba9] bg-[#ecfff2] text-[#157a3c]'
                 : 'border-[#f0c7b4] bg-[#fff4ee] text-[#b84c27]'
@@ -175,7 +175,7 @@ export function VillageProjectsModal({
               <Hammer className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-extrabold text-[#1d3526]">
+              <h2 className="font-display text-lg text-[#1d3526]">
                 Cloverfield &amp; Valley Builder
               </h2>
               <p className="text-xs font-semibold text-[#4b6e58]">
@@ -262,16 +262,16 @@ export function VillageProjectsModal({
                       <div>
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h3 className="font-display text-sm font-extrabold text-[#1d3526]">
+                            <h3 className="text-sm font-extrabold text-[#1d3526]">
                               {project.name}
                             </h3>
-                            <p className="text-[11px] font-bold text-[#5e806b]">
+                            <p className="text-small font-bold text-[#5e806b]">
                               {project.locationName}
                             </p>
                           </div>
                           {built ? (
                             <span
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white ${
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-tiny font-extrabold text-white ${
                                 level >= MAX_PROJECT_LEVEL ? 'bg-[#e59a13]' : 'bg-[#2eb85c]'
                               }`}
                             >
@@ -283,7 +283,7 @@ export function VillageProjectsModal({
                               Lv.{level}/{MAX_PROJECT_LEVEL}
                             </span>
                           ) : (
-                            <span className="shrink-0 rounded-full bg-[#fff3d6] px-2 py-0.5 text-[10px] font-extrabold text-[#b86b00]">
+                            <span className="shrink-0 rounded-full bg-[#fff3d6] px-2 py-0.5 text-tiny font-extrabold text-[#b86b00]">
                               +{project.xpReward} XP
                             </span>
                           )}
@@ -291,11 +291,11 @@ export function VillageProjectsModal({
 
                         {built && (
                           <div className="mt-2 space-y-1">
-                            <div className="flex items-center justify-between gap-2 text-[10.5px] font-extrabold text-[#2a6f44]">
+                            <div className="flex items-center justify-between gap-2 text-tiny font-extrabold text-[#2a6f44]">
                               <span className="truncate">
                                 {currentUpgrade ? currentUpgrade.title : 'Lv.1 Foundation Built'}
                               </span>
-                              <span className="shrink-0 font-mono text-[#a66208]">
+                              <span className="shrink-0 tabular-nums text-[#a66208]">
                                 {Math.round((level / MAX_PROJECT_LEVEL) * 100)}%
                               </span>
                             </div>
@@ -308,7 +308,7 @@ export function VillageProjectsModal({
                                 style={{ width: `${Math.min(100, (level / MAX_PROJECT_LEVEL) * 100)}%` }}
                               />
                             </div>
-                            <p className="text-[10.5px] font-extrabold text-[#1673aa]">
+                            <p className="text-tiny font-extrabold text-[#1673aa]">
                               Activity: {getProjectActivityForLevel(project, level).activityName}
                             </p>
                           </div>
@@ -318,7 +318,7 @@ export function VillageProjectsModal({
                           {project.tagline}
                         </p>
 
-                        <div className="mt-2 rounded-xl bg-[#f4faf6] px-2.5 py-1.5 text-[11px] font-extrabold text-[#1d7a44]">
+                        <div className="mt-2 rounded-xl bg-[#f4faf6] px-2.5 py-1.5 text-small font-extrabold text-[#1d7a44]">
                           Perk: {project.perkLabel}
                         </div>
                       </div>
@@ -326,7 +326,7 @@ export function VillageProjectsModal({
                       <div className="mt-3 space-y-2">
                         {!built && (
                           <>
-                            <p className="text-[10.5px] font-bold text-[#6e5210]">
+                            <p className="text-tiny font-bold text-[#6e5210]">
                               Unlocks {MAX_PROJECT_LEVEL - 1} wild levels up to:{' '}
                               <span className="font-extrabold">
                                 {project.levelUpgrades[project.levelUpgrades.length - 1]?.title}
@@ -337,14 +337,14 @@ export function VillageProjectsModal({
                         )}
                         {canUpgrade && upgradeCost && nextUpgrade && (
                           <div className="space-y-1.5 rounded-xl border border-[#cdecd7] bg-white/90 p-2.5">
-                            <p className="text-[11px] font-extrabold text-[#8a5706]">
+                            <p className="text-small font-extrabold text-[#8a5706]">
                               Next Lv.{nextLevel}: {nextUpgrade.title}
                             </p>
-                            <p className="text-[10.5px] font-semibold leading-snug text-[#536c5b]">
+                            <p className="text-tiny font-semibold leading-snug text-[#536c5b]">
                               {nextUpgrade.teaser}
                             </p>
                             {nextUpgrade.activityName && (
-                              <p className="text-[10px] font-extrabold text-[#1673aa]">
+                              <p className="text-tiny font-extrabold text-[#1673aa]">
                                 Mini-Activity: {nextUpgrade.activityName}
                               </p>
                             )}
@@ -383,7 +383,7 @@ export function VillageProjectsModal({
                               : `Need Harvest for Lv.${nextLevel}`}
                           </button>
                         ) : (
-                          <div className="rounded-xl bg-[#fff8df] px-2.5 py-2 text-center text-[11px] font-extrabold text-[#9e6404]">
+                          <div className="rounded-xl bg-[#fff8df] px-2.5 py-2 text-center text-small font-extrabold text-[#9e6404]">
                             ★ Max Lv.{MAX_PROJECT_LEVEL}! All wild upgrades unlocked — visit to play!
                           </div>
                         )}
@@ -399,7 +399,7 @@ export function VillageProjectsModal({
               <div className="rounded-2xl border-2 border-[#f4acc5] bg-[#fff7fa] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-display text-base font-extrabold text-[#8a234b]">
+                    <h3 className="font-display text-base text-[#8a234b]">
                       Baby Bunny Hide-and-Seek
                     </h3>
                     <p className="mt-0.5 text-xs font-semibold text-[#6e4255]">
@@ -410,12 +410,12 @@ export function VillageProjectsModal({
                       per round!
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#ffe3ee] px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#b8285c]">
+                  <span className="rounded-full bg-[#ffe3ee] px-2.5 py-1 tabular-nums text-small font-extrabold text-[#b8285c]">
                     {hud.hideAndSeekWins} Wins
                   </span>
                 </div>
 
-                <ol className="mt-2.5 grid grid-cols-1 gap-1.5 rounded-xl border border-[#f5cad9] bg-white/85 p-2.5 text-[11px] font-semibold text-[#613b4b] sm:grid-cols-3">
+                <ol className="mt-2.5 grid grid-cols-1 gap-1.5 rounded-xl border border-[#f5cad9] bg-white/85 p-2.5 text-small font-semibold text-[#613b4b] sm:grid-cols-3">
                   <li>
                     <strong className="text-[#c72c61]">1. Start Round:</strong> 3 rescued babies
                     scamper to a valley region.
@@ -438,7 +438,7 @@ export function VillageProjectsModal({
                         {hud.activeHideAndSeek.foundIds.length}/{hud.activeHideAndSeek.totalCount}{' '}
                         found)
                       </span>
-                      <span className="font-mono text-[#d6336c]">
+                      <span className="tabular-nums text-[#d6336c]">
                         {formatCountdown(Math.ceil(hud.activeHideAndSeek.timeLeft))}
                       </span>
                     </div>
@@ -493,14 +493,14 @@ export function VillageProjectsModal({
               <div className="rounded-2xl border-2 border-[#ffd280] bg-[#fffaf0] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-display text-base font-extrabold text-[#7d4708]">
+                    <h3 className="font-display text-base text-[#7d4708]">
                       Live Rotating Valley Events
                     </h3>
                     <p className="mt-0.5 text-xs font-semibold text-[#6e5534]">
                       Timed valley-wide mini-events happen automatically—or launch one right now!
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ffefc9] px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#a65f00]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#ffefc9] px-2.5 py-1 tabular-nums text-small font-extrabold text-[#a65f00]">
                     <Timer className="h-3 w-3" />
                     {hud.activeWorldEvent
                       ? `${formatCountdown(Math.ceil(hud.activeWorldEvent.timeLeft))} left`
@@ -508,7 +508,7 @@ export function VillageProjectsModal({
                   </span>
                 </div>
 
-                <ol className="mt-2.5 grid grid-cols-1 gap-1.5 rounded-xl border border-[#f5d89e] bg-white/85 p-2.5 text-[11px] font-semibold text-[#664e2b] sm:grid-cols-3">
+                <ol className="mt-2.5 grid grid-cols-1 gap-1.5 rounded-xl border border-[#f5d89e] bg-white/85 p-2.5 text-small font-semibold text-[#664e2b] sm:grid-cols-3">
                   <li>
                     <strong className="text-[#b86700]">Golden Shower:</strong> Hop into the target
                     region &amp; grab falling golden carrots!

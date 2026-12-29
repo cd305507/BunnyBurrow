@@ -26,7 +26,7 @@ export class ErrorBoundary extends React.Component<
       return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#eefaf2] p-6 text-center text-[#1d3526]">
           <div className="max-w-md rounded-3xl border-2 border-[#8cd4a1] bg-white p-6 shadow-xl">
-            <h1 className="font-display text-xl font-bold text-[#1d3526]">
+            <h1 className="font-display text-xl text-[#1d3526]">
               Bunnyburrow Hit a Snag
             </h1>
             <p className="mt-2 text-xs leading-relaxed text-[#476855]">

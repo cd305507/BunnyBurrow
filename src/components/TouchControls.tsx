@@ -214,7 +214,7 @@ export function TouchControls({
             <BunnyHeadIcon />
           </div>
         </div>
-        <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-extrabold text-[#1d3526] shadow-sm">
+        <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-small font-extrabold text-[#1d3526] shadow-sm">
           Move
         </span>
       </div>
@@ -242,7 +242,7 @@ export function TouchControls({
                 >
                   <Fish className="h-6 w-6 stroke-[2.4]" />
                 </button>
-                <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-extrabold text-[#0369a1] shadow-sm">
+                <span className="rounded-full bg-white/90 px-2 py-0.5 text-tiny font-extrabold text-[#0369a1] shadow-sm">
                   Fish
                 </span>
               </div>
@@ -264,7 +264,7 @@ export function TouchControls({
             >
               <Zap className="h-5 w-5" />
             </button>
-            <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-extrabold text-[#1d3526] shadow-sm">
+            <span className="rounded-full bg-white/85 px-2 py-0.5 text-tiny font-extrabold text-[#1d3526] shadow-sm">
               {sprintLocked ? 'Fast' : 'Run'}
             </span>
           </div>
@@ -341,7 +341,7 @@ export function TouchControls({
                   <Hand className="h-7 w-7 stroke-[2.4]" />
                 )}
               </button>
-              <span className="max-w-[132px] rounded-2xl bg-white/95 px-2.5 py-0.5 text-center text-[10px] font-extrabold leading-tight text-[#1d3526] shadow break-words">
+              <span className="max-w-[132px] rounded-2xl bg-white/95 px-2.5 py-0.5 text-center text-tiny font-extrabold leading-tight text-[#1d3526] shadow break-words">
                 {nearby.actionShort}
               </span>
             </div>
@@ -386,7 +386,7 @@ export function TouchControls({
                 <ArrowUp className="h-8 w-8 stroke-[2.75]" />
               </button>
             )}
-            <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-extrabold text-[#1d3526] shadow-sm">
+            <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-small font-extrabold text-[#1d3526] shadow-sm">
               {isBoating ? 'Boost' : 'Hop'}
             </span>
           </div>

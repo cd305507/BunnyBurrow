@@ -340,18 +340,18 @@ export function DecorCollectionModal({
 
           <div className="flex flex-col items-end gap-0.5 text-right">
             {owned ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#18793c] tabular-nums">
+              <span className="inline-flex items-center gap-1 text-small font-extrabold text-[#18793c] tabular-nums">
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 {isHighlighted ? 'Just Won' : totalCopies > 1 ? `×${totalCopies}` : 'Owned'}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#687a6f]">
+              <span className="inline-flex items-center gap-1 text-small font-bold text-[#687a6f]">
                 <Lock className="h-3 w-3 shrink-0" />
                 Locked
               </span>
             )}
             <span
-              className="text-[11px] font-bold"
+              className="text-small font-bold"
               style={{ color: owned ? tierColor : '#7a8a80' }}
             >
               {tierLabel}
@@ -361,13 +361,13 @@ export function DecorCollectionModal({
 
         <div className="mt-2.5">
           <p
-            className={`text-[13px] font-extrabold leading-snug ${
+            className={`text-body font-extrabold leading-snug ${
               owned ? 'text-[#1b3324]' : 'text-[#5b6c61]'
             }`}
           >
             {item.name}
           </p>
-          <p className="mt-0.5 text-[11px] font-semibold leading-snug text-[#546e5e]">
+          <p className="mt-0.5 text-small font-semibold leading-snug text-[#546e5e]">
             {owned
               ? placed > 0
                 ? `${getCatalogSourceLabel(item)} · ${placed} placed${stored > 0 ? `, ${stored} stored` : ''}`
@@ -399,10 +399,10 @@ export function DecorCollectionModal({
                 <Sparkles className="h-5 w-5" />
               </div>
               <div className="min-w-0">
-                <h2 className="truncate font-display text-base font-extrabold text-[#1b3324] sm:text-xl">
+                <h2 className="truncate font-display text-base text-[#1b3324] sm:text-xl">
                   Burrow Decor Collection
                 </h2>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-bold text-[#4a6b56] tabular-nums sm:text-xs">
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-small font-bold text-[#4a6b56] tabular-nums sm:text-xs">
                   <span>
                     {ownedCatalogCount} of {DECOR_CATALOG.length} Furniture ({progressPct}%)
                   </span>
@@ -469,7 +469,7 @@ export function DecorCollectionModal({
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-[13px] ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition sm:text-body ${
                   active
                     ? 'bg-[#1b3324] text-white'
                     : 'bg-[#f2f8f4] text-[#355843] hover:bg-[#e5f3ea]'
@@ -536,7 +536,7 @@ export function DecorCollectionModal({
                   key={opt.id}
                   type="button"
                   onClick={() => setMineSource(opt.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  className={`rounded-lg px-2.5 py-1 text-small font-extrabold transition ${
                     mineSource === opt.id
                       ? 'bg-[#27a855] text-white'
                       : 'text-[#486855] hover:bg-[#eef8f1]'
@@ -559,7 +559,7 @@ export function DecorCollectionModal({
                   key={opt.id}
                   type="button"
                   onClick={() => setOwnedFilter(opt.id)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                  className={`rounded-lg px-2.5 py-1 text-small font-extrabold transition ${
                     ownedFilter === opt.id
                       ? 'bg-[#27a855] text-white'
                       : 'text-[#486855] hover:bg-[#eef8f1]'
@@ -579,7 +579,7 @@ export function DecorCollectionModal({
             <>
               {myOwnedItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#cbe2d2] bg-[#f7fcf9] px-6 py-12 text-center">
-                  <p className="font-display text-sm font-extrabold text-[#2a4a36] sm:text-base">
+                  <p className="text-sm font-extrabold text-[#2a4a36] sm:text-base">
                     No matching furniture in your collection yet
                   </p>
                   <p className="mt-1 max-w-sm text-xs font-semibold text-[#5b7967]">
@@ -606,7 +606,7 @@ export function DecorCollectionModal({
               <section>
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#e4efe8] pb-2">
                   <div>
-                    <h3 className="font-display text-sm font-extrabold text-[#1b3324] sm:text-base">
+                    <h3 className="text-sm font-extrabold text-[#1b3324] sm:text-base">
                       Grand Hall Fireplace Keepsakes
                     </h3>
                     <p className="text-xs font-semibold text-[#577362]">
@@ -647,7 +647,7 @@ export function DecorCollectionModal({
                         >
                           {ks.name}
                         </p>
-                        <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-[#5a7364]">
+                        <p className="mt-0.5 text-tiny font-semibold leading-snug text-[#5a7364]">
                           {found
                             ? 'Displayed on the Fireplace & Burrow Trophy Shelf'
                             : 'Search Lodge spots to discover'}
@@ -662,7 +662,7 @@ export function DecorCollectionModal({
               <section>
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#e4efe8] pb-2">
                   <div>
-                    <h3 className="font-display text-sm font-extrabold text-[#1b3324] sm:text-base">
+                    <h3 className="text-sm font-extrabold text-[#1b3324] sm:text-base">
                       Grand Hall &amp; Wing Furniture
                     </h3>
                     <p className="text-xs font-semibold text-[#577362]">
@@ -710,7 +710,7 @@ export function DecorCollectionModal({
                   >
                     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                       <div>
-                        <h3 className="font-display text-sm font-extrabold text-[#1b3324] sm:text-base">
+                        <h3 className="text-sm font-extrabold text-[#1b3324] sm:text-base">
                           {grp.title}
                         </h3>
                         <p className="text-xs font-semibold text-[#577362]">{grp.subtitle}</p>
@@ -738,7 +738,7 @@ export function DecorCollectionModal({
                               className="h-3 w-3 shrink-0 rounded-full border border-black/15"
                               style={{ backgroundColor: got ? hexNumToCss(tr.accentHex) : '#cbd5ce' }}
                             />
-                            <span className="truncate text-[11px] font-bold">
+                            <span className="truncate text-small font-bold">
                               {got ? tr.name : 'Undiscovered'}
                             </span>
                           </div>
@@ -787,7 +787,7 @@ export function DecorCollectionModal({
                   <section key={group.key}>
                     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#e4efe8] pb-2">
                       <div>
-                        <h3 className="font-display text-sm font-extrabold text-[#1b3324] sm:text-base">
+                        <h3 className="text-sm font-extrabold text-[#1b3324] sm:text-base">
                           {group.title}
                         </h3>
                         <p className="text-xs font-semibold text-[#577362]">{group.subtitle}</p>
@@ -810,7 +810,7 @@ export function DecorCollectionModal({
             <>
               {filteredShopItems.length === 0 ? (
                 <div className="rounded-2xl border-2 border-dashed border-[#cbe2d2] bg-[#f7fcf9] px-6 py-10 text-center">
-                  <p className="font-display text-sm font-extrabold text-[#2a4a36]">
+                  <p className="text-sm font-extrabold text-[#2a4a36]">
                     No shop furniture matches your search or filter
                   </p>
                 </div>

@@ -413,10 +413,10 @@ export function HareVesterOverlay({
           <div className="flex items-center gap-2 rounded-2xl border border-white/85 bg-[#fdfaf2]/92 px-3 py-1.5 shadow-md backdrop-blur-md">
             <Wheat className="h-4 w-4 shrink-0 text-[#d88f12]" />
             <div className="flex items-baseline gap-2 leading-none">
-              <span className="font-display text-sm font-extrabold tabular-nums text-[#193b25] sm:text-base">
+              <span className="text-sm font-extrabold tabular-nums text-[#193b25] sm:text-base">
                 {hud.bankedWeightLb.toLocaleString()} lb
               </span>
-              <span className="text-[11px] font-bold tabular-nums text-[#4f725b]">
+              <span className="text-small font-bold tabular-nums text-[#4f725b]">
                 {Math.round(hud.cleanlinessPct)}%
               </span>
             </div>
@@ -424,7 +424,7 @@ export function HareVesterOverlay({
 
           {/* Center: Heat Timer */}
           <div
-            className={`flex items-center gap-1.5 rounded-2xl border px-3.5 py-1.5 font-display text-base font-extrabold tabular-nums shadow-md backdrop-blur-md transition-colors sm:px-4 sm:text-xl ${
+            className={`flex items-center gap-1.5 rounded-2xl border px-3.5 py-1.5 font-display text-base tabular-nums shadow-md backdrop-blur-md transition-colors sm:px-4 sm:text-xl ${
               isFinalTen
                 ? 'border-[#ffcf38] bg-[#c9382e]/95 text-[#fff6cf]'
                 : 'border-white/85 bg-[#fdfaf2]/92 text-[#193b25]'
@@ -467,7 +467,7 @@ export function HareVesterOverlay({
             viewport.isCompactLandscape ? 'top-[3.1rem]' : 'top-[3.75rem]'
           }`}
         >
-          <div className="flex items-center gap-2.5 rounded-xl border border-white/80 bg-[#193b25]/82 px-3 py-1 text-[11px] font-bold text-[#fff8e0] shadow-md backdrop-blur-sm">
+          <div className="flex items-center gap-2.5 rounded-xl border border-white/80 bg-[#193b25]/82 px-3 py-1 text-small font-bold text-[#fff8e0] shadow-md backdrop-blur-sm">
             {hud.activeGoldenTimer > 0 && (
               <span className="inline-flex items-center gap-1 tabular-nums text-[#ffd95a]">
                 <Sparkles className="h-3 w-3 shrink-0" />
@@ -510,7 +510,7 @@ export function HareVesterOverlay({
           {!showTouchLayout && (
             <div className="flex flex-col gap-1.5 rounded-2xl border border-white/85 bg-[#fdfaf2]/92 px-3 py-2 shadow-md backdrop-blur-md">
               <div className="flex items-center gap-2">
-                <span className="w-11 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
+                <span className="w-11 text-tiny font-extrabold uppercase tracking-wide text-[#5a3b1c]">
                   Trailer
                 </span>
                 <div className="h-2.5 w-28 overflow-hidden rounded-full bg-[#e4dccb]">
@@ -526,7 +526,7 @@ export function HareVesterOverlay({
                   />
                 </div>
                 <span
-                  className={`min-w-[2.2rem] text-right font-display text-xs font-extrabold tabular-nums ${
+                  className={`min-w-[2.2rem] text-right text-xs font-extrabold tabular-nums ${
                     hud.loadMultiplier >= 2
                       ? 'text-[#b91c1c]'
                       : hud.loadMultiplier >= 1.5
@@ -539,7 +539,7 @@ export function HareVesterOverlay({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="flex w-11 items-center gap-1 text-[10px] font-extrabold uppercase tracking-wide text-[#5a3b1c]">
+                <span className="flex w-11 items-center gap-1 text-tiny font-extrabold uppercase tracking-wide text-[#5a3b1c]">
                   <Zap
                     className={`h-3 w-3 shrink-0 ${
                       hud.turboActive ? 'fill-[#eab308] text-[#b45309]' : 'text-[#8c7b62]'
@@ -557,7 +557,7 @@ export function HareVesterOverlay({
                     style={{ width: `${Math.round(Math.min(1, hud.turboPct) * 100)}%` }}
                   />
                 </div>
-                <span className="min-w-[2.2rem] text-right text-[10px] font-extrabold tabular-nums text-[#5a3b1c]">
+                <span className="min-w-[2.2rem] text-right text-tiny font-extrabold tabular-nums text-[#5a3b1c]">
                   {hud.turboActive
                     ? `${hud.turboTimeLeft.toFixed(1)}s`
                     : turboReady
@@ -582,7 +582,7 @@ export function HareVesterOverlay({
                   engineRef.current?.triggerTurbo();
                 }}
                 aria-label="Activate Turbo Overdrive"
-                className={`flex items-center justify-center gap-1.5 rounded-2xl border-3 border-[#fff5b8] bg-gradient-to-b from-[#ffd542] to-[#e58e09] font-display font-extrabold whitespace-nowrap text-[#4f2800] shadow-xl transition active:scale-95 touch-none ${
+                className={`flex items-center justify-center gap-1.5 rounded-2xl border-3 border-[#fff5b8] bg-gradient-to-b from-[#ffd542] to-[#e58e09] font-display whitespace-nowrap text-[#4f2800] shadow-xl transition active:scale-95 touch-none ${
                   showTouchLayout
                     ? viewport.isCompactLandscape
                       ? 'min-h-[62px] min-w-[104px] px-5 text-sm'
@@ -603,7 +603,7 @@ export function HareVesterOverlay({
               }}
               disabled={!hornReady}
               aria-label="Honk tractor horn"
-              className={`relative flex items-center justify-center gap-2 overflow-hidden rounded-2xl border-3 font-display font-extrabold whitespace-nowrap shadow-xl transition active:scale-95 touch-none ${
+              className={`relative flex items-center justify-center gap-2 overflow-hidden rounded-2xl border-3 font-display whitespace-nowrap shadow-xl transition active:scale-95 touch-none ${
                 showTouchLayout
                   ? viewport.isCompactLandscape
                     ? 'min-h-[62px] min-w-[104px] px-5 text-sm'
@@ -634,7 +634,7 @@ export function HareVesterOverlay({
       {/* Countdown Badge */}
       {hud.phase === 'countdown' && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
-          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-[#fff9e6]/95 font-display text-6xl font-extrabold tabular-nums text-[#218043] shadow-2xl sm:h-36 sm:w-36 sm:text-7xl">
+          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-[#fff9e6]/95 font-display text-6xl tabular-nums text-[#218043] shadow-2xl sm:h-36 sm:w-36 sm:text-7xl">
             {hud.countdownNum > 0 ? hud.countdownNum : 'GO!'}
           </div>
         </div>
@@ -657,14 +657,14 @@ export function HareVesterOverlay({
                 : 'mt-2 items-center text-center sm:mt-4'
             }`}
           >
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff8e0]/92 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#8c4f00] shadow-sm">
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff8e0]/92 px-2.5 py-1 text-small font-extrabold uppercase tracking-wider text-[#8c4f00] shadow-sm">
               <Tractor className="h-3.5 w-3.5 shrink-0" />
               <span>
                 Level {activeCourse.level}/8 &middot; {activeCourse.shapeLabel}
               </span>
             </div>
             <h1
-              className={`mt-1 font-display font-extrabold tracking-tight text-white drop-shadow-[0_3px_0_rgba(24,58,28,0.8)] ${
+              className={`mt-1 font-display tracking-tight text-white drop-shadow-[0_3px_0_rgba(24,58,28,0.8)] ${
                 viewport.isCompactLandscape ? 'text-3xl' : 'text-4xl sm:text-5xl'
               }`}
             >
@@ -718,15 +718,15 @@ export function HareVesterOverlay({
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-1">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-[#228547]">
+                      <span className="text-micro font-black uppercase tracking-wider text-[#228547]">
                         L{course.level}
                       </span>
                       {beaten && <Check className="h-3 w-3 shrink-0 text-[#1b8a47]" />}
                     </div>
-                    <span className="line-clamp-1 text-[11px] font-extrabold leading-tight">
+                    <span className="line-clamp-2 text-small font-extrabold leading-tight tracking-tight short:text-micro">
                       {course.name}
                     </span>
-                    <span className="line-clamp-1 text-[9px] font-semibold text-[#687e6e]">
+                    <span className="line-clamp-1 text-micro font-semibold text-[#687e6e]">
                       {course.shapeLabel}
                     </span>
                   </button>
@@ -759,7 +759,7 @@ export function HareVesterOverlay({
               <button
                 type="button"
                 onClick={() => engineRef.current?.startRun(hud.pattern)}
-                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 font-display text-sm font-extrabold whitespace-nowrap text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] sm:text-base"
+                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 font-display text-base whitespace-nowrap text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] full-hud:text-lg"
               >
                 <Play className="h-5 w-5 shrink-0 fill-current" />
                 <span>
@@ -771,7 +771,7 @@ export function HareVesterOverlay({
             </div>
 
             {!viewport.isCompactLandscape && (
-              <p className="text-center text-[11px] font-semibold text-[#526d5a]">
+              <p className="text-center text-small font-semibold text-[#526d5a]">
                 {showTouchLayout
                   ? 'Drag anywhere to steer · Bank at the Barn Silo for up to 2x · Tap Honk for crows'
                   : 'WASD / Arrows to drive · Space / E to honk at crows · Shift for Golden Overdrive'}
@@ -785,7 +785,7 @@ export function HareVesterOverlay({
       {hud.phase === 'paused' && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
           <div className="flex w-full max-w-xs flex-col items-center gap-2.5 rounded-3xl border-2 border-white bg-[#fdfaf2] p-5 text-center shadow-2xl">
-            <h2 className="font-display text-2xl font-extrabold text-[#173824]">Harvest Paused</h2>
+            <h2 className="font-display text-2xl text-[#173824]">Harvest Paused</h2>
             <p className="text-xs font-bold tabular-nums text-[#4f6e59]">
               L{activeCourse.level} {activeCourse.name} · {hud.bankedWeightLb.toLocaleString()} lb ·{' '}
               {Math.ceil(hud.timeLeftSec)}s left
@@ -793,7 +793,7 @@ export function HareVesterOverlay({
             <button
               type="button"
               onClick={() => engineRef.current?.togglePause()}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1c8a48]"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 text-sm font-extrabold text-white shadow-md transition hover:bg-[#1c8a48]"
             >
               <Play className="h-4 w-4 fill-current" />
               <span>Resume Harvest</span>
@@ -846,14 +846,14 @@ export function HareVesterOverlay({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e8dfc9] pb-2">
               <div className="flex items-center gap-2">
                 <Trophy className="h-4 w-4 shrink-0 text-[#d88f12]" />
-                <span className="font-display text-base font-extrabold text-[#193824] sm:text-lg">
+                <span className="font-display text-base text-[#193824] sm:text-lg">
                   {hud.stats.beatRival
                     ? `L${activeCourse.level} Cleared · ${hud.stats.finalWeightLb.toLocaleString()} lb!`
                     : `L${activeCourse.level} Haul: ${hud.stats.finalWeightLb.toLocaleString()} lb`}
                 </span>
               </div>
               {hud.isNewBest && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-[#ffe699] px-2 py-0.5 text-[11px] font-extrabold text-[#7a4800]">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#ffe699] px-2 py-0.5 text-small font-extrabold text-[#7a4800]">
                   <Sparkles className="h-3 w-3 shrink-0" />
                   New Best
                 </span>
@@ -880,18 +880,18 @@ export function HareVesterOverlay({
                       }`}
                     >
                       <span
-                        className={`rounded-md px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-white ${cls.badge}`}
+                        className={`rounded-md px-1.5 py-0.5 text-micro font-extrabold tracking-wider text-white ${cls.badge}`}
                       >
                         {shown ? pal.label : '...'}
                       </span>
-                      <span className={`mt-1 text-[11px] font-extrabold leading-tight ${cls.text}`}>
+                      <span className={`mt-1 text-small font-extrabold leading-tight ${cls.text}`}>
                         {rb.title}
                       </span>
-                      <span className={`mt-0.5 font-display text-xs font-extrabold tabular-nums ${cls.text}`}>
+                      <span className={`mt-0.5 text-xs font-extrabold tabular-nums ${cls.text}`}>
                         {shown ? rb.valueText : '—'}
                       </span>
                       {shown && rb.bonusLb > 0 && (
-                        <span className="text-[10px] font-bold tabular-nums text-[#526d5a]">
+                        <span className="text-tiny font-bold tabular-nums text-[#526d5a]">
                           +{rb.bonusLb} lb
                         </span>
                       )}
@@ -904,7 +904,7 @@ export function HareVesterOverlay({
             {/* Weight Breakdown & Rewards */}
             <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-bold tabular-nums text-[#496352]">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small font-bold tabular-nums text-[#496352]">
                   <span>Banked {hud.stats.bankedWeightLb.toLocaleString()} lb</span>
                   {hud.stats.unbankedHalfCreditLb > 0 && (
                     <span>· Trailer ½ +{hud.stats.unbankedHalfCreditLb} lb</span>
@@ -946,7 +946,7 @@ export function HareVesterOverlay({
                 <button
                   type="button"
                   onClick={() => engineRef.current?.startNextCourse()}
-                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-4 font-display text-xs font-extrabold whitespace-nowrap text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:flex-initial sm:text-sm"
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-4 text-xs font-extrabold whitespace-nowrap text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:flex-initial sm:text-sm"
                 >
                   <span>Next: L{nextCourse.level}</span>
                   <ChevronRight className="h-4 w-4 shrink-0" />

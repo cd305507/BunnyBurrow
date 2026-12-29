@@ -229,17 +229,17 @@ export function BunnyBrigadeOverlay({
           <div className="flex items-center gap-1.5">
             <span
               className={`font-extrabold text-[#4a321c] truncate ${
-                compact ? 'text-xs' : 'text-[13px]'
+                compact ? 'text-xs' : 'text-body'
               }`}
             >
               {meta.label}
             </span>
-            <span className="text-[11px] font-bold text-[#8c673c] tabular-nums">
+            <span className="text-small font-bold text-[#8c673c] tabular-nums">
               Lv.{level}/{costs.length}
             </span>
           </div>
           {!compact && (
-            <div className="text-[11px] font-semibold text-[#7b5d3e]">
+            <div className="text-small font-semibold text-[#7b5d3e]">
               {meta.shortDesc}
             </div>
           )}
@@ -297,7 +297,7 @@ export function BunnyBrigadeOverlay({
               {hud.carrotsEarned}
             </span>
             {hud.fireBoostActive && (
-              <span className="flex items-center gap-0.5 text-[11px] font-black text-[#ffe46b]">
+              <span className="flex items-center gap-0.5 text-small font-black text-[#ffe46b]">
                 <Zap className="h-3 w-3" />
                 2x
               </span>
@@ -305,7 +305,7 @@ export function BunnyBrigadeOverlay({
           </div>
 
           <div className="flex max-w-[230px] flex-1 items-center gap-2 rounded-xl border border-white/25 bg-[#1e2e20]/80 px-2.5 py-1">
-            <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wide text-white/90">
+            <span className="shrink-0 text-tiny font-extrabold uppercase tracking-wide text-white/90">
               {hud.bossActive ? hud.bossName : hud.chapterName}
             </span>
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/45">
@@ -372,10 +372,10 @@ export function BunnyBrigadeOverlay({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 rounded-xl border border-white/30 bg-[#1e2e20]/84 px-3 py-1.5 text-white shadow-sm">
                 <div className="flex flex-col leading-none">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#d9f3be]">
+                  <span className="text-tiny font-bold uppercase tracking-wider text-[#d9f3be]">
                     Stage {hud.stageNum}
                   </span>
-                  <span className="text-[11px] font-extrabold text-[#ffe38f]">
+                  <span className="text-small font-extrabold text-[#ffe38f]">
                     {hud.difficultyLabel}
                   </span>
                 </div>
@@ -426,7 +426,7 @@ export function BunnyBrigadeOverlay({
             </div>
 
             <div className="flex items-center gap-2 rounded-lg border border-white/25 bg-[#1e2e20]/78 px-2.5 py-1">
-              <span className="text-[11px] font-extrabold text-white/95">
+              <span className="text-small font-extrabold text-white/95">
                 {hud.bossActive ? hud.bossName : hud.chapterName}
               </span>
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/45">
@@ -446,7 +446,7 @@ export function BunnyBrigadeOverlay({
                 />
               </div>
               {hud.fireBoostActive && (
-                <span className="text-[10px] font-black uppercase text-[#ffe46b]">
+                <span className="text-tiny font-black uppercase text-[#ffe46b]">
                   2x Fire
                 </span>
               )}
@@ -457,7 +457,7 @@ export function BunnyBrigadeOverlay({
             className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center"
             style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}
           >
-            <span className="rounded-lg bg-[#1c281c]/65 px-3 py-1 text-[11px] font-bold text-white/90">
+            <span className="rounded-lg bg-[#1c281c]/65 px-3 py-1 text-small font-bold text-white/90">
               Drag left or right to steer your squad
             </span>
           </div>
@@ -474,7 +474,7 @@ export function BunnyBrigadeOverlay({
           {/* Left stats cluster */}
           <div className="flex items-center gap-3.5 rounded-2xl border border-white/30 bg-[#1c2c1e]/84 px-4 py-2 text-white shadow-md">
             <div className="flex flex-col leading-tight">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#d5f5b8]">
+              <span className="text-small font-bold uppercase tracking-wider text-[#d5f5b8]">
                 Stage {hud.stageNum} · {hud.difficultyLabel}
               </span>
               <span className="text-xs font-extrabold text-[#fff2c2]">
@@ -500,7 +500,7 @@ export function BunnyBrigadeOverlay({
 
           {/* Center stage / boss progress */}
           <div className="flex w-full max-w-[300px] flex-col gap-1 rounded-2xl border border-white/25 bg-[#1c2c1e]/82 px-3.5 py-2 shadow-md">
-            <div className="flex items-center justify-between text-[11px] font-extrabold text-white">
+            <div className="flex items-center justify-between text-small font-extrabold text-white">
               <span>
                 {hud.bossActive
                   ? hud.bossShelled
@@ -531,7 +531,7 @@ export function BunnyBrigadeOverlay({
               />
             </div>
             {hud.fireBoostActive && (
-              <div className="flex items-center justify-center gap-1 text-[11px] font-black text-[#ffe46b]">
+              <div className="flex items-center justify-center gap-1 text-small font-black text-[#ffe46b]">
                 <Zap className="h-3.5 w-3.5" />
                 Golden Carrot Volley Active
               </div>
@@ -641,7 +641,7 @@ export function BunnyBrigadeOverlay({
                     {startingSquad} Bunnies
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11px] font-semibold leading-snug text-[#6e5235]">
+                <p className="mt-0.5 text-small font-semibold leading-snug text-[#6e5235]">
                   2 base + {rescuedBabies.length} rescued + {upgrades.recruits * 2} recruits
                   {sunflowerBonus ? ' + 1 sunflower' : ''}. Drag to steer through blue gates and
                   blast Badger waves!
@@ -722,7 +722,7 @@ export function BunnyBrigadeOverlay({
                 <Shield className="h-4 w-4 text-[#ffe382]" />
                 <span className="text-sm font-black">Bunny Brigade</span>
               </div>
-              <div className="mt-0.5 text-[11px] font-bold text-[#ffe29a] tabular-nums">
+              <div className="mt-0.5 text-small font-bold text-[#ffe29a] tabular-nums">
                 {bagCarrots} Carrots · {bagGoldenCarrots} Gold · Best {bestScore}
               </div>
             </div>
@@ -755,7 +755,7 @@ export function BunnyBrigadeOverlay({
                 <div className="text-xs font-extrabold uppercase tracking-wide text-[#825c34]">
                   Starting Squad: {startingSquad} Bunnies
                 </div>
-                <div className="text-[11px] font-semibold text-[#6e5235]">
+                <div className="text-small font-semibold text-[#6e5235]">
                   2 base + {rescuedBabies.length} rescued + {upgrades.recruits * 2} recruits
                   {sunflowerBonus ? ' + 1 sunflower' : ''}
                 </div>
@@ -812,7 +812,7 @@ export function BunnyBrigadeOverlay({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <div className="text-[11px] font-extrabold uppercase tracking-wide text-[#825c34]">
+              <div className="text-small font-extrabold uppercase tracking-wide text-[#825c34]">
                 Permanent Brigade Upgrades
               </div>
               {UPGRADE_META.map((m) => renderUpgradeRow(m, false))}
@@ -829,7 +829,7 @@ export function BunnyBrigadeOverlay({
           <div className="rounded-2xl border border-white/35 bg-[#1c2c1e]/84 px-4 py-2.5 text-white shadow-md">
             <div className="flex items-center gap-2">
               <Shield className="h-5 w-5 text-[#ffe382]" />
-              <h1 className="text-xl font-black tracking-tight">Bunny Brigade</h1>
+              <h1 className="font-display text-xl">Bunny Brigade</h1>
             </div>
             <div className="mt-1 flex items-center gap-3 text-xs font-bold text-[#e6f5d6] tabular-nums">
               <span className="text-[#ffc672]">{bagCarrots} Carrots</span>
@@ -963,7 +963,7 @@ export function BunnyBrigadeOverlay({
           }`}
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-black text-[#442d17]">Brigade Paused</h2>
+            <h2 className="font-display text-lg text-[#442d17]">Brigade Paused</h2>
             <span className="text-xs font-extrabold text-[#7d5a34] tabular-nums">
               Stage {hud.stageNum} · {hud.squadCount} Bunnies · {hud.carrotsEarned} Carrots
             </span>
@@ -1032,7 +1032,7 @@ export function BunnyBrigadeOverlay({
               <Crown
                 className={`h-5 w-5 ${victory ? 'text-[#eab308]' : 'text-[#d97706]'}`}
               />
-              <h2 className="text-xl font-black text-[#442d17]">
+              <h2 className="font-display text-xl text-[#442d17]">
                 {victory ? 'Brigade Cash-Out!' : 'Brigade Overrun!'}
               </h2>
             </div>
@@ -1047,33 +1047,33 @@ export function BunnyBrigadeOverlay({
             }`}
           >
             <div className="rounded-xl border border-[#e5d8bd] bg-[#fffdf7] px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase text-[#88663e]">Score</div>
+              <div className="text-tiny font-bold uppercase text-[#88663e]">Score</div>
               <div className="text-base font-black text-[#442d17] tabular-nums">{s.score}</div>
             </div>
             <div className="rounded-xl border border-[#e5d8bd] bg-[#fffdf7] px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase text-[#88663e]">Carrots</div>
+              <div className="text-tiny font-bold uppercase text-[#88663e]">Carrots</div>
               <div className="text-base font-black text-[#d96218] tabular-nums">
                 +{s.bonusCarrots}
               </div>
             </div>
             <div className="rounded-xl border border-[#e5d8bd] bg-[#fffdf7] px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase text-[#88663e]">XP</div>
+              <div className="text-tiny font-bold uppercase text-[#88663e]">XP</div>
               <div className="text-base font-black text-[#267a3f] tabular-nums">+{s.xp}</div>
             </div>
             <div className="rounded-xl border border-[#e5d8bd] bg-[#fffdf7] px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase text-[#88663e]">Stages</div>
+              <div className="text-tiny font-bold uppercase text-[#88663e]">Stages</div>
               <div className="text-base font-black text-[#442d17] tabular-nums">
                 {s.stagesCleared}
               </div>
             </div>
             <div className="rounded-xl border border-[#e5d8bd] bg-[#fffdf7] px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase text-[#88663e]">Peak Squad</div>
+              <div className="text-tiny font-bold uppercase text-[#88663e]">Peak Squad</div>
               <div className="text-base font-black text-[#1d7a8a] tabular-nums">
                 {s.peakSquad}
               </div>
             </div>
             <div className="rounded-xl border border-[#e5d8bd] bg-[#fffdf7] px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase text-[#88663e]">Foes</div>
+              <div className="text-tiny font-bold uppercase text-[#88663e]">Foes</div>
               <div className="text-base font-black text-[#7c3e26] tabular-nums">
                 {s.defeatedCount}
               </div>

@@ -89,10 +89,10 @@ export function UpgradeMapPopupModal({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate font-display text-lg font-extrabold text-[#1d3526]">
+                <h2 className="line-clamp-2 leading-tight font-display text-lg text-[#1d3526]">
                   {isBrandNew ? `Built ${project.name}!` : `${project.name} Upgraded!`}
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#e59a13] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-white">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#e59a13] px-2.5 py-0.5 tabular-nums text-small font-extrabold text-white">
                   <Star className="h-3 w-3 fill-current" />
                   Lv.{level}/{MAX_PROJECT_LEVEL}
                 </span>
@@ -313,11 +313,11 @@ export function UpgradeMapPopupModal({
           <div className="flex flex-1 flex-col justify-between gap-3">
             <div className="space-y-2.5">
               <div className="rounded-2xl border-2 border-[#f2d68a] bg-[#fffbef] p-3.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#9c6106]">
+                <div className="flex items-center gap-1.5 text-small font-extrabold uppercase tracking-wide text-[#9c6106]">
                   <MapPin className="h-3.5 w-3.5" />
                   {project.locationName} · {distMeters}m away
                 </div>
-                <h3 className="mt-1 font-display text-base font-extrabold text-[#1d3526]">
+                <h3 className="mt-1 text-base font-extrabold text-[#1d3526]">
                   {tierInfo ? tierInfo.title : project.name}
                 </h3>
                 <p className="mt-1 text-xs font-semibold leading-relaxed text-[#4b6957]">
@@ -326,11 +326,11 @@ export function UpgradeMapPopupModal({
               </div>
 
               <div className="rounded-2xl border-2 border-[#9ce2b6] bg-[#edfff3] p-3.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#17783d]">
+                <div className="flex items-center gap-1.5 text-small font-extrabold uppercase tracking-wide text-[#17783d]">
                   <Sparkles className="h-3.5 w-3.5" />
                   New Bunny Mini-Activity Unlocked!
                 </div>
-                <p className="mt-1 font-display text-sm font-extrabold text-[#154f2b]">
+                <p className="mt-1 text-sm font-extrabold text-[#154f2b]">
                   {activity.activityName}
                 </p>
                 <p className="mt-0.5 text-xs font-semibold text-[#336647]">

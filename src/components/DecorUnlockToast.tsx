@@ -152,7 +152,7 @@ export function DecorUnlockToast({
         <div className="relative z-10 min-w-0 flex-1 pr-5">
           <div
             className={`flex items-center gap-1 font-extrabold tracking-wide ${
-              isCompactLandscape ? 'text-[10px]' : 'text-[11px] sm:text-xs'
+              isCompactLandscape ? 'text-tiny' : 'text-small sm:text-xs'
             }`}
             style={{ color: theme.kickerColor }}
           >
@@ -161,7 +161,7 @@ export function DecorUnlockToast({
           </div>
 
           <p
-            className={`font-display mt-0.5 font-extrabold leading-tight text-[#1d3526] break-words ${
+            className={`mt-0.5 font-extrabold leading-tight text-[#1d3526] break-words ${
               isCompactLandscape ? 'text-xs' : 'text-sm sm:text-lg'
             }`}
           >
@@ -170,7 +170,7 @@ export function DecorUnlockToast({
 
           <p
             className={`mt-0.5 font-semibold text-[#476855] ${
-              isCompactLandscape ? 'text-[10px]' : 'text-[11px] sm:text-xs'
+              isCompactLandscape ? 'text-tiny' : 'text-small sm:text-xs'
             }`}
           >
             <span>{event.tierLabel}</span>

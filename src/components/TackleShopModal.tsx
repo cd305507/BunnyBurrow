@@ -554,7 +554,7 @@ function StatRow({
     <div>
       <div className="flex items-baseline justify-between text-xs font-semibold text-[#5b4632]">
         <span>{label}</span>
-        <span className="font-mono text-xs font-bold text-[#2f2013] tabular-nums">{valueLabel}</span>
+        <span className="tabular-nums text-xs font-bold text-[#2f2013]">{valueLabel}</span>
       </div>
       <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#e6dac3]">
         <div
@@ -618,8 +618,8 @@ function ShelfTile({
       {/* Quiet bag stock count for consumable baits */}
       {stockCount !== undefined && stockCount !== null && stockCount > 0 && (
         <span
-          className={`absolute rounded-md bg-[#e8dcc4] px-1.5 py-0.5 font-mono font-bold text-[#4d3823] tabular-nums ${
-            compact ? 'left-1.5 top-1.5 text-[10px]' : 'left-2 top-2 text-[11px]'
+          className={`absolute rounded-md bg-[#e8dcc4] px-1.5 py-0.5 tabular-nums font-bold text-[#4d3823] tabular-nums ${
+            compact ? 'left-1.5 top-1.5 text-tiny' : 'left-2 top-2 text-small'
           }`}
         >
           ×{stockCount}
@@ -638,7 +638,7 @@ function ShelfTile({
       {/* Item name */}
       <span
         className={`line-clamp-1 w-full font-bold leading-snug text-[#2f2013] ${
-          compact ? 'mt-1 text-[12px]' : 'mt-1.5 text-[13px]'
+          compact ? 'mt-1 text-xs' : 'mt-1.5 text-body'
         }`}
       >
         {name}
@@ -647,7 +647,7 @@ function ShelfTile({
       {/* Price / state */}
       <div
         className={`flex items-center justify-center font-semibold ${
-          compact ? 'mt-0.5 min-h-[16px] text-[11px]' : 'mt-1 min-h-[20px] text-xs'
+          compact ? 'mt-0.5 min-h-[16px] text-small' : 'mt-1 min-h-[20px] text-xs'
         }`}
       >
         {priceNode}
@@ -782,7 +782,7 @@ export function TackleShopModal({
 
             <div>
               <div className="flex items-center justify-between gap-2">
-                <h3 className={`font-display font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
+                <h3 className={`font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
                   {rod.name}
                 </h3>
                 {equipped ? (
@@ -793,7 +793,7 @@ export function TackleShopModal({
                   <span className="text-xs font-bold text-[#2a8a52]">Free gift</span>
                 ) : null}
               </div>
-              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-[13px]'}`}>
+              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-body'}`}>
                 {description}
               </p>
             </div>
@@ -850,7 +850,7 @@ export function TackleShopModal({
               >
                 <span>{canBuy ? 'Buy for' : 'Needs'}</span>
                 <CarrotIcon className="h-4 w-4" />
-                <span className="font-mono tabular-nums">{rod.costCarrots}</span>
+                <span className="tabular-nums">{rod.costCarrots}</span>
               </button>
             )}
           </div>
@@ -888,18 +888,18 @@ export function TackleShopModal({
 
             <div>
               <div className="flex items-center justify-between gap-2">
-                <h3 className={`font-display font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
+                <h3 className={`font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
                   {bait.name}
                 </h3>
                 {qty !== null ? (
-                  <span className="font-mono text-xs font-bold text-[#5c4732] tabular-nums">
+                  <span className="tabular-nums text-xs font-bold text-[#5c4732]">
                     In bag: {qty}
                   </span>
                 ) : (
                   <span className="text-xs font-semibold text-[#6b5640]">Unlimited</span>
                 )}
               </div>
-              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-[13px]'}`}>
+              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-body'}`}>
                 {description}
               </p>
             </div>
@@ -942,7 +942,7 @@ export function TackleShopModal({
               >
                 <span>Buy pack of {bait.packSize} for</span>
                 <CarrotIcon className="h-4 w-4" />
-                <span className="font-mono tabular-nums">{bait.packCostCarrots}</span>
+                <span className="tabular-nums">{bait.packCostCarrots}</span>
               </button>
             )}
 
@@ -996,7 +996,7 @@ export function TackleShopModal({
 
             <div>
               <div className="flex items-center justify-between gap-2">
-                <h3 className={`font-display font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
+                <h3 className={`font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
                   {spec.name}
                 </h3>
                 <span className="text-xs font-semibold text-[#5c4732]">
@@ -1007,7 +1007,7 @@ export function TackleShopModal({
                       : `${spec.passengerSeats} bunny seats`}
                 </span>
               </div>
-              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-[13px]'}`}>
+              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-body'}`}>
                 {spec.tagline}
               </p>
             </div>
@@ -1071,7 +1071,7 @@ export function TackleShopModal({
               >
                 <span>{canAfford ? 'Unlock for' : 'Needs'}</span>
                 <CarrotIcon className="h-4 w-4" />
-                <span className="font-mono tabular-nums">{spec.unlockCostCarrots}</span>
+                <span className="tabular-nums">{spec.unlockCostCarrots}</span>
               </button>
             )}
           </div>
@@ -1101,12 +1101,12 @@ export function TackleShopModal({
 
             <div>
               <div className="flex items-center justify-between gap-2">
-                <h3 className={`font-display font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
+                <h3 className={`font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
                   {paint.name}
                 </h3>
                 <span className="text-xs font-semibold text-[#6b5640]">Hull paint</span>
               </div>
-              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-[13px]'}`}>
+              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-body'}`}>
                 {paint.id === 'natural'
                   ? 'Hand-rubbed natural woodland finish for every boat in your fleet.'
                   : 'Fresh coat of river-safe boat paint shown live on your favorite boat above.'}
@@ -1161,7 +1161,7 @@ export function TackleShopModal({
               >
                 <span>{canBuy ? 'Buy & paint for' : 'Needs'}</span>
                 <CarrotIcon className="h-4 w-4" />
-                <span className="font-mono tabular-nums">{paint.costCarrots}</span>
+                <span className="tabular-nums">{paint.costCarrots}</span>
               </button>
             )}
           </div>
@@ -1191,12 +1191,12 @@ export function TackleShopModal({
 
             <div>
               <div className="flex items-center justify-between gap-2">
-                <h3 className={`font-display font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
+                <h3 className={`font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
                   {flag.name}
                 </h3>
                 <span className="text-xs font-semibold text-[#6b5640]">Stern flag</span>
               </div>
-              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-[13px]'}`}>
+              <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-body'}`}>
                 {flag.id === 'none'
                   ? 'Keep the stern pole bare for a tidy, classic silhouette.'
                   : 'Flutters brightly from the stern as you glide down Bramble River and across the lakes.'}
@@ -1234,7 +1234,7 @@ export function TackleShopModal({
               >
                 <span>{canBuy ? 'Buy & hoist for' : 'Needs'}</span>
                 <CarrotIcon className="h-4 w-4" />
-                <span className="font-mono tabular-nums">{flag.costCarrots}</span>
+                <span className="tabular-nums">{flag.costCarrots}</span>
               </button>
             )}
           </div>
@@ -1264,12 +1264,12 @@ export function TackleShopModal({
 
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h3 className={`font-display font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
+              <h3 className={`font-bold text-[#2f2013] ${isCompactLandscape ? 'text-base' : 'text-lg'}`}>
                 {decor.name}
               </h3>
               <span className="text-xs font-semibold text-[#6b5640]">Deck charm</span>
             </div>
-            <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-[13px]'}`}>
+            <p className={`mt-1 leading-relaxed text-[#5c4732] ${isCompactLandscape ? 'text-xs' : 'text-body'}`}>
               {decor.description}
             </p>
             {questHint && <p className="mt-2 text-xs font-semibold text-[#1d7889]">{questHint}</p>}
@@ -1303,7 +1303,7 @@ export function TackleShopModal({
             >
               <span>{canBuy ? 'Buy & equip for' : 'Needs'}</span>
               <CarrotIcon className="h-4 w-4" />
-              <span className="font-mono tabular-nums">{decor.costCarrots}</span>
+              <span className="tabular-nums">{decor.costCarrots}</span>
             </button>
           )}
         </div>
@@ -1349,7 +1349,7 @@ export function TackleShopModal({
         >
           <div className="min-w-0">
             <h2
-              className={`truncate font-display font-bold text-[#2f2013] ${
+              className={`line-clamp-2 font-display leading-tight text-[#2f2013] ${
                 isCompactLandscape ? 'text-base' : 'text-lg sm:text-xl'
               }`}
             >
@@ -1365,7 +1365,7 @@ export function TackleShopModal({
               title="Your Carrots"
             >
               <CarrotIcon className="h-4 w-4" />
-              <span className="font-mono text-sm font-bold text-[#b85310] tabular-nums">
+              <span className="tabular-nums text-sm font-bold text-[#b85310]">
                 {hud.carrots}
               </span>
             </div>
@@ -1411,7 +1411,7 @@ export function TackleShopModal({
                 key={item.id}
                 type="button"
                 onClick={() => handleTabChange(item.id)}
-                className={`flex-1 rounded-xl px-2 text-xs font-bold transition-colors sm:px-2.5 sm:text-[13px] cursor-pointer ${
+                className={`flex-1 rounded-xl px-2 text-xs font-bold transition-colors sm:px-2.5 sm:text-body cursor-pointer ${
                   isCompactLandscape ? 'min-h-[34px]' : 'min-h-[40px]'
                 } ${
                   active
@@ -1442,7 +1442,7 @@ export function TackleShopModal({
                       isCompactLandscape ? 'px-3 py-2' : 'px-4 py-3'
                     }`}
                   >
-                    <p className="text-[13px] font-semibold text-[#235c39]">
+                    <p className="text-body font-semibold text-[#235c39]">
                       Toad has a free Twig Rod &amp; 3 Clover Bait ready for your first cast.
                     </p>
                     <button
@@ -1458,7 +1458,7 @@ export function TackleShopModal({
                 {/* Fishing Rods Wooden Shelf */}
                 <section>
                   <div className="mb-2 flex items-baseline justify-between">
-                    <h3 className="font-display text-sm font-bold text-[#5e452e]">Fishing Rods</h3>
+                    <h3 className="text-sm font-bold text-[#5e452e]">Fishing Rods</h3>
                     {isPhonePortrait && (
                       <span className="text-xs font-medium text-[#7b654e]">
                         Tap any item for details
@@ -1500,7 +1500,7 @@ export function TackleShopModal({
                               ) : rid === 'twig_rod' ? (
                                 <span className="text-[#2a8a52]">Free gift</span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 font-mono text-[#b85310] tabular-nums">
+                                <span className="inline-flex items-center gap-1 tabular-nums text-[#b85310]">
                                   <CarrotIcon className="h-3.5 w-3.5" />
                                   {rod.costCarrots}
                                 </span>
@@ -1516,7 +1516,7 @@ export function TackleShopModal({
 
                 {/* Bait & Lures Wooden Shelf */}
                 <section>
-                  <h3 className="mb-2 font-display text-sm font-bold text-[#5e452e]">
+                  <h3 className="mb-2 text-sm font-bold text-[#5e452e]">
                     Bait &amp; Lures
                   </h3>
                   <div className="rounded-2xl bg-[#efe5d2] p-2 shadow-inner sm:p-2.5">
@@ -1557,7 +1557,7 @@ export function TackleShopModal({
                               bid === 'none' ? (
                                 <span className="text-[#6b5640]">Free</span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 font-mono text-[#b85310] tabular-nums">
+                                <span className="inline-flex items-center gap-1 tabular-nums text-[#b85310]">
                                   <CarrotIcon className="h-3.5 w-3.5" />
                                   {bait.packCostCarrots}
                                 </span>
@@ -1582,7 +1582,7 @@ export function TackleShopModal({
                     className="flex min-h-[44px] w-full items-center justify-between rounded-2xl bg-[#efe5d2] px-4 text-xs font-bold text-[#1d7889] transition-colors hover:bg-[#e7dac1] cursor-pointer"
                   >
                     <span>Open Fish Journal</span>
-                    <span className="font-mono tabular-nums">
+                    <span className="tabular-nums">
                       {discoveredFishCount}/{FISH_SPECIES.length} species
                     </span>
                   </button>
@@ -1593,7 +1593,7 @@ export function TackleShopModal({
             {tab === 'boats' && (
               <section>
                 <div className="mb-2 flex items-baseline justify-between">
-                  <h3 className="font-display text-sm font-bold text-[#5e452e]">River Fleet</h3>
+                  <h3 className="text-sm font-bold text-[#5e452e]">River Fleet</h3>
                   {isPhonePortrait && (
                     <span className="text-xs font-medium text-[#7b654e]">
                       Tap any boat for details
@@ -1638,7 +1638,7 @@ export function TackleShopModal({
                             ) : levelEligible ? (
                               <span className="text-[#2a8a52]">Lv {spec.unlockLevel} free</span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 font-mono text-[#b85310] tabular-nums">
+                              <span className="inline-flex items-center gap-1 tabular-nums text-[#b85310]">
                                 <CarrotIcon className="h-3.5 w-3.5" />
                                 {spec.unlockCostCarrots}
                               </span>
@@ -1658,7 +1658,7 @@ export function TackleShopModal({
                 {/* Hull Paints Shelf */}
                 <section>
                   <div className="mb-2 flex items-baseline justify-between">
-                    <h3 className="font-display text-sm font-bold text-[#5e452e]">Hull Paints</h3>
+                    <h3 className="text-sm font-bold text-[#5e452e]">Hull Paints</h3>
                     {isPhonePortrait && (
                       <span className="text-xs font-medium text-[#7b654e]">
                         Tap to preview on your boat
@@ -1699,7 +1699,7 @@ export function TackleShopModal({
                               ) : owned ? (
                                 <span className="text-[#6b5640]">Owned</span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 font-mono text-[#b85310] tabular-nums">
+                                <span className="inline-flex items-center gap-1 tabular-nums text-[#b85310]">
                                   <CarrotIcon className="h-3.5 w-3.5" />
                                   {p.costCarrots}
                                 </span>
@@ -1715,7 +1715,7 @@ export function TackleShopModal({
 
                 {/* Stern Flags Shelf */}
                 <section>
-                  <h3 className="mb-2 font-display text-sm font-bold text-[#5e452e]">Stern Flags</h3>
+                  <h3 className="mb-2 text-sm font-bold text-[#5e452e]">Stern Flags</h3>
                   <div className="rounded-2xl bg-[#efe5d2] p-2 shadow-inner sm:p-2.5">
                     <div
                       className={`grid gap-2 sm:gap-2.5 ${
@@ -1751,7 +1751,7 @@ export function TackleShopModal({
                               ) : owned ? (
                                 <span className="text-[#6b5640]">Owned</span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 font-mono text-[#b85310] tabular-nums">
+                                <span className="inline-flex items-center gap-1 tabular-nums text-[#b85310]">
                                   <CarrotIcon className="h-3.5 w-3.5" />
                                   {f.costCarrots}
                                 </span>
@@ -1767,7 +1767,7 @@ export function TackleShopModal({
 
                 {/* Deck Charms Shelf */}
                 <section>
-                  <h3 className="mb-2 font-display text-sm font-bold text-[#5e452e]">Deck Charms</h3>
+                  <h3 className="mb-2 text-sm font-bold text-[#5e452e]">Deck Charms</h3>
                   <div className="rounded-2xl bg-[#efe5d2] p-2 shadow-inner sm:p-2.5">
                     <div
                       className={`grid gap-2 sm:gap-2.5 ${
@@ -1801,7 +1801,7 @@ export function TackleShopModal({
                               ) : owned ? (
                                 <span className="text-[#6b5640]">Owned</span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 font-mono text-[#b85310] tabular-nums">
+                                <span className="inline-flex items-center gap-1 tabular-nums text-[#b85310]">
                                   <CarrotIcon className="h-3.5 w-3.5" />
                                   {d.costCarrots}
                                 </span>
@@ -1821,7 +1821,7 @@ export function TackleShopModal({
               <div className="space-y-6">
                 {/* Dock Outings & Quick Services */}
                 <section>
-                  <h3 className="mb-2.5 font-display text-sm font-bold text-[#5e452e]">
+                  <h3 className="mb-2.5 text-sm font-bold text-[#5e452e]">
                     Riverside Outings
                   </h3>
                   <div className="divide-y divide-[#e4d7be] overflow-hidden rounded-2xl bg-[#f3ead8]">
@@ -1903,19 +1903,19 @@ export function TackleShopModal({
                 <div className="flex flex-wrap gap-x-6 gap-y-1.5 px-1 text-xs font-semibold text-[#66503a]">
                   <span>
                     Fish discovered:{' '}
-                    <strong className="font-mono text-[#2f2013] tabular-nums">
+                    <strong className="tabular-nums text-[#2f2013]">
                       {discoveredFishCount}/{FISH_SPECIES.length}
                     </strong>
                   </span>
                   <span>
                     Ring trails:{' '}
-                    <strong className="font-mono text-[#2f2013] tabular-nums">
+                    <strong className="tabular-nums text-[#2f2013]">
                       {boating.completedRingTrails.length}/{RIVER_RING_TRAILS.length}
                     </strong>
                   </span>
                   <span>
                     Sunken chests:{' '}
-                    <strong className="font-mono text-[#2f2013] tabular-nums">
+                    <strong className="tabular-nums text-[#2f2013]">
                       {boating.openedChests.length}/{SUNKEN_CHESTS.length}
                     </strong>
                   </span>
@@ -1923,7 +1923,7 @@ export function TackleShopModal({
 
                 {/* Angler Goals */}
                 <section>
-                  <h3 className="mb-2.5 font-display text-sm font-bold text-[#5e452e]">
+                  <h3 className="mb-2.5 text-sm font-bold text-[#5e452e]">
                     Angler Goals
                   </h3>
                   <div className="divide-y divide-[#e4d7be] overflow-hidden rounded-2xl bg-[#f3ead8]">
@@ -1937,7 +1937,7 @@ export function TackleShopModal({
                         >
                           <div className="min-w-0">
                             <p
-                              className={`text-[13px] font-bold ${
+                              className={`text-body font-bold ${
                                 done ? 'text-[#216c40]' : 'text-[#2f2013]'
                               }`}
                             >
@@ -1951,11 +1951,11 @@ export function TackleShopModal({
                                 <Check className="h-3.5 w-3.5" /> Done
                               </span>
                             ) : (
-                              <span className="font-mono text-xs font-bold text-[#614d38] tabular-nums">
+                              <span className="tabular-nums text-xs font-bold text-[#614d38]">
                                 {prog}/{goal.targetCount}
                               </span>
                             )}
-                            <p className="mt-0.5 font-mono text-[11px] font-semibold text-[#b85310] tabular-nums">
+                            <p className="mt-0.5 tabular-nums text-small font-semibold text-[#b85310]">
                               +{goal.carrotReward} carrots
                             </p>
                           </div>
@@ -1967,7 +1967,7 @@ export function TackleShopModal({
 
                 {/* River Quests */}
                 <section>
-                  <h3 className="mb-2.5 font-display text-sm font-bold text-[#5e452e]">
+                  <h3 className="mb-2.5 text-sm font-bold text-[#5e452e]">
                     River Quests
                   </h3>
                   <div className="divide-y divide-[#e4d7be] overflow-hidden rounded-2xl bg-[#f3ead8]">
@@ -1980,7 +1980,7 @@ export function TackleShopModal({
                         >
                           <div className="min-w-0">
                             <p
-                              className={`text-[13px] font-bold ${
+                              className={`text-body font-bold ${
                                 done ? 'text-[#216c40]' : 'text-[#2f2013]'
                               }`}
                             >
@@ -1999,7 +1999,7 @@ export function TackleShopModal({
                                 <Check className="h-3.5 w-3.5" /> Done
                               </span>
                             ) : (
-                              <span className="font-mono text-xs font-semibold text-[#b85310] tabular-nums">
+                              <span className="tabular-nums text-xs font-semibold text-[#b85310]">
                                 +{quest.carrotReward} carrots
                               </span>
                             )}
@@ -2039,7 +2039,7 @@ export function TackleShopModal({
                     className="flex w-full items-center justify-between text-xs font-semibold text-[#1d7889] transition-colors hover:text-[#145562] cursor-pointer"
                   >
                     <span>Open Fish Journal</span>
-                    <span className="font-mono tabular-nums">
+                    <span className="tabular-nums">
                       {discoveredFishCount}/{FISH_SPECIES.length} species
                     </span>
                   </button>

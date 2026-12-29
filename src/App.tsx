@@ -1417,7 +1417,7 @@ export default function App() {
       {contextLost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#e9f7ee] p-6 text-center text-[#1d3526]">
           <div className="max-w-sm rounded-3xl border-2 border-[#8cd4a1] bg-white p-6 shadow-xl">
-            <h1 className="font-display text-xl font-bold">Restoring Countryside View</h1>
+            <h1 className="font-display text-xl">Restoring Countryside View</h1>
             <p className="mt-2 text-xs text-[#4b6855]">
               Your graphics context was paused by the browser. Bunnyburrow will resume
               automatically in a moment.
@@ -1843,7 +1843,7 @@ export default function App() {
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#6ec4f2]">
-              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 text-sm font-extrabold text-[#183824] shadow-xl">
                 Marching to Bunny Brigade...
               </div>
             </div>
@@ -1870,7 +1870,7 @@ export default function App() {
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#4aa8eb]">
-              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 text-sm font-extrabold text-[#183824] shadow-xl">
                 Preparing Grand Hop-Run...
               </div>
             </div>
@@ -1891,7 +1891,7 @@ export default function App() {
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#58a84f]">
-              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 text-sm font-extrabold text-[#183824] shadow-xl">
                 Starting Hare-vester...
               </div>
             </div>
@@ -1912,7 +1912,7 @@ export default function App() {
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#18291d]">
-              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 font-display text-sm font-extrabold text-[#183824] shadow-xl">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 text-sm font-extrabold text-[#183824] shadow-xl">
                 Loading Root &amp; Loot...
               </div>
             </div>

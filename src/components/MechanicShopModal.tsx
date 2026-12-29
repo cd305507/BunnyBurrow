@@ -253,7 +253,7 @@ export function MechanicShopModal({
               <Wrench className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="font-display text-xl font-extrabold text-[#16314a]">
+              <h2 className="font-display text-xl text-[#16314a]">
                 Wrench &amp; Whiskers Garage
               </h2>
               <p className="text-xs font-semibold text-[#546778]">
@@ -286,7 +286,7 @@ export function MechanicShopModal({
             <span className="text-[#b8b09c]">·</span>
             <span className="text-[#b45309]">{hud.goldenCarrots} Golden Carrots</span>
           </div>
-          <span className="text-[11px] font-semibold text-[#5b7161]">
+          <span className="text-small font-semibold text-[#5b7161]">
             Controls: WASD Drive · Shift Boost · Space Honk &amp; Hop
           </span>
         </div>
@@ -304,7 +304,7 @@ export function MechanicShopModal({
             <button
               type="button"
               onClick={() => setFeedback(null)}
-              className="rounded px-1.5 py-0.5 text-[11px] underline"
+              className="rounded px-1.5 py-0.5 text-small underline"
             >
               Dismiss
             </button>
@@ -342,10 +342,10 @@ export function MechanicShopModal({
                           <CarEmblemSvg carId={car.id} level={currentLevel} />
                         </div>
                         <div>
-                          <h3 className="font-display text-base font-extrabold text-[#16314a]">
+                          <h3 className="text-base font-extrabold text-[#16314a]">
                             {car.name}
                           </h3>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#4e6b58]">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-small font-bold text-[#4e6b58]">
                             <span className="inline-flex items-center gap-0.5">
                               <MapPin className="h-3 w-3 text-[#d97706]" />
                               {car.regionLabel}
@@ -364,7 +364,7 @@ export function MechanicShopModal({
                     </p>
 
                     {/* Stat Bars */}
-                    <div className="mt-3 space-y-1.5 rounded-xl border border-[#efeae0] bg-[#faf8f2] p-2.5 text-[11px] tabular-nums">
+                    <div className="mt-3 space-y-1.5 rounded-xl border border-[#efeae0] bg-[#faf8f2] p-2.5 text-small tabular-nums">
                       <div className="flex items-center justify-between font-bold text-[#2b4936]">
                         <span className="inline-flex items-center gap-1">
                           <Gauge className="h-3.5 w-3.5 text-[#0284c7]" />
@@ -411,14 +411,14 @@ export function MechanicShopModal({
                     {/* Next Upgrade Details or Max Badge */}
                     {nextTier ? (
                       <div className="mt-3 rounded-xl border border-[#f2dfb1] bg-[#fffaf0] p-2.5">
-                        <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#9a5006]">
+                        <div className="flex items-center gap-1.5 text-small font-extrabold text-[#9a5006]">
                           <Sparkles className="h-3.5 w-3.5 text-[#d97706]" />
                           Next: Lv. {nextTier.level} — {nextTier.title}
                         </div>
-                        <p className="mt-0.5 text-[11px] font-semibold text-[#6b5a3c]">
+                        <p className="mt-0.5 text-small font-semibold text-[#6b5a3c]">
                           {nextTier.visualAddon}
                         </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-bold tabular-nums">
+                        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-small font-bold tabular-nums">
                           {costItems.map((ci) => {
                             const have = getOwned(ci.key);
                             const ok = have >= ci.need;

@@ -212,7 +212,7 @@ export class HareVesterRenderer {
     ctx.setLineDash([]);
 
     ctx.fillStyle = '#6f4219';
-    ctx.font = '800 13px "Outfit", system-ui, sans-serif';
+    ctx.font = '800 13px "Nunito", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('SILO DROP-OFF', silo.x + silo.width * 0.5, silo.y + silo.height * 0.58);
@@ -847,7 +847,7 @@ export class HareVesterRenderer {
       ctx.fill();
       ctx.restore();
 
-      ctx.font = '800 10px "Outfit", system-ui, sans-serif';
+      ctx.font = '800 10px "Nunito", system-ui, sans-serif';
       const tw = ctx.measureText(label).width;
       const bw = Math.max(46, tw + 16);
       const bh = 22;
@@ -1409,7 +1409,7 @@ export class HareVesterRenderer {
     ctx.fillRect(-10, -4 + bobY, 32, 8);
 
     ctx.fillStyle = '#144726';
-    ctx.font = '900 6.5px "Outfit", system-ui, sans-serif';
+    ctx.font = '900 6.5px "Nunito", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('JOHN HARE', 9, bobY);
@@ -1526,7 +1526,7 @@ export class HareVesterRenderer {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#5c2e0a';
-    ctx.font = '900 11px "Outfit", system-ui, sans-serif';
+    ctx.font = '900 11px "Nunito", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(pouring ? 'BANKING!' : 'BARN SILO', cx, topY + 7);
@@ -1699,7 +1699,7 @@ export class HareVesterRenderer {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(c.x, c.y - lift);
-    ctx.font = '800 14px "Outfit", system-ui, sans-serif';
+    ctx.font = '800 14px "Nunito", system-ui, sans-serif';
     const textW = ctx.measureText(c.text).width;
     const pillW = Math.max(66, textW + 20);
     this.roundRectPath(ctx, -pillW * 0.5, -13, pillW, 26, 13);
@@ -1874,13 +1874,13 @@ export class HareVesterRenderer {
     this.roundRectPath(ctx, -dialR * 0.64, dialR * 0.2, dialR * 1.28, dialR * 0.44, 10);
     ctx.fill();
     ctx.fillStyle = '#ffd95a';
-    ctx.font = `900 ${Math.max(14, Math.round(dialR * 0.24))}px "Outfit", system-ui, sans-serif`;
+    ctx.font = `400 ${Math.max(14, Math.round(dialR * 0.26))}px "Lilita One", "Nunito", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${Math.round(wi.displayWeightLb).toLocaleString()} lb`, 0, dialR * 0.42);
 
     ctx.fillStyle = '#5c422a';
-    ctx.font = `800 ${Math.max(9, Math.round(dialR * 0.11))}px "Outfit", system-ui, sans-serif`;
+    ctx.font = `800 ${Math.max(9, Math.round(dialR * 0.11))}px "Nunito", system-ui, sans-serif`;
     ctx.fillText('HARVEST WEIGHT', 0, -dialR * 0.4);
     ctx.restore();
 

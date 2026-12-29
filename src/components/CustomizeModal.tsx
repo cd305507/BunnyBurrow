@@ -1238,7 +1238,7 @@ function BunnyPortraitPreview({ appearance }: { appearance: BunnyAppearance }) {
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-extrabold tracking-wide text-[#eb5082] uppercase">
+        <p className="text-tiny font-extrabold tracking-wide text-[#eb5082] uppercase">
           Explore &amp; Brigade Outfit
         </p>
         <p className="mt-0.5 text-sm font-extrabold text-[#1d3526]">
@@ -1280,7 +1280,7 @@ export function CustomizeModal({
 
   const renderPriceTag = (priceCarrots?: number, priceGolden?: number, affordable = true) => (
     <span
-      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-tiny font-extrabold tabular-nums ${
         affordable
           ? 'bg-[#fff2d6] text-[#9e530e] border border-[#f0c775]'
           : 'bg-[#edf1ee] text-[#7c8e83]'
@@ -1308,15 +1308,15 @@ export function CustomizeModal({
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Sparkles className="h-5 w-5 shrink-0 text-[#ec4880]" />
             <div className="min-w-0">
-              <h2 className="font-display truncate text-xl font-bold tracking-tight text-[#1d3526]">
+              <h2 className="font-display truncate text-xl text-[#1d3526]">
                 Bunny Wardrobe
               </h2>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#f5c2d4] bg-[#fff2f7] px-2 py-0.5 text-[11px] font-extrabold text-[#c93469]">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#f5c2d4] bg-[#fff2f7] px-2 py-0.5 text-small font-extrabold text-[#c93469]">
               <Gift className="h-3 w-3" />
               {foundBubblesCount}/{COSTUME_BUBBLES.length}
             </span>
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#eed49f] bg-[#fff9eb] px-2.5 py-0.5 text-[11px] font-extrabold text-[#7d4914] tabular-nums">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#eed49f] bg-[#fff9eb] px-2.5 py-0.5 text-small font-extrabold text-[#7d4914] tabular-nums">
               <span className="inline-flex items-center gap-0.5"><CarrotIcon className="h-3 w-3" />{carrots}</span>
               <span className="inline-flex items-center gap-0.5"><GoldenCarrotIcon className="h-3 w-3" />{goldenCarrots}</span>
             </span>
@@ -1367,7 +1367,7 @@ export function CustomizeModal({
                     <p className="text-xs font-extrabold text-[#b81d33]">
                       Holiday Season Quick-Dress Sets
                     </p>
-                    <p className="text-[11px] font-medium text-[#4e6d5b]">
+                    <p className="text-small font-medium text-[#4e6d5b]">
                       Try festive sweaters, hats &amp; sparkly gear in one tap!
                     </p>
                   </div>
@@ -1384,7 +1384,7 @@ export function CustomizeModal({
                           glasses: 'star_holiday',
                         })
                       }
-                      className="rounded-xl bg-[#d42235] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#b51a2a]"
+                      className="rounded-xl bg-[#d42235] px-2.5 py-1.5 text-small font-extrabold text-white shadow-sm transition hover:bg-[#b51a2a]"
                     >
                       Santa &amp; Ugly Sweater
                     </button>
@@ -1400,7 +1400,7 @@ export function CustomizeModal({
                           glasses: 'none',
                         })
                       }
-                      className="rounded-xl bg-[#1b7a3d] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#145e2e]"
+                      className="rounded-xl bg-[#1b7a3d] px-2.5 py-1.5 text-small font-extrabold text-white shadow-sm transition hover:bg-[#145e2e]"
                     >
                       Festive Xmas Tree
                     </button>
@@ -1415,7 +1415,7 @@ export function CustomizeModal({
                           glasses: 'none',
                         })
                       }
-                      className="rounded-xl bg-[#1d4ed8] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#1e40af]"
+                      className="rounded-xl bg-[#1d4ed8] px-2.5 py-1.5 text-small font-extrabold text-white shadow-sm transition hover:bg-[#1e40af]"
                     >
                       Hanukkah Festival
                     </button>
@@ -1430,7 +1430,7 @@ export function CustomizeModal({
                           glasses: 'none',
                         })
                       }
-                      className="rounded-xl bg-[#15803d] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#166534]"
+                      className="rounded-xl bg-[#15803d] px-2.5 py-1.5 text-small font-extrabold text-white shadow-sm transition hover:bg-[#166534]"
                     >
                       Kwanzaa Celebration
                     </button>
@@ -1445,7 +1445,7 @@ export function CustomizeModal({
                           glasses: 'none',
                         })
                       }
-                      className="rounded-xl bg-[#2a88c9] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#206ea6]"
+                      className="rounded-xl bg-[#2a88c9] px-2.5 py-1.5 text-small font-extrabold text-white shadow-sm transition hover:bg-[#206ea6]"
                     >
                       Winter Reindeer
                     </button>
@@ -1461,7 +1461,7 @@ export function CustomizeModal({
                           glasses: 'none',
                         })
                       }
-                      className="rounded-xl bg-[#43a047] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-[#358239]"
+                      className="rounded-xl bg-[#43a047] px-2.5 py-1.5 text-small font-extrabold text-white shadow-sm transition hover:bg-[#358239]"
                     >
                       Frog Rainy Day (Free!)
                     </button>
@@ -1505,7 +1505,7 @@ export function CustomizeModal({
                         }`}
                       >
                         {opt.badge && !extra.locked && (
-                          <span className="absolute top-1.5 left-1.5 rounded-md bg-[#ffe4e8] px-1.5 py-0.5 text-[9px] font-extrabold text-[#b81d33]">
+                          <span className="absolute top-1.5 left-1.5 rounded-md bg-[#ffe4e8] px-1.5 py-0.5 text-micro font-extrabold text-[#b81d33]">
                             {opt.badge}
                           </span>
                         )}
@@ -1521,12 +1521,12 @@ export function CustomizeModal({
                         <span className={extra.locked && !extra.buyable ? 'brightness-0 opacity-25' : ''}>
                           <OutfitIcon style={opt.id} />
                         </span>
-                        <span className={`text-center text-[11px] font-bold ${extra.locked && !extra.buyable ? 'text-[#6c8274]' : 'text-[#1d3526]'}`}>
+                        <span className={`text-center text-small font-bold ${extra.locked && !extra.buyable ? 'text-[#6c8274]' : 'text-[#1d3526]'}`}>
                           {opt.label}
                         </span>
                         {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                         {extra.earnNote && (
-                          <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
+                          <span className="text-center text-tiny font-extrabold text-[#b85a77]">
                             {extra.earnNote}
                           </span>
                         )}
@@ -1563,7 +1563,7 @@ export function CustomizeModal({
                           </span>
                         )}
                         <FurIcon primary={pal.primary} belly={pal.belly} innerEar={pal.innerEar} />
-                        <span className="text-center text-[11px] font-bold text-[#1d3526]">
+                        <span className="text-center text-small font-bold text-[#1d3526]">
                           {pal.name}
                         </span>
                       </button>
@@ -1658,7 +1658,7 @@ export function CustomizeModal({
                       ) : null}
                       <ScarfIcon id={id} hex={scarf.hex} stripe={scarf.stripe} locked={locked} />
                       <span
-                        className={`text-center text-[11px] font-bold ${
+                        className={`text-center text-small font-bold ${
                           locked ? 'text-[#6c8274]' : 'text-[#1d3526]'
                         }`}
                       >
@@ -1666,12 +1666,12 @@ export function CustomizeModal({
                       </span>
                       {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                       {babyLocked && (
-                        <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
+                        <span className="text-center text-tiny font-extrabold text-[#b85a77]">
                           Rescue {babyUnlockAt} Babies
                         </span>
                       )}
                       {regionHint && (
-                        <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
+                        <span className="text-center text-tiny font-bold leading-tight text-[#6a52b8]">
                           {regionHint}
                         </span>
                       )}
@@ -1736,7 +1736,7 @@ export function CustomizeModal({
                       ) : null}
                       <HatIcon style={opt.id} locked={locked} />
                       <span
-                        className={`text-center text-[11px] font-bold ${
+                        className={`text-center text-small font-bold ${
                           locked ? 'text-[#6c8274]' : 'text-[#1d3526]'
                         }`}
                       >
@@ -1744,22 +1744,22 @@ export function CustomizeModal({
                       </span>
                       {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                       {extra.earnNote && (
-                        <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
+                        <span className="text-center text-tiny font-extrabold text-[#b85a77]">
                           {extra.earnNote}
                         </span>
                       )}
                       {babyLocked && (
-                        <span className="text-center text-[10px] font-extrabold text-[#b85a77]">
+                        <span className="text-center text-tiny font-extrabold text-[#b85a77]">
                           Rescue {opt.unlockAtBabies} Babies
                         </span>
                       )}
                       {raceLocked && opt.unlockNote && (
-                        <span className="text-center text-[10px] font-extrabold text-[#0284c7]">
+                        <span className="text-center text-tiny font-extrabold text-[#0284c7]">
                           {opt.unlockNote}
                         </span>
                       )}
                       {regionHint && (
-                        <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
+                        <span className="text-center text-tiny font-bold leading-tight text-[#6a52b8]">
                           {regionHint}
                         </span>
                       )}
@@ -1796,7 +1796,7 @@ export function CustomizeModal({
                         <EarIcon style={opt.id} fur={activeFur.primary} inner={activeFur.innerEar} />
                         <div>
                           <p className="text-xs font-extrabold text-[#1d3526]">{opt.label}</p>
-                          <p className="text-[10px] text-[#476855]">{opt.desc}</p>
+                          <p className="text-tiny text-[#476855]">{opt.desc}</p>
                         </div>
                       </button>
                     );
@@ -1853,7 +1853,7 @@ export function CustomizeModal({
                         ) : null}
                         <EarAccessoryIcon style={opt.id} locked={locked} />
                         <span
-                          className={`text-center text-[11px] font-bold ${
+                          className={`text-center text-small font-bold ${
                             locked ? 'text-[#6c8274]' : 'text-[#1d3526]'
                           }`}
                         >
@@ -1861,7 +1861,7 @@ export function CustomizeModal({
                         </span>
                         {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                         {regionHint && (
-                          <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
+                          <span className="text-center text-tiny font-bold leading-tight text-[#6a52b8]">
                             {regionHint}
                           </span>
                         )}
@@ -1931,7 +1931,7 @@ export function CustomizeModal({
                       </span>
                       {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                       {regionHint && (
-                        <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
+                        <span className="text-center text-tiny font-bold leading-tight text-[#6a52b8]">
                           {regionHint}
                         </span>
                       )}
@@ -1992,7 +1992,7 @@ export function CustomizeModal({
                       ) : null}
                       <GlassesIcon style={opt.id} locked={locked} />
                       <span
-                        className={`text-center text-[11px] font-bold ${
+                        className={`text-center text-small font-bold ${
                           locked ? 'text-[#6c8274]' : 'text-[#1d3526]'
                         }`}
                       >
@@ -2000,7 +2000,7 @@ export function CustomizeModal({
                       </span>
                       {extra.buyable && renderPriceTag(extra.priceCarrots, extra.priceGolden, affordable)}
                       {regionHint && (
-                        <span className="text-center text-[10px] font-bold leading-tight text-[#6a52b8]">
+                        <span className="text-center text-tiny font-bold leading-tight text-[#6a52b8]">
                           {regionHint}
                         </span>
                       )}
@@ -2013,7 +2013,7 @@ export function CustomizeModal({
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-[#f7dce6] px-5 py-3.5">
-          <p className="text-[11px] font-semibold text-[#5b7d68]">
+          <p className="text-small font-semibold text-[#5b7d68]">
             Pop glowing prize bubbles around the valley to unlock silhouettes!
           </p>
           <button

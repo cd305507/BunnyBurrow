@@ -261,7 +261,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               )}
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-lg font-black text-[#183322]">
+              <h2 className="line-clamp-2 font-display text-lg leading-tight text-[#183322] sm:text-xl">
                 {page === 'fish'
                   ? 'Countryside Journal · Fish & Surprises'
                   : page === 'garden'
@@ -296,7 +296,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <button
             type="button"
             onClick={() => setPage('bunnies')}
-            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+            className={`flex-1 rounded-xl border px-1 py-1.5 text-tiny font-extrabold transition sm:px-2.5 sm:text-xs ${
               page === 'bunnies'
                 ? 'border-[#db2777] bg-[#db2777] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -307,7 +307,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <button
             type="button"
             onClick={() => setPage('fish')}
-            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+            className={`flex-1 rounded-xl border px-1 py-1.5 text-tiny font-extrabold transition sm:px-2.5 sm:text-xs ${
               page === 'fish'
                 ? 'border-[#0284c7] bg-[#0284c7] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -318,7 +318,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <button
             type="button"
             onClick={() => setPage('garden')}
-            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+            className={`flex-1 rounded-xl border px-1 py-1.5 text-tiny font-extrabold transition sm:px-2.5 sm:text-xs ${
               page === 'garden'
                 ? 'border-[#26a65b] bg-[#26a65b] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -329,7 +329,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
           <button
             type="button"
             onClick={() => setPage('levels')}
-            className={`flex-1 rounded-xl border px-2 py-1.5 text-[11px] font-extrabold transition sm:px-2.5 sm:text-xs ${
+            className={`flex-1 rounded-xl border px-1 py-1.5 text-tiny font-extrabold transition sm:px-2.5 sm:text-xs ${
               page === 'levels'
                 ? 'border-[#d97706] bg-[#d97706] text-white shadow-sm'
                 : 'border-[#d6e6d0] bg-white text-[#275136] hover:bg-[#eef7ea]'
@@ -346,25 +346,25 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               {/* Fishing Summary Cards */}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-2xl border border-[#bae6fd] bg-[#f0f9ff] p-3">
-                  <div className="text-[11px] font-bold text-[#0c5e82]">Species Found</div>
+                  <div className="text-small font-bold text-[#0c5e82]">Species Found</div>
                   <div className="mt-0.5 text-2xl font-black text-[#0a4461]">
                     {discoveredFishCount} / {FISH_SPECIES.length}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#cde9d5] bg-[#f4fbf6] p-3">
-                  <div className="text-[11px] font-bold text-[#2b6b43]">Total Catches</div>
+                  <div className="text-small font-bold text-[#2b6b43]">Total Catches</div>
                   <div className="mt-0.5 text-2xl font-black text-[#183322]">
                     {fishing.totalCaught}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#f5d588] bg-[#fffbf0] p-3">
-                  <div className="text-[11px] font-bold text-[#9a5c00]">Hotspot Catches</div>
+                  <div className="text-small font-bold text-[#9a5c00]">Hotspot Catches</div>
                   <div className="mt-0.5 text-2xl font-black text-[#804800]">
                     {fishing.hotspotCatches}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#d6e9f2] bg-white p-3">
-                  <div className="text-[11px] font-bold text-[#3f6b7d]">Released Safely</div>
+                  <div className="text-small font-bold text-[#3f6b7d]">Released Safely</div>
                   <div className="mt-0.5 text-2xl font-black text-[#155a75]">
                     {fishing.totalReleased}
                   </div>
@@ -377,7 +377,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                   <div className="text-xs font-black uppercase tracking-wide text-[#0c5e82]">
                     Angler Goals ({fishing.completedGoals.length}/{FISHING_GOALS.length})
                   </div>
-                  <span className="text-[11px] font-bold text-[#3f6b7d]">
+                  <span className="text-small font-bold text-[#3f6b7d]">
                     Press G near any shore to fish!
                   </span>
                 </div>
@@ -388,7 +388,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     return (
                       <span
                         key={goal.id}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-extrabold ${
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-small font-extrabold ${
                           done
                             ? 'border-[#86dba4] bg-[#dcfce7] text-[#156534]'
                             : 'border-[#cde6f0] bg-white text-[#2c5c6e]'
@@ -396,7 +396,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                       >
                         <Sparkles className="h-3 w-3 shrink-0" />
                         <span>{goal.title}</span>
-                        <span className="font-mono text-[10px] opacity-80">
+                        <span className="tabular-nums text-tiny opacity-80">
                           {done ? '✓' : `${prog}/${goal.targetCount}`}
                         </span>
                       </span>
@@ -451,19 +451,19 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           {caughtBefore ? selectedFish.name : 'Undiscovered Species'}
                         </h3>
                         <span
-                          className="rounded-full border bg-white px-2 py-0.5 text-[10px] font-black uppercase"
+                          className="rounded-full border bg-white px-2 py-0.5 text-tiny font-black uppercase"
                           style={{ color: rm.textHex, borderColor: rm.borderHex }}
                         >
                           {rm.label}
                         </span>
-                        <span className="text-[11px] font-bold text-[#3f6454]">
+                        <span className="text-small font-bold text-[#3f6454]">
                           {selectedFish.habitatLabel}
                         </span>
                       </div>
                       <p className="mt-1.5 text-xs font-semibold text-[#2d5041]">
                         {caughtBefore ? selectedFish.description : `Habitat Hint: ${selectedFish.clue}`}
                       </p>
-                      <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-2 text-[11px] font-extrabold">
+                      <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-2 text-small font-extrabold">
                         {caughtBefore && rec ? (
                           <>
                             <span className="rounded-lg bg-white/90 px-2.5 py-1 text-[#1c5c39]">
@@ -524,7 +524,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         <FishIllustrationSvg species={sp} discovered={discovered} className="h-full w-24" />
                       </div>
                       <span
-                        className="rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase"
+                        className="rounded-full px-2 py-0.5 text-micro font-black uppercase"
                         style={{
                           backgroundColor: rm.bgHex,
                           color: rm.textHex,
@@ -536,12 +536,12 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         {discovered ? sp.name : '???'}
                       </div>
                       {discovered && rec ? (
-                        <div className="mt-1 flex w-full items-center justify-between text-[10px] font-bold text-[#3f6752] px-1">
+                        <div className="mt-1 flex w-full items-center justify-between text-tiny font-bold text-[#3f6752] px-1">
                           <span>×{rec.count}</span>
                           <span>{rec.bestSizeCm.toFixed(1)} cm</span>
                         </div>
                       ) : (
-                        <p className="mt-1 line-clamp-2 text-[10px] font-semibold leading-snug text-[#5b7668]">
+                        <p className="mt-1 line-clamp-2 text-tiny font-semibold leading-snug text-[#5b7668]">
                           {sp.clue}
                         </p>
                       )}
@@ -620,7 +620,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`rounded-lg px-2 py-0.5 text-[11px] font-black ${
+                              className={`rounded-lg px-2 py-0.5 text-small font-black ${
                                 reached
                                   ? isPrestige
                                     ? 'bg-[#f59e0b] text-white'
@@ -677,7 +677,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         <div className="flex items-center justify-between font-black">
                           <span>Lv.{tier.minLevel}+</span>
                           {isCurrent ? (
-                            <span className="rounded-md bg-[#f59e0b] px-1.5 py-0.5 text-[9px] text-white">
+                            <span className="rounded-md bg-[#f59e0b] px-1.5 py-0.5 text-micro text-white">
                               NOW
                             </span>
                           ) : unlocked ? (
@@ -698,19 +698,19 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               {/* Garden Summary Stats */}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-2xl border border-[#dcecd6] bg-[#f8fdf5] p-3">
-                  <div className="text-[11px] font-bold text-[#4a7457]">Total Harvests</div>
+                  <div className="text-small font-bold text-[#4a7457]">Total Harvests</div>
                   <div className="mt-0.5 text-2xl font-black text-[#183322]">
                     {garden.totalHarvests}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#dcecd6] bg-[#f8fdf5] p-3">
-                  <div className="text-[11px] font-bold text-[#4a7457]">Patches Unlocked</div>
+                  <div className="text-small font-bold text-[#4a7457]">Patches Unlocked</div>
                   <div className="mt-0.5 text-2xl font-black text-[#183322]">
                     {garden.unlockedPatches} / {GARDEN_MAX_PATCHES}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#f2e2b6] bg-[#fffcf2] p-3">
-                  <div className="flex items-center gap-1 text-[11px] font-bold text-[#9a6312]">
+                  <div className="flex items-center gap-1 text-small font-bold text-[#9a6312]">
                     <Trophy className="h-3.5 w-3.5" /> Best Crop
                   </div>
                   <div className="mt-1 truncate text-sm font-black text-[#6b4209]">
@@ -718,7 +718,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#f5d0e3] bg-[#fff5fa] p-3">
-                  <div className="flex items-center gap-1 text-[11px] font-bold text-[#a61c5c]">
+                  <div className="flex items-center gap-1 text-small font-bold text-[#a61c5c]">
                     <Sparkles className="h-3.5 w-3.5" /> Giant Crops
                   </div>
                   <div className="mt-0.5 text-2xl font-black text-[#9d174d]">
@@ -734,7 +734,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                     <div className="text-sm font-black text-[#183322]">
                       Garden Level {gInfo.level} · {gInfo.title}
                     </div>
-                    <p className="text-[11px] font-semibold text-[#4c7559]">
+                    <p className="text-small font-semibold text-[#4c7559]">
                       {gInfo.nextUnlockLabel
                         ? `${Math.max(1, gInfo.harvestsForNext - gInfo.harvestsInLevel)} more harvests to Level ${gInfo.level + 1} · ${gInfo.nextUnlockLabel}`
                         : `${Math.max(1, gInfo.harvestsForNext - gInfo.harvestsInLevel)} more harvests to next Garden Level`}
@@ -777,7 +777,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           )}
                         </div>
                         <div className="mt-0.5 font-extrabold">{m.label}</div>
-                        <div className="text-[10px] font-semibold opacity-80">{m.detail}</div>
+                        <div className="text-tiny font-semibold opacity-80">{m.detail}</div>
                       </div>
                     );
                   })}
@@ -800,7 +800,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 </div>
 
                 {/* Garden Quests */}
-                <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] font-bold">
+                <div className="mt-2.5 flex flex-wrap gap-2 text-small font-bold">
                   <span
                     className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
                       qFirstCarrot
@@ -849,7 +849,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                       >
                         <span>{SEED_EMOJI[sid]}</span>
                         <span>{GARDEN_SEEDS[sid].shortName}</span>
-                        <span className="rounded-md bg-[#dcfce7] px-1.5 py-0.5 text-[11px] font-black text-[#166534]">
+                        <span className="rounded-md bg-[#dcfce7] px-1.5 py-0.5 text-small font-black text-[#166534]">
                           ×{garden.seeds[sid] ?? 0}
                         </span>
                       </div>
@@ -874,7 +874,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         >
                           <Lock className="h-4 w-4 opacity-70" />
                           <div className="mt-1 text-xs font-black">Patch #{idx + 1}</div>
-                          <div className="text-[10px] font-semibold">150 Carrots (+3)</div>
+                          <div className="text-tiny font-semibold">150 Carrots (+3)</div>
                         </div>
                       );
                     }
@@ -888,7 +888,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           <div className="mt-0.5 text-xs font-black text-[#264b33]">
                             Patch #{idx + 1}
                           </div>
-                          <div className="text-[10px] font-semibold text-[#5b7e66]">
+                          <div className="text-tiny font-semibold text-[#5b7e66]">
                             Empty soil · Ready to plant
                           </div>
                         </div>
@@ -911,18 +911,18 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           {def.shortName}
                         </div>
                         {status.isReady ? (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-black text-[#b45309]">
+                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#fef3c7] px-2 py-0.5 text-tiny font-black text-[#b45309]">
                             <Sparkles className="h-3 w-3" /> Ready to Harvest!
                           </span>
                         ) : (
-                          <div className="mt-1 flex items-center gap-1 text-[11px] font-bold text-[#336947]">
+                          <div className="mt-1 flex items-center gap-1 text-small font-bold text-[#336947]">
                             <span>{formatGardenTimer(status.remainingSec)}</span>
                             {patch.watered ? (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e0f2fe] px-1.5 py-0.5 text-[10px] font-extrabold text-[#0369a1]">
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e0f2fe] px-1.5 py-0.5 text-tiny font-extrabold text-[#0369a1]">
                                 <Droplets className="h-2.5 w-2.5" /> +25%
                               </span>
                             ) : (
-                              <span className="rounded-full bg-[#fff1f2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#be123c]">
+                              <span className="rounded-full bg-[#fff1f2] px-1.5 py-0.5 text-tiny font-extrabold text-[#be123c]">
                                 Thirsty
                               </span>
                             )}
@@ -989,15 +989,15 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                         <Lock className="h-3 w-3 opacity-60" />
                       )}
                     </div>
-                    <div className="mt-0.5 truncate font-extrabold">{m.label}</div>
-                    <div className="truncate text-[10px] font-semibold opacity-80">{m.detail}</div>
+                    <div className="mt-0.5 font-extrabold leading-tight">{m.label}</div>
+                    <div className="text-tiny font-semibold leading-tight opacity-80">{m.detail}</div>
                   </div>
                 );
               })}
             </div>
 
             {/* Baby Rescue Quests strip */}
-            <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] font-bold">
+            <div className="mt-2.5 flex flex-wrap gap-2 text-small font-bold">
               <span
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
                   find3Done
@@ -1073,17 +1073,17 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                   <div className="mt-1 w-full truncate text-sm font-black text-[#183322]">
                     {rescued ? baby.name : 'Lost Bunny'}
                   </div>
-                  <div className="w-full truncate text-[10px] font-bold text-[#4a7757]">
+                  <div className="w-full truncate text-tiny font-bold text-[#4a7757]">
                     {REGION_LABELS[baby.region]}
                   </div>
                   {rescued ? (
-                    <p className="mt-1 line-clamp-2 text-[11px] font-semibold leading-snug text-[#395b45]">
+                    <p className="mt-1 line-clamp-2 text-small font-semibold leading-snug text-[#395b45]">
                       {baby.personality}
                     </p>
                   ) : (
                     <div className="mt-1.5 flex items-center justify-center gap-1">
                       <span
-                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold capitalize ${diffColor}`}
+                        className={`rounded-md px-1.5 py-0.5 text-tiny font-extrabold capitalize ${diffColor}`}
                       >
                         {baby.difficulty}
                       </span>

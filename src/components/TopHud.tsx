@@ -229,11 +229,11 @@ export const TopHud = React.memo(function TopHud({
       {/* Persistent Top Nav Row (< lg) / Split into Left & Right Grid Tracks (lg+) */}
       <div className="flex w-full min-w-0 items-start justify-between gap-1.5 full-hud:gap-2 lg:contents">
         {/* Top-Left Column: Strict single-column alignment; compact height on mobile matches right menu dock */}
-        <div className="pointer-events-auto flex w-[166px] max-w-[46vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[180px] sm:w-[244px] sm:max-w-[42vw] full-hud:w-[252px] full-hud:max-w-[252px] full-hud:gap-2 lg:order-1 lg:w-[276px] lg:max-w-[276px]">
+        <div className="pointer-events-auto flex w-[166px] max-w-[46vw] shrink-0 flex-col gap-1.5 min-[400px]:w-[180px] sm:w-[244px] sm:max-w-[42vw] full-hud:w-[252px] full-hud:max-w-[252px] full-hud:gap-2 lg:order-1 lg:full-hud:w-[312px] lg:full-hud:max-w-[312px]">
           {/* Card 1: Player Level, Score, XP Bar + Little Bunny Counter (inline on mobile to match right dock height!) */}
           <div className="flex w-full flex-row items-stretch overflow-hidden rounded-2xl border-2 border-[#a4dfba] bg-white/95 shadow-md full-hud:flex-col">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-1 full-hud:gap-2.5 full-hud:px-2.5 full-hud:py-2">
-              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#ffe98f] bg-[#ffb72b] font-display text-[11px] font-extrabold text-[#1d3526] shadow-sm tabular-nums full-hud:h-8 full-hud:w-8 full-hud:text-sm">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-[#ffe98f] bg-[#ffb72b] text-small font-extrabold text-[#1d3526] shadow-sm tabular-nums full-hud:h-8 full-hud:w-8 full-hud:text-sm">
                 {hud.levelInfo.level}
               </div>
               <div className="min-w-0 flex-1">
@@ -241,7 +241,7 @@ export const TopHud = React.memo(function TopHud({
                   <span className="hidden truncate text-xs font-extrabold text-[#1d3526] sm:inline">
                     {hud.regionName}
                   </span>
-                  <span className="font-mono text-[10px] font-extrabold text-[#d97706] tabular-nums min-[390px]:text-[11px] sm:hidden">
+                  <span className="tabular-nums text-tiny font-extrabold text-[#d97706] min-[390px]:text-small sm:hidden">
                     {hud.score.toLocaleString()}
                   </span>
                   {hud.currentInteriorId ? (
@@ -261,7 +261,7 @@ export const TopHud = React.memo(function TopHud({
                       style={{ width: `${Math.max(8, xpPct)}%` }}
                     />
                   </div>
-                  <span className="hidden font-mono text-[10px] font-extrabold text-[#d97706] tabular-nums full-hud:inline">
+                  <span className="hidden tabular-nums text-tiny font-extrabold text-[#d97706] full-hud:inline">
                     {hud.score.toLocaleString()}
                   </span>
                 </div>
@@ -277,16 +277,16 @@ export const TopHud = React.memo(function TopHud({
             >
               <div className="flex min-w-0 items-center gap-1 full-hud:gap-1.5">
                 <LittleBunnyIcon className="h-3.5 w-3.5 shrink-0 full-hud:h-[18px] full-hud:w-[18px]" />
-                <span className="hidden truncate text-[11px] font-extrabold text-[#1d3526] full-hud:inline">
+                <span className="hidden truncate text-small font-extrabold text-[#1d3526] full-hud:inline">
                   {rescuedCount >= totalBabies ? 'Burrow Guardian' : 'Lost Bunnies'}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="font-mono text-[10px] font-extrabold text-[#d6336c] tabular-nums full-hud:text-[11px]">
+                <span className="tabular-nums text-tiny font-extrabold text-[#d6336c] full-hud:text-small">
                   {rescuedCount}/{totalBabies}
                 </span>
                 {!isTouchMode && (
-                  <span className="hidden font-mono text-[10px] font-bold text-[#9c5a74] full-hud:inline">
+                  <span className="hidden tabular-nums text-tiny font-bold text-[#9c5a74] full-hud:inline">
                     J
                   </span>
                 )}
@@ -331,14 +331,14 @@ export const TopHud = React.memo(function TopHud({
                     </div>
                     <div className="min-w-0 flex-1 leading-tight full-hud:leading-snug">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-[10.5px] font-extrabold text-[#1d3526] full-hud:text-xs md:text-[13px]">
+                        <span className="truncate text-tiny font-extrabold text-[#1d3526] full-hud:line-clamp-2 full-hud:whitespace-normal full-hud:text-xs">
                           {goal.title}
                         </span>
-                        <span className="shrink-0 rounded-full bg-[#e6f5ff] px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-[#1673aa] tabular-nums full-hud:text-[11px]">
+                        <span className="shrink-0 rounded-full bg-[#e6f5ff] px-1.5 py-0.5 tabular-nums text-micro font-extrabold text-[#1673aa] full-hud:text-small">
                           {goal.distance}m
                         </span>
                       </div>
-                      <p className="mt-0.5 hidden line-clamp-2 text-[11px] font-semibold text-[#3f5f4c] full-hud:block md:text-xs">
+                      <p className="mt-0.5 hidden line-clamp-2 text-small font-semibold text-[#3f5f4c] full-hud:block md:text-xs">
                         {goal.subtitle}
                       </p>
                     </div>
@@ -389,21 +389,21 @@ export const TopHud = React.memo(function TopHud({
                             />
                           </span>
                         )}
-                      <span className="truncate text-[9.5px] font-extrabold leading-tight sm:text-[10.5px]">
+                      <span className="truncate text-micro font-extrabold leading-tight sm:text-tiny">
                         {primaryAlert.title}
                       </span>
                       {primaryAlert.progressText && (
-                        <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white tabular-nums sm:text-[10.5px]">
+                        <span className="shrink-0 tabular-nums text-micro font-extrabold text-white sm:text-tiny">
                           {primaryAlert.progressText}
                         </span>
                       )}
                       {primaryAlert.timeText && (
-                        <span className="shrink-0 font-mono text-[9.5px] font-extrabold text-white/95 tabular-nums sm:text-[10.5px]">
+                        <span className="shrink-0 tabular-nums text-micro font-extrabold text-white/95 sm:text-tiny">
                           · {primaryAlert.timeText}
                         </span>
                       )}
                       {activeAlerts.length > 1 && (
-                        <span className="shrink-0 rounded-full bg-white/25 px-1 py-0.5 font-mono text-[9px] font-extrabold leading-none">
+                        <span className="shrink-0 rounded-full bg-white/25 px-1 py-0.5 tabular-nums text-micro font-extrabold leading-none">
                           +{activeAlerts.length - 1}
                         </span>
                       )}
@@ -444,15 +444,15 @@ export const TopHud = React.memo(function TopHud({
                         const content = (
                           <div className="flex items-center justify-between gap-1.5 py-1">
                             <div className="min-w-0 flex-1 leading-tight">
-                              <p className="truncate text-[10px] font-extrabold text-[#1d3526] sm:text-[11px]">
+                              <p className="truncate text-tiny font-extrabold text-[#1d3526] sm:text-small">
                                 {alert.title}
                                 {alert.progressText ? ` · ${alert.progressText}` : ''}
                               </p>
-                              <p className="truncate text-[9px] font-semibold text-[#5b6f62] sm:text-[10px]">
+                              <p className="truncate text-micro font-semibold text-[#5b6f62] sm:text-tiny">
                                 {alert.detail}
                               </p>
                             </div>
-                            <span className="shrink-0 font-mono text-[10px] font-extrabold text-[#c96206] tabular-nums">
+                            <span className="shrink-0 tabular-nums text-tiny font-extrabold text-[#c96206]">
                               {alert.timeText}
                             </span>
                           </div>
@@ -490,42 +490,42 @@ export const TopHud = React.memo(function TopHud({
           >
             <div className="flex items-center gap-0.5 sm:gap-1" title="Carrots">
               <CarrotIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
-              <span className="font-mono text-[10px] font-extrabold text-[#c95308] tabular-nums sm:text-xs">
+              <span className="tabular-nums text-tiny font-extrabold text-[#c95308] sm:text-xs">
                 {hud.carrots}
               </span>
             </div>
 
             <div className="flex items-center gap-0.5 sm:gap-1" title="Golden Carrots">
               <GoldenCarrotIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
-              <span className="font-mono text-[10px] font-extrabold text-[#b87b00] tabular-nums sm:text-xs">
+              <span className="tabular-nums text-tiny font-extrabold text-[#b87b00] sm:text-xs">
                 {hud.goldenCarrots}
               </span>
             </div>
 
             <div className="flex items-center gap-0.5 sm:gap-1" title="Wild Berries">
               <BerryIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
-              <span className="font-mono text-[10px] font-extrabold text-[#bd295c] tabular-nums sm:text-xs">
+              <span className="tabular-nums text-tiny font-extrabold text-[#bd295c] sm:text-xs">
                 {hud.berries}
               </span>
             </div>
 
             <div className="flex items-center gap-0.5 sm:gap-1" title="Forest Mushrooms">
               <MushroomIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
-              <span className="font-mono text-[10px] font-extrabold text-[#b85d09] tabular-nums sm:text-xs">
+              <span className="tabular-nums text-tiny font-extrabold text-[#b85d09] sm:text-xs">
                 {hud.mushrooms}
               </span>
             </div>
 
             <div className="flex items-center gap-0.5 sm:gap-1" title="Orchard Apples">
               <AppleIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
-              <span className="font-mono text-[10px] font-extrabold text-[#c92a2a] tabular-nums sm:text-xs">
+              <span className="tabular-nums text-tiny font-extrabold text-[#c92a2a] sm:text-xs">
                 {hud.apples}
               </span>
             </div>
 
             <div className="flex items-center gap-0.5 sm:gap-1" title="Lucky Clovers">
               <CloverIcon className="h-3 w-3 shrink-0 sm:h-4 sm:w-4" />
-              <span className="font-mono text-[10px] font-extrabold text-[#198c44] tabular-nums sm:text-xs">
+              <span className="tabular-nums text-tiny font-extrabold text-[#198c44] sm:text-xs">
                 {hud.clovers}
               </span>
             </div>
@@ -539,7 +539,7 @@ export const TopHud = React.memo(function TopHud({
                 onClick={onOpenDecorate}
                 title="Decorate Burrow Room"
                 aria-label="Decorate this burrow room"
-                className="order-2 inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#21964d] bg-gradient-to-b from-[#34c768] to-[#23a452] px-3.5 text-xs font-extrabold text-white shadow-md transition-transform hover:brightness-105 active:scale-95 sm:order-1 sm:h-11 sm:px-4 sm:text-[13px]"
+                className="order-2 inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-[#21964d] bg-gradient-to-b from-[#34c768] to-[#23a452] px-3.5 text-xs font-extrabold text-white shadow-md transition-transform hover:brightness-105 active:scale-95 sm:order-1 sm:h-11 sm:px-4 sm:text-body"
               >
                 <Paintbrush className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                 <span>Decorate</span>
@@ -602,11 +602,11 @@ export const TopHud = React.memo(function TopHud({
       {activeMount && (
         <div className="pointer-events-none fixed left-1/2 top-2 z-40 -translate-x-1/2 sm:top-2.5">
           <div className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border-2 border-[#f6ba6f] bg-[#2a1f16]/95 px-3.5 py-1 text-white shadow-lg">
-            <span className="text-[11px] font-extrabold text-[#ffe29a]">{activeMount.name}</span>
-            <span className="font-mono text-[11px] font-extrabold text-white tabular-nums">
+            <span className="text-small font-extrabold text-[#ffe29a]">{activeMount.name}</span>
+            <span className="tabular-nums text-small font-extrabold text-white">
               {Math.round(activeMount.speedKmh)} km/h
             </span>
-            <span className="hidden rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-[#ffd6a5] sm:inline">
+            <span className="hidden rounded-full bg-white/15 px-2 py-0.5 text-tiny font-bold text-[#ffd6a5] sm:inline">
               {activeMount.actionLabel}
             </span>
           </div>
@@ -618,14 +618,14 @@ export const TopHud = React.memo(function TopHud({
         {isTouchMode && activeBoat && (
           <>
             {activeBoat.bigAirTimer > 0 && (
-              <div className="animate-bounce rounded-full border-2 border-[#fff0a6] bg-gradient-to-r from-[#ff7b1c] to-[#ffb72b] px-3.5 py-0.5 font-display text-xs font-extrabold text-white shadow-lg">
+              <div className="animate-bounce rounded-full border-2 border-[#fff0a6] bg-gradient-to-r from-[#ff7b1c] to-[#ffb72b] px-3.5 py-0.5 text-xs font-extrabold text-white shadow-lg">
                 Big Air! +{activeBoat.bigAirXp} XP
               </div>
             )}
             <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#67d5f0] bg-[#0e394f]/95 px-3 py-1 text-white shadow-lg">
               <Anchor className="h-3 w-3 shrink-0 text-[#7be7ff]" />
-              <span className="text-[11px] font-extrabold">{activeBoat.boatName}</span>
-              <span className="font-mono text-[11px] font-extrabold text-[#ffe478] tabular-nums">
+              <span className="text-small font-extrabold">{activeBoat.boatName}</span>
+              <span className="tabular-nums text-small font-extrabold text-[#ffe478]">
                 {Math.round(activeBoat.speedKmh)} km/h
               </span>
               <div className="flex items-center gap-1">
@@ -646,7 +646,7 @@ export const TopHud = React.memo(function TopHud({
                 </div>
               </div>
               {activeBoat.passengerCount > 0 && (
-                <span className="rounded-full bg-[#ec4880] px-1.5 py-0.5 text-[9.5px] font-extrabold">
+                <span className="rounded-full bg-[#ec4880] px-1.5 py-0.5 text-micro font-extrabold">
                   +{activeBoat.passengerCount}
                 </span>
               )}

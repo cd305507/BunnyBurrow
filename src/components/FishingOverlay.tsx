@@ -259,8 +259,7 @@ function ReelingArcGauge({
               fill="#2f2013"
               fontSize="16"
               fontWeight="800"
-              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-            >
+              >
               {progressPct}%
             </text>
           </g>
@@ -288,7 +287,7 @@ function ReelingArcGauge({
 
       <div
         className={`rounded-2xl border-2 text-center font-extrabold shadow-md ${
-          compact ? '-mt-2 px-3 py-1 text-[11px]' : '-mt-3 px-4 py-1.5 text-xs sm:px-5 sm:py-2 sm:text-sm'
+          compact ? '-mt-2 px-3 py-1 text-small' : '-mt-3 px-4 py-1.5 text-xs sm:px-5 sm:py-2 sm:text-sm'
         } ${
           isDanger
             ? 'border-[#e05245] bg-[#fff1ee] text-[#a82419]'
@@ -504,7 +503,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
 
           <div className="flex flex-col items-center leading-tight">
             <span
-              className={`font-display font-extrabold ${
+              className={`font-display ${
                 isDesktop ? 'text-lg' : isTablet ? 'text-base' : 'text-sm'
               }`}
             >
@@ -516,7 +515,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
                 (isDangerTension ? 'Ease!' : active.isReelingHeld ? 'Reeling' : 'Reel')}
             </span>
             {!isCompactLandscape && (
-              <span className="mt-0.5 text-[11px] font-bold opacity-90">
+              <span className="mt-0.5 text-small font-bold opacity-90">
                 {active.phase === 'ready' && 'Hold'}
                 {active.phase === 'charging' && `${chargePct}%`}
                 {active.phase === 'bite' && 'Now!'}
@@ -527,7 +526,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
         </button>
 
         {!isTouch && !isCompactLandscape && (
-          <span className="rounded-lg bg-[#faf4e8]/90 px-2.5 py-0.5 text-[11px] font-bold text-[#5e4a35] shadow-sm">
+          <span className="rounded-lg bg-[#faf4e8]/90 px-2.5 py-0.5 text-small font-bold text-[#5e4a35] shadow-sm">
             {active.phase === 'reeling'
               ? 'Hold / release Space'
               : active.phase === 'bite'
@@ -593,7 +592,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
               >
                 <BaitIllustrationSvg baitId={baitId} className={iconCls} />
                 {qty !== null && (
-                  <span className="absolute -bottom-1 -right-1 rounded-md bg-[#3d2817] px-1 py-0.5 font-mono text-[9.5px] font-bold leading-none text-[#faf4e8] tabular-nums">
+                  <span className="absolute -bottom-1 -right-1 rounded-md bg-[#3d2817] px-1 py-0.5 tabular-nums text-micro font-bold leading-none text-[#faf4e8]">
                     {qty}
                   </span>
                 )}
@@ -618,7 +617,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
         >
           <div
             className={`flex items-center justify-between gap-2 font-extrabold text-[#2f2013] ${
-              isCompactLandscape ? 'text-[11.5px]' : 'text-xs sm:text-sm'
+              isCompactLandscape ? 'text-small' : 'text-xs sm:text-sm'
             }`}
           >
             <span className="truncate">
@@ -629,7 +628,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
                   : 'Hold Cast, Space, or click water'}
             </span>
             <span
-              className={`shrink-0 font-mono font-extrabold tabular-nums ${
+              className={`shrink-0 tabular-nums font-extrabold tabular-nums ${
                 !active.aimInWater
                   ? 'text-[#b9382c]'
                   : active.aimInHotspot
@@ -692,7 +691,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
             isCompactLandscape ? 'max-w-[230px] px-4 py-2' : 'max-w-[290px] px-5 py-3'
           }`}
         >
-          <div className={`font-display font-extrabold text-[#9a5700] ${isCompactLandscape ? 'text-sm' : 'text-base sm:text-lg'}`}>
+          <div className={`font-display text-[#9a5700] ${isCompactLandscape ? 'text-sm' : 'text-base sm:text-lg'}`}>
             {isTouch ? 'Tap to hook!' : 'Bite! Click or press Space!'}
           </div>
           <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#f3df9e]">
@@ -733,7 +732,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
           <div className="min-w-0">
             <div
               className={`flex items-center gap-1.5 font-extrabold ${
-                isCompactLandscape ? 'text-[11.5px]' : isDesktop || isTablet ? 'text-sm' : 'text-xs'
+                isCompactLandscape ? 'text-small' : isDesktop || isTablet ? 'text-sm' : 'text-xs'
               }`}
             >
               <Waves className="h-3.5 w-3.5 shrink-0 text-[#1d7889]" />
@@ -757,7 +756,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
               )}
             </div>
             {!isCompactLandscape && shortBiggerCue && !caught && (
-              <div className="mt-0.5 flex items-center gap-1 text-[11px] font-bold text-[#69553f] sm:text-xs">
+              <div className="mt-0.5 flex items-center gap-1 text-small font-bold text-[#69553f] sm:text-xs">
                 {active.biggerFishDirection === 'left' && <ArrowLeft className="h-3.5 w-3.5 text-[#1d7889]" />}
                 {active.biggerFishDirection === 'right' && <ArrowRight className="h-3.5 w-3.5 text-[#1d7889]" />}
                 {active.biggerFishDirection === 'ahead' && <ArrowUp className="h-3.5 w-3.5 text-[#c47a12]" />}
@@ -808,7 +807,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
         {/* First-time visual intro: compact single-strip in phone landscape, 3-card grid elsewhere */}
         {!hud.fishing.tutorialSeen && !caught && (
           isCompactLandscape ? (
-            <div className="pointer-events-auto flex w-full max-w-xl items-center justify-between gap-2 rounded-2xl border-2 border-[#cbb798] bg-[#faf4e8]/95 px-3 py-1.5 text-[11px] font-bold text-[#2f2013] shadow-md">
+            <div className="pointer-events-auto flex w-full max-w-xl items-center justify-between gap-2 rounded-2xl border-2 border-[#cbb798] bg-[#faf4e8]/95 px-3 py-1.5 text-small font-bold text-[#2f2013] shadow-md">
               <div className="flex items-center gap-3 overflow-x-auto">
                 <span className="inline-flex shrink-0 items-center gap-1">
                   <IntroStepSvg step="cast" compact /> Hold &amp; release
@@ -831,7 +830,7 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
           ) : (
             <div className="pointer-events-auto w-full max-w-lg rounded-2xl border-2 border-[#cbb798] bg-[#faf4e8]/96 px-4 py-3 text-[#2f2013] shadow-lg">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="font-display text-sm font-bold text-[#2f2013] sm:text-base">
+                <span className="text-sm font-bold text-[#2f2013] sm:text-base">
                   How to fish
                 </span>
                 <button
@@ -846,19 +845,19 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
                 <div className="flex flex-col items-center gap-1 rounded-xl bg-[#f2e8d5] p-2">
                   <IntroStepSvg step="cast" />
                   <span className="font-bold text-[#2f2013]">Hold &amp; release</span>
-                  <span className="text-[10.5px] text-[#6b5a45]">
+                  <span className="text-tiny text-[#6b5a45]">
                     {isTouch ? 'Drag to aim' : 'A/D or drag'}
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-xl bg-[#f2e8d5] p-2">
                   <IntroStepSvg step="bite" />
                   <span className="font-bold text-[#2f2013]">Watch bobber</span>
-                  <span className="text-[10.5px] text-[#6b5a45]">Hook on splash</span>
+                  <span className="text-tiny text-[#6b5a45]">Hook on splash</span>
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-xl bg-[#f2e8d5] p-2">
                   <IntroStepSvg step="reel" />
                   <span className="font-bold text-[#2f2013]">Keep it green</span>
-                  <span className="text-[10.5px] text-[#6b5a45]">Hold &amp; ease</span>
+                  <span className="text-tiny text-[#6b5a45]">Hold &amp; ease</span>
                 </div>
               </div>
             </div>
@@ -880,17 +879,17 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
                 <FishIllustrationSvg species={caughtSpec} discovered className="h-full w-full" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-x-1.5 text-[11px] font-bold">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 text-small font-bold">
                   <span style={{ color: rarityMeta.textHex }}>{rarityMeta.label}</span>
                   {caught.isNewSpecies && <span className="text-[#2a8a52]">· New</span>}
                   {!caught.isNewSpecies && caught.isNewRecord && (
                     <span className="text-[#c47a12]">· Record</span>
                   )}
                 </div>
-                <h2 className="truncate font-display text-base font-bold leading-tight text-[#231d17]">
+                <h2 className="truncate font-display text-base leading-tight text-[#231d17]">
                   {caught.name}
                 </h2>
-                <p className="truncate text-[11px] font-semibold text-[#5e4d3a]">
+                <p className="truncate text-small font-semibold text-[#5e4d3a]">
                   {caught.sizeCm.toFixed(1)} cm · {caught.sizeTier} · +{caught.carrotsEarned} Carrots
                 </p>
               </div>
@@ -933,13 +932,13 @@ export const FishingOverlay: React.FC<FishingOverlayProps> = ({
                     )}
                     {caught.perfectHook && <span className="text-[#1d7889]">· Perfect hook</span>}
                   </div>
-                  <h2 className="truncate font-display text-lg font-bold leading-snug text-[#231d17] sm:text-xl">
+                  <h2 className="truncate font-display text-lg leading-snug text-[#231d17] sm:text-xl">
                     {caught.name}
                   </h2>
-                  <p className="text-xs font-semibold text-[#5e4d3a] sm:text-[13px]">
+                  <p className="text-xs font-semibold text-[#5e4d3a] sm:text-body">
                     {caught.sizeCm.toFixed(1)} cm · {caught.sizeTier} · {WATER_BODY_LABELS[caught.waterBody]}
                   </p>
-                  <p className="mt-1 text-[11.5px] font-medium text-[#6b5a45]">
+                  <p className="mt-1 text-small font-medium text-[#6b5a45]">
                     Release: +{Math.round(caught.xpEarned * 1.25)} XP
                     {' · '}Keep: +{caught.xpEarned} XP, +{caught.carrotsEarned} Carrots
                     {caught.goldenCarrotsEarned > 0 ? `, +${caught.goldenCarrotsEarned} Golden` : ''}

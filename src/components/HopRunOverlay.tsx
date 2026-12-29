@@ -323,12 +323,12 @@ export function HopRunOverlay({
                       style={{ width: `${Math.round(hud.progress * 100)}%` }}
                     />
                   </div>
-                  <span className="font-display text-xs font-extrabold text-[#1c3b27] sm:text-sm">
+                  <span className="text-xs font-extrabold text-[#1c3b27] sm:text-sm">
                     {hud.distanceM}m
                   </span>
                 </div>
               ) : (
-                <div className="flex items-center gap-1 font-display text-xs font-extrabold text-[#1c3b27] sm:gap-1.5 sm:text-sm">
+                <div className="flex items-center gap-1 text-xs font-extrabold text-[#1c3b27] sm:gap-1.5 sm:text-sm">
                   <InfinityIcon className="h-4 w-4 shrink-0 text-[#1f8a52]" />
                   <span>{hud.distanceM}m</span>
                 </div>
@@ -361,7 +361,7 @@ export function HopRunOverlay({
                 type="button"
                 onClick={handleExit}
                 aria-label="Exit Hop-Run"
-                className="flex h-8 items-center justify-center gap-1 rounded-xl border-2 border-white/85 bg-[#fff0f2]/95 px-2 text-[11px] font-extrabold text-[#9b1c36] shadow-md transition active:scale-95"
+                className="flex h-8 items-center justify-center gap-1 rounded-xl border-2 border-white/85 bg-[#fff0f2]/95 px-2 text-small font-extrabold text-[#9b1c36] shadow-md transition active:scale-95"
               >
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
                 <span>Exit</span>
@@ -391,7 +391,7 @@ export function HopRunOverlay({
           <div className="flex w-full items-center justify-between sm:w-auto sm:justify-center">
             {hud.phase === 'running' && (
               <div
-                className={`inline-flex items-center gap-1 rounded-full border border-white/80 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide shadow-sm backdrop-blur-sm sm:hidden ${
+                className={`inline-flex items-center gap-1 rounded-full border border-white/80 px-2.5 py-0.5 text-tiny font-extrabold tracking-wide shadow-sm backdrop-blur-sm sm:hidden ${
                   hud.biomeId === 'orchard'
                     ? 'bg-[#ffe9f2]/92 text-[#9c2356]'
                     : hud.biomeId === 'sunset'
@@ -407,15 +407,15 @@ export function HopRunOverlay({
             )}
             <div className="ml-auto flex items-center gap-2 rounded-2xl border-2 border-white/85 bg-[#fdfaf2]/92 px-3 py-1 shadow-lg backdrop-blur-sm sm:ml-0 sm:px-3.5 sm:py-1.5">
               <div className="text-center leading-tight">
-                <div className="font-display text-sm font-extrabold tracking-tight text-[#163623] sm:text-xl">
+                <div className="font-display text-sm text-[#163623] sm:text-xl">
                   {hud.score.toLocaleString()}
                 </div>
-                <div className="text-[9px] font-bold uppercase tracking-wider text-[#4f725c] sm:text-[10px]">
+                <div className="text-micro font-bold uppercase tracking-wider text-[#4f725c] sm:text-tiny">
                   pts
                 </div>
               </div>
               <div
-                className={`flex items-center justify-center rounded-xl border px-2 py-0.5 font-display text-xs font-extrabold transition-all sm:px-2.5 sm:py-1 sm:text-sm ${
+                className={`flex items-center justify-center rounded-xl border px-2 py-0.5 text-xs font-extrabold transition-all sm:px-2.5 sm:py-1 sm:text-sm ${
                   hud.multiplier >= 5
                     ? 'scale-105 border-[#f2a900] bg-gradient-to-r from-[#ffd44d] to-[#ff9b2e] text-[#5c3000] shadow-md'
                     : hud.multiplier >= 3
@@ -476,12 +476,12 @@ export function HopRunOverlay({
                 className="flex items-center gap-1.5 rounded-full border border-white/90 bg-[#fffdf7]/92 py-1 pl-1.5 pr-3 shadow-md backdrop-blur-sm"
               >
                 <span
-                  className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-tiny font-extrabold text-white"
                   style={{ backgroundColor: av.bg }}
                 >
                   {av.initials}
                 </span>
-                <span className="text-[11px] font-extrabold text-[#1f3b28] sm:text-xs">
+                <span className="text-small font-extrabold text-[#1f3b28] sm:text-xs">
                   {rx.text}
                 </span>
               </div>
@@ -496,7 +496,7 @@ export function HopRunOverlay({
           {hud.callouts.slice(-2).map((c) => (
             <div
               key={c.id}
-              className={`flex items-center gap-2 rounded-full border-2 px-4 py-1 font-display text-sm font-extrabold shadow-lg sm:text-base ${
+              className={`flex items-center gap-2 rounded-full border-2 px-4 py-1 text-sm font-extrabold shadow-lg sm:text-base ${
                 CALLOUT_TONE_CLASSES[c.tone] ?? CALLOUT_TONE_CLASSES.emerald
               }`}
             >
@@ -510,7 +510,7 @@ export function HopRunOverlay({
       {/* Countdown Badge */}
       {hud.phase === 'countdown' && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
-          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-[#fdfaf2]/92 font-display text-6xl font-extrabold text-[#1c7c48] shadow-2xl sm:h-36 sm:w-36 sm:text-7xl">
+          <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-[#fdfaf2]/92 font-display text-6xl text-[#1c7c48] shadow-2xl sm:h-36 sm:w-36 sm:text-7xl">
             {hud.countdownNum > 0 ? hud.countdownNum : 'GO!'}
           </div>
         </div>
@@ -528,11 +528,11 @@ export function HopRunOverlay({
         >
           {/* Top Title Crest */}
           <div className="mt-1 flex flex-col items-center text-center sm:mt-3">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#f5d277] bg-[#fff8e0]/95 px-3.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#905700] shadow-md">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#f5d277] bg-[#fff8e0]/95 px-3.5 py-1 text-small font-extrabold uppercase tracking-wider text-[#905700] shadow-md">
               <Trophy className="h-3.5 w-3.5" />
               Bunnyburrow Arena Event
             </div>
-            <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_3px_0_rgba(24,58,36,0.65)] sm:text-5xl">
+            <h1 className="mt-2 font-display text-3xl text-white drop-shadow-[0_3px_0_rgba(24,58,36,0.65)] sm:text-5xl">
               Grand Hop-Run Championship
             </h1>
             {hud.bestRecord.bestScore > 0 && (
@@ -558,11 +558,11 @@ export function HopRunOverlay({
                     : 'border-[#e3dac7] bg-white text-[#4f6957] hover:bg-[#faf6ec]'
                 }`}
               >
-                <span className="flex items-center gap-1 font-display text-sm font-extrabold">
+                <span className="flex items-center gap-1 text-sm font-extrabold">
                   <Flag className="h-3.5 w-3.5" />
                   Championship
                 </span>
-                <span className="text-[11px] font-bold opacity-80">920m · Finish Arch</span>
+                <span className="text-small font-bold opacity-80">920m · Finish Arch</span>
               </button>
               <button
                 type="button"
@@ -573,11 +573,11 @@ export function HopRunOverlay({
                     : 'border-[#e3dac7] bg-white text-[#4f6957] hover:bg-[#faf6ec]'
                 }`}
               >
-                <span className="flex items-center gap-1 font-display text-sm font-extrabold">
+                <span className="flex items-center gap-1 text-sm font-extrabold">
                   <InfinityIcon className="h-3.5 w-3.5" />
                   Endless Heat
                 </span>
-                <span className="text-[11px] font-bold opacity-80">Run until 3 stumbles</span>
+                <span className="text-small font-bold opacity-80">Run until 3 stumbles</span>
               </button>
             </div>
 
@@ -605,7 +605,7 @@ export function HopRunOverlay({
                     onClick={() =>
                       handleStart('championship', hud.bestRecord.lastStage ?? 2)
                     }
-                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-sm font-extrabold text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] sm:text-base"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-base text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] full-hud:text-lg"
                   >
                     <Play className="h-5 w-5 fill-current" />
                     Continue Stage {hud.bestRecord.lastStage}
@@ -615,7 +615,7 @@ export function HopRunOverlay({
                 <button
                   type="button"
                   onClick={() => handleStart(selectedMode, 1)}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-base font-extrabold text-white shadow-lg transition hover:brightness-105 active:scale-[0.98]"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 py-3 font-display text-lg text-white shadow-lg transition hover:brightness-105 active:scale-[0.98]"
                 >
                   <Play className="h-5 w-5 fill-current" />
                   Start Run!
@@ -623,7 +623,7 @@ export function HopRunOverlay({
               )}
             </div>
 
-            <p className="text-center text-[11px] font-bold text-[#526d5a]">
+            <p className="text-center text-small font-bold text-[#526d5a]">
               {isTouchMode
                 ? 'Swipe or tap left/right to switch lanes · Swipe up or tap center to jump'
                 : 'A/D or Arrow keys to steer · Space / W / Up Arrow to jump'}
@@ -702,14 +702,14 @@ export function HopRunOverlay({
       {hud.phase === 'paused' && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
           <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-[28px] border-2 border-white bg-[#fdfaf2] p-6 text-center shadow-2xl">
-            <h2 className="font-display text-2xl font-extrabold text-[#173824]">Course Paused</h2>
+            <h2 className="font-display text-2xl text-[#173824]">Course Paused</h2>
             <p className="text-xs font-bold text-[#4f6e59]">
               {hud.distanceM}m · {hud.score.toLocaleString()} pts
             </p>
             <button
               type="button"
               onClick={() => engineRef.current?.togglePause()}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 py-3 font-display text-sm font-extrabold text-white shadow-md transition hover:bg-[#1c8a48]"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#22a055] px-4 py-3 text-sm font-extrabold text-white shadow-md transition hover:bg-[#1c8a48]"
             >
               <Play className="h-4 w-4 fill-current" />
               Resume Run
@@ -745,14 +745,14 @@ export function HopRunOverlay({
           {/* Compact Top Ceremony Banner */}
           <div className="flex flex-wrap items-center justify-center gap-2 rounded-full border-2 border-white/90 bg-[#fdfaf2]/92 px-4 py-1.5 shadow-xl backdrop-blur-sm">
             <Trophy className="h-4 w-4 text-[#d88f12]" />
-            <span className="font-display text-sm font-extrabold text-[#173824] sm:text-base">
+            <span className="font-display text-sm text-[#173824] sm:text-base">
               {hud.stats.finishedCourse ? 'Championship Finish!' : 'Run Complete!'}
             </span>
             <span className="text-xs font-extrabold text-[#3c6349]">
               · {hud.stats.distanceM}m · {hud.score.toLocaleString()} pts
             </span>
             {hud.isNewBest && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#ffe699] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#7a4800]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#ffe699] px-2 py-0.5 text-tiny font-extrabold uppercase text-[#7a4800]">
                 <Sparkles className="h-3 w-3" />
                 New Best!
               </span>
@@ -777,19 +777,19 @@ export function HopRunOverlay({
                       backgroundColor: isShown ? card.judge.badgeBgHex : '#f5efe3',
                     }}
                   >
-                    <span className="text-[10px] font-extrabold uppercase tracking-wide text-[#495f50] sm:text-[11px]">
+                    <span className="text-tiny font-extrabold uppercase tracking-wide text-[#495f50] sm:text-small">
                       {card.judge.role}
                     </span>
-                    <span className="font-display text-xs font-extrabold text-[#193824] sm:text-sm">
+                    <span className="text-xs font-extrabold text-[#193824] sm:text-sm">
                       {card.judge.name}
                     </span>
                     <div
-                      className="my-1 font-display text-xl font-extrabold sm:text-3xl"
+                      className="my-1 font-display text-xl sm:text-3xl"
                       style={{ color: isShown ? card.judge.accentHex : '#a39784' }}
                     >
                       {isShown ? card.score.toFixed(1) : '—'}
                     </div>
-                    <p className="line-clamp-2 text-[10px] font-semibold leading-snug text-[#3d5243] sm:text-[11px]">
+                    <p className="line-clamp-2 text-tiny font-semibold leading-snug text-[#3d5243] sm:text-small">
                       {isShown ? card.quip : 'Tallying card...'}
                     </p>
                   </div>
@@ -801,7 +801,7 @@ export function HopRunOverlay({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e3dac7] bg-white px-3.5 py-2">
                 <div className="flex items-center gap-2.5">
                   <span
-                    className="rounded-xl border-2 px-3 py-1 font-display text-xs font-extrabold sm:text-sm"
+                    className="rounded-xl border-2 px-3 py-1 text-xs font-extrabold sm:text-sm"
                     style={{
                       backgroundColor: medalMeta.bgHex,
                       color: medalMeta.textHex,
@@ -811,10 +811,10 @@ export function HopRunOverlay({
                     {medalMeta.label}
                   </span>
                   <div className="leading-tight">
-                    <div className="font-display text-sm font-extrabold text-[#183824]">
+                    <div className="text-sm font-extrabold text-[#183824]">
                       Judge Avg: {hud.averageJudgeScore.toFixed(1)} / 10
                     </div>
-                    <div className="text-[11px] font-bold text-[#52705c]">
+                    <div className="text-small font-bold text-[#52705c]">
                       Clean {hud.stats.cleanJumpCount} · Close Calls {hud.stats.closeCallCount} · Max x
                       {hud.stats.maxCombo >= 14 ? 5 : hud.stats.maxCombo >= 8 ? 3 : hud.stats.maxCombo >= 3 ? 2 : 1}
                     </div>
@@ -822,7 +822,7 @@ export function HopRunOverlay({
                 </div>
 
                 {hud.reward && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+                  <div className="flex flex-wrap items-center gap-1.5 text-small font-extrabold">
                     <span className="rounded-lg bg-[#e8f8ee] px-2 py-1 text-[#15693a]">
                       +{hud.reward.scoreEarned} pts
                     </span>
@@ -854,7 +854,7 @@ export function HopRunOverlay({
               <button
                 type="button"
                 onClick={() => handleStart(hud.mode)}
-                className="flex items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-5 py-2.5 font-display text-xs font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:text-sm"
+                className="flex items-center justify-center gap-1.5 rounded-2xl bg-[#22a055] px-5 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:bg-[#1b8a47] active:scale-[0.98] sm:text-sm"
               >
                 <RotateCcw className="h-4 w-4" />
                 Run Again
