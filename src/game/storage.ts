@@ -1,4 +1,5 @@
 import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from './brigade/types';
+import { createDefaultBedtimeState, normalizeBedtimeState } from './burrowBedtime/progress';
 import {
   BoatDecorId,
   BoatFlagId,
@@ -1030,6 +1031,7 @@ export function createDefaultSave(
     boating: createDefaultBoatingState(),
     fishing: createDefaultFishingState(),
     lodge: createDefaultLodgeState(),
+    bedtime: createDefaultBedtimeState(),
     burrow: createDefaultBurrowState(),
     decor: createDefaultDecorState(),
     exploredCells: ['0,1', '0,2'],
@@ -1218,6 +1220,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
     boating: normalizeBoatingState(raw.boating),
     fishing: normalizeFishingState(raw.fishing),
     lodge: normalizedLodge,
+    bedtime: normalizeBedtimeState(raw.bedtime),
     burrow: normalizeBurrowState(raw.burrow),
     decor: (() => {
       const normalizedDecor = normalizeDecorState(raw.decor);

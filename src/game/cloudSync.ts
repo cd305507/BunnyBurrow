@@ -1,4 +1,5 @@
 import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from './brigade/types';
+import { mergeBedtimeStates, normalizeBedtimeState } from './burrowBedtime/progress';
 import { User } from 'firebase/auth';
 import {
   Timestamp,
@@ -447,6 +448,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
       completedGoals: unionStringLists(primary.fishing?.completedGoals, secondary.fishing?.completedGoals, 24),
       tutorialSeen: Boolean(local.fishing?.tutorialSeen || cloud.fishing?.tutorialSeen),
     },
+    bedtime: mergeBedtimeStates(local.bedtime, cloud.bedtime),
     lodge: (() => {
       const mergedHuntCarrots = unionStringLists(
         primary.lodge?.huntCarrots,
@@ -575,6 +577,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     mergedSave.slotId !== local.slotId ||
     decorDiffersFromLocal ||
     lodgeDiffersFromLocal ||
+    mergedSave.bedtime.stars !== (local.bedtime?.stars ?? '') ||
     (!localWinsBase && (cloud.lastSavedAt || 0) > (local.lastSavedAt || 0) + 1500);
 
   const mergedImprovedOverCloud =
@@ -585,6 +588,7 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
     mergedRank.unlockWeight > cloudRank.unlockWeight ||
     decorDiffersFromCloud ||
     lodgeDiffersFromCloud ||
+    mergedSave.bedtime.stars !== (cloud.bedtime?.stars ?? '') ||
     (localWinsBase && (local.lastSavedAt || 0) > (cloud.lastSavedAt || 0) + 1500);
 
   return {
@@ -845,6 +849,7 @@ function buildEmbeddedSavePayload(
       islandBabyRescued: Boolean(save.boating?.islandBabyRescued),
     },
     fishing: sanitizeFishing(save.fishing),
+    bedtime: normalizeBedtimeState(save.bedtime),
     lodge: {
       foundKeepsakes: safeStringList(save.lodge?.foundKeepsakes, 12),
       spotCooldowns: save.lodge?.spotCooldowns ?? {},

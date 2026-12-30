@@ -44,6 +44,7 @@ import { BunnyburrowEngine, SaveMilestoneReason, mountBunnyburrowEngine } from '
 import type { HopRunRewardPayload } from './game/hopRun/types';
 import type { HareVesterRewardPayload } from './game/hareVester/types';
 import type { RootLootRewardPayload } from './game/rootLoot/types';
+import type { BedtimeResult } from './game/burrowBedtime/progress';
 import { isFullSunflowerGarden } from './game/garden';
 import {
   SeasonalDecorPreference,
@@ -94,6 +95,9 @@ const HopRunOverlay = lazy(() =>
 );
 const RootLootOverlay = lazy(() =>
   import('./components/RootLootOverlay').then((m) => ({ default: m.RootLootOverlay })),
+);
+const BurrowBedtimeOverlay = lazy(() =>
+  import('./components/BurrowBedtimeOverlay').then((m) => ({ default: m.BurrowBedtimeOverlay })),
 );
 const DecorStorePanel = lazy(() =>
   import('./components/DecorStorePanel').then((m) => ({ default: m.DecorStorePanel })),
@@ -154,6 +158,7 @@ export default function App() {
   const [hopRunActive, setHopRunActive] = useState(false);
   const [hareVesterActive, setHareVesterActive] = useState(false);
   const [rootLootActive, setRootLootActive] = useState(false);
+  const [bedtimeActive, setBedtimeActive] = useState(false);
   const [miniMapMinimized, setMiniMapMinimized] = useState(false);
   const [journalInitialPage, setJournalInitialPage] = useState<
     'bunnies' | 'fish' | 'garden' | 'levels'
@@ -247,6 +252,7 @@ export default function App() {
     eventsCompleted: initialSaveRef.current.eventsCompleted,
     brigadeBestScore: initialSaveRef.current.brigadeBestScore,
     brigadeRoadLevel: Math.min(BRIGADE_LEVEL_COUNT, (initialSaveRef.current.brigadeUpgrades.roadCleared ?? 0) + 1),
+    bedtime: initialSaveRef.current.bedtime,
     exploredCells: initialSaveRef.current.exploredCells,
     trailPoints: initialSaveRef.current.trailPoints,
     activeOrder: initialSaveRef.current.activeOrder,
@@ -525,6 +531,13 @@ export default function App() {
           setActiveModal('none');
           engineRef.current?.setSuspended(true);
           setRootLootActive(true);
+          return;
+        }
+        if (action === 'burrow_bedtime') {
+          setActiveNpcChat(null);
+          setActiveModal('none');
+          engineRef.current?.setSuspended(true);
+          setBedtimeActive(true);
           return;
         }
         setActiveNpcChat(null);
@@ -887,13 +900,14 @@ export default function App() {
 
   // Pause movement physics & 3D rendering when any modal or full-screen mini-game is open
   useEffect(() => {
-    const anyFullScreen = brigadeActive || hopRunActive || hareVesterActive || rootLootActive;
+    const anyFullScreen =
+      brigadeActive || hopRunActive || hareVesterActive || rootLootActive || bedtimeActive;
     const anyMenuOpen = activeModal !== 'none' || Boolean(horseScorecard);
     engineRef.current?.setPaused(anyMenuOpen || anyFullScreen);
     if (anyMenuOpen || anyFullScreen) {
       setActiveNpcChat(null);
     }
-  }, [activeModal, horseScorecard, brigadeActive, hopRunActive, hareVesterActive, rootLootActive]);
+  }, [activeModal, horseScorecard, brigadeActive, hopRunActive, hareVesterActive, rootLootActive, bedtimeActive]);
 
   // Auto-expire single HUD toast cleanly (sticky hint cards stay open until tapped or walked away)
   useEffect(() => {
@@ -1363,6 +1377,13 @@ export default function App() {
       setRootLootActive(true);
       return;
     }
+    if (gameId === 'burrow_bedtime') {
+      setActiveNpcChat(null);
+      setActiveModal('none');
+      engineRef.current?.setSuspended(true);
+      setBedtimeActive(true);
+      return;
+    }
     setActiveModal('none');
     engineRef.current?.launchMiniGame(gameId);
   }, [handleOpenBrigade]);
@@ -1394,6 +1415,16 @@ export default function App() {
     engineRef.current?.setSuspended(false);
   }, []);
 
+  const handleBedtimeFinished = useCallback(
+    (result: BedtimeResult) => engineRef.current?.recordBedtimeResult(result) ?? null,
+    [],
+  );
+
+  const handleExitBedtime = useCallback(() => {
+    setBedtimeActive(false);
+    engineRef.current?.setSuspended(false);
+  }, []);
+
   const handleToggleHopRunMute = useCallback(() => {
     setSettings((prev) => {
       const next = { ...prev, soundEnabled: !prev.soundEnabled };
@@ -1402,7 +1433,8 @@ export default function App() {
     });
   }, []);
 
-  const fullScreenMiniGame = brigadeActive || hopRunActive || hareVesterActive || rootLootActive;
+  const fullScreenMiniGame =
+    brigadeActive || hopRunActive || hareVesterActive || rootLootActive || bedtimeActive;
 
   return (
     <main
@@ -1953,6 +1985,25 @@ export default function App() {
             onRewardEarned={handleRootLootReward}
             onExit={handleExitRootLoot}
             onToggleMute={handleToggleHopRunMute}
+          />
+        </Suspense>
+      )}
+
+      {bedtimeActive && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex h-dvh w-dvw items-center justify-center bg-[#0b3a63]">
+              <div className="rounded-2xl bg-[#fdfaf2]/95 px-6 py-3 text-sm font-extrabold text-[#183824] shadow-xl">
+                Fluffing the clouds...
+              </div>
+            </div>
+          }
+        >
+          <BurrowBedtimeOverlay
+            progress={hud.bedtime}
+            settings={settings}
+            onLevelFinished={handleBedtimeFinished}
+            onExit={handleExitBedtime}
           />
         </Suspense>
       )}

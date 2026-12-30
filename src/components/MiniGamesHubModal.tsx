@@ -1,4 +1,6 @@
 import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from '../game/brigade/types';
+import { BEDTIME_LEVEL_COUNT } from '../game/burrowBedtime/levels';
+import { countFinished, getNextLevel } from '../game/burrowBedtime/progress';
 import {
   Award,
   Clover,
@@ -6,6 +8,7 @@ import {
   Eye,
   Flag,
   Gamepad2,
+  Moon,
   Play,
   Sparkles,
   Target,
@@ -29,6 +32,7 @@ export type LaunchableMiniGameId =
   | 'hop_run'
   | 'hare_vester'
   | 'root_loot'
+  | 'burrow_bedtime'
   | 'egg_scramble'
   | 'sheep_roundup'
   | 'horse_jumping'
@@ -128,6 +132,41 @@ export function MiniGamesHubModal({
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   Play Bunny Brigade
+                </button>
+              </div>
+
+              {/* Burrow Bedtime */}
+              <div className="flex flex-col justify-between rounded-2xl border-2 border-[#a9d8ee] bg-white p-4 shadow-sm">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e3f4fc] text-[#0f6d96]">
+                        <Moon className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <h3 className="font-display text-base text-[#183825]">
+                          Burrow Bedtime
+                        </h3>
+                        <p className="text-small font-bold text-[#0f6d96]">
+                          Cozy Puzzle · Level {getNextLevel(hud.bedtime)} of {BEDTIME_LEVEL_COUNT}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-[#fff5db] px-2 py-0.5 text-small font-extrabold text-[#9a5c07]">
+                      {countFinished(hud.bedtime)}/{BEDTIME_LEVEL_COUNT} done
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
+                    Hop sleepy baby bunnies between cloud pods until every family in matching pajamas is tucked in.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onLaunchMiniGame('burrow_bedtime')}
+                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#12759f] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0f6388] active:scale-[0.98]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Play Burrow Bedtime
                 </button>
               </div>
 

@@ -270,6 +270,7 @@ import {
 import type { HopRunRewardPayload } from './hopRun/types';
 import type { HareVesterRewardPayload } from './hareVester/types';
 import type { RootLootRewardPayload } from './rootLoot/types';
+import { type BedtimeResult, type BedtimeReward, scoreResult } from './burrowBedtime/progress';
 
 export type EngineShortcutAction =
   | 'pause'
@@ -282,6 +283,7 @@ export type EngineShortcutAction =
   | 'hop_run'
   | 'hare_vester'
   | 'root_loot'
+  | 'burrow_bedtime'
   | 'orders'
   | 'projects'
   | 'merchant'
@@ -335,6 +337,7 @@ export interface BunnyburrowEngine {
   recordHopRunResult: (reward: HopRunRewardPayload) => void;
   recordHareVesterResult: (reward: HareVesterRewardPayload) => void;
   recordRootLootResult: (reward: RootLootRewardPayload) => void;
+  recordBedtimeResult: (result: BedtimeResult) => BedtimeReward;
   buyBrigadeUpgrade: (key: BrigadeUpgradeKey) => boolean;
   buildVillageProject: (projectId: VillageProjectId) => boolean;
   upgradeVillageProject: (projectId: VillageProjectId) => boolean;
@@ -9022,6 +9025,7 @@ export function mountBunnyburrowEngine(
       unlockedCostumes: slices.unlockedCostumes,
       brigadeBestScore: saveState.brigadeBestScore,
       brigadeRoadLevel: Math.min(LEVEL_COUNT, (saveState.brigadeUpgrades?.roadCleared ?? 0) + 1),
+      bedtime: saveState.bedtime,
       builtProjects: slices.builtProjects,
       projectLevels: slices.projectLevels,
       carUpgrades: slices.carUpgrades,
@@ -11890,6 +11894,17 @@ export function mountBunnyburrowEngine(
       persistProgress(true);
       pushHudSnapshot(false);
     },
+    recordBedtimeResult: (result: BedtimeResult) => {
+      const { state, reward } = scoreResult(saveState.bedtime, result);
+      saveState.bedtime = state;
+      saveState.carrots += reward.carrots;
+      saveState.goldenCarrots += reward.golden;
+      awardXp(reward.xp, true);
+      if (reward.furniture) grantRandomDecorFind('Burrow Bedtime', 1, 'minigames');
+      persistProgress(true);
+      pushHudSnapshot(false);
+      return reward;
+    },
     buyBrigadeUpgrade: (key: BrigadeUpgradeKey) => {
       const curLvl = saveState.brigadeUpgrades[key] ?? 0;
       if (curLvl >= 5) return false;
@@ -12386,6 +12401,10 @@ export function mountBunnyburrowEngine(
       }
       if (gameId === 'root_loot') {
         callbacks.onShortcut('root_loot');
+        return;
+      }
+      if (gameId === 'burrow_bedtime') {
+        callbacks.onShortcut('burrow_bedtime');
         return;
       }
       if (currentInterior) {
