@@ -261,10 +261,10 @@ import {
   getWalkableHeight,
 } from './worldData';
 import { MerchantTradeOffer, createWorldEventsSystem } from './worldEvents';
-import { LEVEL_COUNT } from './brigade/levels';
 import {
   BRIGADE_UPGRADE_COSTS,
   BrigadeWinSummary,
+  LEVEL_COUNT,
   getLevelReward,
 } from './brigade/types';
 import type { HopRunRewardPayload } from './hopRun/types';
@@ -11817,7 +11817,7 @@ export function mountBunnyburrowEngine(
       saveState.goldenCarrots += reward.golden;
       if (reward.score > 0) awardScore(reward.score);
       awardXp(reward.xp, true);
-      if (firstWin) grantRandomDecorFind('Bunny Brigade', 0.5, 'minigames');
+      if (firstWin) grantRandomDecorFind('Bunny Brigade', reward.decorChance, 'minigames');
       persistProgress(true);
       pushHudSnapshot(false);
       return { firstWin, carrots: reward.carrots, xp: reward.xp, golden: reward.golden };

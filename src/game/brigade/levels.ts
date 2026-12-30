@@ -1,21 +1,32 @@
+import { seededRandom } from './random';
+import { LEVEL_LAYOUT, LEVEL_TOUGHNESS } from './tuning';
+import { BossKind, LEVEL_COUNT } from './types';
+import { LEVELS_PER_WORLD, WORLDS, World } from './worlds';
+
 /**
- * The ten road levels. Hand-tuned and play-tested by scripts/brigadeLevels.check.ts:
- * change one number at a time and run `bun run check:brigade` afterwards.
+ * All 300 road levels. The first ten are written by hand. The other 290 are laid out by the rules in
+ * `buildLevel`, always the same way for the same level number, and each one's critter health comes
+ * from tuning.ts, which scripts/brigadeTune.ts finds by having computer players try the level.
+ * After changing anything here run `bun run tune:brigade`, then `bun run check:brigade`.
  *
- * Each entry is "seconds what lane".
+ * Hand-written entries are "seconds what lane".
  *   c4      4 normal critters        t2      2 tough critters      B260  boss with 260 health
  *   b10:+2  barrel, 10 hits, 2 bunnies inside
  *   b18:pop barrel with the Popper   b30:blast barrel with the Blaster
  *   +4      blue gate                -12     red gate
  */
 export type Lane = 'L' | 'C' | 'R';
-export type CarrotTool = 'toss' | 'pop' | 'blast';
+export type CarrotTool = 'toss' | 'pop' | 'blast' | 'melon';
+/** zoomer: fast but weak. hopper: bounces side to side. tower: three gnomes stacked, splits into three. */
+export type WalkerKind = 'normal' | 'tough' | 'zoomer' | 'hopper' | 'tower';
 
 export type RoadSpawn = { at: number; u: number } & (
-  | { what: 'critters'; count: number; tough: boolean }
-  | { what: 'boss'; health: number }
+  | { what: 'critters'; count: number; kind: WalkerKind; /** Share of the level's critter health. Early waves are softer. */ soft?: number }
+  | { what: 'boss'; health: number; boss: BossKind }
   | { what: 'barrel'; hits: number; prize: number | CarrotTool }
-  | { what: 'gate'; value: number }
+  | { what: 'gate'; value: number; sway?: boolean }
+  /** Golden gate that doubles the squad. */
+  | { what: 'double'; sway?: boolean }
 );
 
 export interface RoadLevel {
@@ -23,10 +34,15 @@ export interface RoadLevel {
   name: string;
   startBunnies: number;
   critterHealth: number;
-  boss: 'badger' | 'goose' | null;
   spawns: RoadSpawn[];
   total: number;
+  /** One line shown at the start, when something new appears. */
+  news?: string;
 }
+
+/** Critters that a wave adds to the counter. A tower breaks into three more. */
+const countCritters = (spawns: RoadSpawn[]) =>
+  spawns.reduce((sum, s) => sum + (s.what === 'critters' ? s.count * (s.kind === 'tower' ? 4 : 1) : s.what === 'boss' ? 1 : 0), 0);
 
 const LANE_U: Record<Lane, number> = { L: -0.5, C: 0, R: 0.5 };
 const BARREL_U: Record<Lane, number> = { L: -0.6, C: 0, R: 0.6 };
@@ -97,16 +113,16 @@ const RAW: ReadonlyArray<[name: string, start: number, spawns: string]> = [
 /** Hits a normal critter takes, level by level. Tough critters take 7 times as many. */
 const CRITTER_HEALTH = [1, 2, 3, 3, 4, 6, 5, 5, 6, 6];
 
-function parseSpawn(entry: string): RoadSpawn {
+function parseSpawn(entry: string, boss: BossKind): RoadSpawn {
   const [atText, code, laneText] = entry.trim().split(' ');
   const at = Number(atText);
   const lane = laneText as Lane;
   const u = LANE_U[lane];
   const head = code[0];
   if (head === 'c' || head === 't') {
-    return { at, u, what: 'critters', count: Number(code.slice(1)), tough: head === 't' };
+    return { at, u, what: 'critters', count: Number(code.slice(1)), kind: head === 't' ? 'tough' : 'normal' };
   }
-  if (head === 'B') return { at, u, what: 'boss', health: Number(code.slice(1)) };
+  if (head === 'B') return { at, u, what: 'boss', health: Number(code.slice(1)), boss };
   if (head === 'b') {
     const [hits, prize] = code.slice(1).split(':');
     return {
@@ -120,21 +136,177 @@ function parseSpawn(entry: string): RoadSpawn {
   return { at, u, what: 'gate', value: Number(code) };
 }
 
-export const ROAD_LEVELS: ReadonlyArray<RoadLevel> = RAW.map(([name, startBunnies, text], i) => {
-  const spawns = text.split(';').map(parseSpawn);
-  const num = i + 1;
-  return {
-    num,
-    name,
-    startBunnies,
-    critterHealth: CRITTER_HEALTH[i],
-    boss: num === 5 ? 'badger' : num === 10 ? 'goose' : null,
-    spawns,
-    total: spawns.reduce(
-      (sum, s) => sum + (s.what === 'critters' ? s.count : s.what === 'boss' ? 1 : 0),
-      0,
-    ),
-  };
+const HAND_MADE: RoadLevel[] = RAW.map(([name, startBunnies, text], i) => {
+  const spawns = text.split(';').map((entry) => parseSpawn(entry, i === 4 ? 'badger' : 'goose'));
+  return { num: i + 1, name, startBunnies, critterHealth: CRITTER_HEALTH[i], spawns, total: countCritters(spawns) };
 });
 
-export const LEVEL_COUNT = ROAD_LEVELS.length;
+// --- Levels 11 to 300 ------------------------------------------------------------------------
+
+/** What a level is mostly about, so neighbors never feel the same. */
+type Flavor = 'crowd' | 'zoom' | 'heavy' | 'gates' | 'barrels' | 'hop' | 'towers' | 'parade' | 'boss';
+
+/** First world (counted from 1) where each new thing turns up. It gets level 1 of that world to itself. */
+const DEBUTS: Record<number, { flavor: Flavor; news: string }> = {
+  2: { flavor: 'zoom', news: 'New: Zoomers! They run fast.' },
+  3: { flavor: 'gates', news: 'New: gates that slide side to side!' },
+  4: { flavor: 'hop', news: 'New: Hoppers! They bounce around.' },
+  5: { flavor: 'gates', news: 'New: golden gates double your bunnies!' },
+  6: { flavor: 'crowd', news: 'New: the Melon Popper splashes crowds!' },
+  7: { flavor: 'towers', news: 'New: Gnome Towers! They split into three.' },
+  15: { flavor: 'parade', news: 'World bosses now come in pairs!' },
+};
+
+const BOSS_NAMES: Record<BossKind, [string, string]> = {
+  badger: ['Badger Trouble', 'King Badger'],
+  goose: ['Honk Honk', 'The Grumpy Goose'],
+  snail: ['Slow and Steady', 'The Great Snail'],
+  owl: ['Hoot Hoot', 'The Sleepy Owl'],
+};
+
+const LANES: Lane[] = ['L', 'C', 'R'];
+
+function getFlavor(world: World, slot: number): Flavor {
+  if (slot === 5 || slot === 10) return 'boss';
+  const debut = DEBUTS[world.num];
+  const open: Flavor[] = ['crowd', 'heavy', 'gates', 'barrels', 'zoom'];
+  if (world.num >= 4) open.push('hop');
+  if (world.num >= 7) open.push('towers');
+  open.push('parade');
+  // Shuffle once per world, then deal them out in order
+  const random = seededRandom(world.num * 977 + 5);
+  for (let i = open.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [open[i], open[j]] = [open[j], open[i]];
+  }
+  if (debut) {
+    const at = open.indexOf(debut.flavor);
+    [open[0], open[at]] = [open[at], open[0]];
+  }
+  const turn = slot < 5 ? slot - 1 : slot - 2;
+  return open[turn % open.length];
+}
+
+/** Exported for the tuning script. The game itself uses getRoadLevel. */
+export function buildLevel(num: number, health = LEVEL_TOUGHNESS[num - 11] ?? 6, layout = Number(LEVEL_LAYOUT[num - 11] ?? 0)): RoadLevel {
+  const world = WORLDS[Math.floor((num - 1) / LEVELS_PER_WORLD)];
+  const w = world.num;
+  const slot = ((num - 1) % LEVELS_PER_WORLD) + 1;
+  const flavor = getFlavor(world, slot);
+  const random = seededRandom(num * 7919 + 13 + layout * 104729);
+  const between = (a: number, b: number) => a + random() * (b - a);
+  const pick = <T>(list: ReadonlyArray<T>): T => list[Math.floor(random() * list.length)];
+  const spawns: RoadSpawn[] = [];
+  const debut = slot === 1 ? DEBUTS[w] : undefined;
+
+  const length = flavor === 'boss' ? (slot === 10 ? 40 : 34) : between(33, 41);
+  const sway = () => w >= 3 && random() < (debut && w === 3 ? 0.9 : flavor === 'gates' ? 0.5 : 0.2);
+  const other = (...taken: Lane[]) => pick(LANES.filter((l) => !taken.includes(l)));
+
+  // Critters
+  const special: Partial<Record<Flavor, WalkerKind>> = { zoom: 'zoomer', heavy: 'tough', hop: 'hopper', towers: 'tower' };
+  const mixed: WalkerKind[] = ['normal', 'tough', 'zoomer'];
+  if (w >= 4) mixed.push('hopper');
+  if (w >= 7) mixed.push('tower');
+  const share: Record<WalkerKind, number> = { normal: 1, zoomer: 0.5, hopper: 0.7, tough: 0.2, tower: 0.26 };
+  const waves: Array<{ at: number; lane: Lane }> = [];
+  let last: Lane = 'C';
+  let turn = 0;
+  for (let at = 2; at < length; at += between(2.5, 3.3)) {
+    const p = at / length;
+    const lane = other(last);
+    last = lane;
+    let kind: WalkerKind = 'normal';
+    if (flavor === 'parade') kind = turn < 2 ? 'normal' : pick(mixed);
+    else if (flavor === 'boss') kind = turn % 3 === 2 ? pick(mixed) : 'normal';
+    else if (special[flavor] && turn % 2 === 1) kind = special[flavor]!;
+    else if (turn > 3 && turn % 4 === 3) kind = pick(mixed);
+    const size = (4 + 32 * Math.pow(p, 1.35)) * between(0.85, 1.15) * (flavor === 'crowd' ? 1.2 : flavor === 'boss' ? 0.75 : 1);
+    spawns.push({ at, u: LANE_U[lane], what: 'critters', kind, soft: Math.min(1, 0.3 + p * 1.1), count: Math.max(1, Math.min(42, Math.round(size * share[kind]))) });
+    waves.push({ at, lane });
+    turn++;
+  }
+
+  // Help: barrels and gates, always in a lane that no crowd is using at that moment
+  const freeLane = (at: number, ...taken: Lane[]) => {
+    const near = waves.filter((v) => Math.abs(v.at - at) < 1.3).map((v) => v.lane);
+    const left = LANES.filter((l) => !near.includes(l) && !taken.includes(l));
+    return left.length ? pick(left) : other(...taken);
+  };
+  const addBarrel = (at: number, lane: Lane, prize: number | CarrotTool) => {
+    const hits = (8 + at * 1.5 + (at / 10) ** 2 * 6) * between(0.85, 1.15) * (typeof prize === 'number' ? 1 : 0.8);
+    spawns.push({ at, u: BARREL_U[lane], what: 'barrel', hits: Math.round(hits), prize });
+  };
+  const addBlue = (at: number, lane: Lane) =>
+    spawns.push({ at, u: LANE_U[lane], what: 'gate', value: Math.round(between(2, 4) + at / 14), sway: sway() });
+  const addRed = (at: number, lane: Lane) =>
+    spawns.push({ at, u: LANE_U[lane], what: 'gate', value: -Math.round((14 + at * 5.5 + at * at * 0.04) * between(0.85, 1.2)) });
+
+  const tools: CarrotTool[] = w >= 6 ? ['pop', 'blast', 'melon'] : ['pop', 'blast'];
+  const firstTool = debut && w === 6 ? 'melon' : pick(tools);
+  const toolAt = between(8, 13);
+  const secondToolAt = between(23, 28);
+  let toolsGiven = 0;
+  let boosts = 0;
+  // Good things stay at the sides and red gates love the middle, so standing still never pays
+  const sideLane = (at: number, ...taken: Lane[]) => {
+    const lane = freeLane(at, 'C', ...taken);
+    return lane === 'C' ? pick<Lane>(['L', 'R']) : lane;
+  };
+  for (let at = 0; at < length - 4; at += flavor === 'gates' || flavor === 'barrels' ? between(4, 5) : between(5, 6.4)) {
+    const lane = at < 3 ? freeLane(at) : sideLane(at);
+    if ((toolsGiven === 0 && at >= toolAt) || (toolsGiven === 1 && at >= secondToolAt)) {
+      addBarrel(at, lane, toolsGiven === 0 ? firstTool : pick(tools.filter((t) => t !== firstTool)));
+      toolsGiven++;
+      continue;
+    }
+    boosts++;
+    const useGate = flavor === 'gates' ? true : flavor === 'barrels' ? boosts === 1 : boosts % 2 === 1;
+    if (!useGate) {
+      addBarrel(at, lane, Math.min(5, 2 + Math.floor(at / 13)));
+      if (boosts === 4 || boosts === 6) addRed(at, 'C');
+      if (flavor === 'barrels' && at > 12 && random() < 0.5) addBarrel(at, lane === 'L' ? 'R' : 'L', 1);
+      continue;
+    }
+    const golden = w >= 5 && at > 3 && random() < (debut && w === 5 ? 0.6 : flavor === 'gates' ? 0.35 : 0.14);
+    if (golden) spawns.push({ at, u: LANE_U[lane], what: 'double', sway: sway() });
+    else addBlue(at, lane);
+    if (at < 3) continue;
+    if (golden || boosts % 4 === 3 || random() < (flavor === 'gates' ? 0.75 : 0.4)) addRed(at, random() < 0.75 ? 'C' : lane === 'L' ? 'R' : 'L');
+  }
+
+  // Bosses
+  if (flavor === 'boss') {
+    const [mid, big] = world.bosses;
+    const boss = (at: number, kind: BossKind, times: number) =>
+      spawns.push({ at, u: 0, what: 'boss', boss: kind, health: Math.round(health * times) });
+    if (slot === 5) boss(24, mid, 65);
+    else if (w >= 15) {
+      boss(19, mid, 50);
+      boss(29, big, 85);
+    } else boss(27, big, 105);
+  }
+
+  spawns.sort((a, b) => a.at - b.at);
+  const names = [...world.names.slice(0, 4), BOSS_NAMES[world.bosses[0]][0], ...world.names.slice(4), BOSS_NAMES[world.bosses[1]][1]];
+  return {
+    num,
+    name: names[slot - 1],
+    startBunnies: 3,
+    critterHealth: health,
+    spawns,
+    total: countCritters(spawns),
+    news: debut?.news,
+  };
+}
+
+const built = new Map<number, RoadLevel>();
+
+/** Level 1 to 300. Built the first time it is asked for. */
+export function getRoadLevel(num: number): RoadLevel {
+  const safe = Math.max(1, Math.min(LEVEL_COUNT, Math.round(num)));
+  if (safe <= HAND_MADE.length) return HAND_MADE[safe - 1];
+  let level = built.get(safe);
+  if (!level) built.set(safe, (level = buildLevel(safe)));
+  return level;
+}

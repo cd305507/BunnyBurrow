@@ -1,3 +1,4 @@
+import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from './game/brigade/types';
 import { User } from 'firebase/auth';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BackpackModal } from './components/BackpackModal';
@@ -245,7 +246,7 @@ export default function App() {
     hideAndSeekWins: initialSaveRef.current.hideAndSeekWins,
     eventsCompleted: initialSaveRef.current.eventsCompleted,
     brigadeBestScore: initialSaveRef.current.brigadeBestScore,
-    brigadeRoadLevel: Math.min(10, (initialSaveRef.current.brigadeUpgrades.roadCleared ?? 0) + 1),
+    brigadeRoadLevel: Math.min(BRIGADE_LEVEL_COUNT, (initialSaveRef.current.brigadeUpgrades.roadCleared ?? 0) + 1),
     exploredCells: initialSaveRef.current.exploredCells,
     trailPoints: initialSaveRef.current.trailPoints,
     activeOrder: initialSaveRef.current.activeOrder,

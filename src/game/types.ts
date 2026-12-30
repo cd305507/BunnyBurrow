@@ -255,7 +255,7 @@ export interface BrigadeUpgrades {
   power: number; // 0..5 stronger carrot shots
   recruits: number; // 0..5 (+1 starting bunny each)
   // Road progress. It lives in here because firestore.rules rejects new top-level save fields.
-  roadCleared?: number; // highest level won, 0..10
+  roadCleared?: number; // highest level won, 0..300
 }
 
 export type BrigadeUpgradeKey = 'volley' | 'power' | 'recruits';

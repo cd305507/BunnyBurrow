@@ -1,3 +1,4 @@
+import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from '../game/brigade/types';
 import {
   Award,
   Clover,
@@ -108,12 +109,12 @@ export function MiniGamesHubModal({
                           Bunny Brigade
                         </h3>
                         <p className="text-small font-bold text-[#1f8a52]">
-                          Road Battle · Level {hud.brigadeRoadLevel} of 10
+                          Road Battle · Level {hud.brigadeRoadLevel} of {BRIGADE_LEVEL_COUNT}
                         </p>
                       </div>
                     </div>
                     <span className="rounded-lg bg-[#fff5db] px-2 py-0.5 text-small font-extrabold text-[#9a5c07]">
-                      {hud.brigadeUpgrades.roadCleared ?? 0}/10 won
+                      {hud.brigadeUpgrades.roadCleared ?? 0}/{BRIGADE_LEVEL_COUNT} won
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">

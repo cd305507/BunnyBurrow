@@ -1,4 +1,4 @@
-import { CarrotTool, RoadLevel } from './levels';
+import { CarrotTool, RoadLevel, WalkerKind } from './levels';
 import { BossKind, MAX_SQUAD, PLAYER_Z } from './types';
 
 /**
@@ -24,8 +24,19 @@ const GATE_HALF = 0.27;
 const HEARTS = 3;
 const GATE_BASE_HITS = 2;
 const GATE_SQUAD_HITS = 0.5;
+const SPLASH_RADIUS = 0.13;
+const SPLASH_DEPTH = 0.06;
 
-export type CritterKind = 'normal' | 'tough' | 'boss';
+/** Per critter kind: health times, size, walking speed, and hearts taken per bonk. */
+const WALKERS: Record<WalkerKind, { health: number; radius: number; speed: number; bonk: number }> = {
+  normal: { health: 1, radius: 0.06, speed: 1, bonk: 1 },
+  tough: { health: 7, radius: 0.1, speed: 0.8, bonk: 3 },
+  zoomer: { health: 0.7, radius: 0.06, speed: 1.65, bonk: 1 },
+  hopper: { health: 1.2, radius: 0.07, speed: 0.9, bonk: 1 },
+  tower: { health: 3, radius: 0.08, speed: 0.85, bonk: 2 },
+};
+
+export type CritterKind = WalkerKind | 'boss';
 
 export interface Critter {
   id: number;
@@ -38,6 +49,11 @@ export interface Critter {
   bonkIn: number;
   flash: number;
   phase: number;
+  boss?: BossKind;
+  /** Health of one plain gnome in the same wave, for when a tower splits. */
+  plain?: number;
+  /** A snail tucked in its shell barely feels carrots. */
+  tucked?: boolean;
 }
 
 export interface RoadBarrel {
@@ -58,6 +74,10 @@ export interface RoadGate {
   /** Hits saved up toward the next +1 on a blue gate. */
   charge: number;
   flash: number;
+  /** Golden gate: doubles the squad. */
+  double: boolean;
+  home: number;
+  sway: boolean;
 }
 
 export interface Carrot {
@@ -65,6 +85,7 @@ export interface Carrot {
   z: number;
   vu: number;
   damage: number;
+  melon: boolean;
 }
 
 export interface SquadBunny {
@@ -79,7 +100,8 @@ export interface SquadBunny {
 
 export type RoadEvent =
   | { type: 'hit'; id: number; u: number; z: number; big: boolean }
-  | { type: 'poof'; u: number; z: number; kind: CritterKind }
+  | { type: 'poof'; u: number; z: number; kind: CritterKind; boss?: BossKind }
+  | { type: 'splash'; u: number; z: number }
   | { type: 'burst'; u: number; z: number; prize: number | CarrotTool }
   | { type: 'gain'; count: number; u: number }
   | { type: 'loss'; count: number; u: number }
@@ -91,6 +113,8 @@ export interface RoadSimOptions {
   volley?: number;
   power?: number;
   extraBunnies?: number;
+  /** Takes this share off every critter's health, for players who keep losing a level. Red gates then take half the squad at most. */
+  softer?: number;
   random?: () => number;
 }
 
@@ -136,6 +160,7 @@ export class RoadSimulation {
   private shootIn = 0.25;
   private readonly rateMult: number;
   private readonly critterDamage: number;
+  private readonly healthMult: number;
   private readonly random: () => number;
 
   constructor(level: RoadLevel, options: RoadSimOptions = {}) {
@@ -143,6 +168,7 @@ export class RoadSimulation {
     this.left = level.total;
     this.rateMult = 1 - 0.03 * (options.volley ?? 0);
     this.critterDamage = 1 + 0.06 * (options.power ?? 0);
+    this.healthMult = 1 - (options.softer ?? 0);
     this.random = options.random ?? Math.random;
     this.addBunnies(level.startBunnies + (options.extraBunnies ?? 0), 0);
     for (const b of this.bunnies) b.joinedAt = -1;
@@ -186,18 +212,19 @@ export class RoadSimulation {
     while (this.nextSpawn < spawns.length && spawns[this.nextSpawn].at <= this.time) {
       const s = spawns[this.nextSpawn++];
       if (s.what === 'critters') {
-        const hp = critterHealth * (s.tough ? 7 : 1);
+        const { health, radius } = WALKERS[s.kind];
+        const plain = critterHealth * (s.soft ?? 1) * this.healthMult;
         for (let i = 0; i < s.count; i++) {
           this.addCritter(
-            s.tough ? 'tough' : 'normal',
+            s.kind,
             s.u + ((i % 4) - 1.5) * 0.07 + (this.random() - 0.5) * 0.03,
             -Math.floor(i / 4) * 0.03,
-            hp,
-            s.tough ? 0.1 : 0.06,
-          );
+            plain * health,
+            radius,
+          ).plain = plain;
         }
       } else if (s.what === 'boss') {
-        this.addCritter('boss', 0, 0, s.health, 0.2);
+        this.addCritter('boss', 0, 0, s.health * this.healthMult, 0.2).boss = s.boss;
       } else if (s.what === 'barrel') {
         this.barrels.push({
           id: this.nextId++,
@@ -209,13 +236,23 @@ export class RoadSimulation {
           flash: 0,
         });
       } else {
-        this.gates.push({ id: this.nextId++, u: s.u, z: 0, value: s.value, charge: 0, flash: 0 });
+        this.gates.push({
+          id: this.nextId++,
+          u: s.u,
+          z: 0,
+          value: s.what === 'gate' ? s.value : 1,
+          charge: 0,
+          flash: 0,
+          double: s.what === 'double',
+          home: s.u,
+          sway: Boolean(s.sway),
+        });
       }
     }
   }
 
-  private addCritter(kind: CritterKind, u: number, z: number, hp: number, radius: number): void {
-    this.critters.push({
+  private addCritter(kind: CritterKind, u: number, z: number, hp: number, radius: number): Critter {
+    const critter: Critter = {
       id: this.nextId++,
       kind,
       u,
@@ -226,17 +263,19 @@ export class RoadSimulation {
       bonkIn: this.random() * 0.3,
       flash: 0,
       phase: this.random() * 6.28,
-    });
+    };
+    this.critters.push(critter);
+    return critter;
   }
 
   private shoot(dt: number): void {
     this.shootIn -= dt;
     if (this.shootIn > 0) return;
-    this.shootIn += (this.tool === 'blast' ? 0.17 : 0.5) * this.rateMult;
+    this.shootIn += (this.tool === 'blast' ? 0.17 : this.tool === 'melon' ? 0.8 : 0.5) * this.rateMult;
     this.events.push({ type: 'shoot' });
     for (const b of this.bunnies) {
       for (const vu of this.tool === 'pop' ? [-0.12, 0, 0.12] : [0]) {
-        this.carrots.push({ u: this.squadU + b.du, z: CONTACT_Z + b.dz, vu, damage: this.critterDamage });
+        this.carrots.push({ u: this.squadU + b.du, z: CONTACT_Z + b.dz, vu, damage: this.critterDamage, melon: this.tool === 'melon' });
       }
     }
   }
@@ -244,11 +283,14 @@ export class RoadSimulation {
   private moveRoad(dt: number): void {
     for (const c of this.critters) {
       if (c.flash > 0) c.flash -= dt;
-      if (c.z < CONTACT_Z) {
-        c.z += ROAD_SPEED * (c.kind === 'boss' ? 0.45 : c.kind === 'tough' ? 0.8 : 1) * dt;
-      }
-      const reach = (c.z >= CONTACT_Z ? 0.9 : c.z > 0.45 ? 0.22 : 0) * dt;
+      const isBoss = c.kind === 'boss';
+      if (c.z < CONTACT_Z) c.z += ROAD_SPEED * (c.kind === 'boss' ? this.bossSpeed(c) : WALKERS[c.kind].speed) * dt;
+      c.tucked = isBoss && c.boss === 'snail' && c.z > 0.2 && (this.time + c.phase) % 5 > 3.4;
+      if (c.kind === 'hopper' && c.z < 0.74) c.u += Math.cos(this.time * 2.6 + c.phase * 0.35) * 0.75 * dt;
+      if (isBoss && c.boss === 'owl' && c.z < 0.7) c.u = Math.sin(this.time * 1.1) * 0.42;
+      const reach = (c.z >= CONTACT_Z ? 0.9 : c.z > 0.45 && c.kind !== 'hopper' ? 0.22 : 0) * dt;
       c.u += Math.max(-reach, Math.min(reach, this.squadU - c.u));
+      c.u = Math.max(-0.92, Math.min(0.92, c.u));
     }
     for (const b of this.barrels) {
       b.z += ROAD_SPEED * dt;
@@ -256,8 +298,16 @@ export class RoadSimulation {
     }
     for (const g of this.gates) {
       g.z += ROAD_SPEED * dt;
+      // Slides out and back, and always arrives in the lane it started from
+      if (g.sway) g.u = Math.max(-0.5, Math.min(0.5, g.home + Math.sin((PLAYER_Z - g.z) * 8) * 0.5));
       if (g.flash > 0) g.flash -= dt;
     }
+  }
+
+  /** Past the first world, badgers wait and then charge. */
+  private bossSpeed(c: Critter): number {
+    if (c.boss !== 'badger' || this.level.num <= 10) return 0.45;
+    return (this.time + c.phase) % 4 > 3.1 ? 1.5 : 0.2;
   }
 
   private moveCarrots(dt: number): void {
@@ -293,7 +343,7 @@ export class RoadSimulation {
       }
     }
     for (const g of this.gates) {
-      if (g.z > nearZ && Math.abs(g.z - s.z) < HIT_DEPTH && Math.abs(g.u - s.u) < GATE_HALF) {
+      if (!g.double && g.z > nearZ && Math.abs(g.z - s.z) < HIT_DEPTH && Math.abs(g.u - s.u) < GATE_HALF) {
         gate = g;
         barrel = null;
         critter = null;
@@ -302,17 +352,18 @@ export class RoadSimulation {
     }
 
     if (critter) {
-      critter.hp -= s.damage;
-      critter.flash = 0.1;
-      this.events.push({ type: 'hit', id: critter.id, u: s.u, z: critter.z, big: critter.kind !== 'normal' });
-      if (critter.hp <= 0) {
-        this.left--;
-        this.events.push({ type: 'poof', u: critter.u, z: critter.z, kind: critter.kind });
+      this.hurt(critter, s.damage, s.u);
+      if (s.melon) {
+        this.events.push({ type: 'splash', u: s.u, z: critter.z });
+        for (const c of [...this.critters]) {
+          if (c === critter || c.hp <= 0) continue;
+          if (Math.abs(c.u - s.u) < SPLASH_RADIUS + c.radius && Math.abs(c.z - critter.z) < SPLASH_DEPTH) this.hurt(c, s.damage, c.u);
+        }
       }
       return true;
     }
     if (barrel) {
-      barrel.hits--;
+      barrel.hits -= s.melon ? 2 : 1;
       barrel.flash = 0.12;
       this.events.push({ type: 'hit', id: barrel.id, u: s.u, z: barrel.z, big: true });
       if (barrel.hits <= 0) this.openBarrel(barrel);
@@ -322,9 +373,9 @@ export class RoadSimulation {
       gate.flash = 0.12;
       if (gate.value > 0) {
         // Blue gates climb for as long as they are shot. Bigger squads need more hits per bunny.
-        gate.charge++;
+        gate.charge += s.melon ? 2 : 1;
         if (gate.charge >= hitsPerBunny(this.bunnies.length)) {
-          gate.charge = 0;
+          gate.charge -= hitsPerBunny(this.bunnies.length);
           gate.value++;
         }
         return true;
@@ -337,6 +388,20 @@ export class RoadSimulation {
       return true;
     }
     return false;
+  }
+
+  private hurt(c: Critter, damage: number, u: number): void {
+    c.hp -= c.tucked ? damage * 0.25 : damage;
+    c.flash = 0.1;
+    this.events.push({ type: 'hit', id: c.id, u, z: c.z, big: c.kind !== 'normal' });
+    if (c.hp > 0) return;
+    this.left--;
+    this.events.push({ type: 'poof', u: c.u, z: c.z, kind: c.kind, boss: c.boss });
+    if (c.kind !== 'tower') return;
+    // The three gnomes tumble apart and keep coming
+    for (const side of [-1, 0, 1]) {
+      this.addCritter('normal', c.u + side * 0.11, Math.max(0, c.z - 0.05 - Math.abs(side) * 0.015), c.plain ?? this.level.critterHealth, 0.06);
+    }
   }
 
   private openBarrel(barrel: RoadBarrel): void {
@@ -362,8 +427,9 @@ export class RoadSimulation {
     this.gates = this.gates.filter((g) => {
       if (g.z < PLAYER_Z - 0.02) return true;
       if (g.z < 1 && Math.abs(g.u - this.squadU) < GATE_HALF) {
-        if (g.value > 0) this.addBunnies(g.value, g.u);
-        else this.dropBunnies(-g.value);
+        if (g.double) this.addBunnies(this.bunnies.length, g.u);
+        else if (g.value > 0) this.addBunnies(g.value, g.u);
+        else this.dropBunnies(this.healthMult < 1 ? Math.min(-g.value, Math.floor(this.bunnies.length / 2)) : -g.value);
         return false;
       }
       return g.z < 1.12;
@@ -378,11 +444,11 @@ export class RoadSimulation {
     let bonkU = this.squadU;
     for (const c of this.critters) {
       if (c.z < CONTACT_Z || Math.abs(c.u - this.squadU) >= half + c.radius) continue;
-      if (c.kind === 'normal' && ++bonkers > MAX_BONKERS) continue;
+      if (c.kind !== 'tough' && c.kind !== 'boss' && ++bonkers > MAX_BONKERS) continue;
       c.bonkIn -= dt;
       if (c.bonkIn > 0) continue;
       c.bonkIn = BONK_SECONDS;
-      damage += c.kind === 'boss' ? 9 : c.kind === 'tough' ? 3 : 1;
+      damage += c.kind === 'boss' ? 9 : WALKERS[c.kind].bonk;
       bonkU = c.u;
     }
     if (damage === 0) return;

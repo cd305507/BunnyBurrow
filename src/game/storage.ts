@@ -1,3 +1,4 @@
+import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from './brigade/types';
 import {
   BoatDecorId,
   BoatFlagId,
@@ -1203,7 +1204,7 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
       volley: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.volley ?? 0))),
       power: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.power ?? 0))),
       recruits: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.recruits ?? 0))),
-      roadCleared: Math.max(0, Math.min(10, Math.floor(Number(raw.brigadeUpgrades?.roadCleared) || 0))),
+      roadCleared: Math.max(0, Math.min(BRIGADE_LEVEL_COUNT, Math.floor(Number(raw.brigadeUpgrades?.roadCleared) || 0))),
     },
     hideAndSeekWins:
       typeof raw.hideAndSeekWins === 'number' && raw.hideAndSeekWins >= 0

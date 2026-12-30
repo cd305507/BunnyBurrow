@@ -3,10 +3,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCurvedBunnyEarGeometries } from '../bunnyModel';
 import { createGnomeSharedAssets } from './gnomeModel';
 import { CarrotTool } from './levels';
+import { seededRandom } from './random';
 
 /** Shared shapes, colors and painted textures for the Bunny Brigade road and map. */
 
-export type Part = [geo: THREE.BufferGeometry, hex: number];
+/** A shape and its color. Null keeps colors the shape already has. */
+export type Part = [geo: THREE.BufferGeometry, hex: number | null];
 
 /** Joins parts into one shape with the colors baked in, so a whole critter is one draw call. */
 export function mergeParts(parts: Part[]): THREE.BufferGeometry {
@@ -15,13 +17,15 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
     const g = raw.index ? raw.toNonIndexed() : raw.clone();
     if (!g.getAttribute('normal')) g.computeVertexNormals();
     for (const key of Object.keys(g.attributes)) {
-      if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
+      if (key !== 'position' && key !== 'normal' && !(key === 'color' && hex === null)) g.deleteAttribute(key);
     }
-    color.setHex(hex);
-    const count = g.getAttribute('position').count;
-    const colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) color.toArray(colors, i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    if (hex !== null) {
+      color.setHex(hex);
+      const count = g.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) color.toArray(colors, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    }
     raw.dispose();
     return g;
   });
@@ -30,14 +34,7 @@ export function mergeParts(parts: Part[]): THREE.BufferGeometry {
   return merged;
 }
 
-/** Repeatable random numbers, so the scenery is the same on every visit. */
-export function seededRandom(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
+export { seededRandom };
 
 const ball = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) =>
   new THREE.SphereGeometry(r, 14, 10).scale(sx, sy, sz).translate(x, y, z);
@@ -114,12 +111,34 @@ export function createBunnyGeometries(): BunnyGeometries {
   };
 }
 
-/** The storybook gnome as one shape, feet on the ground, facing +z. */
-export function createGnomeGeometry(): THREE.BufferGeometry {
+export type GnomeExtra = 'wings' | 'springs';
+
+/** The storybook gnome as one shape, feet on the ground, facing +z. Extras mark the special ones. */
+export function createGnomeGeometry(hat = 0xe8352e, coat = 0x2f7fd0, extra?: GnomeExtra): THREE.BufferGeometry {
+  const sleeve = new THREE.Color(coat).multiplyScalar(0.8).getHex();
+  const extras: Part[] = [];
+  if (extra === 'wings') {
+    // Little white wings on the hat and racing goggles
+    for (const side of [-1, 1]) {
+      extras.push([ball(0.3, side * 0.62, 1.86, 0, 1.25, 0.5, 0.35), 0xffffff]);
+      extras.push([ball(0.22, side * 0.86, 2.04, 0, 1.2, 0.45, 0.35), 0xffffff]);
+      extras.push([new THREE.TorusGeometry(0.13, 0.05, 8, 16).translate(side * 0.16, 1.3, 0.46), 0x3a3f4a]);
+    }
+  } else if (extra === 'springs') {
+    // Big frog eyes on the hat and a coil under each boot
+    for (const side of [-1, 1]) {
+      extras.push([ball(0.23, side * 0.32, 1.86, 0.3), 0x7fe06a]);
+      extras.push([ball(0.15, side * 0.32, 1.9, 0.45), 0xffffff]);
+      extras.push([ball(0.075, side * 0.32, 1.91, 0.57), 0x241812]);
+      for (const y of [-0.06, -0.2, -0.34]) {
+        extras.push([new THREE.TorusGeometry(0.17, 0.045, 6, 14).rotateX(Math.PI / 2 + 0.2).translate(side * 0.22, y, 0.02), 0xb8c4d0]);
+      }
+    }
+  }
   const a = createGnomeSharedAssets();
   const at = (g: THREE.BufferGeometry, x: number, y: number, z = 0) => g.clone().translate(x, y, z);
   const geo = mergeParts([
-    [a.tunicGeo.clone(), 0x2f7fd0],
+    [a.tunicGeo.clone(), coat],
     [a.beltGeo.clone(), 0x5c361e],
     [a.buckleGeo.clone(), 0xffcf4a],
     [a.skinGeo.clone(), 0xffc6a3],
@@ -127,14 +146,15 @@ export function createGnomeGeometry(): THREE.BufferGeometry {
     [a.beardGeo.clone(), 0xfffaf0],
     [a.eyeGeo.clone(), 0x241812],
     [a.catchlightGeo.clone(), 0xffffff],
-    [at(a.hatGeo, 0, 1.5), 0xe8352e],
+    [at(a.hatGeo, 0, 1.5), hat],
     [at(a.hatTrimGeo, 0, 1.5), 0xfff2dc],
     [at(a.bootGeo, -0.22, 0), 0x6b3e22],
     [at(a.bootGeo, 0.22, 0), 0x6b3e22],
-    [at(a.armSleeveGeo, -0.5, 1.02, 0.1), 0x2a70ba],
-    [at(a.armSleeveGeo, 0.5, 1.02, 0.1), 0x2a70ba],
+    [at(a.armSleeveGeo, -0.5, 1.02, 0.1), sleeve],
+    [at(a.armSleeveGeo, 0.5, 1.02, 0.1), sleeve],
     [at(a.armMittenGeo, -0.5, 1.02, 0.14), 0xffe9c4],
     [at(a.armMittenGeo, 0.5, 1.02, 0.14), 0xffe9c4],
+    ...extras,
   ]);
   a.dispose();
   return geo;
@@ -252,6 +272,15 @@ export function createToolGeometry(tool: CarrotTool): THREE.BufferGeometry {
       [new THREE.TorusGeometry(0.2, 0.035, 8, 20).translate(0, 0.1, -0.47), 0xffd56b],
     ]);
   }
+  if (tool === 'melon') {
+    // A wide green popper with a watermelon sitting on top
+    return mergeParts([
+      [new THREE.CapsuleGeometry(0.15, 0.34, 6, 12).rotateX(Math.PI / 2).translate(0, 0.06, 0), 0x3f9f4a],
+      [new THREE.CylinderGeometry(0.27, 0.17, 0.4, 18).rotateX(-Math.PI / 2).translate(0, 0.08, -0.38), 0x52bf5c],
+      [new THREE.TorusGeometry(0.27, 0.05, 8, 20).translate(0, 0.08, -0.58), 0xff6f7d],
+      [createMelonGeometry().scale(0.62, 0.62, 0.62).translate(0, 0.42, 0), null],
+    ]);
+  }
   // Blaster: a stubby turquoise garden sprinkler with orange rings and a leafy tail
   return mergeParts([
     [new THREE.CapsuleGeometry(0.17, 0.52, 6, 14).rotateX(Math.PI / 2).translate(0, 0.12, -0.18), 0x1fc4c9],
@@ -263,6 +292,15 @@ export function createToolGeometry(tool: CarrotTool): THREE.BufferGeometry {
     [new THREE.CapsuleGeometry(0.05, 0.22, 4, 6).rotateZ(-0.5).translate(0.08, 0.6, 0.02), 0x4ccf57],
     [new THREE.CapsuleGeometry(0.07, 0.16, 4, 8).translate(0, -0.12, 0.02), 0x128f96],
   ]);
+}
+
+/** A small striped watermelon. */
+export function createMelonGeometry(): THREE.BufferGeometry {
+  const parts: Part[] = [[ball(0.34, 0, 0, 0), 0x3f9f4a]];
+  for (let i = 0; i < 6; i++) {
+    parts.push([new THREE.TorusGeometry(0.33, 0.035, 5, 14, Math.PI).rotateZ(-Math.PI / 2).rotateY((i / 6) * Math.PI * 2), 0xc4f08a]);
+  }
+  return mergeParts(parts);
 }
 
 /** A carrot pointing toward -z. */
@@ -346,14 +384,14 @@ export class LeafPile {
   }
 
   /** Upright blades around a point. */
-  public tuft(x: number, z: number, size: number, count: number, hue: number, light = 0.36): void {
+  public tuft(x: number, z: number, size: number, count: number, hue: number, light = 0.36, sat = 0.6): void {
     for (let i = 0; i < count; i++) {
       const a = this.random() * 6.28;
       const d = this.random() * size * 0.6;
       this.dummy.position.set(x + Math.cos(a) * d, size * 0.3, z + Math.sin(a) * d);
       this.dummy.rotation.set((this.random() - 0.5) * 0.9 - 0.35, a, (this.random() - 0.5) * 0.9);
       this.dummy.scale.set(size * 0.42, size * (0.8 + this.random() * 0.5), size);
-      this.push(hue + (this.random() - 0.5) * 0.03, 0.6, light + this.random() * 0.1);
+      this.push(hue + (this.random() - 0.5) * 0.03, sat, light + this.random() * 0.1);
     }
   }
 
@@ -459,6 +497,77 @@ export function createMushroomGeometry(): THREE.BufferGeometry {
     ]);
   }
   return mergeParts(parts);
+}
+
+/** Trees that aren't made of leaves, about five units tall. White parts take the tint of each copy. */
+export function createTreeGeometry(kind: 'palm' | 'mushroom' | 'lollipop' | 'cactus' | 'crystal'): THREE.BufferGeometry {
+  const parts: Part[] = [];
+  if (kind === 'palm') {
+    for (let i = 0; i < 7; i++) {
+      const y = i * 0.6;
+      parts.push([new THREE.CylinderGeometry(0.2, 0.27, 0.66, 9).translate(0.03 * i * i, y + 0.3, 0), i % 2 ? 0xb98a56 : 0xa67845]);
+    }
+    for (let i = 0; i < 9; i++) {
+      const frond = new THREE.SphereGeometry(1, 10, 6).scale(1.35, 0.07, 0.34).translate(1.25, 0, 0);
+      const p = frond.getAttribute('position');
+      for (let k = 0; k < p.count; k++) p.setY(k, p.getY(k) - Math.pow(p.getX(k), 2) * 0.14 + 0.1);
+      frond.computeVertexNormals();
+      parts.push([frond.rotateZ(i % 2 ? 0.3 : -0.05).rotateY((i / 9) * Math.PI * 2).translate(1.1, 4.3, 0), [0x3fa84a, 0x57bd52, 0x349344][i % 3]]);
+    }
+    for (const a of [0.4, 2.4, 4.4]) parts.push([ball(0.2, 1.1 + Math.cos(a) * 0.25, 4.05, Math.sin(a) * 0.25), 0x7a4a26]);
+  } else if (kind === 'mushroom') {
+    parts.push([new THREE.CylinderGeometry(0.42, 0.7, 3, 16).translate(0, 1.5, 0), 0xfff1da]);
+    parts.push([new THREE.TorusGeometry(0.52, 0.12, 8, 20).rotateX(Math.PI / 2).translate(0, 2.3, 0), 0xffe0bc]);
+    parts.push([new THREE.SphereGeometry(1.9, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.8, 1).translate(0, 2.8, 0), 0xffffff]);
+    parts.push([new THREE.CylinderGeometry(1.86, 1.1, 0.25, 26).translate(0, 2.74, 0), 0xffe3c4]);
+    for (const [a, t, r] of [[1.2, 0.3, 0.34], [0.2, 0.85, 0.3], [2.4, 0.8, 0.36], [1.4, 1.1, 0.27], [3.9, 0.9, 0.33], [5.2, 0.75, 0.28]]) {
+      parts.push([
+        ball(r, Math.cos(a) * Math.sin(t) * 1.84, 2.82 + Math.cos(t) * 1.46, Math.sin(a) * Math.sin(t) * 1.84, 1, 0.6, 1),
+        0xfffbe8,
+      ]);
+    }
+  } else if (kind === 'lollipop') {
+    parts.push([new THREE.CylinderGeometry(0.13, 0.13, 3.4, 10).translate(0, 1.7, 0), 0xffffff]);
+    parts.push([new THREE.CylinderGeometry(1.35, 1.35, 0.42, 30).rotateX(Math.PI / 2).translate(0, 4, 0), 0xffffff]);
+    parts.push([new THREE.TorusGeometry(1.33, 0.2, 10, 30).translate(0, 4, 0), 0xffffff]);
+    const spiral = Array.from({ length: 40 }, (_, i) => {
+      const a = i * 0.36;
+      return new THREE.Vector3(Math.cos(a) * (0.05 + i * 0.029), 4 + Math.sin(a) * (0.05 + i * 0.029), 0.24);
+    });
+    parts.push([new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spiral), 90, 0.1, 6), 0xfff6fa]);
+  } else if (kind === 'cactus') {
+    const green = 0x5aa05c;
+    const ribs = (r: number, h: number) => new THREE.CapsuleGeometry(r, h, 8, 12);
+    parts.push([ribs(0.55, 2.9).translate(0, 1.9, 0), green]);
+    parts.push([ribs(0.32, 0.6).rotateZ(Math.PI / 2).translate(-0.8, 1.7, 0), green]);
+    parts.push([ribs(0.32, 1).translate(-1.25, 2.3, 0), green]);
+    parts.push([ribs(0.29, 0.5).rotateZ(Math.PI / 2).translate(0.78, 2.3, 0), green]);
+    parts.push([ribs(0.29, 0.8).translate(1.18, 2.8, 0), green]);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      parts.push([new THREE.CapsuleGeometry(0.05, 2.9, 3, 5).translate(Math.cos(a) * 0.54, 1.9, Math.sin(a) * 0.54), 0x8cc97c]);
+    }
+    for (const [x, y] of [[0, 3.95], [-1.25, 3.2], [1.18, 3.6]]) parts.push([ball(0.22, x, y, 0.1, 1.2, 0.7, 1.2), 0xff6fa0]);
+  } else {
+    for (const [x, z, h, r, tilt] of [[0, 0, 4.6, 0.75, 0.06], [-0.9, 0.3, 2.9, 0.5, 0.36], [0.85, 0.25, 3.3, 0.55, -0.3], [0.2, 0.8, 1.9, 0.42, -0.1]]) {
+      const gem = new THREE.CylinderGeometry(r, r * 0.72, h * 0.72, 6).translate(0, h * 0.36, 0).toNonIndexed();
+      const tip = new THREE.ConeGeometry(r, h * 0.28, 6).translate(0, h * 0.86, 0).toNonIndexed();
+      for (const g of [gem, tip]) {
+        g.computeVertexNormals();
+        parts.push([g.rotateZ(tilt).translate(x, 0, z), 0xffffff]);
+      }
+    }
+  }
+  return mergeParts(parts);
+}
+
+/** Lamp post for the moonlit worlds. The lamp itself is drawn separately so it can glow. */
+export function createLampPostGeometry(): THREE.BufferGeometry {
+  return mergeParts([
+    [new THREE.CylinderGeometry(0.09, 0.14, 2.3, 10).translate(0, 1.15, 0), 0x4a3a5c],
+    [new THREE.CylinderGeometry(0.26, 0.3, 0.2, 12).translate(0, 0.1, 0), 0x5c4a70],
+    [new THREE.ConeGeometry(0.46, 0.34, 12).translate(0, 3.12, 0), 0x5c4a70],
+  ]);
 }
 
 export function createStoneGeometry(): THREE.BufferGeometry {
@@ -574,10 +683,10 @@ export function createFlagstoneTextures(): { map: THREE.Texture; bump: THREE.Tex
   return { map: mapTex, bump: bumpTex };
 }
 
-export function createGrassTexture(): THREE.Texture {
+export function createGrassTexture([base, light, dark]: [string, string, string]): THREE.Texture {
   const [canvas, ctx] = canvasOf(512, 512);
   const random = seededRandom(9);
-  ctx.fillStyle = '#5fae3c';
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 90; i++) {
     const x = random() * 512;
@@ -586,7 +695,7 @@ export function createGrassTexture(): THREE.Texture {
     for (const dx of [-512, 0, 512]) {
       for (const dy of [-512, 0, 512]) {
         const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
-        g.addColorStop(0, i % 2 ? 'rgba(148,205,74,0.30)' : 'rgba(52,132,48,0.30)');
+        g.addColorStop(0, (i % 2 ? light : dark) + '4d');
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
@@ -596,7 +705,7 @@ export function createGrassTexture(): THREE.Texture {
   for (let i = 0; i < 5200; i++) {
     const x = random() * 512;
     const y = random() * 512;
-    ctx.strokeStyle = random() > 0.5 ? 'rgba(176,222,98,0.45)' : 'rgba(40,112,44,0.4)';
+    ctx.strokeStyle = (random() > 0.5 ? light : dark) + '73';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -607,6 +716,20 @@ export function createGrassTexture(): THREE.Texture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
+  return tex;
+}
+
+/** Soft round glow for lamps. */
+export function createGlowTexture(): THREE.Texture {
+  const [canvas, ctx] = canvasOf(128, 128);
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 63);
+  g.addColorStop(0, 'rgba(255,214,130,0.85)');
+  g.addColorStop(0.4, 'rgba(255,190,96,0.3)');
+  g.addColorStop(1, 'rgba(255,180,80,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 

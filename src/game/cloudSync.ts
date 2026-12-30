@@ -1,3 +1,4 @@
+import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from './brigade/types';
 import { User } from 'firebase/auth';
 import {
   Timestamp,
@@ -794,7 +795,7 @@ function buildEmbeddedSavePayload(
       volley: safeInt(save.brigadeUpgrades?.volley, 0, 5),
       power: safeInt(save.brigadeUpgrades?.power, 0, 5),
       recruits: safeInt(save.brigadeUpgrades?.recruits, 0, 5),
-      roadCleared: safeInt(save.brigadeUpgrades?.roadCleared, 0, 10),
+      roadCleared: safeInt(save.brigadeUpgrades?.roadCleared, 0, BRIGADE_LEVEL_COUNT),
     },
     hideAndSeekWins: safeInt(save.hideAndSeekWins, 0, 100000),
     eventsCompleted: safeInt(save.eventsCompleted, 0, 100000),
