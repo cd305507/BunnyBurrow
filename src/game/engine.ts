@@ -439,6 +439,13 @@ function dampAngle(current: number, target: number, lambda: number, dt: number):
   return current + diff * (1 - Math.exp(-lambda * dt));
 }
 
+/**
+ * Light settings. Indoors keeps the original values; outdoors has a stronger warm sun and less all-over
+ * light, so colours stay rich and shadows read clearly. Raising `sky` or `reflections` is what washes it out.
+ */
+const INDOOR_LIGHT = { exposure: 0.96, reflections: 0.42, sky: 0.72, sun: 1.38, sunColor: 0xfff0d4 };
+const OUTDOOR_LIGHT = { exposure: 0.92, reflections: 0.26, sky: 0.66, sun: 2.3, sunColor: 0xffe6bd };
+
 function detectSoftwareWebGL(): boolean {
   try {
     const canvas = document.createElement('canvas');
@@ -571,7 +578,7 @@ export function mountBunnyburrowEngine(
   const scene = new THREE.Scene();
   const skyColor = new THREE.Color('#8fd4fa');
   const indoorBgColor = new THREE.Color('#281e16');
-  const outdoorFog = new THREE.FogExp2('#bfe6fb', 0.00095);
+  const outdoorFog = new THREE.FogExp2('#a3d2f0', 0.00095);
   const indoorFog = new THREE.FogExp2('#281e16', 0.01);
   const grandLodgeFog = new THREE.FogExp2('#3a291c', 0.0022);
   const burrowMansionBgColor = new THREE.Color('#4a3726');
@@ -1715,6 +1722,12 @@ export function mountBunnyburrowEngine(
   const setWorldVisibility = (interiorId: string | null) => {
     const isOutdoors = interiorId === null;
     if (!isOutdoors) outdoorPerf.leaveOutdoors();
+    const light = isOutdoors ? OUTDOOR_LIGHT : INDOOR_LIGHT;
+    renderer.toneMappingExposure = light.exposure;
+    scene.environmentIntensity = light.reflections;
+    hemiLight.intensity = light.sky;
+    sunLight.intensity = light.sun;
+    sunLight.color.setHex(light.sunColor);
     worldEnv.group.visible = isOutdoors;
     seasonalDecor.group.visible = isOutdoors;
     collectibles.setActiveInterior(interiorId);
