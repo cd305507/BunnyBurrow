@@ -12,6 +12,7 @@ import {
   Hand,
   Heart,
   MessageCircle,
+  Moon,
   RefreshCw,
   ShoppingBag,
   Sprout,
@@ -181,6 +182,7 @@ export function TouchControls({
       nearby.kind === 'hop_run_booth' ||
       nearby.kind === 'hare_vester_booth' ||
       nearby.kind === 'root_loot_arch' ||
+      nearby.kind === 'burrow_bedtime_table' ||
       nearby.kind === 'costume_bubble');
 
   return (
@@ -329,6 +331,8 @@ export function TouchControls({
                   <Flag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'root_loot_arch' ? (
                   <Clover className="h-7 w-7 stroke-[2.4]" />
+                ) : nearby.kind === 'burrow_bedtime_table' ? (
+                  <Moon className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'trial' ? (
                   <Flag className="h-7 w-7 stroke-[2.4]" />
                 ) : nearby.kind === 'regrow' ? (

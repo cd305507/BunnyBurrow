@@ -150,15 +150,15 @@ function createArcadeMarqueeTexture(): THREE.CanvasTexture {
   ctx.fillStyle = tg;
   ctx.fillText('Arcade', 384, 114);
 
-  // Game list strip at bottom so it's unmistakable all 4 games live together
+  // Game list strip at bottom so it's unmistakable all 5 games live together
   ctx.fillStyle = 'rgba(10, 18, 42, 0.72)';
   ctx.fillRect(46, 160, 676, 36);
   ctx.strokeStyle = 'rgba(255, 213, 79, 0.65)';
   ctx.lineWidth = 2;
   ctx.strokeRect(46, 160, 676, 36);
 
-  const gameList = 'Hare-Vester  ·  Root & Loot  ·  Bunny Brigade  ·  Hop-Run';
-  setFittedFont(ctx, signTextFont, gameList, 26, 640);
+  const gameList = 'Hare-Vester · Root & Loot · Bunny Brigade · Hop-Run · Burrow Bedtime';
+  setFittedFont(ctx, signTextFont, gameList, 24, 650);
   ctx.fillStyle = '#fff9df';
   ctx.fillText(gameList, 384, 180);
 
@@ -284,10 +284,11 @@ function buildTerrainHuggingPad(
 }
 
 const BOOTH_ACCENT_HEX: Record<string, number> = {
-  hare_vester: 0xf59e0b, // Tractor gold
-  root_loot: 0x22c55e,   // Burrow emerald
-  brigade: 0xef4444,     // Brigade coral-red
-  hop_run: 0x0ea5e9,     // Show-jump sky blue
+  hare_vester: 0xf59e0b,    // Tractor gold
+  root_loot: 0x22c55e,      // Burrow emerald
+  brigade: 0xef4444,        // Brigade coral-red
+  hop_run: 0x0ea5e9,        // Show-jump sky blue
+  burrow_bedtime: 0x8b5cf6, // Twilight bedtime lavender
 };
 
 export function createArcadePlaza(): ArcadePlazaSystem {
@@ -369,11 +370,11 @@ export function createArcadePlaza(): ArcadePlazaSystem {
   const bulbMats = [bulbMatA, bulbMatB, bulbMatC];
 
   // ---------------------------------------------------------------------------
-  // 1. Unified Raised Concrete Promenade Block Under ALL 4 Downtown Arcade Booths
+  // 1. Unified Raised Concrete Promenade Block Under ALL 5 Downtown Arcade Booths
   // ---------------------------------------------------------------------------
-  // Spans x = -41.2..-25.8, z = -28.6..22.2 (comfortably frames all 4 booths)
+  // Spans x = -41.2..-25.8, z = -28.6..33.4 (comfortably frames all 5 booths & Burrow Bedtime table)
   const mainPadGeo = trackGeo(
-    buildTerrainHuggingPad(-41.2, -25.8, -28.6, 22.2, 8, 22, 0.12, 0.75),
+    buildTerrainHuggingPad(-41.2, -25.8, -28.6, 33.4, 8, 28, 0.12, 0.75),
   );
   const mainPad = new THREE.Mesh(mainPadGeo, concreteMat);
   mainPad.receiveShadow = true;
@@ -408,12 +409,12 @@ export function createArcadePlaza(): ArcadePlazaSystem {
     }
   };
   addCurbBar(-41.2, -28.6, -25.8, -28.6); // North edge
-  addCurbBar(-41.2, 22.2, -25.8, 22.2);   // South edge
-  addCurbBar(-41.2, -28.6, -41.2, 22.2);  // West back edge
+  addCurbBar(-41.2, 33.4, -25.8, 33.4);   // South edge
+  addCurbBar(-41.2, -28.6, -41.2, 33.4);  // West back edge
   addCurbBar(-25.8, -28.6, -25.8, -8.8);  // East north edge
-  addCurbBar(-25.8, 1.4, -25.8, 22.2);    // East south edge
+  addCurbBar(-25.8, 1.4, -25.8, 33.4);    // East south edge
 
-  // Bright painted connecting lane strip along the front of all 4 booths
+  // Bright painted connecting lane strip along the front of all 5 arcade stations
   const laneGeo = trackGeo(new THREE.BoxGeometry(0.34, 0.04, 1));
   const downtownBooths = ARCADE_BOOTH_LOCATIONS.filter((b) => b.placement === 'downtown');
   const lanePoints: Array<[number, number]> = [
@@ -421,6 +422,7 @@ export function createArcadePlaza(): ArcadePlazaSystem {
     [-31.2, -10.5],
     [-30.5, 3.5],
     [-28.0, 17.5],
+    [-28.8, 28.8],
   ];
   for (let i = 0; i < lanePoints.length - 1; i++) {
     const [x1, z1] = lanePoints[i];
@@ -551,6 +553,7 @@ export function createArcadePlaza(): ArcadePlazaSystem {
     [-26.2, -16.2],
     [-26.2, 8.8],
     [-26.2, 21.4],
+    [-26.2, 32.6],
   ];
   const postH = 3.8;
   const bollardFootGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.4, 0.45, 10));
@@ -597,6 +600,7 @@ export function createArcadePlaza(): ArcadePlazaSystem {
   addFestoon(postTops[1], archNorthTop, 10, 0.65);
   addFestoon(archSouthTop, postTops[2], 10, 0.65);
   addFestoon(postTops[2], postTops[3], 10, 0.55);
+  addFestoon(postTops[3], postTops[4], 10, 0.52);
 
   const update = (time: number) => {
     bulbMatA.color.setHSL(0.13, 0.95, 0.72 + 0.18 * Math.sin(time * 4.5));

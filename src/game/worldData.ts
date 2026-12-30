@@ -72,7 +72,8 @@ export interface BuildingPlacement {
     | 'brigade_post'
     | 'hop_run_booth'
     | 'hare_vester_booth'
-    | 'root_loot_arch';
+    | 'root_loot_arch'
+    | 'burrow_bedtime_table';
   x: number;
   z: number;
   rotation: number;
@@ -179,9 +180,10 @@ export function getPathFactor(x: number, z: number): number {
   const dArcadeRow1 = distToSegment(x, z, -34.0, -24.0, -36.5, -10.5);
   const dArcadeRow2 = distToSegment(x, z, -36.5, -10.5, -35.5, 3.5);
   const dArcadeRow3 = distToSegment(x, z, -35.5, 3.5, -32.0, 17.5);
+  const dArcadeRow4 = distToSegment(x, z, -32.0, 17.5, -33.2, 28.8);
   const pathBrigade = Math.max(
     0,
-    1 - Math.min(dArcadeSpur, dArcadeRow1, dArcadeRow2, dArcadeRow3) / 3.1,
+    1 - Math.min(dArcadeSpur, dArcadeRow1, dArcadeRow2, dArcadeRow3, dArcadeRow4) / 3.1,
   );
   const dWorkshopSpur = distToSegment(x, z, 2, 1, 15.5, 9.5);
   const pathWorkshop = Math.max(0, 1 - dWorkshopSpur / 2.6);
@@ -462,11 +464,12 @@ export const BUILDING_TERRACES: Array<{ x: number; z: number; innerR: number; ou
   { x: -8.0, z: -56.0, innerR: 5.8, outerR: 12.0 }, // Hazel's Bakery
   { x: -46.0, z: -38.0, innerR: 7.4, outerR: 14.2 }, // Oliver's Den
   { x: -24.0, z: -52.0, innerR: 6.2, outerR: 12.0 }, // Oliver's Seed Shop
-  // Organized Downtown Cloverfield Arcade Row (4 evenly spaced booths along West Village Promenade)
+  // Organized Downtown Cloverfield Arcade Row (5 evenly spaced booths along West Village Promenade)
   { x: -34.0, z: -24.0, innerR: 5.2, outerR: 10.0 }, // Hare-vester Corn Derby Booth (Downtown)
   { x: -36.5, z: -10.5, innerR: 5.2, outerR: 10.0 }, // Root & Loot Burrow Arch (Downtown)
   { x: -35.5, z: 3.5, innerR: 5.6, outerR: 10.8 }, // Bunny Brigade Rally Arena (Downtown)
   { x: -32.0, z: 17.5, innerR: 5.2, outerR: 10.0 }, // Hop-Run Registration Booth (Downtown)
+  { x: -33.2, z: 28.8, innerR: 5.2, outerR: 10.0 }, // Burrow Bedtime Cozy Game Table (Downtown)
   // Companion Map-Side Mini-Game Booths
   { x: 164.5, z: 6.5, innerR: 6.2, outerR: 12.0 }, // Hare-vester Booth (Golden Cornfield)
   { x: 112.0, z: -26.0, innerR: 6.2, outerR: 12.0 }, // Hop-Run Booth (Horse Jumping Arena)
@@ -775,8 +778,13 @@ export const REGROW_BELL_POS = { x: -16.0, z: 4.0 };
  */
 export interface ArcadeBoothLocation {
   id: string;
-  game: 'brigade' | 'hop_run' | 'hare_vester' | 'root_loot';
-  buildingKind: 'brigade_post' | 'hop_run_booth' | 'hare_vester_booth' | 'root_loot_arch';
+  game: 'brigade' | 'hop_run' | 'hare_vester' | 'root_loot' | 'burrow_bedtime';
+  buildingKind:
+    | 'brigade_post'
+    | 'hop_run_booth'
+    | 'hare_vester_booth'
+    | 'root_loot_arch'
+    | 'burrow_bedtime_table';
   placement: 'downtown' | 'map';
   label: string;
   areaHint: string;
@@ -841,6 +849,17 @@ export const ARCADE_BOOTH_LOCATIONS: ArcadeBoothLocation[] = [
     areaHint: 'Cloverfield Arcade Row',
     x: -32.0,
     z: 17.5,
+    rotation: Math.PI * 0.44,
+  },
+  {
+    id: 'burrow_bedtime_table_downtown',
+    game: 'burrow_bedtime',
+    buildingKind: 'burrow_bedtime_table',
+    placement: 'downtown',
+    label: 'Burrow Bedtime Table (Downtown)',
+    areaHint: 'Cloverfield Arcade Row',
+    x: -33.2,
+    z: 28.8,
     rotation: Math.PI * 0.44,
   },
   // --- Map-Side Related Activity Booths ---
@@ -3690,6 +3709,8 @@ export const WORLD_LAYOUT: WorldLayout = (() => {
       colliders.push({ x: b.x, z: b.z, radius: 2.35 });
     } else if (b.kind === 'root_loot_arch') {
       colliders.push({ x: b.x, z: b.z, radius: 2.45 });
+    } else if (b.kind === 'burrow_bedtime_table') {
+      colliders.push({ x: b.x, z: b.z, radius: 1.95 });
     } else if (b.kind === 'regrow_bell') {
       colliders.push({ x: b.x, z: b.z, radius: 0.95 });
     }

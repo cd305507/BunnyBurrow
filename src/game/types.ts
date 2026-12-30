@@ -1020,6 +1020,7 @@ export interface NearbyInteractable {
     | 'hop_run_booth'
     | 'hare_vester_booth'
     | 'root_loot_arch'
+    | 'burrow_bedtime_table'
     | 'costume_bubble'
     | 'projects_stand'
     | 'wishing_well'

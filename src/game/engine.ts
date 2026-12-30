@@ -1984,7 +1984,12 @@ export function mountBunnyburrowEngine(
       cameraOccluders.push({ x: b.x, z: b.z, radius: 2.0 * s, topY: baseY + 3.0 * s });
     } else if (b.kind === 'well') {
       cameraOccluders.push({ x: b.x, z: b.z, radius: 1.6 * s, topY: baseY + 2.9 * s });
-    } else if (b.kind === 'hop_run_booth' || b.kind === 'hare_vester_booth' || b.kind === 'root_loot_arch') {
+    } else if (
+      b.kind === 'hop_run_booth' ||
+      b.kind === 'hare_vester_booth' ||
+      b.kind === 'root_loot_arch' ||
+      b.kind === 'burrow_bedtime_table'
+    ) {
       cameraOccluders.push({ x: b.x, z: b.z, radius: 2.25 * s, topY: baseY + 3.6 * s });
     }
   }
@@ -7038,6 +7043,22 @@ export function mountBunnyburrowEngine(
             callbacks.onShortcut('root_loot');
           },
         });
+      } else if (booth.game === 'burrow_bedtime') {
+        addCandidate(dist, 0.85, {
+          info: {
+            id: booth.id,
+            kind: 'burrow_bedtime_table',
+            label: booth.label,
+            actionShort: 'Play Burrow Bedtime',
+            description: 'Cozy puzzle table: match sleepy bunnies into snug burrow pods!',
+            canAct: true,
+          },
+          execute: () => {
+            bunnyAudio.playInteract();
+            if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+            callbacks.onShortcut('burrow_bedtime');
+          },
+        });
       }
     }
 
@@ -8043,13 +8064,19 @@ export function mountBunnyburrowEngine(
 
     for (const booth of ARCADE_BOOTH_LOCATIONS) {
       const yOffset =
-        booth.game === 'brigade' ? 1.6 : booth.game === 'hop_run' ? 1.85 : 1.9;
+        booth.game === 'brigade'
+          ? 1.6
+          : booth.game === 'burrow_bedtime'
+            ? 1.45
+            : booth.game === 'hop_run'
+              ? 1.85
+              : 1.9;
       const hitRadius =
         booth.game === 'hare_vester' || booth.game === 'root_loot' ? 2.85 : 2.65;
       const maxReach =
         booth.game === 'hare_vester' || booth.game === 'root_loot'
           ? 8.0
-          : booth.game === 'hop_run'
+          : booth.game === 'hop_run' || booth.game === 'burrow_bedtime'
             ? 7.6
             : 7.4;
       consider(

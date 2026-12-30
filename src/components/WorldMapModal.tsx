@@ -759,7 +759,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                     x: -32.2,
                     z: -3.25,
                     title: 'Cloverfield Arcade',
-                    subtitle: '4 Mini-Game Stands · Prizes & High Scores',
+                    subtitle: '5 Mini-Game Stands · Prizes & High Scores',
                   })
                 }
                 className="cursor-pointer"
@@ -768,7 +768,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                   x={toX(-38.5)}
                   y={toY(-27.2)}
                   width={toX(-23.2) - toX(-38.5)}
-                  height={toY(21.2) - toY(-27.2)}
+                  height={toY(32.5) - toY(-27.2)}
                   rx={6}
                   fill="rgba(255, 214, 79, 0.16)"
                   stroke="#ffe066"
@@ -809,7 +809,9 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                       ? '#e64980'
                       : booth.game === 'hare_vester'
                         ? '#e67700'
-                        : '#2b8a3e';
+                        : booth.game === 'burrow_bedtime'
+                          ? '#6d28d9'
+                          : '#2b8a3e';
                 const letter =
                   booth.game === 'brigade'
                     ? 'B'
@@ -817,7 +819,9 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                       ? 'H'
                       : booth.game === 'hare_vester'
                         ? 'C'
-                        : 'R';
+                        : booth.game === 'burrow_bedtime'
+                          ? 'Z'
+                          : 'R';
                 const subtitle =
                   booth.game === 'brigade'
                     ? `Bunny Brigade (${booth.areaHint}) · Level ${hud.brigadeRoadLevel}`
@@ -825,7 +829,9 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                       ? `Hop-Run Championship (${booth.areaHint})`
                       : booth.game === 'hare_vester'
                         ? `Hare-vester Corn Derby (${booth.areaHint})`
-                        : `Root & Loot Platformer (${booth.areaHint})`;
+                        : booth.game === 'burrow_bedtime'
+                          ? `Burrow Bedtime Cozy Puzzle Table (${booth.areaHint})`
+                          : `Root & Loot Platformer (${booth.areaHint})`;
                 return (
                   <g
                     key={`map_booth_${booth.id}`}

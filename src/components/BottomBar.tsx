@@ -15,6 +15,7 @@ import {
   Hand,
   Heart,
   MessageCircle,
+  Moon,
   RefreshCw,
   ShoppingBag,
   Sparkles,
@@ -75,6 +76,7 @@ export const BottomBar = React.memo(function BottomBar({
       nearby.kind === 'hop_run_booth' ||
       nearby.kind === 'hare_vester_booth' ||
       nearby.kind === 'root_loot_arch' ||
+      nearby.kind === 'burrow_bedtime_table' ||
       nearby.kind === 'costume_bubble' ||
       nearby.kind === 'tackle_shop' ||
       nearby.kind === 'pie_ferry' ||
@@ -214,6 +216,8 @@ export const BottomBar = React.memo(function BottomBar({
               <Flag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'root_loot_arch' ? (
               <Clover className="h-5 w-5 md:h-7 md:w-7" />
+            ) : nearby.kind === 'burrow_bedtime_table' ? (
+              <Moon className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'trial' ? (
               <Flag className="h-5 w-5 md:h-7 md:w-7" />
             ) : nearby.kind === 'regrow' ? (

@@ -2201,6 +2201,10 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const rootLootRingMats: THREE.MeshBasicMaterial[] = [];
   const rootLootFireflies: Array<{ mesh: THREE.Mesh; phase: number; radius: number; baseY: number }> = [];
   const rootLootFlags: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
+  const bedtimeRingMats: THREE.MeshBasicMaterial[] = [];
+  const bedtimeMoonPivots: THREE.Group[] = [];
+  const bedtimeStars: Array<{ mesh: THREE.Mesh; phase: number; baseY: number }> = [];
+  const bedtimeBalloons: Array<{ group: THREE.Group; phase: number; baseY: number }> = [];
 
   interface DeliveryArcProp {
     group: THREE.Group;
@@ -4230,6 +4234,362 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     group.add(g);
   };
 
+  // Burrow Bedtime — Cozy moonlit tabletop game table with miniature sleeping bunnies, blankets, stools & starry arch
+  const buildBurrowBedtimeTable = (b: BuildingPlacement) => {
+    const g = new THREE.Group();
+
+    const woodTableMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x8d5b34, roughness: 0.72, metalness: 0.05 }),
+    );
+    const woodDarkMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x5c391f, roughness: 0.78, metalness: 0.04 }),
+    );
+    const woodTrimMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xb67f4c, roughness: 0.64, metalness: 0.06 }),
+    );
+    const brassMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf4c542, roughness: 0.28, metalness: 0.76 }),
+    );
+    const clothMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x24285b, roughness: 0.86, metalness: 0.03 }),
+    );
+    const clothTrimMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xe9c46a, roughness: 0.42, metalness: 0.35 }),
+    );
+    const boardTrayMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x363b78, roughness: 0.76, metalness: 0.04 }),
+    );
+    const moonGlowMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffe885,
+        emissive: 0xf5b82e,
+        emissiveIntensity: 0.65,
+        roughness: 0.3,
+        metalness: 0.15,
+      }),
+    );
+    const cloudLanternMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf8f6ff,
+        emissive: 0xd9d4ff,
+        emissiveIntensity: 0.42,
+        roughness: 0.6,
+      }),
+    );
+    const starMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfff099 }));
+
+    // 1. Sturdy carved wooden game table (grounded into the concrete pad with turned legs)
+    const tableW = 2.86;
+    const tableD = 2.08;
+    const tableTopY = 0.96;
+
+    // Tabletop slab + beveled oak border trim
+    const topSlab = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(tableW, 0.14, tableD)),
+      woodTableMat,
+    );
+    topSlab.position.set(0, tableTopY, 0);
+    topSlab.castShadow = true;
+    topSlab.receiveShadow = true;
+    g.add(topSlab);
+
+    const apron = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(tableW - 0.24, 0.18, tableD - 0.24)),
+      woodDarkMat,
+    );
+    apron.position.set(0, tableTopY - 0.14, 0);
+    apron.castShadow = true;
+    g.add(apron);
+
+    // Corner brass caps on tabletop
+    const capGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.16, 10));
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const cap = new THREE.Mesh(capGeo, brassMat);
+        cap.position.set(sx * (tableW * 0.5 - 0.06), tableTopY, sz * (tableD * 0.5 - 0.06));
+        g.add(cap);
+      }
+    }
+
+    // 4 turned wooden legs + sturdy feet & lower cross-stretcher shelf
+    const legGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.065, tableTopY - 0.08, 10));
+    const footGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.13, 0.18, 10));
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const lx = sx * (tableW * 0.5 - 0.24);
+        const lz = sz * (tableD * 0.5 - 0.24);
+        const leg = new THREE.Mesh(legGeo, woodDarkMat);
+        leg.position.set(lx, (tableTopY - 0.08) * 0.5 + 0.04, lz);
+        leg.castShadow = true;
+        const foot = new THREE.Mesh(footGeo, woodTrimMat);
+        foot.position.set(lx, 0.09, lz);
+        g.add(leg, foot);
+      }
+    }
+    const lowerShelf = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(tableW - 0.56, 0.06, tableD - 0.56)),
+      woodTrimMat,
+    );
+    lowerShelf.position.set(0, 0.34, 0);
+    lowerShelf.receiveShadow = true;
+    g.add(lowerShelf);
+
+    // 2. Draped midnight-indigo starry tablecloth runner with golden edge trim
+    const runnerTop = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(2.26, 0.03, tableD + 0.04)),
+      clothMat,
+    );
+    runnerTop.position.set(0, tableTopY + 0.082, 0);
+    runnerTop.receiveShadow = true;
+    g.add(runnerTop);
+
+    const dropGeo = trackGeo(new THREE.BoxGeometry(2.26, 0.34, 0.035));
+    const dropTrimGeo = trackGeo(new THREE.BoxGeometry(2.28, 0.045, 0.042));
+    for (const sz of [-1, 1]) {
+      const drop = new THREE.Mesh(dropGeo, clothMat);
+      drop.position.set(0, tableTopY - 0.08, sz * (tableD * 0.5 + 0.02));
+      const trim = new THREE.Mesh(dropTrimGeo, clothTrimMat);
+      trim.position.set(0, tableTopY - 0.23, sz * (tableD * 0.5 + 0.022));
+      g.add(drop, trim);
+    }
+
+    // 3. Miniature 3D Burrow Bedtime Game Board on the tabletop (cozy bunny pods, sleepy bunnies & blankets)
+    const boardY = tableTopY + 0.115;
+    const trayFrame = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.94, 0.06, 1.38)),
+      woodTrimMat,
+    );
+    trayFrame.position.set(0, boardY, 0.04);
+    trayFrame.castShadow = true;
+    trayFrame.receiveShadow = true;
+    const trayFelt = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.80, 0.03, 1.24)),
+      boardTrayMat,
+    );
+    trayFelt.position.set(0, boardY + 0.025, 0.04);
+    g.add(trayFrame, trayFelt);
+
+    // 5 cozy sleeping-bunny pods matching Burrow Bedtime's pastel bunny colors
+    const podConfigs = [
+      { x: -0.58, z: -0.24, podCol: 0xf7a6c2, bunnyCol: 0xffeef4, blanketCol: 0xe879a8 }, // Pink
+      { x: 0.0, z: -0.28, podCol: 0x89d98c, bunnyCol: 0xf2fff0, blanketCol: 0x4db870 },   // Leaf
+      { x: 0.58, z: -0.22, podCol: 0xffd86b, bunnyCol: 0xfff8dc, blanketCol: 0xf4a928 },  // Sun
+      { x: -0.34, z: 0.32, podCol: 0x7bd3e8, bunnyCol: 0xf0fbff, blanketCol: 0x3ba4c8 },  // Sea
+      { x: 0.36, z: 0.32, podCol: 0xc29ef2, bunnyCol: 0xf7f1ff, blanketCol: 0x8b5cf6 },   // Plum
+    ];
+    const podGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.27, 0.09, 14));
+    const pillowGeo = trackGeo(new THREE.SphereGeometry(0.11, 10, 8));
+    const bunnyHeadGeo = trackGeo(new THREE.SphereGeometry(0.085, 10, 8));
+    const bunnyEarGeo = trackGeo(new THREE.CapsuleGeometry(0.022, 0.075, 4, 6));
+    const blanketGeo = trackGeo(new THREE.SphereGeometry(0.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55));
+
+    podConfigs.forEach((p, idx) => {
+      const podY = boardY + 0.075;
+      const podMat = trackMat(new THREE.MeshStandardMaterial({ color: p.podCol, roughness: 0.8 }));
+      const bunnyMat = trackMat(new THREE.MeshStandardMaterial({ color: p.bunnyCol, roughness: 0.85 }));
+      const blanketMat = trackMat(new THREE.MeshStandardMaterial({ color: p.blanketCol, roughness: 0.88 }));
+
+      const pod = new THREE.Mesh(podGeo, podMat);
+      pod.position.set(p.x, podY, p.z + 0.04);
+      const pillow = new THREE.Mesh(pillowGeo, cloudLanternMat);
+      pillow.scale.set(1.25, 0.45, 0.85);
+      pillow.position.set(p.x, podY + 0.055, p.z - 0.06);
+
+      // Tiny tucked-in bunny head & floppy ears resting on the pillow
+      const head = new THREE.Mesh(bunnyHeadGeo, bunnyMat);
+      head.position.set(p.x, podY + 0.115, p.z - 0.03);
+      const earL = new THREE.Mesh(bunnyEarGeo, bunnyMat);
+      earL.position.set(p.x - 0.05, podY + 0.165, p.z - 0.06);
+      earL.rotation.set(0.55, 0, 0.45);
+      const earR = new THREE.Mesh(bunnyEarGeo, bunnyMat);
+      earR.position.set(p.x + 0.05, podY + 0.165, p.z - 0.06);
+      earR.rotation.set(0.55, 0, -0.45);
+
+      // Cozy quilted blanket tucked over the bunny
+      const blanket = new THREE.Mesh(blanketGeo, blanketMat);
+      blanket.scale.set(1.05, 0.72, 1.12);
+      blanket.position.set(p.x, podY + 0.04, p.z + 0.07);
+      blanket.rotation.y = (idx - 2) * 0.14;
+
+      g.add(pod, pillow, head, earL, earR, blanket);
+    });
+
+    // Folded cozy spare blanket stack & tiny golden bedtime lantern on the corner of the tabletop
+    const stackCols = [0xf7a6c2, 0xffe082, 0xa78bfa];
+    stackCols.forEach((col, si) => {
+      const fold = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.32, 0.055, 0.24)),
+        trackMat(new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })),
+      );
+      fold.position.set(-1.14, tableTopY + 0.1 + si * 0.052, 0.56);
+      fold.rotation.y = 0.18 + si * 0.12;
+      g.add(fold);
+    });
+
+    // Cute pastel floating bedtime balloon tethered to the front-right corner of the table
+    const balloonGroup = new THREE.Group();
+    const balloonY = tableTopY + 0.92;
+    balloonGroup.position.set(1.18, balloonY, 0.62);
+    const balloonOrb = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.22, 14, 12)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.32, metalness: 0.06 })),
+    );
+    balloonOrb.scale.set(0.95, 1.12, 0.95);
+    const balloonKnot = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(0.05, 0.08, 8)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.4 })),
+    );
+    balloonKnot.position.set(0, -0.25, 0);
+    const stringMesh = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.84, 6)),
+      clothTrimMat,
+    );
+    stringMesh.position.set(0, -0.66, 0);
+    balloonGroup.add(balloonOrb, balloonKnot, stringMesh);
+    g.add(balloonGroup);
+    bedtimeBalloons.push({ group: balloonGroup, phase: b.x * 0.2 + b.z * 0.1, baseY: balloonY });
+
+    // 4. Cozy wooden player stools with pastel cushions tucked around the front & sides
+    const stoolSpots: Array<{ x: number; z: number; cushionCol: number }> = [
+      { x: 0.0, z: 1.44, cushionCol: 0xa78bfa },   // Front center stool
+      { x: -1.78, z: 0.18, cushionCol: 0xfbbf24 }, // Left side stool
+      { x: 1.78, z: 0.18, cushionCol: 0x67d5f0 },  // Right side stool
+    ];
+    const stoolSeatGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.3, 0.08, 14));
+    const stoolCushionGeo = trackGeo(new THREE.CylinderGeometry(0.29, 0.31, 0.09, 14));
+    const stoolLegGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.028, 0.56, 8));
+
+    stoolSpots.forEach((st) => {
+      const sg = new THREE.Group();
+      sg.position.set(st.x, 0, st.z);
+      const seat = new THREE.Mesh(stoolSeatGeo, woodTableMat);
+      seat.position.y = 0.56;
+      seat.castShadow = true;
+      seat.receiveShadow = true;
+      const cushion = new THREE.Mesh(
+        stoolCushionGeo,
+        trackMat(new THREE.MeshStandardMaterial({ color: st.cushionCol, roughness: 0.86 })),
+      );
+      cushion.position.y = 0.63;
+      cushion.castShadow = true;
+      sg.add(seat, cushion);
+      for (let li = 0; li < 3; li++) {
+        const ang = (li / 3) * Math.PI * 2 + 0.3;
+        const leg = new THREE.Mesh(stoolLegGeo, woodDarkMat);
+        leg.position.set(Math.cos(ang) * 0.17, 0.28, Math.sin(ang) * 0.17);
+        leg.rotation.z = -Math.cos(ang) * 0.12;
+        leg.rotation.x = Math.sin(ang) * 0.12;
+        sg.add(leg);
+      }
+      g.add(sg);
+    });
+
+    // 5. Twilight Moonlit Wooden Archway + Painted Signboard behind the table
+    const postH = 3.25;
+    const archPostGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.115, postH, 10));
+    const postBaseGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.19, 0.24, 10));
+    for (const sx of [-1.42, 1.42]) {
+      const post = new THREE.Mesh(archPostGeo, woodDarkMat);
+      post.position.set(sx, postH * 0.5, -0.96);
+      post.castShadow = true;
+      const pBase = new THREE.Mesh(postBaseGeo, woodTrimMat);
+      pBase.position.set(sx, 0.12, -0.96);
+      const finial = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 10, 8)), brassMat);
+      finial.position.set(sx, postH + 0.08, -0.96);
+      g.add(post, pBase, finial);
+    }
+
+    // Gentle curved wooden arch spanning the twin posts
+    const archBeam = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(1.42, 0.09, 10, 24, Math.PI)),
+      woodDarkMat,
+    );
+    archBeam.position.set(0, postH - 0.1, -0.96);
+    archBeam.scale.set(1, 0.48, 1);
+    archBeam.castShadow = true;
+    g.add(archBeam);
+
+    // Crisp painted wooden signboard ("Burrow Bedtime · Cozy Puzzle Table")
+    const signTex = trackTex(
+      createSign({
+        name: 'Burrow Bedtime',
+        subtitle: 'Cozy Puzzle Table',
+        aspect: 3.1 / 0.82,
+        border: '#a78bfa',
+      }),
+    );
+    const signBoard = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.1, 0.82, 0.16)),
+      trackMat(new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 })),
+    );
+    signBoard.position.set(0, 2.74, -0.84);
+    signBoard.castShadow = true;
+    g.add(signBoard);
+
+    // Glowing golden crescent moon charm suspended at the crown of the arch
+    const moonPivot = new THREE.Group();
+    moonPivot.position.set(0, 3.68, -0.86);
+    const crescent = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.32, 0.11, 10, 20, Math.PI * 1.38)),
+      moonGlowMat,
+    );
+    crescent.rotation.z = Math.PI * 0.58;
+    moonPivot.add(crescent);
+    g.add(moonPivot);
+    bedtimeMoonPivots.push(moonPivot);
+
+    // Two soft glowing puff-cloud lanterns flanking the crescent moon
+    const puffGeo = trackGeo(new THREE.SphereGeometry(0.16, 10, 8));
+    for (const sx of [-1.05, 1.05]) {
+      const cg = new THREE.Group();
+      cg.position.set(sx, 3.38, -0.88);
+      const c1 = new THREE.Mesh(puffGeo, cloudLanternMat);
+      const c2 = new THREE.Mesh(puffGeo, cloudLanternMat);
+      c2.scale.set(0.78, 0.78, 0.78);
+      c2.position.set(-0.14, -0.04, 0);
+      const c3 = new THREE.Mesh(puffGeo, cloudLanternMat);
+      c3.scale.set(0.82, 0.82, 0.82);
+      c3.position.set(0.14, -0.03, 0);
+      cg.add(c1, c2, c3);
+      g.add(cg);
+    }
+
+    // 5 floating twinkling star charms hovering gently above the table
+    const starGeo = trackGeo(new THREE.OctahedronGeometry(0.085, 0));
+    const starOffsets: Array<[number, number, number]> = [
+      [-1.12, 2.08, 0.25],
+      [-0.58, 2.26, -0.18],
+      [0.05, 2.18, 0.42],
+      [0.64, 2.24, -0.12],
+      [1.15, 2.04, 0.18],
+    ];
+    starOffsets.forEach(([sx, sy, sz], si) => {
+      const star = new THREE.Mesh(starGeo, starMat);
+      star.position.set(sx, sy, sz);
+      g.add(star);
+      bedtimeStars.push({ mesh: star, phase: si * 1.25, baseY: sy });
+    });
+
+    // 6. Pulsing twilight-lavender beacon ring resting cleanly on the concrete plaza pad
+    const ringMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xa78bfa,
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+      }),
+    );
+    bedtimeRingMats.push(ringMat);
+    const ring = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.55, 2.9, 32)), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.185;
+    g.add(ring);
+
+    g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
+    g.rotation.y = b.rotation;
+    group.add(g);
+  };
+
   for (const b of BUILDINGS) {
     if (b.kind === 'burrow') buildBurrow(b);
     else if (b.kind === 'cottage') buildCottage(b);
@@ -4242,6 +4602,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     else if (b.kind === 'hop_run_booth') buildHopRunBooth(b);
     else if (b.kind === 'hare_vester_booth') buildHareVesterBooth(b);
     else if (b.kind === 'root_loot_arch') buildRootLootArch(b);
+    else if (b.kind === 'burrow_bedtime_table') buildBurrowBedtimeTable(b);
     else if (b.kind === 'windmill') buildWindmill(b);
   }
 
@@ -9204,6 +9565,25 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       ff.mesh.position.x = Math.cos(time * 1.45 + ff.phase) * ff.radius;
       ff.mesh.position.y = ff.baseY + Math.sin(time * 2.4 + ff.phase * 1.7) * 0.22;
       ff.mesh.position.z = 2.48 + Math.sin(time * 1.2 + ff.phase) * 0.35;
+    }
+    for (let i = 0; i < bedtimeRingMats.length; i++) {
+      bedtimeRingMats[i].opacity = 0.42 + Math.sin(time * 3.1 + 1.1 + i) * 0.22;
+    }
+    for (let i = 0; i < bedtimeMoonPivots.length; i++) {
+      bedtimeMoonPivots[i].rotation.z = Math.sin(time * 1.35 + i) * 0.14;
+      bedtimeMoonPivots[i].rotation.y = Math.sin(time * 0.75 + i) * 0.26;
+    }
+    for (let i = 0; i < bedtimeStars.length; i++) {
+      const s = bedtimeStars[i];
+      s.mesh.position.y = s.baseY + Math.sin(time * 2.2 + s.phase) * 0.1;
+      s.mesh.rotation.y = time * 1.6 + s.phase;
+      const sc = 0.85 + Math.sin(time * 3.4 + s.phase) * 0.22;
+      s.mesh.scale.setScalar(sc);
+    }
+    for (let i = 0; i < bedtimeBalloons.length; i++) {
+      const bl = bedtimeBalloons[i];
+      bl.group.position.y = bl.baseY + Math.sin(time * 1.85 + bl.phase) * 0.08;
+      bl.group.rotation.z = Math.sin(time * 1.4 + bl.phase) * 0.08;
     }
 
     if (regrowBellMesh) {
