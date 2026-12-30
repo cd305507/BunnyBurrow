@@ -108,16 +108,16 @@ export function MiniGamesHubModal({
                           Bunny Brigade
                         </h3>
                         <p className="text-small font-bold text-[#1f8a52]">
-                          Arcade Runner · Squad {hud.brigadeStartingSquad}
+                          Road Battle · Level {hud.brigadeRoadLevel} of 10
                         </p>
                       </div>
                     </div>
                     <span className="rounded-lg bg-[#fff5db] px-2 py-0.5 text-small font-extrabold text-[#9a5c07]">
-                      Best {hud.brigadeBestScore.toLocaleString()}
+                      {hud.brigadeUpgrades.roadCleared ?? 0}/10 won
                     </span>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-[#4f6c58]">
-                    Lead your rescued baby bunnies through multiplier gates, dodge rolling logs, and storm the Carrot Castle!
+                    Lead your bunnies up the road, burst barrels for new recruits, and hold off the critter crowds.
                   </p>
                 </div>
                 <button

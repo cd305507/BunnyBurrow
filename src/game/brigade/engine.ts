@@ -1,351 +1,308 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { bunnyAudio } from '../audio';
 import { BrigadeUpgrades, BunnyAppearance } from '../types';
-import {
-  BRIDGE_HALF_WIDTH,
-  BrigadeSceneAssets,
-  buildBrigadeScene,
-  simToWorldX,
-  simToWorldZ,
-} from './sceneBuilder';
-import { BrigadeSimulation } from './simulation';
-import {
-  BossKind,
-  BrigadeHudSnapshot,
-  PLAYER_Z,
-  ProjectedFloatCallout,
-  STAGE_CHAPTERS,
-  getBossMeta,
-  getStageDifficultyLabel,
-} from './types';
+import { disposeTree } from './art';
+import { LEVEL_COUNT, ROAD_LEVELS } from './levels';
+import { MapPoints, MapScene } from './mapScene';
+import { RoadScene } from './roadScene';
+import { ROAD_HALF, ROAD_LENGTH, buildRoadScenery } from './roadScenery';
+import { RoadSimulation, STEP } from './simulation';
+import { getExtraStartingBunnies } from './types';
+
+export type BrigadeScreen = 'map' | 'road';
+
+export interface BrigadeHud {
+  screen: BrigadeScreen;
+  level: number;
+  left: number;
+  total: number;
+  paused: boolean;
+  /** Set once the win or lose moment has played out. */
+  result: 'win' | 'lose' | null;
+}
 
 export interface BrigadeEngineOptions {
   container: HTMLElement;
+  appearance: BunnyAppearance;
   rescuedBabies: string[];
-  playerAppearance: BunnyAppearance;
   upgrades: BrigadeUpgrades;
   sunflowerBonus: boolean;
-  muted: boolean;
-  onFinishRun: (scoreEarned: number, xpEarned: number, bonusCarrots: number) => void;
-  onHudUpdate: (snapshot: BrigadeHudSnapshot) => void;
-  onRequestExit: () => void;
+  onHud: (hud: BrigadeHud) => void;
+  onMapPoints: (points: MapPoints) => void;
 }
 
-function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
-  try {
-    const gl = renderer.getContext();
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    if (ext) {
-      const info = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(info);
-    }
-  } catch {
-    // Ignore WebGL probe issues
+/** How each screen shape frames the road. Heights are fractions from the bottom (-1) to the top (1). */
+interface Framing {
+  fov: number;
+  roadShare: number;
+  squadY: number;
+  topY: number;
+}
+
+function getFraming(width: number, height: number): Framing {
+  const aspect = width / height;
+  if (aspect < 0.85) return { fov: 48, roadShare: 0.86, squadY: -0.24, topY: 0.93 };
+  if (height <= 520) return { fov: 30, roadShare: 0.46, squadY: -0.4, topY: 0.95 };
+  return { fov: 32, roadShare: aspect < 1.2 ? 0.66 : 0.46, squadY: -0.36, topY: 0.95 };
+}
+
+/**
+ * Places the camera so the squad line and the top of the road land at chosen heights on screen.
+ * The camera never moves during play, which is what lets the scenery be a still picture.
+ */
+function placeRoadCamera(camera: THREE.PerspectiveCamera, width: number, height: number): void {
+  const f = getFraming(width, height);
+  const aspect = width / height;
+  const half = Math.tan(THREE.MathUtils.degToRad(f.fov / 2));
+  const depth = (ROAD_HALF * 2) / f.roadShare / (2 * half * aspect);
+  const angleTop = Math.atan(f.topY * half);
+  const angleSquad = Math.atan(f.squadY * half);
+  const reach = depth / Math.cos(angleSquad);
+  // Find the tilt that makes the road exactly ROAD_LENGTH long between those two heights
+  let low = Math.max(0.01, angleTop);
+  let high = Math.PI / 2;
+  for (let i = 0; i < 40; i++) {
+    const tilt = (low + high) / 2;
+    const y = reach * Math.sin(tilt - angleSquad);
+    const length = y / Math.tan(tilt - angleTop) - y / Math.tan(tilt - angleSquad);
+    if (length > ROAD_LENGTH) low = tilt;
+    else high = tilt;
   }
-  return false;
+  const down = high - angleSquad;
+  camera.fov = f.fov;
+  camera.aspect = aspect;
+  camera.position.set(0, reach * Math.sin(down), reach * Math.cos(down));
+  camera.rotation.set(-high, 0, 0);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
 }
 
-const _projVec = new THREE.Vector3();
-const _edgeVec = new THREE.Vector3();
+function isSoftwareRenderer(renderer: THREE.WebGLRenderer): boolean {
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(name);
+}
 
 export class BrigadeEngine {
-  private container: HTMLElement;
-  private renderer: THREE.WebGLRenderer;
-  private camera: THREE.PerspectiveCamera;
-  private assets: BrigadeSceneAssets;
-  private sim: BrigadeSimulation;
-  private envRT: THREE.WebGLRenderTarget | null = null;
-  private isSoftwareGl: boolean;
-  private isPhone: boolean;
+  private readonly container: HTMLElement;
+  private readonly picture: HTMLCanvasElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly roadCamera = new THREE.PerspectiveCamera(48, 1, 1, 260);
+  private readonly road: RoadScene;
+  private readonly map: MapScene;
+  private readonly softwareGl: boolean;
+  private readonly options: BrigadeEngineOptions;
+  private roadPicture: HTMLCanvasElement | null = null;
+  private mapPicture: HTMLCanvasElement | null = null;
 
-  private onHudUpdate: (snapshot: BrigadeHudSnapshot) => void;
-  private onRequestExit: () => void;
-  private muted: boolean;
-
+  private screen: BrigadeScreen = 'map';
+  private sim: RoadSimulation;
+  private level = 1;
+  private paused = false;
+  private result: 'win' | 'lose' | null = null;
+  private endTimer = 0;
+  private freeze = 0;
+  private spare = 0;
+  private time = 0;
+  private lastFrame = 0;
+  private frame = 0;
   private disposed = false;
-  private contextLost = false;
-  private rafId = 0;
-  private timeoutId = 0;
-  private lastTs = 0;
-  private timeSec = 0;
-  private hudEmitAccum = 0;
+  private hudKey = '';
+  private lastHitSound = 0;
+  private width = 1;
+  private height = 1;
+  private resizeTimer = 0;
 
-  // Input state: keyboard + mouse hover/drag + touch drag
-  private keys = new Set<string>();
-  private touchActive = false;
-  private activeTouchId: number | null = null;
-  private touchAnchorClientX = 0;
-  private touchAnchorU = 0;
-  private mouseSteerActive = false;
-  private lastMouseClientX: number | null = null;
-  private edgeNdcX = 0.68;
-
-  private resizeObserver: ResizeObserver | null = null;
+  private readonly keys = new Set<string>();
+  private touch: { id: number; x: number; u: number } | null = null;
+  private readonly observer: ResizeObserver;
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(options: BrigadeEngineOptions) {
+    this.options = options;
     this.container = options.container;
-    this.onHudUpdate = options.onHudUpdate;
-    this.onRequestExit = options.onRequestExit;
-    this.muted = options.muted;
-
-    const w = Math.max(300, this.container.clientWidth || window.innerWidth);
-    const h = Math.max(240, this.container.clientHeight || window.innerHeight);
-    this.isPhone = Math.min(w, h) < 600;
-
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-      alpha: false,
-    });
-    this.isSoftwareGl = detectSoftwareWebGL(this.renderer);
-
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.94;
-
-    if (this.isSoftwareGl) {
-      this.renderer.setPixelRatio(1);
-      this.renderer.shadowMap.enabled = false;
-    } else {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isPhone ? 1.5 : 2));
-      this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.picture = document.createElement('canvas');
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.softwareGl = isSoftwareRenderer(this.renderer);
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.setClearColor(0x000000, 0);
+    for (const canvas of [this.picture, this.renderer.domElement]) {
+      canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none';
+      this.container.appendChild(canvas);
     }
+    this.road = new RoadScene(options.appearance, options.rescuedBabies, this.softwareGl);
+    this.map = new MapScene(options.appearance);
+    this.map.setProgress(options.upgrades.roadCleared ?? 0, Boolean(options.upgrades.boatClaimed));
+    this.sim = new RoadSimulation(ROAD_LEVELS[0]);
 
-    this.renderer.setSize(w, h, false);
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.touchAction = 'none';
-    this.container.appendChild(this.renderer.domElement);
-
-    this.camera = new THREE.PerspectiveCamera(54, w / h, 0.25, 165);
-
-    this.assets = buildBrigadeScene(
-      options.playerAppearance,
-      this.renderer.capabilities.getMaxAnisotropy(),
-      this.isSoftwareGl,
-      this.isPhone,
-    );
-
-    // Subtle procedural studio environment calibrated so PBR highlights shine without washing out colors
-    if (!this.isSoftwareGl) {
-      try {
-        const pmrem = new THREE.PMREMGenerator(this.renderer);
-        const room = new RoomEnvironment();
-        this.envRT = pmrem.fromScene(room, 0.04);
-        this.assets.scene.environment = this.envRT.texture;
-        this.assets.scene.environmentIntensity = 0.2;
-        room.dispose();
-        pmrem.dispose();
-      } catch {
-        this.envRT = null;
-      }
-    }
-
-    this.sim = new BrigadeSimulation({
-      rescuedBabies: options.rescuedBabies,
-      playerAppearance: options.playerAppearance,
-      upgrades: options.upgrades,
-      sunflowerBonus: options.sunflowerBonus,
-      onFinishRun: options.onFinishRun,
-      onStateChange: () => {
-        this.emitHudSnapshot();
-      },
-    });
-
-    // Position camera & sync initial frame before compile
-    this.updateCameraPose(w / h, h);
-    this.syncVisuals(0.016);
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.assets.scene, this.camera);
-    }
-
-    this.bindEvents();
-    this.emitHudSnapshot();
-    this.lastTs = performance.now();
-    this.scheduleNextFrame();
-  }
-
-  private bindEvents(): void {
-    window.addEventListener('resize', this.handleResize);
-    window.addEventListener('orientationchange', this.handleResize);
+    this.measure();
+    this.showPicture();
+    this.observer = new ResizeObserver(this.handleResize);
+    this.observer.observe(this.container);
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('pointerdown', this.handleDown);
+    window.addEventListener('pointermove', this.handleMove);
+    window.addEventListener('pointerup', this.handleUp);
+    window.addEventListener('pointercancel', this.handleUp);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
-    window.addEventListener('pointermove', this.handleWindowPointerMove, { passive: true });
-    window.addEventListener('pointerup', this.handleWindowPointerUp);
-    window.addEventListener('pointercancel', this.handleWindowPointerUp);
-
-    const canvas = this.renderer.domElement;
-    canvas.addEventListener('pointerdown', this.handleCanvasPointerDown);
-    canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
-    canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
-
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.handleResize());
-      this.resizeObserver.observe(this.container);
-    }
+    window.addEventListener('blur', this.handleAway);
+    document.addEventListener('visibilitychange', this.handleAway);
+    // Big numbers are painted with this font, so make sure it is ready
+    void document.fonts?.load('400 48px "Lilita One"');
+    this.sendHud();
+    this.frame = requestAnimationFrame(this.tick);
   }
 
-  private handleContextLost = (e: Event): void => {
-    e.preventDefault();
-    this.contextLost = true;
-  };
+  // --- Used by the overlay ---
 
-  private handleContextRestored = (): void => {
-    this.contextLost = false;
-  };
+  public setProgress(upgrades: BrigadeUpgrades): void {
+    this.map.setProgress(upgrades.roadCleared ?? 0, Boolean(upgrades.boatClaimed));
+    this.mapPicture = null;
+    if (this.screen === 'map') this.showPicture();
+  }
+
+  public startLevel(level: number, upgrades: BrigadeUpgrades, sunflowerBonus: boolean): void {
+    this.level = Math.max(1, Math.min(LEVEL_COUNT, level));
+    this.sim = new RoadSimulation(ROAD_LEVELS[this.level - 1], {
+      volley: upgrades.volley,
+      power: upgrades.power,
+      extraBunnies: getExtraStartingBunnies(upgrades.recruits, sunflowerBonus),
+    });
+    this.road.reset();
+    this.paused = false;
+    this.result = null;
+    this.endTimer = 0;
+    this.freeze = 0;
+    this.spare = 0;
+    this.touch = null;
+    this.screen = 'road';
+    bunnyAudio.unlock();
+    bunnyAudio.playBrigadeStart();
+    this.showPicture();
+    this.sendHud();
+  }
+
+  public showMap(): void {
+    this.screen = 'map';
+    this.paused = false;
+    this.result = null;
+    this.showPicture();
+    this.sendHud();
+  }
+
+  public playDelivery(level: number, sails: boolean, onDone: () => void): void {
+    this.map.playDelivery(level, sails, () => {
+      bunnyAudio.playUnlock();
+      onDone();
+    });
+  }
+
+  public setPaused(paused: boolean): void {
+    if (this.screen !== 'road' || this.sim.outcome) return;
+    this.paused = paused;
+    this.touch = null;
+    this.keys.clear();
+    this.sendHud();
+  }
+
+  // --- Pictures ---
+
+  private measure(): void {
+    this.width = Math.max(200, this.container.clientWidth);
+    this.height = Math.max(200, this.container.clientHeight);
+    placeRoadCamera(this.roadCamera, this.width, this.height);
+    this.map.resize(this.width, this.height);
+    this.options.onMapPoints(this.map.getPoints());
+    this.setLiveSize();
+  }
+
+  private setLiveSize(): void {
+    const phone = Math.min(this.width, this.height) < 600;
+    this.renderer.setPixelRatio(this.softwareGl ? 1 : Math.min(window.devicePixelRatio || 1, phone ? 2 : 1.75));
+    this.renderer.setSize(this.width, this.height, false);
+  }
+
+  /** Renders a detailed scene once and keeps the result as an ordinary picture. */
+  private paint(scene: THREE.Scene, camera: THREE.Camera): HTMLCanvasElement {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(this.width, this.height, false);
+    this.renderer.render(scene, camera);
+    const copy = document.createElement('canvas');
+    copy.width = this.renderer.domElement.width;
+    copy.height = this.renderer.domElement.height;
+    copy.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
+    disposeTree(scene);
+    this.setLiveSize();
+    return copy;
+  }
+
+  private showPicture(): void {
+    let source: HTMLCanvasElement;
+    if (this.screen === 'road') {
+      source = this.roadPicture ??= this.paint(buildRoadScenery(this.roadCamera), this.roadCamera);
+    } else {
+      source = this.mapPicture ??= this.paint(this.map.buildBackground(this.softwareGl), this.map.camera);
+    }
+    this.picture.width = source.width;
+    this.picture.height = source.height;
+    this.picture.getContext('2d')!.drawImage(source, 0, 0);
+    this.lastFrame = 0;
+    this.draw(0);
+  }
 
   private handleResize = (): void => {
-    if (this.disposed) return;
-    const w = Math.max(300, this.container.clientWidth || window.innerWidth);
-    const h = Math.max(240, this.container.clientHeight || window.innerHeight);
-    this.isPhone = Math.min(w, h) < 600;
-    if (!this.isSoftwareGl) {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isPhone ? 1.5 : 2));
-    }
-    this.camera.aspect = w / h;
-    this.updateCameraPose(w / h, h);
-    this.renderer.setSize(w, h, false);
+    if (this.container.clientWidth === this.width && this.container.clientHeight === this.height) return;
+    window.clearTimeout(this.resizeTimer);
+    this.resizeTimer = window.setTimeout(() => {
+      if (this.disposed) return;
+      this.roadPicture = this.mapPicture = null;
+      this.measure();
+      this.showPicture();
+    }, 80);
   };
 
-  private mapClientXToU(clientX: number, isTouch: boolean): number {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width <= 1) return 0;
-    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-    // Slightly gentler span on touch so players don't have to scrape screen bezels
-    const span = isTouch ? Math.min(this.edgeNdcX, 0.74) : Math.max(0.42, this.edgeNdcX);
-    return Math.max(-0.74, Math.min(0.74, (ndcX / span) * 0.74));
+  // --- Steering ---
+
+  /** Screen pixels for one unit of u at the squad line. */
+  private pixelsPerU(): number {
+    return (this.width * getFraming(this.width, this.height).roadShare) / 2;
   }
 
-  private handleCanvasPointerDown = (e: PointerEvent): void => {
-    if (this.sim.phase !== 'playing') return;
-    if (e.pointerType === 'touch') {
-      this.touchActive = true;
-      this.activeTouchId = e.pointerId;
-      this.mouseSteerActive = false;
-      // Anchor relative to the squad's current lane so touching the other side never jumps!
-      this.touchAnchorClientX = e.clientX;
-      this.touchAnchorU = this.sim.herdU;
-      this.sim.setTargetU(this.sim.herdU);
-      try {
-        this.renderer.domElement.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore capture failure on synthetic pointers
-      }
-    } else {
-      // Mouse / pen click-drag glides smoothly toward cursor
-      this.mouseSteerActive = true;
-      this.lastMouseClientX = e.clientX;
-      this.sim.setTargetU(this.mapClientXToU(e.clientX, false));
-    }
+  private handleDown = (e: PointerEvent): void => {
+    if (this.screen !== 'road' || this.paused) return;
+    this.touch = { id: e.pointerId, x: e.clientX, u: this.sim.targetU };
   };
 
-  private handleWindowPointerMove = (e: PointerEvent): void => {
-    if (this.sim.phase !== 'playing') return;
-    if (e.pointerType === 'touch') {
-      if (!this.touchActive) return;
-      if (this.activeTouchId !== null && e.pointerId !== this.activeTouchId) return;
-      const rect = this.renderer.domElement.getBoundingClientRect();
-      if (rect.width <= 1) return;
-      // Relative horizontal swipe calibrated to the visible bridge width
-      const halfBridgePx = Math.max(90, rect.width * Math.min(this.edgeNdcX, 0.72) * 0.48);
-      const deltaU = ((e.clientX - this.touchAnchorClientX) / halfBridgePx) * 0.74;
-      const rawTarget = this.touchAnchorU + deltaU;
-      const clampedTarget = Math.max(-0.74, Math.min(0.74, rawTarget));
-      if (clampedTarget !== rawTarget) {
-        // Re-anchor cleanly at the bridge rail so dragging back responds right away
-        this.touchAnchorClientX = e.clientX;
-        this.touchAnchorU = clampedTarget;
-      }
-      this.sim.setTargetU(clampedTarget);
+  private handleMove = (e: PointerEvent): void => {
+    if (this.screen !== 'road' || this.paused) return;
+    if (e.pointerType === 'mouse' && !this.touch) {
+      const rect = this.container.getBoundingClientRect();
+      this.sim.setTarget((e.clientX - rect.left - rect.width / 2) / this.pixelsPerU());
       return;
     }
-
-    // Mouse / pen hover & drag steering (only takes over when pointer actually moves)
-    if (this.lastMouseClientX !== null && Math.abs(e.clientX - this.lastMouseClientX) < 1.5) {
-      return;
-    }
-    this.lastMouseClientX = e.clientX;
-    this.mouseSteerActive = true;
-    this.sim.setTargetU(this.mapClientXToU(e.clientX, false));
+    if (!this.touch || e.pointerId !== this.touch.id) return;
+    this.sim.setTarget(this.touch.u + ((e.clientX - this.touch.x) / this.pixelsPerU()) * 1.25);
+    // Re-anchor at the road's edge, so turning back responds at once
+    this.touch.x = e.clientX;
+    this.touch.u = this.sim.targetU;
   };
 
-  private handleWindowPointerUp = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch') {
-      if (this.activeTouchId === null || e.pointerId === this.activeTouchId) {
-        this.touchActive = false;
-        this.activeTouchId = null;
-      }
-    }
+  private handleUp = (e: PointerEvent): void => {
+    if (this.touch?.id === e.pointerId) this.touch = null;
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
-    const code = e.code;
-    if (
-      code === 'ArrowLeft' ||
-      code === 'ArrowRight' ||
-      code === 'KeyA' ||
-      code === 'KeyD' ||
-      code === 'ShiftLeft' ||
-      code === 'ShiftRight'
-    ) {
-      this.keys.add(code);
-      this.mouseSteerActive = false;
-      if (this.sim.phase === 'playing') {
-        e.preventDefault();
-      }
-      return;
-    }
-
-    if (code === 'KeyP') {
-      if (this.sim.phase === 'playing') {
-        e.preventDefault();
-        this.sim.pauseRun();
-      } else if (this.sim.phase === 'paused') {
-        e.preventDefault();
-        this.sim.resumeSavedRun();
-      }
-      return;
-    }
-
-    if (code === 'Escape') {
+    if (this.screen !== 'road') return;
+    if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) {
+      this.keys.add(e.code);
       e.preventDefault();
-      if (this.sim.phase === 'playing') {
-        this.sim.pauseRun();
-      } else {
-        this.sim.saveIfPlaying();
-        this.onRequestExit();
-      }
-      return;
-    }
-
-    if (code === 'KeyF') {
-      if (this.sim.phase === 'playing') {
-        e.preventDefault();
-        this.sim.triggerFever();
-      }
-      return;
-    }
-
-    if (code === 'Space' || code === 'Enter') {
-      if (this.sim.phase === 'playing' && code === 'Space') {
-        e.preventDefault();
-        this.sim.triggerFever();
-      } else if (this.sim.phase === 'ready') {
-        e.preventDefault();
-        if (this.sim.pausedSnapshot) {
-          this.sim.resumeSavedRun();
-        } else {
-          this.sim.startRunAt(this.sim.savedLastStage > 1 ? this.sim.savedLastStage : 1);
-        }
-      } else if (this.sim.phase === 'paused') {
-        e.preventDefault();
-        this.sim.resumeSavedRun();
-      } else if (this.sim.phase === 'ended') {
-        e.preventDefault();
-        this.sim.startRun();
-      }
+    } else if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) {
+      e.preventDefault();
+      this.setPaused(!this.paused);
     }
   };
 
@@ -353,327 +310,121 @@ export class BrigadeEngine {
     this.keys.delete(e.code);
   };
 
-  /**
-   * Low chase camera behind the bunny squad looking far down the sunlit bridge.
-   * Adapts FOV and camera pullback across Desktop, iPhone Portrait, and iPhone Landscape
-   * so both stone parapets, the full bunny squad, and incoming gates/bosses read effortlessly.
-   */
-  private updateCameraPose(aspect: number, viewportHeight: number): void {
-    const isPortrait = aspect < 0.85;
-    const isShortLandscape = viewportHeight <= 500 && aspect >= 1.25;
+  private handleAway = (): void => {
+    this.keys.clear();
+    if (document.hidden) this.setPaused(true);
+  };
 
-    let fov: number;
-    let camY: number;
-    let camZ: number;
-    let lookY: number;
-    let lookZ: number;
-
-    if (isPortrait) {
-      // Narrow upright phone: grand close-in view filling the screen with the wide bridge
-      const t = THREE.MathUtils.clamp((0.85 - aspect) / 0.42, 0, 1);
-      fov = THREE.MathUtils.lerp(56, 62, t);
-      camY = THREE.MathUtils.lerp(5.2, 6.1, t);
-      camZ = THREE.MathUtils.lerp(9.6, 11.4, t);
-      lookY = 1.25;
-      lookZ = -28;
-    } else if (isShortLandscape) {
-      // Wide short phone landscape: spacious chase angle looking far down the wide deck
-      fov = 48;
-      camY = 4.3;
-      camZ = 8.4;
-      lookY = 1.35;
-      lookZ = -30;
-    } else {
-      // Desktop & Tablet: expansive cinematic framing so the bridge feels big and wide
-      fov = aspect > 1.75 ? 49 : 52;
-      camY = 4.75;
-      camZ = 9.0;
-      lookY = 1.35;
-      lookZ = -30;
-    }
-
-    // Gentle FOV breathing during Fever Surge (no jarring snapping)
-    const targetFov = fov + (this.sim.feverTimer > 0 ? 2.5 : 0);
-    const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.1);
-    if (Math.abs(this.camera.fov - nextFov) > 0.03) {
-      this.camera.fov = nextFov;
-      this.camera.updateProjectionMatrix();
-    } else {
-      this.camera.updateProjectionMatrix();
-    }
-
-    // Rock-steady, level horizon camera: zero screen shake and zero side-to-side roll tilt!
-    const herdWorldX = simToWorldX(this.sim.herdU);
-    const camX = herdWorldX * 0.1;
-    this.camera.position.set(camX, camY, camZ);
-    this.camera.lookAt(herdWorldX * 0.05, lookY, lookZ);
-    this.camera.updateMatrixWorld();
-
-    // Measure projected NDC X of the bridge playable right edge at the leader line
-    const leaderZ = simToWorldZ(PLAYER_Z - 0.025);
-    _edgeVec.set(BRIDGE_HALF_WIDTH * 0.74, 0.5, leaderZ).project(this.camera);
-    this.edgeNdcX = THREE.MathUtils.clamp(Math.abs(_edgeVec.x), 0.35, 0.94);
-  }
-
-  private syncVisuals(dt: number): void {
-    this.assets.syncFromSimulation({
-      dt,
-      timeSec: this.timeSec,
-      scroll: this.sim.scroll,
-      stage: this.sim.stage,
-      phase: this.sim.phase,
-      herdU: this.sim.herdU,
-      herdVelU: this.sim.herdVelU,
-      shieldCharges: this.sim.shieldCharges,
-      feverActive: this.sim.feverTimer > 0,
-      members: this.sim.members,
-      gates: this.sim.gates,
-      pickups: this.sim.pickups,
-      enemies: this.sim.enemies,
-      bossDefeatAnim: this.sim.bossDefeatAnim,
-      bossWarningZone: this.sim.bossWarningZone,
-      bossHazards: this.sim.bossHazards,
-      shots: this.sim.shots,
-      pendingBursts: this.sim.pendingBursts,
-    });
-  }
-
-  private buildProjectedFloats(): ProjectedFloatCallout[] {
-    const out: ProjectedFloatCallout[] = [];
-    for (let i = 0; i < this.sim.floats.length; i++) {
-      const fl = this.sim.floats[i];
-      _projVec.set(simToWorldX(fl.u), fl.yOffset, simToWorldZ(fl.z));
-      _projVec.project(this.camera);
-      if (_projVec.z > 1 || _projVec.z < -1) continue;
-      const sx = (_projVec.x + 1) * 0.5;
-      const sy = (1 - _projVec.y) * 0.5;
-      if (sx < -0.1 || sx > 1.1 || sy < -0.1 || sy > 1.1) continue;
-      out.push({
-        id: fl.id,
-        screenX: sx,
-        screenY: sy,
-        text: fl.text,
-        color: fl.color,
-        alpha: Math.max(0, Math.min(1, 1 - fl.age / fl.maxAge)),
-        scale: fl.scale,
-      });
-    }
-    return out;
-  }
-
-  private emitHudSnapshot(): void {
-    const boss = this.sim.getActiveBoss();
-    const bossKind = boss ? (boss.kind as BossKind) : null;
-    const bossMeta = bossKind ? getBossMeta(bossKind) : null;
-    const chapter = STAGE_CHAPTERS[(this.sim.stage - 1) % STAGE_CHAPTERS.length];
-    this.onHudUpdate({
-      phase: this.sim.phase,
-      stageNum: this.sim.stage,
-      difficultyLabel: getStageDifficultyLabel(this.sim.stage),
-      chapterName: chapter.name,
-      squadCount: this.sim.squad,
-      carrotsEarned: this.sim.carrots,
-      xpEarned: this.sim.xp,
-      stageProgress: Math.min(1, this.sim.stageDist / 100),
-      bossActive: Boolean(boss),
-      bossHpRatio: boss ? Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp))) : 0,
-      bossName: bossMeta ? bossMeta.name : 'Boss',
-      bossKind,
-      bossWarningText: this.sim.bossWarningText,
-      bossShelled: Boolean(boss?.bossShelled),
-      fireBoostActive: this.sim.fireBoostTimer > 0,
-      spreadActive: this.sim.spreadBoostTimer > 0,
-      shieldCharges: this.sim.shieldCharges,
-      combo: this.sim.combo,
-      comboMult: this.sim.getComboMult(),
-      feverCharge: Math.round(this.sim.feverCharge),
-      feverActive: this.sim.feverTimer > 0,
-      feverTimeRatio: Math.max(0, Math.min(1, this.sim.feverTimer / this.sim.feverDuration)),
-      bannerText: this.sim.bannerText,
-      endReason: this.sim.endReason,
-      finalStats: { ...this.sim.finalStats },
-      pausedSnapshot: this.sim.pausedSnapshot,
-      savedLastStage: this.sim.savedLastStage,
-      muted: this.muted,
-      floatCallouts: this.buildProjectedFloats(),
-    });
-  }
-
-  private afterDraw(fn: () => void): void {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    if (typeof gl.fenceSync === 'function') {
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      if (sync) {
-        gl.flush();
-        const deadline = performance.now() + 80;
-        const poll = () => {
-          if (this.disposed) {
-            gl.deleteSync(sync);
-            return;
-          }
-          const status = gl.clientWaitSync(sync, 0, 0);
-          if (
-            status === gl.ALREADY_SIGNALED ||
-            status === gl.CONDITION_SATISFIED ||
-            performance.now() >= deadline
-          ) {
-            gl.deleteSync(sync);
-            fn();
-          } else {
-            this.timeoutId = window.setTimeout(poll, 4);
-          }
-        };
-        this.timeoutId = window.setTimeout(poll, 4);
-        return;
-      }
-    }
-    this.timeoutId = window.setTimeout(fn, 16);
-  }
-
-  private scheduleNextFrame(): void {
-    if (this.disposed) return;
-    if (this.isSoftwareGl) {
-      this.afterDraw(() => {
-        if (!this.disposed) this.tick(performance.now());
-      });
-    } else {
-      this.rafId = window.requestAnimationFrame(this.tick);
-    }
-  }
+  // --- Frame ---
 
   private tick = (now: number): void => {
     if (this.disposed) return;
-    const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTs) / 1000));
-    this.lastTs = now;
-    if (this.sim.phase !== 'paused') {
-      this.timeSec += rawDt;
+    this.frame = requestAnimationFrame(this.tick);
+    const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : STEP;
+    this.lastFrame = now;
+    if (this.screen === 'road') {
+      if (this.paused) return;
+      this.play(dt);
     }
-
-    const leftHeld = this.keys.has('ArrowLeft') || this.keys.has('KeyA');
-    const rightHeld = this.keys.has('ArrowRight') || this.keys.has('KeyD');
-    const turboKey = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-
-    this.sim.step(rawDt, this.timeSec, {
-      leftHeld,
-      rightHeld,
-      turboKey,
-      pointerSteerActive: this.touchActive || this.mouseSteerActive,
-    });
-
-    const w = Math.max(300, this.container.clientWidth || window.innerWidth);
-    const h = Math.max(240, this.container.clientHeight || window.innerHeight);
-    this.updateCameraPose(w / h, h);
-    this.syncVisuals(rawDt);
-
-    if (!this.contextLost) {
-      this.renderer.render(this.assets.scene, this.camera);
-    }
-
-    // Emit smooth HUD & projected floating callout updates (~20Hz during play, slower on idle)
-    this.hudEmitAccum += rawDt;
-    const emitInterval =
-      this.sim.phase === 'playing'
-        ? this.sim.floats.length > 0
-          ? 0.045
-          : 0.085
-        : 0.25;
-    if (this.hudEmitAccum >= emitInterval) {
-      this.hudEmitAccum = 0;
-      this.emitHudSnapshot();
-    }
-
-    this.scheduleNextFrame();
+    this.draw(dt);
   };
 
-  // --- Public Control API for BunnyBrigadeOverlay ---
+  private play(dt: number): void {
+    const left = this.keys.has('ArrowLeft') || this.keys.has('KeyA');
+    const right = this.keys.has('ArrowRight') || this.keys.has('KeyD');
+    if (left !== right) this.sim.setTarget(this.sim.targetU + (right ? 2.4 : -2.4) * dt);
 
-  public startRun(): void {
-    this.touchActive = false;
-    this.mouseSteerActive = false;
-    this.lastMouseClientX = null;
-    this.sim.startRun();
+    if (this.sim.outcome) {
+      this.endTimer += dt;
+      if (!this.result && this.endTimer > (this.sim.outcome === 'win' ? 1.5 : 0.9)) {
+        this.result = this.sim.outcome;
+        this.sendHud();
+      }
+      return;
+    }
+    if (this.freeze > 0) {
+      this.freeze -= dt;
+      return;
+    }
+    this.spare += dt;
+    while (this.spare >= STEP && !this.sim.outcome && this.freeze <= 0) {
+      this.spare -= STEP;
+      this.sim.step();
+      this.listen();
+    }
+    if (this.sim.outcome === 'win') {
+      bunnyAudio.playBrigadeVictory();
+      if (!this.calm) this.road.celebrate();
+    } else if (this.sim.outcome === 'lose') {
+      bunnyAudio.playBrigadeHit();
+    }
+    this.sendHud();
   }
 
-  public startRunAt(stage: number): void {
-    this.touchActive = false;
-    this.mouseSteerActive = false;
-    this.lastMouseClientX = null;
-    this.sim.startRunAt(stage);
+  private listen(): void {
+    const { events } = this.sim;
+    if (!events.length) return;
+    for (const e of events) {
+      if (e.type === 'burst') {
+        bunnyAudio.playBarrelBurst();
+        if (!this.calm) this.freeze = 0.05;
+      } else if (e.type === 'gain' && e.count > 0) bunnyAudio.playPickup('clover');
+      else if (e.type === 'loss') bunnyAudio.playBrigadeHit();
+      else if (e.type === 'flip') bunnyAudio.playUnlock();
+      else if (e.type === 'poof' && this.time - this.lastHitSound > 0.09) {
+        this.lastHitSound = this.time;
+        bunnyAudio.playCritterPoof();
+      }
+    }
+    this.road.react(this.sim);
+    events.length = 0;
   }
 
-  public pauseRun(): void {
-    this.touchActive = false;
-    this.sim.pauseRun();
+  private draw(dt: number): void {
+    // Half a second of slow motion after the last critter
+    const slow = this.sim.outcome === 'win' && this.endTimer < 0.5 && !this.calm ? 0.3 : 1;
+    const step = this.freeze > 0 ? 0 : dt * slow;
+    this.time += step;
+    if (this.screen === 'road') {
+      this.road.update(this.sim, step, this.time, this.roadCamera);
+      this.renderer.render(this.road.scene, this.roadCamera);
+    } else {
+      this.map.update(dt, this.time);
+      this.renderer.render(this.map.scene, this.map.camera);
+    }
   }
 
-  public resumeSavedRun(): void {
-    this.touchActive = false;
-    this.mouseSteerActive = false;
-    this.lastMouseClientX = null;
-    this.sim.resumeSavedRun();
-  }
-
-  public cashOutPausedRun(): void {
-    this.touchActive = false;
-    this.sim.cashOutPausedRun();
-  }
-
-  public returnToReady(): void {
-    this.touchActive = false;
-    this.sim.returnToReady();
-  }
-
-  public saveIfPlaying(): void {
-    this.sim.saveIfPlaying();
-  }
-
-  public updateProps(
-    upgrades: BrigadeUpgrades,
-    rescuedBabies: string[],
-    sunflowerBonus: boolean,
-  ): void {
-    this.sim.updateConfig(upgrades, rescuedBabies, sunflowerBonus);
-  }
-
-  public setMuted(muted: boolean): void {
-    this.muted = muted;
-    this.emitHudSnapshot();
-  }
-
-  public triggerFever(): boolean {
-    return this.sim.triggerFever();
-  }
-
-  public getStartingSquad(): number {
-    return this.sim.getStartingSquad();
+  private sendHud(): void {
+    const hud: BrigadeHud = {
+      screen: this.screen,
+      level: this.level,
+      left: this.sim.left,
+      total: this.sim.level.total,
+      paused: this.paused,
+      result: this.result,
+    };
+    const key = JSON.stringify(hud);
+    if (key === this.hudKey) return;
+    this.hudKey = key;
+    this.options.onHud(hud);
   }
 
   public dispose(): void {
-    if (this.disposed) return;
     this.disposed = true;
-
-    window.cancelAnimationFrame(this.rafId);
-    window.clearTimeout(this.timeoutId);
-    this.resizeObserver?.disconnect();
-
-    window.removeEventListener('resize', this.handleResize);
-    window.removeEventListener('orientationchange', this.handleResize);
+    cancelAnimationFrame(this.frame);
+    window.clearTimeout(this.resizeTimer);
+    this.observer.disconnect();
+    window.removeEventListener('pointermove', this.handleMove);
+    window.removeEventListener('pointerup', this.handleUp);
+    window.removeEventListener('pointercancel', this.handleUp);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
-    window.removeEventListener('pointermove', this.handleWindowPointerMove);
-    window.removeEventListener('pointerup', this.handleWindowPointerUp);
-    window.removeEventListener('pointercancel', this.handleWindowPointerUp);
-
-    const canvas = this.renderer.domElement;
-    canvas.removeEventListener('pointerdown', this.handleCanvasPointerDown);
-    canvas.removeEventListener('webglcontextlost', this.handleContextLost);
-    canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
-
-    this.envRT?.dispose();
-    this.assets.dispose();
+    window.removeEventListener('blur', this.handleAway);
+    document.removeEventListener('visibilitychange', this.handleAway);
+    this.road.dispose();
+    this.map.dispose();
     this.renderer.dispose();
-    if (canvas.parentElement === this.container) {
-      this.container.removeChild(canvas);
-    }
+    this.picture.remove();
+    this.renderer.domElement.remove();
   }
 }

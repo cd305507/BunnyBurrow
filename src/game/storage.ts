@@ -1022,7 +1022,7 @@ export function createDefaultSave(
     builtProjects: [],
     projectLevels: {},
     openedLandChests: [],
-    brigadeUpgrades: { volley: 0, power: 0, recruits: 0 },
+    brigadeUpgrades: { volley: 0, power: 0, recruits: 0, roadCleared: 0, boatClaimed: false },
     hideAndSeekWins: 0,
     eventsCompleted: 0,
     garden: createDefaultGarden(),
@@ -1203,6 +1203,8 @@ export function normalizeSaveData(raw: Partial<SaveData> | null | undefined): Sa
       volley: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.volley ?? 0))),
       power: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.power ?? 0))),
       recruits: Math.max(0, Math.min(5, Math.round(raw.brigadeUpgrades?.recruits ?? 0))),
+      roadCleared: Math.max(0, Math.min(10, Math.floor(Number(raw.brigadeUpgrades?.roadCleared) || 0))),
+      boatClaimed: raw.brigadeUpgrades?.boatClaimed === true,
     },
     hideAndSeekWins:
       typeof raw.hideAndSeekWins === 'number' && raw.hideAndSeekWins >= 0

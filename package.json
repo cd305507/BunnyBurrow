@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "check:brigade": "tsx scripts/brigadeLevels.check.ts",
     "check:world": "tsx -e \"import { auditWorldClearance } from './src/game/worldClearance.ts'; import { VILLAGE_PROJECTS } from './src/game/villageProjects.ts'; const overlays = new Set(['wishing_fountain', 'burrow_makeover', 'lantern_promenade']); const v = auditWorldClearance(VILLAGE_PROJECTS.map(p => ({ id: 'project:' + p.id, x: p.x, z: p.z, radius: 3.6, isOverlay: overlays.has(p.id) }))); if (v.length) { console.error(v); process.exit(1); } console.log('World clearance OK (0 violations)');\""
   },
   "dependencies": {

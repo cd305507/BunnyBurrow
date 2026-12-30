@@ -48,7 +48,7 @@ interface JournalModalProps {
   totalXp: number;
   rescuedBabies: string[];
   completedQuests: string[];
-  brigadeStartingSquad: number;
+  brigadeRoadLevel: number;
   garden: GardenSaveState;
   fishing: FishingSaveState;
   sunflowerBrigadeBonus: boolean;
@@ -182,7 +182,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   totalXp,
   rescuedBabies,
   completedQuests,
-  brigadeStartingSquad,
+  brigadeRoadLevel,
   garden,
   fishing,
   sunflowerBrigadeBonus,
@@ -971,7 +971,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#db2777] px-3 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#be185d]"
               >
                 <Users className="h-3.5 w-3.5" />
-                Bunny Brigade ({brigadeStartingSquad} Squad)
+                Bunny Brigade (Level {brigadeRoadLevel})
               </button>
             </div>
 
