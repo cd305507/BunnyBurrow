@@ -1,12 +1,16 @@
 import { CSSProperties, ReactNode, useEffect, useRef, useState } from 'react';
 import { bunnyAudio } from '../game/audio';
 import { BrigadeEngine, BrigadeHud } from '../game/brigade/engine';
-import { LEVEL_COUNT, ROAD_LEVELS } from '../game/brigade/levels';
+import { getRoadLevel } from '../game/brigade/levels';
 import { MapPoints } from '../game/brigade/mapScene';
 import {
   BRIGADE_UPGRADE_COSTS,
   BrigadeWinSummary,
+  LEVEL_COUNT,
+  getHelp,
+  getHelpSteps,
 } from '../game/brigade/types';
+import { LEVELS_PER_WORLD, WORLDS, getWorldIndex } from '../game/brigade/worlds';
 import { BrigadeUpgradeKey, BrigadeUpgrades, BunnyAppearance } from '../game/types';
 import { useViewportLayout } from '../hooks/useViewportLayout';
 
@@ -106,6 +110,14 @@ function CrossIcon() {
   );
 }
 
+function ArrowIcon({ back = false }: { back?: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className={`mx-auto ${back ? '-scale-x-100' : ''}`}>
+      <path d="M8 4l9 8-9 8" fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[#1d3a24]/45 p-4">
@@ -139,6 +151,9 @@ export function BunnyBrigadeOverlay({
   const upgradesRef = useRef(upgrades);
   upgradesRef.current = upgrades;
   const paidRef = useRef(false);
+  /** Losses in a row on one level. */
+  const [losses, setLosses] = useState({ level: 0, count: 0 });
+  const lostRef = useRef(false);
   const winRef = useRef(onWin);
   winRef.current = onWin;
 
@@ -146,6 +161,8 @@ export function BunnyBrigadeOverlay({
   const [points, setPoints] = useState<MapPoints | null>(null);
   const [summary, setSummary] = useState<BrigadeWinSummary | null>(null);
   const [showUpgrades, setShowUpgrades] = useState(false);
+  const [showWorlds, setShowWorlds] = useState(false);
+  const [page, setPage] = useState(() => getWorldIndex((upgrades.roadCleared ?? 0) + 1));
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -160,6 +177,11 @@ export function BunnyBrigadeOverlay({
         if (next.result === 'win' && !paidRef.current) {
           paidRef.current = true;
           setSummary(winRef.current(next.level));
+        }
+        if (next.result === 'win') setLosses({ level: 0, count: 0 });
+        if (next.result === 'lose' && !lostRef.current) {
+          lostRef.current = true;
+          setLosses((l) => ({ level: next.level, count: l.level === next.level ? l.count + 1 : 1 }));
         }
         setHud(next);
       },
@@ -178,17 +200,31 @@ export function BunnyBrigadeOverlay({
   const next = Math.min(LEVEL_COUNT, cleared + 1);
   const finishedAll = cleared >= LEVEL_COUNT;
 
+  const newestWorld = getWorldIndex(next);
+
+  const openWorld = (index: number) => {
+    setShowWorlds(false);
+    setPage(index);
+    engineRef.current?.showWorld(index);
+  };
+
+  const helpFor = (level: number) => getHelpSteps(losses.level === level ? losses.count : 0);
+
   const start = (level: number) => {
     paidRef.current = false;
+    lostRef.current = false;
     setSummary(null);
     setShowUpgrades(false);
-    engineRef.current?.startLevel(level, upgrades, sunflowerBonus);
+    engineRef.current?.startLevel(level, upgrades, sunflowerBonus, helpFor(level));
   };
 
   const backToMap = () => {
     engineRef.current?.setProgress(upgradesRef.current);
     engineRef.current?.showMap();
     setSummary(null);
+    // After a win, show where the road goes next. After anything else, stay in the world just played.
+    const cleared = upgradesRef.current.roadCleared ?? 0;
+    openWorld(getWorldIndex(hud.result === 'win' && hud.level === cleared ? Math.min(LEVEL_COUNT, cleared + 1) : hud.level));
   };
 
   const wide = !viewport.isPhonePortrait;
@@ -197,7 +233,7 @@ export function BunnyBrigadeOverlay({
   const renderMap = () => (
     <>
       {points?.stops.map((p, i) => {
-        const level = i + 1;
+        const level = page * LEVELS_PER_WORLD + i + 1;
         const open = level <= next;
         return (
           <button
@@ -205,7 +241,7 @@ export function BunnyBrigadeOverlay({
             type="button"
             disabled={!open}
             onClick={() => start(level)}
-            aria-label={`Level ${level}, ${ROAD_LEVELS[i].name}${level <= cleared ? ', won. Play again' : open ? '. Play' : ', locked'}`}
+            aria-label={`Level ${level}, ${getRoadLevel(level).name}${level <= cleared ? ', won. Play again' : open ? '. Play' : ', locked'}`}
             style={at(p)}
             className="pointer-events-auto absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full outline-offset-4 focus-visible:outline-4 focus-visible:outline-white"
           >
@@ -218,36 +254,58 @@ export function BunnyBrigadeOverlay({
         );
       })}
 
-      <div className="absolute inset-x-0 flex items-start justify-between" style={{ top: safe('top', 12), paddingLeft: safe('left', 14), paddingRight: safe('right', 14) }}>
-        <ToyButton tone="red" label="Leave Bunny Brigade" onClick={onExit} className="h-12 w-12">
+      <div className="absolute inset-x-0 flex items-start justify-between gap-2.5" style={{ top: safe('top', 12), paddingLeft: safe('left', 14), paddingRight: safe('right', 14) }}>
+        <ToyButton tone="red" label="Leave Bunny Brigade" onClick={onExit} className="h-12 w-12 shrink-0">
           <CrossIcon />
         </ToyButton>
-        <ToyButton tone="cream" onClick={() => setShowUpgrades(true)} className="h-12 px-4 text-lg">
+        <ToyButton
+          tone="cream"
+          label={`World ${page + 1}, ${WORLDS[page].name}. See all worlds`}
+          onClick={() => setShowWorlds(true)}
+          className={`h-12 min-w-0 px-3 ${wide ? 'min-w-[230px]' : 'flex-1'}`}
+        >
+          <span className="block text-small leading-none text-[#a5691f]">World {page + 1}</span>
+          <span className="mt-0.5 block truncate text-lg leading-tight">{WORLDS[page].name}</span>
+        </ToyButton>
+        <ToyButton tone="cream" onClick={() => setShowUpgrades(true)} className="h-12 shrink-0 px-3 text-lg">
           Upgrades
         </ToyButton>
       </div>
 
       <div
-        className={wide ? 'absolute' : 'absolute inset-x-0 flex justify-center'}
+        className={`absolute flex items-center gap-2.5 ${wide ? '' : 'inset-x-0 justify-center px-3.5'}`}
         style={wide ? { right: safe('right', viewport.isCompactLandscape ? 20 : 36), bottom: safe('bottom', viewport.isCompactLandscape ? 16 : 36) } : { bottom: safe('bottom', 26) }}
       >
-        <ToyButton onClick={() => start(next)} className={viewport.isCompactLandscape ? 'px-8 py-2' : wide ? 'min-w-[280px] px-12 py-5' : 'min-w-[210px] px-10 py-3'}>
+        <ToyButton tone="cream" label="Previous world" disabled={page === 0} onClick={() => openWorld(page - 1)} className="h-12 w-12 shrink-0">
+          <ArrowIcon back />
+        </ToyButton>
+        <ToyButton onClick={() => start(next)} className={viewport.isCompactLandscape ? 'px-8 py-2' : wide ? 'min-w-[280px] px-12 py-5' : 'min-w-0 flex-1 px-3 py-3'}>
           <span className={`block leading-none ${viewport.isCompactLandscape ? 'text-[26px]' : wide ? 'text-[46px]' : 'text-[34px]'}`}>Play</span>
           <span className={`mt-1 block font-sans font-extrabold ${wide && !viewport.isCompactLandscape ? 'text-base' : 'text-small'}`}>
-            {finishedAll ? 'Play again: ' : ''}Level {next} of {LEVEL_COUNT}: {ROAD_LEVELS[next - 1].name}
+            {finishedAll ? 'Play again: ' : ''}Level {next}: {getRoadLevel(next).name}
           </span>
+        </ToyButton>
+        <ToyButton tone="cream" label="Next world" disabled={page >= newestWorld} onClick={() => openWorld(page + 1)} className="h-12 w-12 shrink-0">
+          <ArrowIcon />
         </ToyButton>
       </div>
       {finishedAll && (
-        <div className="absolute inset-x-0 text-center font-display text-xl text-white [text-shadow:0_2px_0_#33702f]" style={{ top: safe('top', 24) }}>
-          More road soon!
+        <div className="absolute inset-x-0 text-center font-display text-xl text-white [text-shadow:0_2px_0_#33702f]" style={{ top: safe('top', 72) }}>
+          All 300 levels won!
         </div>
       )}
     </>
   );
 
+  const news = hud.screen === 'road' ? getRoadLevel(hud.level).news : undefined;
+
   const renderRoad = () => (
     <>
+      {news && hud.left === hud.total && (
+        <div className="absolute inset-x-0 flex justify-center px-3" style={{ bottom: safe('bottom', wide ? 14 : 84) }} role="status">
+          <span className="rounded-2xl border-[3px] border-[#e9b65f] bg-[#fff7e3] px-3.5 py-2 text-center font-display text-base leading-tight text-[#b8480a]">{news}</span>
+        </div>
+      )}
       <div
         className={`absolute flex items-center ${wide ? 'w-[24%] max-w-[330px]' : 'left-1/2 w-[62%] -translate-x-1/2'}`}
         style={{ bottom: safe('bottom', wide ? 14 : 20), ...(wide ? { left: safe('left', 16) } : {}) }}
@@ -273,11 +331,17 @@ export function BunnyBrigadeOverlay({
   const renderCard = () => {
     const big = 'w-full py-3 text-2xl short:py-2';
     if (hud.screen === 'road' && hud.result === 'lose') {
+      const help = helpFor(hud.level);
       return (
         <Card title={hud.left <= hud.total / 4 ? 'So close!' : 'Good try!'}>
-          <p className="mt-1 mb-5 text-lg font-extrabold">
+          <p className={`mt-1 text-lg font-extrabold ${help ? 'mb-1' : 'mb-5'}`}>
             {hud.left} {hud.left === 1 ? 'critter' : 'critters'} left
           </p>
+          {help > 0 && (
+            <p className="mb-5 text-base font-bold leading-snug text-[#3f8f2f]">
+              Friends are coming! Next try: {getHelp(help).extraBunnies} more bunnies and weaker critters.
+            </p>
+          )}
           <ToyButton onClick={() => start(hud.level)} className={big}>
             Try again
           </ToyButton>
@@ -289,8 +353,11 @@ export function BunnyBrigadeOverlay({
     }
     if (hud.screen === 'road' && hud.result === 'win') {
       return (
-        <Card title={hud.level === LEVEL_COUNT ? 'Road cleared!' : 'You did it!'}>
-          <p className="mt-1 font-extrabold">Level {hud.level} of {LEVEL_COUNT}: {ROAD_LEVELS[hud.level - 1].name}</p>
+        <Card title={hud.level === LEVEL_COUNT ? 'You won it all!' : hud.level % LEVELS_PER_WORLD === 0 ? 'World cleared!' : 'You did it!'}>
+          <p className="mt-1 font-extrabold">Level {hud.level} of {LEVEL_COUNT}: {getRoadLevel(hud.level).name}</p>
+          {hud.level % LEVELS_PER_WORLD === 0 && hud.level < LEVEL_COUNT && (
+            <p className="mt-1 text-base font-bold text-[#7a5a38]">Next stop: {WORLDS[getWorldIndex(hud.level + 1)].name}</p>
+          )}
           {summary && (
             <div className="my-4 flex items-center justify-center gap-5 font-display text-2xl">
               <span className="flex items-center gap-1.5"><CarrotIcon size={28} />+{summary.carrots}</span>
@@ -329,6 +396,37 @@ export function BunnyBrigadeOverlay({
               Leave
             </ToyButton>
           </div>
+        </Card>
+      );
+    }
+    if (showWorlds) {
+      return (
+        <Card title="Worlds">
+          <ul className="mt-3 flex flex-col gap-2 text-left">
+            {WORLDS.map((w, i) => {
+              const won = Math.max(0, Math.min(LEVELS_PER_WORLD, cleared - i * LEVELS_PER_WORLD));
+              const locked = i > newestWorld;
+              return (
+                <li key={w.num} ref={i === page ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => openWorld(i)}
+                    className={`flex min-h-12 w-full items-center gap-3 rounded-2xl border-[3px] px-3 py-1.5 ${i === page ? 'border-[#f07a14] bg-[#ffe9c0]' : 'border-[#f0dcae] bg-white/60'} disabled:opacity-55`}
+                  >
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-display text-base text-white ${won === LEVELS_PER_WORLD ? 'bg-[#4aa83a]' : locked ? 'bg-[#7d8d99]' : 'bg-[#f07a14]'}`}>
+                      {w.num}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-left font-display text-lg leading-tight">{w.name}</span>
+                    <span className="shrink-0 text-sm font-extrabold tabular-nums text-[#7a5a38]">{locked ? 'Locked' : `${won}/${LEVELS_PER_WORLD}`}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <ToyButton tone="cream" onClick={() => setShowWorlds(false)} className="mt-4 w-full py-2.5 text-lg">
+            Done
+          </ToyButton>
         </Card>
       );
     }

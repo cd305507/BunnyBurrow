@@ -9,16 +9,18 @@ import {
   createCarrotGeometry,
   createGateFrameGeometry,
   createGnomeGeometry,
+  createMelonGeometry,
   createStarGeometry,
   createToolGeometry,
   createToughGeometry,
   disposeTree,
 } from './art';
-import { BrigadeBossManager, createBrigadeBossManager } from './bossModels';
+import { ActiveBoss, BrigadeBossManager, FallingBoss, createBrigadeBossManager } from './bossModels';
 import { CarrotTool } from './levels';
 import { ROAD_HALF, ROAD_LENGTH } from './roadScenery';
+import { Place } from './worlds';
 import { CARROT_REACH_Z, Critter, CritterKind, RoadSimulation } from './simulation';
-import { PLAYER_Z } from './types';
+import { BossKind, PLAYER_Z } from './types';
 
 export const toWorldX = (u: number) => u * ROAD_HALF;
 export const toWorldZ = (z: number) => ((z - PLAYER_Z) / PLAYER_Z) * ROAD_LENGTH;
@@ -28,8 +30,11 @@ const BUNNY_SCALE = 1.02;
 const BARREL_SCALE = 1.8;
 /** World depth per unit of z inside the squad. Rows stand closer than road distance so big squads fit. */
 const ROW_DEPTH = 38;
-const CRITTER_SCALE: Record<CritterKind, number> = { normal: 0.6, tough: 0.86, boss: 1.15 };
-const TOOLS: CarrotTool[] = ['toss', 'pop', 'blast'];
+const CRITTER_SCALE: Record<CritterKind, number> = { normal: 0.6, tough: 0.86, zoomer: 0.6, hopper: 0.66, tower: 0.6, boss: 1.15 };
+const TOOLS: CarrotTool[] = ['toss', 'pop', 'blast', 'melon'];
+const TOOL_NAMES: Record<CarrotTool, string> = { toss: 'Slingshot!', pop: 'Popper!', blast: 'Blaster!', melon: 'Melon Popper!' };
+/** Height of one gnome in a tower. */
+const TOWER_STEP = 1.55;
 
 interface Mover {
   x: number;
@@ -81,9 +86,12 @@ export class RoadScene {
   private readonly leader: ReturnType<typeof createBunnyRig>;
   private readonly tools = {} as Record<CarrotTool, Batch>;
   private readonly gnomes: Batch;
+  private readonly zoomers: Batch;
+  private readonly hoppers: Batch;
   private readonly toughs: Batch;
   private readonly barrelBatch: Batch;
   private readonly carrotBatch: Batch;
+  private readonly melonBatch: Batch;
   private readonly trailBatch: Batch;
   private readonly starBatch: Batch;
   private readonly plankBatch: Batch;
@@ -106,7 +114,8 @@ export class RoadScene {
   private readonly sparks: Spark[] = [];
   private readonly leaving: Leaving[] = [];
   private readonly planksDown: Array<{ x: number; z: number; age: number; turn: number }> = [];
-  private bossFall: { kind: 'badger' | 'goose'; u: number; z: number; age: number } | null = null;
+  private readonly bossFalls: Array<{ kind: BossKind; u: number; z: number; age: number }> = [];
+  private costume: Place | null = null;
   private nextLook = 0;
   private bounce = 0;
   private recoil = 0;
@@ -133,10 +142,13 @@ export class RoadScene {
       return batch;
     };
     for (const tool of TOOLS) this.tools[tool] = make(createToolGeometry(tool), toy(0.4), 48);
-    this.gnomes = make(createGnomeGeometry(), toy(0.7), 170, true);
-    this.toughs = make(createToughGeometry(), toy(0.6), 16, true);
-    this.barrelBatch = make(createBarrelGeometry(), toy(0.65), 6, true);
+    this.gnomes = make(createGnomeGeometry(), toy(0.7), 230, true);
+    this.zoomers = make(createGnomeGeometry(0xffc928, 0x3a3f4a, 'wings'), toy(0.6), 60, true);
+    this.hoppers = make(createGnomeGeometry(0x55c04a, 0x7a4bb0, 'springs'), toy(0.6), 80, true);
+    this.toughs = make(createToughGeometry(), toy(0.6), 30, true);
+    this.barrelBatch = make(createBarrelGeometry(), toy(0.65), 8, true);
     this.carrotBatch = make(createCarrotGeometry(true), toy(0.45), 420);
+    this.melonBatch = make(createMelonGeometry(), toy(0.4), 120);
     this.trailBatch = make(
       new THREE.ConeGeometry(0.13, 1.5, 7).rotateX(Math.PI / 2).translate(0, 0, 1.05),
       new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }),
@@ -166,7 +178,7 @@ export class RoadScene {
     );
     this.bosses = createBrigadeBossManager(scene, shadowMat, softwareGl);
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       const number = new NumberTexture();
       const mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(1.9, 1.07),
@@ -180,7 +192,7 @@ export class RoadScene {
 
     const frameGeo = createGateFrameGeometry(2.5, 2);
     const panelGeo = new THREE.PlaneGeometry(2.26, 1.82).translate(0, 1.04, 0);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const root = new THREE.Group();
       const frame = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
       const panel = new THREE.MeshBasicMaterial({
@@ -216,6 +228,14 @@ export class RoadScene {
     }
   }
 
+  /** Dresses the little critters for a new world. */
+  public setPlace(place: Place): void {
+    if (this.costume === place) return;
+    this.costume = place;
+    this.gnomes.mesh.geometry.dispose();
+    this.gnomes.mesh.geometry = createGnomeGeometry(place.hat, place.coat);
+  }
+
   public reset(): void {
     this.movers.clear();
     this.shownBarrel.clear();
@@ -223,7 +243,7 @@ export class RoadScene {
     this.sparks.length = 0;
     this.leaving.length = 0;
     this.planksDown.length = 0;
-    this.bossFall = null;
+    this.bossFalls.length = 0;
     this.nextLook = 0;
     this.bounce = 0;
     for (const f of this.floats) f.sprite.visible = false;
@@ -289,11 +309,13 @@ export class RoadScene {
         const x = toWorldX(e.u);
         const z = toWorldZ(e.z);
         this.stars(x, 0.8, z, e.kind === 'normal' ? 6 : 22, e.kind === 'normal' ? 0.22 : 0.4);
-        if (e.kind === 'boss' && sim.level.boss) {
-          this.bossFall = { kind: sim.level.boss, u: e.u, z: e.z, age: 0 };
-        } else {
+        if (e.kind === 'boss' && e.boss) {
+          this.bossFalls.push({ kind: e.boss, u: e.u, z: e.z, age: 0 });
+        } else if (e.kind !== 'tower') {
           this.leaving.push({ look: null, kind: e.kind, x, z, dir: Math.random() > 0.5 ? 1 : -1, age: 0 });
         }
+      } else if (e.type === 'splash') {
+        this.stars(toWorldX(e.u), 0.7, toWorldZ(e.z), 7, 0.26, 0xff6f7d);
       } else if (e.type === 'burst') {
         const x = toWorldX(e.u);
         const z = toWorldZ(e.z);
@@ -311,7 +333,7 @@ export class RoadScene {
         }
         this.stars(x, 1, z, 12, 0.3);
         if (typeof e.prize !== 'number') {
-          this.float(e.prize === 'pop' ? 'Popper!' : 'Blaster!', toWorldX(sim.squadU), 3, 0, 1.5, '#fff27a', '#7a3b10', 1.2);
+          this.float(TOOL_NAMES[e.prize], toWorldX(sim.squadU), 3, 0, 1.5, '#fff27a', '#7a3b10', 1.2);
           this.bounce = 1;
         }
       } else if (e.type === 'gain') {
@@ -389,6 +411,7 @@ export class RoadScene {
 
     // Carrots
     this.carrotBatch.begin();
+    this.melonBatch.begin();
     this.trailBatch.begin();
     for (const c of sim.carrots) {
       const x = toWorldX(c.u);
@@ -396,10 +419,15 @@ export class RoadScene {
       // Shrink and dip at the end of its reach
       const near = Math.min(1, (c.z - CARROT_REACH_Z) / 0.05);
       const size = 0.35 + 0.6 * near;
+      if (c.melon) {
+        this.melonBatch.add(x, 0.4 + 0.75 * near, z, size, size, size, -time * 9, 0, 0);
+        continue;
+      }
       this.carrotBatch.add(x, 0.3 + 0.75 * near, z, size, size, size, 0, -c.vu * 0.4, time * 12);
       this.trailBatch.add(x, 0.3 + 0.75 * near, z, near, near, near, 0, -c.vu * 0.4);
     }
     this.carrotBatch.end();
+    this.melonBatch.end();
     this.trailBatch.end();
 
     this.drawSparks(dt, facing);
@@ -443,47 +471,56 @@ export class RoadScene {
     this.barFill.addFacing(facing, x - width / 2, y, z, width * Math.max(0.04, share), 0.12, color);
   }
 
+  private getBatch(kind: CritterKind): Batch {
+    return kind === 'tough' ? this.toughs : kind === 'zoomer' ? this.zoomers : kind === 'hopper' ? this.hoppers : this.gnomes;
+  }
+
   private drawCritters(sim: RoadSimulation, time: number, facing: THREE.Quaternion): void {
-    this.gnomes.begin();
-    this.toughs.begin();
-    let boss: Critter | null = null;
+    for (const batch of [this.gnomes, this.zoomers, this.hoppers, this.toughs]) batch.begin();
+    const active: ActiveBoss[] = [];
     for (const c of sim.critters) {
-      if (c.kind === 'boss') {
-        boss = c;
-        continue;
-      }
       const x = toWorldX(c.u);
       const z = toWorldZ(c.z);
-      const step = Math.sin(time * (c.kind === 'tough' ? 8 : 12) + c.phase);
-      // A touch larger when far away, so crowds can be seen coming
-      const scale = CRITTER_SCALE[c.kind] * (1.08 + 0.27 * Math.max(0, 1 - c.z / PLAYER_Z));
-      const y = Math.abs(step) * (c.kind === 'tough' ? 0.12 : 0.16);
-      const squash = c.flash > 0 ? 0.86 : 1 + (Math.abs(step) - 0.5) * 0.08;
-      const batch = c.kind === 'tough' ? this.toughs : this.gnomes;
-      batch.add(x, y, z, scale * (2 - squash), scale * squash, scale, 0.12, step * 0.14, step * 0.09, 0xffffff, c.flash > 0 ? 2.6 : 1);
-      this.bunnies.shadows.add(x, 0.02, z, scale * 1.9, 1, scale * 1.6);
-      if (c.hp < c.maxHp) {
-        const wide = c.kind === 'tough' ? 1.3 : 0.7;
-        this.bar(facing, x, y + scale * (c.kind === 'tough' ? 3.1 : 2.9), z, wide, c.hp / c.maxHp, 0xff5548);
+      if (c.kind === 'boss') {
+        if (c.boss) active.push({ kind: c.boss, x, z, health: c.hp / c.maxHp, flashing: c.flash > 0, tucked: c.tucked });
+        continue;
       }
+      this.drawCritter(c, x, z, time, facing);
     }
-    this.gnomes.end();
-    this.toughs.end();
 
-    const kind = sim.level.boss ?? 'badger';
-    const scale = CRITTER_SCALE.boss;
-    this.bosses.sync({
-      timeSec: time,
-      scale,
-      active: boss ? { kind, x: toWorldX(boss.u), z: toWorldZ(boss.z), health: boss.hp / boss.maxHp, flashing: boss.flash > 0 } : null,
-      falling: this.bossFall
-        ? { kind: this.bossFall.kind, x: toWorldX(this.bossFall.u), z: toWorldZ(this.bossFall.z), t: Math.min(1, this.bossFall.age / 1.05) }
-        : null,
-    });
+    const falling: FallingBoss[] = this.bossFalls.map((f) => ({ kind: f.kind, x: toWorldX(f.u), z: toWorldZ(f.z), t: Math.min(1, f.age / 1.05) }));
+    // Bosses get a little bigger as the road goes on
+    this.bosses.sync({ timeSec: time, scale: CRITTER_SCALE.boss + Math.min(0.3, sim.level.num / 1000), active, falling });
+  }
+
+  private drawCritter(c: Critter, x: number, z: number, time: number, facing: THREE.Quaternion): void {
+    const { kind } = c;
+    const pace = kind === 'tough' ? 8 : kind === 'zoomer' ? 20 : kind === 'hopper' ? 5.5 : 12;
+    const step = Math.sin(time * pace + c.phase);
+    // A touch larger when far away, so crowds can be seen coming
+    const scale = CRITTER_SCALE[kind] * (1.08 + 0.27 * Math.max(0, 1 - c.z / PLAYER_Z));
+    const y = Math.abs(step) * (kind === 'tough' ? 0.12 : kind === 'hopper' ? 0.85 : 0.16) + (kind === 'hopper' ? 0.2 : 0);
+    const squash = c.flash > 0 ? 0.86 : 1 + (Math.abs(step) - 0.5) * (kind === 'hopper' ? 0.3 : 0.08);
+    const glow = c.flash > 0 ? 2.6 : 1;
+    // Zoomers lean into their run
+    const lean = kind === 'zoomer' ? 0.42 : 0.12;
+    const batch = this.getBatch(kind);
+    let top = kind === 'tough' ? 3.1 : 2.9;
+    batch.add(x, y, z, scale * (2 - squash), scale * squash, scale, lean, step * 0.14, step * 0.09, 0xffffff, glow);
+    if (kind === 'tower') {
+      for (const floor of [1, 2]) {
+        const sway = Math.sin(time * 4 + c.phase) * 0.12 * floor;
+        batch.add(x + sway, y + scale * TOWER_STEP * floor, z + 0.02 * floor, scale * 0.94, scale * squash * 0.94, scale * 0.94, 0.08, step * 0.1, -sway * 0.6, 0xffffff, glow);
+      }
+      top += TOWER_STEP * 2;
+    }
+    this.bunnies.shadows.add(x, 0.02, z, scale * 1.9, 1, scale * 1.6);
+    if (c.hp < c.maxHp) this.bar(facing, x, y + scale * top, z, kind === 'tough' || kind === 'tower' ? 1.2 : 0.7, c.hp / c.maxHp, 0xff5548);
   }
 
   private drawLeaving(dt: number, time: number): void {
-    if (this.bossFall && (this.bossFall.age += dt) > 1.05) this.bossFall = null;
+    for (const f of this.bossFalls) f.age += dt;
+    while (this.bossFalls.length && this.bossFalls[0].age > 1.05) this.bossFalls.shift();
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const l = this.leaving[i];
       l.age += dt;
@@ -503,11 +540,10 @@ export class RoadScene {
         continue;
       }
       const s = CRITTER_SCALE[l.kind] * (1 - t * 0.8);
-      const batch = l.kind === 'tough' ? this.toughs : this.gnomes;
+      const batch = this.getBatch(l.kind);
       batch.add(l.x + l.dir * t * 1.6, Math.sin(t * Math.PI) * 1.5, l.z - t * 1.8, s, s, s, -t * 3, time * 3, l.dir * t * 4);
     }
-    this.gnomes.end();
-    this.toughs.end();
+    for (const batch of [this.gnomes, this.zoomers, this.hoppers, this.toughs]) batch.end();
   }
 
   private drawBarrels(sim: RoadSimulation, time: number, facing: THREE.Quaternion): void {
@@ -556,12 +592,13 @@ export class RoadScene {
       const g = sim.gates[i];
       slot.root.visible = Boolean(g);
       if (!g) return;
-      const good = g.value > 0;
+      const good = g.double || g.value > 0;
       slot.root.position.set(toWorldX(g.u), 0, toWorldZ(g.z));
-      slot.frame.color.setHex(good ? 0x35b4ff : 0xff4a58);
+      slot.frame.color.setHex(g.double ? 0xffc83a : good ? 0x35b4ff : 0xff4a58);
       // Glow gently while being shot, instead of flashing white over the number
-      slot.panel.color.setHex(good ? (g.flash > 0 ? 0x5aa8ff : 0x2f86ff) : g.flash > 0 ? 0xff7a84 : 0xff3b4c);
-      slot.number.set(good ? `+${g.value}` : `${g.value}`, '#ffffff', good ? '#1457c8' : '#a3122a');
+      slot.panel.color.setHex(g.double ? 0xffa51f : good ? (g.flash > 0 ? 0x5aa8ff : 0x2f86ff) : g.flash > 0 ? 0xff7a84 : 0xff3b4c);
+      if (g.double) slot.number.set('x2', '#ffffff', '#9a5200');
+      else slot.number.set(good ? `+${g.value}` : `${g.value}`, '#ffffff', good ? '#1457c8' : '#a3122a');
       slot.label.scale.setScalar(g.flash > 0 ? 1.12 : 1);
       this.bunnies.shadows.add(toWorldX(g.u), 0.02, toWorldZ(g.z) + 0.2, 3.3, 1, 1);
     });

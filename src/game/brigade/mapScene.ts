@@ -15,7 +15,8 @@ import {
   seededRandom,
 } from './art';
 import { createBrigadeBossManager } from './bossModels';
-import { LEVEL_COUNT } from './levels';
+import { Grove } from './trees';
+import { LEVELS_PER_WORLD, LIGHTS, WORLDS, World, pickLeafColor } from './worlds';
 
 type Spot = readonly [x: number, y: number];
 
@@ -95,6 +96,7 @@ export class MapScene {
   private readonly glow: THREE.Mesh;
   private readonly stars: Batch;
   private cleared = 0;
+  private world: World = WORLDS[0];
 
   constructor() {
     addActorLights(this.scene);
@@ -114,9 +116,33 @@ export class MapScene {
     this.cleared = cleared;
   }
 
+  /** Every other world runs the other way across a tall screen. */
+  public setWorld(index: number): void {
+    this.world = WORLDS[index];
+    this.chooseLayout();
+  }
+
+  private chooseLayout(): void {
+    const tall = this.aspect < 0.85;
+    this.layout = tall ? PORTRAIT : WIDE;
+    if (!tall || this.world.num % 2 === 1) return;
+    const flip = ([x, y]: Spot): Spot => [1 - x, y];
+    this.layout = { ...PORTRAIT, stops: PORTRAIT.stops.map(flip), river: PORTRAIT.river.map(flip) };
+  }
+
+  /** Level number of the first stop on this page, minus one. */
+  private get before(): number {
+    return (this.world.num - 1) * LEVELS_PER_WORLD;
+  }
+
+  /** 1 when the road leaves to the right, -1 when it is flipped. */
+  private get side(): number {
+    return this.aspect < 0.85 && this.world.num % 2 === 0 ? -1 : 1;
+  }
+
   public resize(width: number, height: number): void {
     this.aspect = width / height;
-    this.layout = this.aspect < 0.85 ? PORTRAIT : WIDE;
+    this.chooseLayout();
     const tall = this.aspect < 0.85 ? this.layout.tall * Math.max(1, 0.46 / this.aspect) : this.layout.tall;
     this.camera.top = tall / 2;
     this.camera.bottom = -tall / 2;
@@ -143,10 +169,10 @@ export class MapScene {
   /** Builds the still picture for the current screen and progress. */
   public buildBackground(softwareGl: boolean): THREE.Scene {
     const scene = new THREE.Scene();
-    const random = seededRandom(77);
-    const { layout } = this;
-    scene.add(new THREE.HemisphereLight(0xe6f4ff, 0x86a55c, 1.6));
-    const sun = new THREE.DirectionalLight(0xfff0d0, 2.8);
+    const random = seededRandom(77 + this.world.num * 13);
+    const light = LIGHTS[this.world.time];
+    scene.add(new THREE.HemisphereLight(light.hemiSky, light.hemiGround, light.hemi + 0.1));
+    const sun = new THREE.DirectionalLight(light.sun, light.sunPower * 0.9);
     sun.position.set(-18, 32, 6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -170,7 +196,7 @@ export class MapScene {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 0, 0, 1, 0], 2));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
     geo.setIndex([0, 2, 1, 1, 2, 3]);
-    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color().setScalar(this.world.place.shine), map: tex, roughness: 0.95 }));
     ground.receiveShadow = true;
     scene.add(ground);
 
@@ -180,9 +206,9 @@ export class MapScene {
     return scene;
   }
 
-  private gooseSpot(): Spot {
-    const last = this.layout.stops[LEVEL_COUNT - 1];
-    return this.aspect < 0.85 ? [last[0] + 0.24, last[1] + 0.045] : [last[0] + 0.055, last[1] + 0.14];
+  private bossSpot(): Spot {
+    const last = this.layout.stops[LEVELS_PER_WORLD - 1];
+    return this.aspect < 0.85 ? [last[0] + 0.24 * this.side, last[1] + 0.045] : [last[0] + 0.055, last[1] + 0.14];
   }
 
   private paintGround(canvas: HTMLCanvasElement, pad: number, random: () => number): void {
@@ -193,14 +219,16 @@ export class MapScene {
     const w = fullW / (1 + pad * 2);
     const h = fullH / (1 + pad * 2);
     const unit = h / layout.tall;
-    ctx.fillStyle = '#7cc447';
+    const { place } = this.world;
+    const [, pale, dark] = place.ground;
+    ctx.fillStyle = place.ground[0];
     ctx.fillRect(0, 0, fullW, fullH);
     for (let i = 0; i < 130; i++) {
       const x = random() * fullW;
       const y = random() * fullH;
       const r = unit * (1.5 + random() * 3.5);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, ['rgba(178,222,92,0.42)', 'rgba(74,160,62,0.34)', 'rgba(236,222,120,0.26)'][i % 3]);
+      g.addColorStop(0, [pale + '70', dark + '50', pale + '40'][i % 3]);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -208,7 +236,7 @@ export class MapScene {
     for (let i = 0; i < 6000; i++) {
       const x = random() * fullW;
       const y = random() * fullH;
-      ctx.strokeStyle = random() > 0.5 ? 'rgba(206,238,124,0.5)' : 'rgba(58,136,54,0.35)';
+      ctx.strokeStyle = random() > 0.5 ? pale + '80' : dark + '59';
       ctx.lineWidth = unit * 0.035;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -228,13 +256,13 @@ export class MapScene {
       smoothPath(ctx, layout.river, w, h);
       ctx.stroke();
     };
-    river(2.3, '#efdca0');
-    river(1.75, '#d9f7f2');
-    river(1.5, '#3cc3d8');
-    river(0.7, '#66dbe6');
+    river(2.3, place.river[0]);
+    river(1.75, place.river[1]);
+    river(1.5, place.river[2]);
+    river(0.7, place.river[3]);
     // Path through all ten stops, then off into the trees
     const last = layout.stops[layout.stops.length - 1];
-    const trail: Spot[] = [...layout.stops, [last[0] + (this.aspect < 0.85 ? 0.2 : 0.07), last[1] - 0.1], [last[0] + (this.aspect < 0.85 ? 0.28 : 0.16), last[1] - 0.24]];
+    const trail: Spot[] = [...layout.stops, [last[0] + this.side * (this.aspect < 0.85 ? 0.2 : 0.07), last[1] - 0.1], [last[0] + this.side * (this.aspect < 0.85 ? 0.28 : 0.16), last[1] - 0.24]];
     const path = (width: number, color: string, dash?: number[]) => {
       ctx.strokeStyle = color;
       ctx.lineWidth = unit * width;
@@ -244,9 +272,9 @@ export class MapScene {
       ctx.stroke();
       ctx.setLineDash([]);
     };
-    path(1.45, 'rgba(94,140,52,0.55)');
-    path(1.2, '#e2c27c');
-    path(0.95, '#f3dda2');
+    path(1.45, dark + '8c');
+    path(1.2, place.path[0]);
+    path(0.95, place.path[1]);
     path(0.12, 'rgba(206,166,98,0.6)', [unit * 0.05, unit * 0.55]);
     ctx.restore();
   }
@@ -264,7 +292,7 @@ export class MapScene {
       }
     }
     for (const s of layout.stops) if (toUnits(here, s) < room + 1.9) return false;
-    if (toUnits(here, this.gooseSpot()) < room + 2) return false;
+    if (toUnits(here, this.bossSpot()) < room + 2) return false;
     for (let i = 0; i < layout.river.length - 1; i++) {
       for (let t = 0; t <= 1; t += 0.1) {
         const [a, b] = [layout.river[i], layout.river[i + 1]];
@@ -279,9 +307,10 @@ export class MapScene {
     const flowers = new Scatter(createFlowerGeometry());
     const mushrooms = new Scatter(createMushroomGeometry());
     const rocks = new Scatter(createStoneGeometry());
-    const trunks = new Scatter(mergeParts([[new THREE.CylinderGeometry(0.16, 0.26, 1.3, 8).translate(0, 0.65, 0), 0x8a5a34]]));
+    const { place } = this.world;
+    const grove = new Grove(place, leaves, random);
+    const grass = new THREE.Color(place.ground[0]).getHSL({ h: 0, s: 0, l: 0 });
     const area = this.camera.right * this.camera.top * 4;
-    const hues = [0.27, 0.3, 0.33, 0.25, 0.36];
     const placed: Array<[number, number, number]> = [];
     const isApart = (p: THREE.Vector3, r: number) => placed.every(([x, z, q]) => Math.hypot(p.x - x, p.z - z) > (r + q) * 0.75);
     for (let i = 0; i < area * 1.4; i++) {
@@ -292,19 +321,13 @@ export class MapScene {
       const p = this.ground([x, y]);
       if (!isApart(p, r)) continue;
       placed.push([p.x, p.z, r]);
-      const pink = random() > 0.86;
-      const hue = pink ? 0.93 : hues[Math.floor(random() * hues.length)];
       if (random() > 0.3) {
-        trunks.add(p.x, 0, p.z, r, random() * 6);
-        for (const [dx, dy, dz, s] of [
-          [0, 2.15, 0, 1],
-          [-0.62, 1.55, 0.2, 0.75],
-          [0.62, 1.6, 0.15, 0.78],
-        ]) {
-          leaves.clump(p.x + dx * r, dy * r, p.z + dz * r, s * r, 0.92, Math.round(230 * s * s * r * r + 60), 0.33, hue, pink ? 0.75 : 0.6, pink ? 0.7 : 0.37);
-        }
+        grove.add(p.x, p.z, r * 0.62, 0.8);
+      } else if (place.bushes === 'rock') {
+        rocks.add(p.x, 0.1, p.z, r * 1.5, random() * 6, place.rocks);
       } else {
-        leaves.clump(p.x, 0.3 * r, p.z, r * 0.85, 0.85, Math.round(210 * r), 0.3, hue, 0.6, 0.36);
+        const c = pickLeafColor(place, random);
+        leaves.clump(p.x, 0.3 * r, p.z, r * 0.85, 0.85, Math.round(210 * r), 0.3, c.hue, c.saturation, c.light);
       }
     }
     for (let i = 0; i < area * 1.1; i++) {
@@ -314,13 +337,15 @@ export class MapScene {
       const p = this.ground([x, y]);
       const pick = random();
       if (pick < 0.55) {
-        const hex = [0xffffff, 0xff8fb6, 0xffd84d, 0xb79bff][Math.floor(random() * 4)];
+        if (random() > place.blooms) continue;
+        const hex = place.flowers[Math.floor(random() * place.flowers.length)];
         for (let k = 0; k < 4; k++) flowers.add(p.x + random() * 0.8, 0, p.z + random() * 0.8, 0.75 + random() * 0.4, random() * 6, hex);
-      } else if (pick < 0.68) mushrooms.add(p.x, 0, p.z, 0.8 + random() * 0.6, random() * 6);
-      else if (pick < 0.8) rocks.add(p.x, 0.05, p.z, 0.5 + random() * 0.7, random() * 6, 0xdad6cc);
-      else leaves.tuft(p.x, p.z, 0.5, 9, 0.27, 0.38);
+      } else if (pick < 0.68) {
+        if (random() < place.mushrooms) mushrooms.add(p.x, 0, p.z, 0.8 + random() * 0.6, random() * 6);
+      } else if (pick < 0.8) rocks.add(p.x, 0.05, p.z, 0.5 + random() * 0.7, random() * 6, place.rocks);
+      else leaves.tuft(p.x, p.z, 0.5, 9, grass.h, grass.l * 0.9, grass.s * 0.9);
     }
-    scene.add(leaves.build(), flowers.build(), mushrooms.build(), rocks.build(), trunks.build());
+    scene.add(leaves.build(), flowers.build(), mushrooms.build(), rocks.build(), ...grove.build());
   }
 
   private placeStops(scene: THREE.Scene, softwareGl: boolean): void {
@@ -358,20 +383,20 @@ export class MapScene {
       locked: mergeParts([...plinth(0xcfc6b8, 0x9db4c4), ...lock]),
     };
     this.layout.stops.forEach((spot, i) => {
-      const level = i + 1;
+      const level = this.before + i + 1;
       const state = level <= this.cleared ? 'done' : level === this.cleared + 1 ? 'next' : 'locked';
       const stop = new THREE.Mesh(shapes[state], material);
       stop.position.copy(this.ground(spot));
-      stop.scale.setScalar(level === LEVEL_COUNT ? 1.35 : 1);
+      stop.scale.setScalar(i === LEVELS_PER_WORLD - 1 ? 1.35 : 1);
       stop.castShadow = stop.receiveShadow = true;
       scene.add(stop);
     });
-    if (this.cleared < LEVEL_COUNT) {
-      // The goose waits just behind the last stop
-      const spot = this.ground(this.gooseSpot());
+    if (this.cleared < this.before + LEVELS_PER_WORLD) {
+      // The world's big boss waits just behind the last stop
+      const spot = this.ground(this.bossSpot());
       const shadow = new THREE.MeshBasicMaterial({ map: createBlobShadowTexture(), transparent: true, depthWrite: false });
       const boss = createBrigadeBossManager(scene, shadow, softwareGl);
-      boss.sync({ timeSec: 0.35, scale: 0.62, active: { kind: 'goose', x: spot.x, z: spot.z, health: 1, flashing: false }, falling: null });
+      boss.sync({ timeSec: 0.35, scale: 0.62, active: [{ kind: this.world.bosses[1], x: spot.x, z: spot.z, health: 1, flashing: false }], falling: [] });
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.color.getHex() !== 0xffffff) o.visible = false;
       });
@@ -380,15 +405,15 @@ export class MapScene {
 
   public update(time: number): void {
     const { layout } = this;
-    const next = this.cleared + 1;
+    const next = this.cleared + 1 - this.before;
 
     // Next stop
-    const open = next <= LEVEL_COUNT;
+    const open = next >= 1 && next <= LEVELS_PER_WORLD;
     this.goldenCarrot.visible = this.glow.visible = open;
     this.stars.begin();
     if (open) {
       const at = this.ground(layout.stops[next - 1]);
-      const size = next === LEVEL_COUNT ? 1.35 : 1;
+      const size = next === LEVELS_PER_WORLD ? 1.35 : 1;
       this.goldenCarrot.position.set(at.x, 2.1 * size + Math.sin(time * 2.4) * 0.16, at.z);
       this.goldenCarrot.rotation.set(-Math.PI / 2 - 0.15, 0, Math.sin(time * 1.6) * 0.5);
       this.goldenCarrot.scale.setScalar(2.5);

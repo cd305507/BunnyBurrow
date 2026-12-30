@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { bunnyAudio } from '../audio';
 import { BrigadeUpgrades, BunnyAppearance } from '../types';
 import { disposeTree } from './art';
-import { LEVEL_COUNT, ROAD_LEVELS } from './levels';
+import { getRoadLevel } from './levels';
 import { MapPoints, MapScene } from './mapScene';
 import { RoadScene } from './roadScene';
 import { ROAD_HALF, ROAD_LENGTH, buildRoadScenery } from './roadScenery';
 import { RoadSimulation, STEP } from './simulation';
-import { getExtraStartingBunnies } from './types';
+import { LEVEL_COUNT, getExtraStartingBunnies, getHelp } from './types';
+import { WORLDS, getWorldIndex } from './worlds';
 
 export type BrigadeScreen = 'map' | 'road';
 
@@ -94,6 +95,9 @@ export class BrigadeEngine {
   private readonly softwareGl: boolean;
   private readonly options: BrigadeEngineOptions;
   private roadPicture: HTMLCanvasElement | null = null;
+  /** World the road picture was painted for. */
+  private roadWorld = -1;
+  private mapWorld = 0;
   private mapPicture: HTMLCanvasElement | null = null;
 
   private screen: BrigadeScreen = 'map';
@@ -136,7 +140,9 @@ export class BrigadeEngine {
     this.road = new RoadScene(options.appearance, options.rescuedBabies, this.softwareGl);
     this.map = new MapScene();
     this.map.setProgress(options.upgrades.roadCleared ?? 0);
-    this.sim = new RoadSimulation(ROAD_LEVELS[0]);
+    this.mapWorld = getWorldIndex((options.upgrades.roadCleared ?? 0) + 1);
+    this.map.setWorld(this.mapWorld);
+    this.sim = new RoadSimulation(getRoadLevel(1));
 
     this.measure();
     this.showPicture();
@@ -165,13 +171,25 @@ export class BrigadeEngine {
     if (this.screen === 'map') this.showPicture();
   }
 
-  public startLevel(level: number, upgrades: BrigadeUpgrades, sunflowerBonus: boolean): void {
+  /** Turns the map to another world. */
+  public showWorld(index: number): void {
+    this.mapWorld = Math.max(0, Math.min(WORLDS.length - 1, index));
+    this.map.setWorld(this.mapWorld);
+    this.options.onMapPoints(this.map.getPoints());
+    this.mapPicture = null;
+    if (this.screen === 'map') this.showPicture();
+  }
+
+  public startLevel(level: number, upgrades: BrigadeUpgrades, sunflowerBonus: boolean, helpSteps = 0): void {
+    const help = getHelp(helpSteps);
     this.level = Math.max(1, Math.min(LEVEL_COUNT, level));
-    this.sim = new RoadSimulation(ROAD_LEVELS[this.level - 1], {
+    this.sim = new RoadSimulation(getRoadLevel(this.level), {
       volley: upgrades.volley,
       power: upgrades.power,
-      extraBunnies: getExtraStartingBunnies(upgrades.recruits, sunflowerBonus),
+      extraBunnies: getExtraStartingBunnies(upgrades.recruits, sunflowerBonus) + help.extraBunnies,
+      softer: help.softer,
     });
+    this.road.setPlace(WORLDS[getWorldIndex(this.level)].place);
     this.road.reset();
     this.paused = false;
     this.result = null;
@@ -236,7 +254,10 @@ export class BrigadeEngine {
   private showPicture(): void {
     let source: HTMLCanvasElement;
     if (this.screen === 'road') {
-      source = this.roadPicture ??= this.paint(buildRoadScenery(this.roadCamera), this.roadCamera);
+      const world = getWorldIndex(this.level);
+      if (world !== this.roadWorld) this.roadPicture = null;
+      this.roadWorld = world;
+      source = this.roadPicture ??= this.paint(buildRoadScenery(this.roadCamera, WORLDS[world]), this.roadCamera);
     } else {
       source = this.mapPicture ??= this.paint(this.map.buildBackground(this.softwareGl), this.map.camera);
     }
