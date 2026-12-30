@@ -101,6 +101,9 @@ export function createExtraBunnyCosmetics(
   let beeWingL: THREE.Mesh | null = null;
   let beeWingR: THREE.Mesh | null = null;
   let frogEyesPivot: THREE.Group | null = null;
+  const nyeSequinSparkles: THREE.Mesh[] = [];
+  const nyeFireworkSparkles: THREE.Mesh[] = [];
+  const nyeGlassesStars: THREE.Mesh[] = [];
 
   // =========================================================================
   // OUTFITS (6) — attach to bodyPivot at y = 0.53
@@ -281,6 +284,263 @@ export function createExtraBunnyCosmetics(
     grp.visible = false;
     bodyPivot.add(grp);
     outfits.disco_jacket = grp;
+  }
+
+  // 7. Midnight Gala Tuxedo (FREE — New Year!)
+  {
+    const grp = new THREE.Group();
+    grp.position.set(0, 0.53, 0);
+    const tuxMat = std(0x161b2a, 0.46, 0.14);
+    const satinLapelMat = std(0x0c101b, 0.2, 0.38);
+    const shirtMat = std(0xfaf8f2, 0.72, 0.02);
+    const champGoldMat = std(0xffd45c, 0.2, 0.88, { emissive: 0x3b2a04, emissiveIntensity: 0.22 });
+    const body = makeTorsoMesh(tuxMat);
+
+    // Crisp white dress-shirt front bib
+    const shirtShape = new THREE.Shape();
+    shirtShape.moveTo(-0.11, 0.24);
+    shirtShape.lineTo(0.11, 0.24);
+    shirtShape.lineTo(0.055, -0.14);
+    shirtShape.lineTo(-0.055, -0.14);
+    shirtShape.closePath();
+    const shirtMesh = new THREE.Mesh(
+      g(new THREE.ExtrudeGeometry(shirtShape, { depth: 0.04, bevelEnabled: false })),
+      shirtMat,
+    );
+    shirtMesh.position.set(0, 0.01, 0.355);
+
+    // Sculpted satin peak lapels flanking the shirt front
+    const lapelGeo = g(new THREE.BoxGeometry(0.068, 0.31, 0.052));
+    [-1, 1].forEach((side) => {
+      const lapel = new THREE.Mesh(lapelGeo, satinLapelMat);
+      lapel.position.set(side * 0.105, 0.065, 0.37);
+      lapel.rotation.z = side * -0.22;
+      lapel.rotation.y = side * 0.24;
+      grp.add(lapel);
+    });
+
+    // Gold tuxedo shirt studs
+    const studGeo = g(new THREE.SphereGeometry(0.019, 8, 8));
+    [0.12, 0.03, -0.06].forEach((sy) => {
+      const stud = new THREE.Mesh(studGeo, champGoldMat);
+      stud.position.set(0, sy, 0.405);
+      grp.add(stud);
+    });
+
+    // Champagne-gold bow tie at collar
+    const bowKnot = new THREE.Mesh(g(new THREE.SphereGeometry(0.036, 10, 8)), champGoldMat);
+    bowKnot.position.set(0, 0.215, 0.39);
+    const bowWingGeo = g(new THREE.ConeGeometry(0.062, 0.11, 8));
+    const bowL = new THREE.Mesh(bowWingGeo, champGoldMat);
+    bowL.position.set(-0.068, 0.215, 0.388);
+    bowL.rotation.z = -Math.PI / 2;
+    const bowR = new THREE.Mesh(bowWingGeo, champGoldMat);
+    bowR.position.set(0.068, 0.215, 0.388);
+    bowR.rotation.z = Math.PI / 2;
+
+    // Gold pocket square
+    const pocketSq = new THREE.Mesh(g(new THREE.ConeGeometry(0.042, 0.065, 4)), champGoldMat);
+    pocketSq.position.set(0.185, 0.085, 0.36);
+    pocketSq.rotation.set(0.15, 0.35, -0.28);
+
+    // Cummerbund waist sash & crisp collar
+    const collar = new THREE.Mesh(collarGeo, shirtMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.255, 0);
+    const cummerbund = new THREE.Mesh(hemGeo, champGoldMat);
+    cummerbund.rotation.x = Math.PI / 2;
+    cummerbund.position.set(0, -0.175, 0);
+    cummerbund.scale.set(1.06, 1.06, 1.2);
+
+    // Twin tuxedo coattails at the back
+    const tailGeo = g(new THREE.BoxGeometry(0.14, 0.22, 0.045));
+    [-0.085, 0.085].forEach((tx) => {
+      const tail = new THREE.Mesh(tailGeo, tuxMat);
+      tail.position.set(tx, -0.22, -0.34);
+      tail.rotation.x = 0.26;
+      grp.add(tail);
+    });
+
+    grp.add(body, shirtMesh, bowKnot, bowL, bowR, pocketSq, collar, cummerbund);
+    grp.visible = false;
+    bodyPivot.add(grp);
+    outfits.nye_tuxedo = grp;
+  }
+
+  // 8. Champagne Sequin Gala Dress (FREE — New Year!)
+  {
+    const grp = new THREE.Group();
+    grp.position.set(0, 0.53, 0);
+    const sequinTex = makeCanvasTex((ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#f7d58b');
+      grad.addColorStop(0.5, '#e6b15c');
+      grad.addColorStop(1, '#d98c72');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      for (let row = 0; row < 8; row++) {
+        const y = row * 8 + 4;
+        const offset = (row % 2) * 5;
+        for (let x = offset; x < w + 8; x += 10) {
+          ctx.fillStyle = (x + row) % 3 === 0 ? '#fff6d1' : (x + row) % 2 === 0 ? '#ffcf56' : '#f29f88';
+          ctx.beginPath();
+          ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(130, 74, 24, 0.28)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      }
+    });
+    texs.push(sequinTex);
+
+    const sequinMat = std(0xffffff, 0.22, 0.65, {
+      map: sequinTex,
+      emissive: 0x3d2808,
+      emissiveIntensity: 0.24,
+    });
+    const champagneTrimMat = std(0xfff4d6, 0.3, 0.25);
+    const goldShineMat = std(0xffdf6b, 0.16, 0.9, { emissive: 0x523905, emissiveIntensity: 0.3 });
+    const diamondMat = std(0xf2fbff, 0.1, 0.4, { emissive: 0x99e6ff, emissiveIntensity: 0.45 });
+
+    const body = makeTorsoMesh(sequinMat);
+    const collar = new THREE.Mesh(collarGeo, champagneTrimMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.25, 0);
+
+    // Flared festive party skirt ruffle
+    const skirt = new THREE.Mesh(
+      g(new THREE.CylinderGeometry(0.32, 0.46, 0.22, 24, 1, false)),
+      sequinMat,
+    );
+    skirt.position.set(0, -0.21, 0);
+    skirt.scale.set(1.0, 1.0, 1.08);
+    skirt.castShadow = true;
+
+    const skirtHem = new THREE.Mesh(g(new THREE.TorusGeometry(0.45, 0.032, 8, 26)), goldShineMat);
+    skirtHem.rotation.x = Math.PI / 2;
+    skirtHem.position.set(0, -0.31, 0);
+    skirtHem.scale.set(1.0, 1.08, 1.0);
+
+    // Pearl-cream satin waist sash + back ribbon bow
+    const sash = new THREE.Mesh(g(new THREE.TorusGeometry(0.34, 0.042, 8, 24)), champagneTrimMat);
+    sash.rotation.x = Math.PI / 2;
+    sash.position.set(0, -0.09, 0);
+    sash.scale.set(1.02, 1.1, 1.0);
+
+    const bowLoopGeo = g(new THREE.ConeGeometry(0.075, 0.13, 8));
+    const backBowL = new THREE.Mesh(bowLoopGeo, champagneTrimMat);
+    backBowL.position.set(-0.08, -0.09, -0.4);
+    backBowL.rotation.z = -Math.PI / 2;
+    const backBowR = new THREE.Mesh(bowLoopGeo, champagneTrimMat);
+    backBowR.position.set(0.08, -0.09, -0.4);
+    backBowR.rotation.z = Math.PI / 2;
+    const backKnot = new THREE.Mesh(g(new THREE.SphereGeometry(0.042, 8, 8)), goldShineMat);
+    backKnot.position.set(0, -0.09, -0.41);
+
+    // Animated twinkling sequins around the bodice & skirt
+    const sparkGeo = g(new THREE.OctahedronGeometry(0.032, 0));
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const spark = new THREE.Mesh(sparkGeo, i % 2 === 0 ? goldShineMat : diamondMat);
+      spark.position.set(
+        Math.sin(a) * (i % 2 === 0 ? 0.37 : 0.42),
+        i % 2 === 0 ? 0.09 : -0.2,
+        Math.cos(a) * (i % 2 === 0 ? 0.4 : 0.45),
+      );
+      grp.add(spark);
+      nyeSequinSparkles.push(spark);
+    }
+
+    grp.add(body, collar, skirt, skirtHem, sash, backBowL, backBowR, backKnot);
+    grp.visible = false;
+    bodyPivot.add(grp);
+    outfits.nye_sequin_gown = grp;
+  }
+
+  // 9. Fireworks Countdown Sweater (FREE — New Year!)
+  {
+    const grp = new THREE.Group();
+    grp.position.set(0, 0.53, 0);
+    const fireworkTex = makeCanvasTex((ctx, w, h) => {
+      // Midnight sky knit background
+      ctx.fillStyle = '#161e4a';
+      ctx.fillRect(0, 0, w, h);
+      // Celebratory gold trim stripes
+      ctx.fillStyle = '#ffd54f';
+      ctx.fillRect(0, 7, w, 3);
+      ctx.fillRect(0, h - 10, w, 3);
+      // Bursting fireworks around the sweater
+      const bursts = [
+        { x: 24, y: 28, col: '#ffd54f', r: 12 },
+        { x: 64, y: 24, col: '#ff66a3', r: 13 },
+        { x: 104, y: 30, col: '#5ce6ff', r: 12 },
+        { x: 44, y: 46, col: '#7ef29d', r: 9 },
+        { x: 88, y: 45, col: '#ffd54f', r: 9 },
+      ];
+      for (const b of bursts) {
+        ctx.strokeStyle = b.col;
+        ctx.lineWidth = 1.6;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(b.x + Math.cos(a) * 2.5, b.y + Math.sin(a) * 2.5);
+          ctx.lineTo(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Festive confetti dots
+      const confCols = ['#ffd54f', '#ff66a3', '#5ce6ff', '#ffffff'];
+      for (let i = 0; i < 18; i++) {
+        ctx.fillStyle = confCols[i % confCols.length];
+        ctx.fillRect((i * 19 + 7) % w, (i * 13 + 12) % (h - 22) + 10, 2.5, 2.5);
+      }
+    });
+    texs.push(fireworkTex);
+
+    const knitMat = std(0xffffff, 0.72, 0.06, {
+      map: fireworkTex,
+      emissive: 0x0b1030,
+      emissiveIntensity: 0.25,
+    });
+    const goldKnitMat = std(0xffcf40, 0.28, 0.72, { emissive: 0x3b2904, emissiveIntensity: 0.2 });
+    const pinkGlowMat = std(0xff66a3, 0.22, 0.5, { emissive: 0x7a123f, emissiveIntensity: 0.4 });
+    const cyanGlowMat = std(0x5ce6ff, 0.22, 0.5, { emissive: 0x0f5870, emissiveIntensity: 0.4 });
+
+    const body = makeTorsoMesh(knitMat);
+    const collar = new THREE.Mesh(collarGeo, goldKnitMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.255, 0);
+    const hem = new THREE.Mesh(hemGeo, goldKnitMat);
+    hem.rotation.x = Math.PI / 2;
+    hem.position.set(0, -0.21, 0);
+
+    // Twinkling firework charms on front & shoulders
+    const charmGeo = g(new THREE.OctahedronGeometry(0.036, 0));
+    const charmCoords: Array<[number, number, number]> = [
+      [0, 0.13, 0.415],
+      [-0.19, 0.06, 0.365],
+      [0.19, 0.06, 0.365],
+      [-0.13, -0.08, 0.385],
+      [0.13, -0.08, 0.385],
+      [0, 0.08, -0.405],
+    ];
+    const charmMats = [goldKnitMat, pinkGlowMat, cyanGlowMat];
+    charmCoords.forEach(([x, y, z], idx) => {
+      const ch = new THREE.Mesh(charmGeo, charmMats[idx % charmMats.length]);
+      ch.position.set(x, y, z);
+      grp.add(ch);
+      nyeFireworkSparkles.push(ch);
+    });
+
+    grp.add(body, collar, hem);
+    grp.visible = false;
+    bodyPivot.add(grp);
+    outfits.nye_firework_sweater = grp;
   }
 
   // =========================================================================
@@ -655,6 +915,135 @@ export function createExtraBunnyCosmetics(
     glasses.googly_glasses = grp;
   }
 
+  // 4. 2027 New Year's Party Glasses (FREE — New Year!)
+  {
+    const grp = new THREE.Group();
+    grp.position.set(0, 0.056, 0.33);
+
+    const goldFrameMat = std(0xffd75e, 0.16, 0.9, {
+      emissive: 0x4f3606,
+      emissiveIntensity: 0.3,
+    });
+    const darkBackingMat = std(0x161b33, 0.45, 0.25);
+    const lensMat = m(
+      new THREE.MeshStandardMaterial({
+        color: 0x2a236b,
+        roughness: 0.14,
+        metalness: 0.3,
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const starSparkMat = std(0xfff5b8, 0.12, 0.7, {
+      emissive: 0xffd24d,
+      emissiveIntensity: 0.6,
+    });
+
+    const extrudeOpts: THREE.ExtrudeGeometryOptions = {
+      depth: 0.022,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.0035,
+      bevelSegments: 2,
+    };
+
+    // Sculpted bold numeral "2"
+    const shape2 = new THREE.Shape();
+    shape2.moveTo(-0.048, -0.076);
+    shape2.lineTo(0.048, -0.076);
+    shape2.lineTo(0.048, -0.05);
+    shape2.lineTo(-0.017, -0.05);
+    shape2.lineTo(-0.017, -0.011);
+    shape2.lineTo(0.048, -0.011);
+    shape2.lineTo(0.048, 0.076);
+    shape2.lineTo(-0.048, 0.076);
+    shape2.lineTo(-0.048, 0.05);
+    shape2.lineTo(0.019, 0.05);
+    shape2.lineTo(0.019, 0.015);
+    shape2.lineTo(-0.048, 0.015);
+    shape2.closePath();
+
+    // Sculpted bold numeral "0" with see-through center hole
+    const shape0 = new THREE.Shape();
+    shape0.moveTo(-0.05, -0.076);
+    shape0.lineTo(0.05, -0.076);
+    shape0.lineTo(0.05, 0.076);
+    shape0.lineTo(-0.05, 0.076);
+    shape0.closePath();
+    const hole0 = new THREE.Path();
+    hole0.moveTo(-0.023, -0.048);
+    hole0.lineTo(-0.023, 0.048);
+    hole0.lineTo(0.023, 0.048);
+    hole0.lineTo(0.023, -0.048);
+    hole0.closePath();
+    shape0.holes.push(hole0);
+
+    // Sculpted bold numeral "7"
+    const shape7 = new THREE.Shape();
+    shape7.moveTo(-0.048, 0.076);
+    shape7.lineTo(0.048, 0.076);
+    shape7.lineTo(0.048, 0.048);
+    shape7.lineTo(0.002, -0.076);
+    shape7.lineTo(-0.028, -0.076);
+    shape7.lineTo(0.014, 0.05);
+    shape7.lineTo(-0.048, 0.05);
+    shape7.closePath();
+
+    const geo2 = g(new THREE.ExtrudeGeometry(shape2, extrudeOpts));
+    const geo0 = g(new THREE.ExtrudeGeometry(shape0, extrudeOpts));
+    const geo7 = g(new THREE.ExtrudeGeometry(shape7, extrudeOpts));
+
+    // Place "2 0 2 7" left-to-right across the front of the bunny's face
+    const digits: Array<{ geo: THREE.BufferGeometry; x: number }> = [
+      { geo: geo2, x: -0.174 },
+      { geo: geo0, x: -0.058 },
+      { geo: geo2, x: 0.058 },
+      { geo: geo7, x: 0.174 },
+    ];
+    for (const d of digits) {
+      // Dark midnight backing offset slightly behind for sharp readability against any fur color
+      const back = new THREE.Mesh(d.geo, darkBackingMat);
+      back.position.set(d.x, 0, -0.012);
+      back.scale.set(1.06, 1.06, 0.65);
+      // Shiny gold 3D numeral in front
+      const front = new THREE.Mesh(d.geo, goldFrameMat);
+      front.position.set(d.x, 0, -0.002);
+      grp.add(back, front);
+    }
+
+    // Sleek dark-gold connector bar & nose bridge behind the digits
+    const connector = new THREE.Mesh(g(new THREE.BoxGeometry(0.42, 0.022, 0.014)), goldFrameMat);
+    connector.position.set(0, 0.004, -0.01);
+    grp.add(connector);
+
+    // Translucent midnight-indigo party lenses tucked cleanly behind the eye zones
+    const lensGeo = g(new THREE.CircleGeometry(0.074, 18));
+    [-0.12, 0.12].forEach((lx) => {
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.position.set(lx, 0, -0.013);
+      grp.add(lens);
+    });
+
+    // Gold temple arms wrapping neatly to the sides of the head
+    const templeGeo = g(new THREE.BoxGeometry(0.016, 0.018, 0.25));
+    [-1, 1].forEach((side) => {
+      const temple = new THREE.Mesh(templeGeo, goldFrameMat);
+      temple.position.set(side * 0.236, 0.016, -0.125);
+      grp.add(temple);
+
+      // Animated celebratory corner sparkle star!
+      const star = new THREE.Mesh(g(new THREE.OctahedronGeometry(0.028, 0)), starSparkMat);
+      star.position.set(side * 0.242, 0.082, 0.014);
+      grp.add(star);
+      nyeGlassesStars.push(star);
+    });
+
+    grp.visible = false;
+    headGroup.add(grp);
+    glasses.nye_2027 = grp;
+  }
+
   // =========================================================================
   // SPECIAL 3D NECK BOWTIE (carrot_bowtie — FREE!)
   // =========================================================================
@@ -710,6 +1099,32 @@ export function createExtraBunnyCosmetics(
       }
       if (hats.frog_hood.visible && frogEyesPivot) {
         frogEyesPivot.position.y = Math.sin(time * 3.2) * 0.014;
+      }
+      if (outfits.nye_sequin_gown?.visible) {
+        for (let i = 0; i < nyeSequinSparkles.length; i++) {
+          const sp = nyeSequinSparkles[i];
+          const pulse = 0.78 + Math.sin(time * 7.2 + i * 1.15) * 0.42;
+          sp.scale.setScalar(pulse);
+          sp.rotation.y = time * 2.5 + i;
+        }
+      }
+      if (outfits.nye_firework_sweater?.visible) {
+        for (let i = 0; i < nyeFireworkSparkles.length; i++) {
+          const ch = nyeFireworkSparkles[i];
+          const pulse = 0.8 + Math.sin(time * 8.4 + i * 1.35) * 0.45;
+          ch.scale.setScalar(pulse);
+          ch.rotation.y = time * 2.8 + i;
+          ch.rotation.z = time * 1.4;
+        }
+      }
+      if (glasses.nye_2027?.visible) {
+        for (let i = 0; i < nyeGlassesStars.length; i++) {
+          const st = nyeGlassesStars[i];
+          const pulse = 0.85 + Math.sin(time * 6.5 + i * Math.PI) * 0.32;
+          st.scale.setScalar(pulse);
+          st.rotation.y = time * 3.0;
+          st.rotation.z = time * 1.6;
+        }
       }
     },
     dispose() {

@@ -51,6 +51,9 @@ const TABS: Array<{ id: WardrobeTab; label: string }> = [
 
 const OUTFIT_OPTIONS: Array<{ id: OutfitStyleId; label: string; badge?: string }> = [
   { id: 'none', label: 'Natural Plush' },
+  { id: 'nye_tuxedo', label: 'Midnight Gala Tuxedo', badge: 'New Year' },
+  { id: 'nye_sequin_gown', label: 'Champagne Sequin Gala', badge: 'New Year' },
+  { id: 'nye_firework_sweater', label: 'Fireworks Countdown Sweater', badge: 'New Year' },
   { id: 'frog_raincoat', label: 'Frog Raincoat', badge: 'Free' },
   { id: 'bee_costume', label: 'Buzzy Bee Suit' },
   { id: 'strawberry_dress', label: 'Strawberry Tunic' },
@@ -131,6 +134,7 @@ const PACK_OPTIONS: Array<{ id: PackStyleId; label: string; badge?: string }> = 
 
 const GLASSES_OPTIONS: Array<{ id: GlassesStyleId; label: string; badge?: string }> = [
   { id: 'none', label: 'No Glasses' },
+  { id: 'nye_2027', label: '2027 Party Glasses', badge: 'New Year' },
   { id: 'googly_glasses', label: 'Mega Googly Specs' },
   { id: 'monocle', label: 'Fancy Gold Monocle' },
   { id: 'pixel_shades', label: 'Deal-With-It Shades' },
@@ -930,6 +934,45 @@ export function BunnyPortraitSvg({
           <rect x="52.5" y="79" width="5" height="14" rx="1.5" fill="#facc15" />
         </g>
       )}
+      {outfit === 'nye_tuxedo' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#161b2a" stroke="#0a0d17" strokeWidth="2" />
+          <polygon points="48,79 62,79 57.5,103 52.5,103" fill="#faf8f2" />
+          <polygon points="42,81 48,79 52.5,99 45,93" fill="#0b0e17" stroke="#ffd45c" strokeWidth="0.9" />
+          <polygon points="68,81 62,79 57.5,99 65,93" fill="#0b0e17" stroke="#ffd45c" strokeWidth="0.9" />
+          <polygon points="49,81 55,83.5 49,86" fill="#ffd45c" />
+          <polygon points="61,81 55,83.5 61,86" fill="#ffd45c" />
+          <circle cx="55" cy="83.5" r="2" fill="#f5b82e" />
+          <circle cx="55" cy="90" r="1.4" fill="#ffd45c" />
+          <circle cx="55" cy="95.5" r="1.4" fill="#ffd45c" />
+        </g>
+      )}
+      {outfit === 'nye_sequin_gown' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="23" ry="15.8" fill="#f0c05a" stroke="#9e6d18" strokeWidth="2" />
+          <rect x="34" y="92" width="42" height="4" rx="2" fill="#fff6db" />
+          <circle cx="44" cy="86" r="2" fill="#fff7d6" />
+          <circle cx="55" cy="84" r="2.2" fill="#ffffff" />
+          <circle cx="66" cy="86" r="2" fill="#fff7d6" />
+          <circle cx="48" cy="100" r="1.8" fill="#a8f0ff" />
+          <circle cx="62" cy="100" r="1.8" fill="#fff7d6" />
+        </g>
+      )}
+      {outfit === 'nye_firework_sweater' && (
+        <g>
+          <ellipse cx="55" cy="92" rx="22.5" ry="15.5" fill="#161e4a" stroke="#0c1130" strokeWidth="2" />
+          <path d="M41 80 Q55 85 69 80" fill="none" stroke="#ffd54f" strokeWidth="2.5" />
+          <g stroke="#ffd54f" strokeWidth="1.5" strokeLinecap="round">
+            <line x1="55" y1="86" x2="55" y2="98" />
+            <line x1="49" y1="92" x2="61" y2="92" />
+            <line x1="51" y1="88" x2="59" y2="96" />
+            <line x1="59" y1="88" x2="51" y2="96" />
+          </g>
+          <circle cx="55" cy="92" r="2" fill="#ffffff" />
+          <circle cx="42" cy="94" r="2" fill="#ff66a3" />
+          <circle cx="68" cy="94" r="2" fill="#5ce6ff" />
+        </g>
+      )}
 
       {/* Head */}
       <ellipse cx="55" cy="58" rx="24" ry="20.5" fill={fur.primary} stroke="#1d3526" strokeWidth="2" />
@@ -1008,6 +1051,30 @@ export function BunnyPortraitSvg({
             strokeLinejoin="round"
           />
           <line x1="51" y1="53" x2="59" y2="53" stroke="#ffd54f" strokeWidth="2.1" />
+        </g>
+      )}
+      {glasses === 'nye_2027' && (
+        <g>
+          <circle cx="44" cy="54" r="7.5" fill="#2a236b" fillOpacity="0.62" />
+          <circle cx="66" cy="54" r="7.5" fill="#2a236b" fillOpacity="0.62" />
+          <line x1="34" y1="54" x2="76" y2="54" stroke="#b88414" strokeWidth="2.4" />
+          <text
+            x="55"
+            y="60"
+            textAnchor="middle"
+            fontSize="17"
+            fontWeight="900"
+            fontFamily="system-ui, -apple-system, sans-serif"
+            fill="#ffd75e"
+            stroke="#161b33"
+            strokeWidth="2.6"
+            paintOrder="stroke"
+            letterSpacing="-0.6"
+          >
+            2027
+          </text>
+          <circle cx="33" cy="46.5" r="2" fill="#fff2a8" />
+          <circle cx="77" cy="46.5" r="2" fill="#fff2a8" />
         </g>
       )}
 
@@ -1372,6 +1439,48 @@ export function CustomizeModal({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'nye_tuxedo',
+                          glasses: 'nye_2027',
+                          scarfColor: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#161b2a] px-2.5 py-1.5 text-small font-extrabold text-[#ffd75e] shadow-sm transition hover:bg-[#242c44]"
+                    >
+                      2027 Midnight Gala
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'nye_sequin_gown',
+                          glasses: 'nye_2027',
+                          scarfColor: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#c98b18] px-2.5 py-1.5 text-small font-extrabold text-white shadow-sm transition hover:bg-[#ab7411]"
+                    >
+                      2027 Sparkle Party
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange({
+                          ...appearance,
+                          outfit: 'nye_firework_sweater',
+                          glasses: 'nye_2027',
+                          scarfColor: 'none',
+                        })
+                      }
+                      className="rounded-xl bg-[#273275] px-2.5 py-1.5 text-small font-extrabold text-[#ffe47a] shadow-sm transition hover:bg-[#1e275e]"
+                    >
+                      2027 Fireworks Knit
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -1981,6 +2090,11 @@ export function CustomizeModal({
                               : 'border-[#e3efe7] bg-white hover:bg-[#f4fbf7]'
                       }`}
                     >
+                      {opt.badge && !locked && (
+                        <span className="absolute top-1.5 left-1.5 rounded-md bg-[#fff3c4] px-1.5 py-0.5 text-micro font-extrabold text-[#8a5a08]">
+                          {opt.badge}
+                        </span>
+                      )}
                       {locked ? (
                         <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#7c9485] text-white">
                           <Lock className="h-2.5 w-2.5" />
