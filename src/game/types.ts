@@ -84,6 +84,7 @@ export type PackStyleId =
 
 export type GlassesStyleId =
   | 'none'
+  | 'nye_2027'
   | 'round_specs'
   | 'star_shades'
   | 'heart_glasses'
@@ -94,6 +95,9 @@ export type GlassesStyleId =
 
 export type OutfitStyleId =
   | 'none'
+  | 'nye_tuxedo'
+  | 'nye_sequin_gown'
+  | 'nye_firework_sweater'
   | 'ugly_xmas'
   | 'cozy_cardigan'
   | 'denim_overalls'

@@ -70,6 +70,53 @@ export const CustomizeExtraIcon: React.FC<Props> = ({ kind, id }) => {
             <path d="M28 17 l1.3 2.5 2.5 1.3 -2.5 1.3 -1.3 2.5 -1.3 -2.5 -2.5 -1.3 2.5 -1.3z" fill="#ffcf40" />
           </g>
         );
+      case 'nye_tuxedo':
+        return (
+          <g>
+            <path d="M12 10 L17 7 L27 7 L32 10 L38 18 L32 22 L30 18 L30 34 L14 34 L14 18 L12 22 L6 18 Z" fill="#161b2a" stroke="#0b0e17" strokeWidth="1.5" strokeLinejoin="round" />
+            <polygon points="18,8 26,8 23.5,25 20.5,25" fill="#faf8f2" />
+            <polygon points="14,10 18,8 20.5,23 15.5,19" fill="#0b0e17" stroke="#ffd45c" strokeWidth="0.7" />
+            <polygon points="30,10 26,8 23.5,23 28.5,19" fill="#0b0e17" stroke="#ffd45c" strokeWidth="0.7" />
+            <polygon points="18,10 22,12.2 18,14.4" fill="#ffd45c" />
+            <polygon points="26,10 22,12.2 26,14.4" fill="#ffd45c" />
+            <circle cx="22" cy="12.2" r="1.5" fill="#f5b82e" />
+            <circle cx="22" cy="17.5" r="1.1" fill="#ffd45c" />
+            <circle cx="22" cy="21.5" r="1.1" fill="#ffd45c" />
+            <rect x="14" y="27" width="16" height="3.2" fill="#ffd45c" />
+          </g>
+        );
+      case 'nye_sequin_gown':
+        return (
+          <g>
+            <path d="M14 9 Q22 5 30 9 L37 34 H7 Z" fill="#f0c05a" stroke="#9e6d18" strokeWidth="1.5" strokeLinejoin="round" />
+            <path d="M12 22 H32" stroke="#fff6db" strokeWidth="3" />
+            <circle cx="17" cy="14" r="1.5" fill="#fff7d6" />
+            <circle cx="23" cy="15" r="1.5" fill="#f59b84" />
+            <circle cx="28" cy="13" r="1.5" fill="#fff7d6" />
+            <circle cx="15" cy="28" r="1.6" fill="#fff7d6" />
+            <circle cx="22" cy="29" r="1.6" fill="#a8f0ff" />
+            <circle cx="29" cy="28" r="1.6" fill="#fff7d6" />
+            <path d="M22 10 l1.2 2.4 2.4 1.2 -2.4 1.2 -1.2 2.4 -1.2 -2.4 -2.4 -1.2 2.4 -1.2z" fill="#ffffff" />
+          </g>
+        );
+      case 'nye_firework_sweater':
+        return (
+          <g>
+            <path d="M12 10 L17 7 L27 7 L32 10 L38 18 L32 22 L30 18 L30 34 L14 34 L14 18 L12 22 L6 18 Z" fill="#161e4a" stroke="#0c1130" strokeWidth="1.5" strokeLinejoin="round" />
+            <rect x="14" y="30" width="16" height="3" fill="#ffd54f" />
+            <path d="M16 11 Q22 14 28 11" fill="none" stroke="#ffd54f" strokeWidth="2.2" />
+            {/* Gold firework burst */}
+            <g stroke="#ffd54f" strokeWidth="1.2" strokeLinecap="round">
+              <line x1="22" y1="15" x2="22" y2="23" />
+              <line x1="18" y1="19" x2="26" y2="19" />
+              <line x1="19.2" y1="16.2" x2="24.8" y2="21.8" />
+              <line x1="24.8" y1="16.2" x2="19.2" y2="21.8" />
+            </g>
+            <circle cx="22" cy="19" r="1.5" fill="#ffffff" />
+            <circle cx="16.5" cy="25.5" r="1.5" fill="#ff66a3" />
+            <circle cx="27.5" cy="25" r="1.5" fill="#5ce6ff" />
+          </g>
+        );
     }
   }
 
@@ -233,6 +280,31 @@ export const CustomizeExtraIcon: React.FC<Props> = ({ kind, id }) => {
             <circle cx="34" cy="15" r="8" fill="#fff" stroke="#ff6b8b" strokeWidth="2.4" />
             <circle cx="12" cy="13" r="3" fill="#111" />
             <circle cx="36" cy="17" r="3" fill="#111" />
+          </g>
+        );
+      case 'nye_2027':
+        return (
+          <g>
+            <circle cx="14" cy="15" r="6.5" fill="#2a236b" fillOpacity="0.65" />
+            <circle cx="32" cy="15" r="6.5" fill="#2a236b" fillOpacity="0.65" />
+            <line x1="6" y1="15" x2="40" y2="15" stroke="#b88414" strokeWidth="2.4" />
+            <text
+              x="23"
+              y="20.5"
+              textAnchor="middle"
+              fontSize="15.5"
+              fontWeight="900"
+              fontFamily="system-ui, -apple-system, sans-serif"
+              fill="#ffd75e"
+              stroke="#1a1f3d"
+              strokeWidth="2.2"
+              paintOrder="stroke"
+              letterSpacing="-0.5"
+            >
+              2027
+            </text>
+            <path d="M4 6 l0.9 1.8 1.8 0.9 -1.8 0.9 -0.9 1.8 -0.9 -1.8 -1.8 -0.9 1.8 -0.9z" fill="#ffe875" />
+            <path d="M42 6 l0.9 1.8 1.8 0.9 -1.8 0.9 -0.9 1.8 -0.9 -1.8 -1.8 -0.9 1.8 -0.9z" fill="#ffe875" />
           </g>
         );
     }
