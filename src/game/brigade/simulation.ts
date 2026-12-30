@@ -13,11 +13,17 @@ const MAX_U = 0.74;
 const STEER_SPEED = 2;
 const CARROT_SPEED = 0.75;
 const HIT_DEPTH = 0.03;
+/** Carrots drop to the ground here, so crowds have to come close before they can be beaten. */
+export const CARROT_REACH_Z = 0.24;
 const CONTACT_Z = PLAYER_Z - 0.03;
 const BONK_SECONDS = 0.6;
-const BARREL_HALF = 0.15;
+/** Only this many normal critters can bonk at once. The rest crowd behind, so a squad never vanishes in one blow. */
+const MAX_BONKERS = 10;
+const BARREL_HALF = 0.26;
 const GATE_HALF = 0.27;
 const HEARTS = 3;
+const GATE_BASE_HITS = 2;
+const GATE_SQUAD_HITS = 0.5;
 
 export type CritterKind = 'normal' | 'tough' | 'boss';
 
@@ -49,8 +55,8 @@ export interface RoadGate {
   u: number;
   z: number;
   value: number;
-  /** A red gate that was shot until it turned blue. It can still grow to +5. */
-  flipped: boolean;
+  /** Hits saved up toward the next +1 on a blue gate. */
+  charge: number;
   flash: number;
 }
 
@@ -102,6 +108,11 @@ export function getFormation(n: number): Array<{ du: number; dz: number }> {
     out.push(...slots);
   }
   return out;
+}
+
+/** Carrots needed to add 1 to a blue gate. */
+export function hitsPerBunny(squad: number): number {
+  return GATE_BASE_HITS + Math.floor(squad * GATE_SQUAD_HITS);
 }
 
 export class RoadSimulation {
@@ -198,7 +209,7 @@ export class RoadSimulation {
           flash: 0,
         });
       } else {
-        this.gates.push({ id: this.nextId++, u: s.u, z: 0, value: s.value, flipped: false, flash: 0 });
+        this.gates.push({ id: this.nextId++, u: s.u, z: 0, value: s.value, charge: 0, flash: 0 });
       }
     }
   }
@@ -212,7 +223,7 @@ export class RoadSimulation {
       hp,
       maxHp: hp,
       radius,
-      bonkIn: 0,
+      bonkIn: this.random() * 0.3,
       flash: 0,
       phase: this.random() * 6.28,
     });
@@ -254,7 +265,7 @@ export class RoadSimulation {
     for (const s of this.carrots) {
       s.z -= CARROT_SPEED * dt;
       s.u += s.vu * dt;
-      if (s.z < 0 || this.hitSomething(s)) continue;
+      if (s.z < CARROT_REACH_Z || this.hitSomething(s)) continue;
       this.carrots[kept++] = s;
     }
     this.carrots.length = kept;
@@ -282,8 +293,7 @@ export class RoadSimulation {
       }
     }
     for (const g of this.gates) {
-      const solid = g.value < 0 || (g.flipped && g.value < 5);
-      if (solid && g.z > nearZ && Math.abs(g.z - s.z) < HIT_DEPTH && Math.abs(g.u - s.u) < GATE_HALF) {
+      if (g.z > nearZ && Math.abs(g.z - s.z) < HIT_DEPTH && Math.abs(g.u - s.u) < GATE_HALF) {
         gate = g;
         barrel = null;
         critter = null;
@@ -309,11 +319,19 @@ export class RoadSimulation {
       return true;
     }
     if (gate) {
-      gate.value++;
       gate.flash = 0.12;
+      if (gate.value > 0) {
+        // Blue gates climb for as long as they are shot. Bigger squads need more hits per bunny.
+        gate.charge++;
+        if (gate.charge >= hitsPerBunny(this.bunnies.length)) {
+          gate.charge = 0;
+          gate.value++;
+        }
+        return true;
+      }
+      gate.value++;
       if (gate.value === 0) {
         gate.value = 1;
-        gate.flipped = true;
         this.events.push({ type: 'flip', u: gate.u, z: gate.z });
       }
       return true;
@@ -356,9 +374,11 @@ export class RoadSimulation {
     if (this.bunnies.length === 0) return;
     const half = this.halfWidth() + 0.05;
     let damage = 0;
+    let bonkers = 0;
     let bonkU = this.squadU;
     for (const c of this.critters) {
       if (c.z < CONTACT_Z || Math.abs(c.u - this.squadU) >= half + c.radius) continue;
+      if (c.kind === 'normal' && ++bonkers > MAX_BONKERS) continue;
       c.bonkIn -= dt;
       if (c.bonkIn > 0) continue;
       c.bonkIn = BONK_SECONDS;

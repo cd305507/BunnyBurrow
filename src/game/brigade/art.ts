@@ -187,7 +187,7 @@ export function createBarrelGeometry(): THREE.BufferGeometry {
   const staves = 12;
   for (let i = 0; i < staves; i++) {
     const start = (i / staves) * Math.PI * 2;
-    const tone = [0xc98645, 0xb97538, 0xd79551][i % 3];
+    const tone = [0xe3a052, 0xd38f45, 0xeeb268][i % 3];
     parts.push([
       new THREE.LatheGeometry(profile, 2, start, (Math.PI * 2) / staves - 0.035).rotateZ(Math.PI / 2),
       tone,
@@ -195,7 +195,7 @@ export function createBarrelGeometry(): THREE.BufferGeometry {
   }
   parts.push([new THREE.CylinderGeometry(0.43, 0.5, 1.3, 20).rotateZ(Math.PI / 2), 0x6b3f1e]);
   for (const x of [-0.7, 0.7]) {
-    parts.push([new THREE.CylinderGeometry(0.42, 0.42, 0.04, 20).rotateZ(Math.PI / 2).translate(x * 0.94, 0, 0), 0xe0a764]);
+    parts.push([new THREE.CylinderGeometry(0.42, 0.42, 0.04, 20).rotateZ(Math.PI / 2).translate(x * 0.94, 0, 0), 0xf2c584]);
   }
   for (const [x, r] of [
     [-0.56, 0.52],

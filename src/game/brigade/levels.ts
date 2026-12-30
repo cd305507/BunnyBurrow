@@ -41,7 +41,7 @@ const RAW: ReadonlyArray<[name: string, start: number, spawns: string]> = [
   [
     'The Big Crowd',
     1,
-    '0 +8 C; 4 c4 L; 6 c4 C; 8 b14:pop L; 9 c6 R; 13 c6 C; ' +
+    '0 +6 C; 4 c4 L; 6 c4 C; 8 b18:pop L; 9 c6 R; 13 c6 C; ' +
       '14 b20:+1 R; 17 c8 L; 20 c8 C; 23 c9 R; 25 c8 L; 28 c8 C; 30 c10 R',
   ],
   [
@@ -53,46 +53,49 @@ const RAW: ReadonlyArray<[name: string, start: number, spawns: string]> = [
   [
     'Carrot Blaster',
     2,
-    '0 b8:+1 L; 2 c3 C; 5 b12:+2 R; 7 c4 C; 11 b18:blast L; 13 c5 R; 17 -60 C; ' +
-      '20 c8 L; 23 c8 R; 26 c9 C; 28 b50:+3 L; 30 c10 R; 33 c10 C; 36 c12 L',
+    '0 b8:+1 L; 2 c3 C; 5 b12:+2 R; 7 c4 C; 11 b26:blast L; 13 c6 R; 17 -60 C; ' +
+      '20 c10 L; 23 c10 R; 26 c11 C; 28 b50:+3 L; 30 c12 R; 33 c12 C; 36 c14 L',
   ],
   [
     'Boss Badger',
     2,
     '0 +3 L; 1 c4 R; 5 c5 C; 8 b16:+2 R; 9 c5 L; 13 b18:pop L; 14 c7 C; ' +
-      '18 c8 R; 22 b50:+3 R; 23 c9 L; 27 c10 C; 31 B260 C; 33 c9 L; 36 c9 R',
+      '18 c8 R; 22 b50:+3 R; 23 c14 L; 27 c15 C; 31 B260 C; 33 c14 L; 36 c14 R',
   ],
   [
     'Double Trouble',
     3,
     '0 +2 L; 0 -8 R; 3 c5 C; 7 b16:+2 L; 8 c6 R; 12 t1 C; 14 c7 L; 17 b30:blast R; ' +
-      '18 c8 C; 22 t2 L; 25 -120 C; 27 c14 R; 30 c14 L; 33 t2 C; 35 c16 R; 38 c18 C',
+      '18 c8 C; 22 t2 L; 25 -120 C; 27 c27 R; 30 c27 L; 33 t5 C; 35 c30 R; 38 c34 C',
   ],
   [
     'Popcorn Hill',
     3,
-    '0 b10:+2 R; 2 c4 L; 5 +4 C; 7 c5 R; 10 c6 L; 12 c7 C; 15 b30:pop R; 17 c9 L; ' +
-      '20 -20 L; 20 +4 R; 22 c12 C; 26 t2 R; 28 c12 L; 31 b80:+4 L; 32 c14 C; 36 c16 R; 39 c18 L',
+    '0 b10:+2 R; 2 c4 L; 5 +4 C; 7 c5 R; 10 c6 L; 12 c7 C; 15 b40:pop R; 17 c11 L; ' +
+      '20 -20 L; 20 +4 R; 22 c12 C; 26 t5 R; 28 c23 L; 31 b80:+4 L; 32 c27 C; 36 c34 R; 39 c42 L',
   ],
   [
     'The Long Road',
     5,
-    '0 -15 C; 1 c4 L; 4 c5 R; 7 b22:+3 L; 9 c7 C; 13 t1 R; 15 c9 L; 18 b36:blast L; 20 c10 R; ' +
-      '23 -150 C; 25 c14 L; 28 t3 R; 31 c16 C; 34 b120:+4 R; 35 c18 L; 39 t4 C; 41 c20 R; 44 c22 C',
+    '0 -15 C; 1 c4 L; 4 c5 R; 7 b28:+3 L; 9 c8 C; 13 t1 R; 15 c9 L; 18 b46:blast L; 20 c10 R; ' +
+      '23 -150 C; 25 c27 L; 28 t8 R; 31 c30 C; 34 b120:+4 R; 35 c34 L; 39 t10 C; 41 c38 R; 44 c42 C',
   ],
   [
     'Critter Parade',
-    4,
-    '0 +3 R; 1 c5 L; 5 c6 C; 8 b22:+3 L; 10 c8 R; 13 t1 C; 16 b44:pop R; 18 c10 L; 21 c11 C; ' +
-      '24 -30 R; 24 +6 L; 26 c14 R; 30 t3 L; 32 c16 C; 35 b120:+5 R; 37 c18 L; 40 t5 C; 42 c22 R; 45 c26 L',
+    5,
+    '0 +3 R; 1 c5 L; 5 c6 C; 8 b28:+3 L; 10 c9 R; 13 t1 C; 16 b60:pop R; 18 c10 L; 21 c11 C; ' +
+      '24 -30 R; 24 +6 L; 26 c27 R; 30 t8 L; 32 c30 C; 35 b120:+5 R; 37 c34 L; 40 t13 C; 42 c42 R; 45 c49 L',
   ],
   [
     'Grumpy Goose',
     4,
     '0 +4 L; 0 -20 R; 3 c6 C; 7 b20:+3 R; 9 c8 L; 12 t1 C; 14 c10 R; 17 b40:blast L; 19 c12 C; 22 -200 L; ' +
-      '23 c14 R; 26 t3 C; 29 b160:+4 R; 31 c18 L; 34 c20 C; 38 B1500 C; 41 c14 L; 44 c14 R; 47 c18 L; 50 c18 R',
+      '23 c14 R; 26 t8 C; 29 b160:+4 R; 31 c34 L; 34 c38 C; 38 B1300 C; 41 c27 L; 44 c27 R; 47 c34 L; 50 c34 R',
   ],
 ];
+
+/** Hits a normal critter takes, level by level. Tough critters take 7 times as many. */
+const CRITTER_HEALTH = [1, 2, 3, 3, 4, 6, 5, 5, 6, 6];
 
 function parseSpawn(entry: string): RoadSpawn {
   const [atText, code, laneText] = entry.trim().split(' ');
@@ -124,7 +127,7 @@ export const ROAD_LEVELS: ReadonlyArray<RoadLevel> = RAW.map(([name, startBunnie
     num,
     name,
     startBunnies,
-    critterHealth: Math.min(3, num),
+    critterHealth: CRITTER_HEALTH[i],
     boss: num === 5 ? 'badger' : num === 10 ? 'goose' : null,
     spawns,
     total: spawns.reduce(
@@ -135,5 +138,3 @@ export const ROAD_LEVELS: ReadonlyArray<RoadLevel> = RAW.map(([name, startBunnie
 });
 
 export const LEVEL_COUNT = ROAD_LEVELS.length;
-/** Wins needed before the carrot boat sails. */
-export const BOAT_WINS = 6;

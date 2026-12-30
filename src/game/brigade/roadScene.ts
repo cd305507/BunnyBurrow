@@ -17,13 +17,15 @@ import {
 import { BrigadeBossManager, createBrigadeBossManager } from './bossModels';
 import { CarrotTool } from './levels';
 import { ROAD_HALF, ROAD_LENGTH } from './roadScenery';
-import { Critter, CritterKind, RoadSimulation } from './simulation';
+import { CARROT_REACH_Z, Critter, CritterKind, RoadSimulation } from './simulation';
 import { PLAYER_Z } from './types';
 
 export const toWorldX = (u: number) => u * ROAD_HALF;
 export const toWorldZ = (z: number) => ((z - PLAYER_Z) / PLAYER_Z) * ROAD_LENGTH;
 
 const BUNNY_SCALE = 1.02;
+/** Barrels are the main choice on the road, so they are about twice a bunny's width. */
+const BARREL_SCALE = 1.8;
 /** World depth per unit of z inside the squad. Rows stand closer than road distance so big squads fit. */
 const ROW_DEPTH = 38;
 const CRITTER_SCALE: Record<CritterKind, number> = { normal: 0.6, tough: 0.86, boss: 1.15 };
@@ -342,6 +344,9 @@ export class RoadScene {
     const shadow = this.bunnies.shadows;
 
     // Squad
+    // Rows close up once there are more than five, so the last ones stay above the bar
+    const lastRow = sim.bunnies.reduce((far, b) => Math.max(far, b.dz), 0);
+    const rowDepth = ROW_DEPTH * Math.min(1, 0.14 / Math.max(0.14, lastRow));
     const alive = new Set<number>();
     sim.bunnies.forEach((b, i) => {
       alive.add(b.id);
@@ -350,7 +355,7 @@ export class RoadScene {
         const fresh = b.joinedAt < 0;
         m = {
           x: fresh ? squadX + toWorldX(b.du) : toWorldX(b.fromU),
-          z: fresh ? b.dz * ROW_DEPTH : 1.5,
+          z: fresh ? b.dz * rowDepth : 1.5,
           look: this.looks[this.nextLook++ % this.looks.length],
           hopFrom: fresh ? 0 : 1,
         };
@@ -358,7 +363,7 @@ export class RoadScene {
       }
       const ease = 1 - Math.exp(-dt * (m.hopFrom > 0 ? 15 : 26));
       m.x += (squadX + toWorldX(b.du) - m.x) * ease;
-      m.z += (b.dz * ROW_DEPTH - m.z) * ease;
+      m.z += (b.dz * rowDepth - m.z) * ease;
       m.hopFrom = Math.max(0, m.hopFrom - dt * 4);
       const step = Math.sin(time * 13 + i * 1.7);
       const y = Math.abs(step) * 0.13 + Math.sin(m.hopFrom * Math.PI) * 1.5 + cheer;
@@ -388,8 +393,11 @@ export class RoadScene {
     for (const c of sim.carrots) {
       const x = toWorldX(c.u);
       const z = toWorldZ(c.z);
-      this.carrotBatch.add(x, 1.05, z, 0.95, 0.95, 0.95, 0, -c.vu * 0.4, time * 12);
-      this.trailBatch.add(x, 1.05, z, 1, 1, 1, 0, -c.vu * 0.4);
+      // Shrink and dip at the end of its reach
+      const near = Math.min(1, (c.z - CARROT_REACH_Z) / 0.05);
+      const size = 0.35 + 0.6 * near;
+      this.carrotBatch.add(x, 0.3 + 0.75 * near, z, size, size, size, 0, -c.vu * 0.4, time * 12);
+      this.trailBatch.add(x, 0.3 + 0.75 * near, z, near, near, near, 0, -c.vu * 0.4);
     }
     this.carrotBatch.end();
     this.trailBatch.end();
@@ -447,7 +455,8 @@ export class RoadScene {
       const x = toWorldX(c.u);
       const z = toWorldZ(c.z);
       const step = Math.sin(time * (c.kind === 'tough' ? 8 : 12) + c.phase);
-      const scale = CRITTER_SCALE[c.kind];
+      // A touch larger when far away, so crowds can be seen coming
+      const scale = CRITTER_SCALE[c.kind] * (1.08 + 0.27 * Math.max(0, 1 - c.z / PLAYER_Z));
       const y = Math.abs(step) * (c.kind === 'tough' ? 0.12 : 0.16);
       const squash = c.flash > 0 ? 0.86 : 1 + (Math.abs(step) - 0.5) * 0.08;
       const batch = c.kind === 'tough' ? this.toughs : this.gnomes;
@@ -507,30 +516,34 @@ export class RoadScene {
     sim.barrels.forEach((b, i) => {
       const x = toWorldX(b.u);
       const z = toWorldZ(b.z);
-      const roll = z / 0.6;
-      const pop = b.flash > 0 ? 1.07 : 1;
-      this.barrelBatch.add(x, 0.6, z, pop, pop, pop, roll, 0, 0, 0xffffff, b.flash > 0 ? 1.7 : 1);
-      this.bunnies.shadows.add(x, 0.02, z + 0.1, 2.1, 1, 1.7);
+      // Drawn a little larger when far away, so the number and prize can be read early
+      const size = BARREL_SCALE * (1 + 0.35 * Math.max(0, 1 - b.z / PLAYER_Z));
+      const radius = 0.6 * size;
+      const roll = z / radius;
+      const pop = size * (b.flash > 0 ? 1.06 : 1);
+      this.barrelBatch.add(x, radius, z, pop * 1.12, pop, pop, roll, 0, 0, 0xffffff, b.flash > 0 ? 1.7 : 1);
+      this.bunnies.shadows.add(x, 0.02, z + 0.1, 2.1 * size, 1, 1.7 * size);
       const slot = this.barrelNumbers[i];
       if (slot) {
         slot.mesh.visible = true;
         slot.number.set(String(b.hits));
-        slot.mesh.position.set(x, 0.72, z + 0.55);
+        slot.mesh.position.set(x, radius * 1.05, z + radius);
         slot.mesh.quaternion.copy(facing);
         slot.mesh.rotateZ(Math.sin(roll * 0.5) * 0.09);
-        slot.mesh.scale.setScalar(b.flash > 0 ? 1.18 : 1);
+        slot.mesh.scale.setScalar(size * 0.66 * (b.flash > 0 ? 1.15 : 1));
       }
-      const hop = Math.abs(Math.sin(time * 5 + b.id)) * 0.12;
+      const top = radius * 1.9;
       if (typeof b.prize === 'number') {
+        const scale = 0.62 * size;
         for (let k = 0; k < b.prize; k++) {
-          const px = x + (k - (b.prize - 1) / 2) * Math.min(0.62, 1.7 / b.prize);
+          const px = x + (k - (b.prize - 1) / 2) * Math.min(0.72 * scale, (1.9 * size) / b.prize);
           const wave = Math.sin(time * 9 + k * 2 + b.id);
-          this.bunnies.add(this.looks[(this.nextLook + k) % this.looks.length], px, 1.14 + Math.abs(wave) * 0.16, z - 0.1, 0.8, wave * 0.25, 1, wave * 0.1);
+          this.bunnies.add(this.looks[(this.nextLook + k) % this.looks.length], px, top + Math.abs(wave) * 0.16, z - 0.1, scale, wave * 0.25, 1, wave * 0.1);
         }
       } else {
-        const lift = 1.75 + hop;
-        this.tools[b.prize].add(x, lift, z, 1.9, 1.9, 1.9, 0.5, time * 1.8);
-        this.glowBatch.add(x, 1.28, z, 1.15 + hop, 1, 1.15 + hop);
+        const hop = Math.abs(Math.sin(time * 5 + b.id)) * 0.12;
+        this.tools[b.prize].add(x, top + 0.45 + hop, z, 1.35 * size, 1.35 * size, 1.35 * size, 0.5, time * 1.8);
+        this.glowBatch.add(x, top + 0.1, z, (0.95 + hop) * size, 1, (0.95 + hop) * size);
       }
     });
     for (let i = sim.barrels.length; i < this.barrelNumbers.length; i++) this.barrelNumbers[i].mesh.visible = false;
@@ -546,7 +559,8 @@ export class RoadScene {
       const good = g.value > 0;
       slot.root.position.set(toWorldX(g.u), 0, toWorldZ(g.z));
       slot.frame.color.setHex(good ? 0x35b4ff : 0xff4a58);
-      slot.panel.color.setHex(g.flash > 0 ? 0xffffff : good ? 0x2f86ff : 0xff3b4c);
+      // Glow gently while being shot, instead of flashing white over the number
+      slot.panel.color.setHex(good ? (g.flash > 0 ? 0x5aa8ff : 0x2f86ff) : g.flash > 0 ? 0xff7a84 : 0xff3b4c);
       slot.number.set(good ? `+${g.value}` : `${g.value}`, '#ffffff', good ? '#1457c8' : '#a3122a');
       slot.label.scale.setScalar(g.flash > 0 ? 1.12 : 1);
       this.bunnies.shadows.add(toWorldX(g.u), 0.02, toWorldZ(g.z) + 0.2, 3.3, 1, 1);

@@ -261,9 +261,8 @@ import {
   getWalkableHeight,
 } from './worldData';
 import { MerchantTradeOffer, createWorldEventsSystem } from './worldEvents';
-import { BOAT_WINS, LEVEL_COUNT } from './brigade/levels';
+import { LEVEL_COUNT } from './brigade/levels';
 import {
-  BOAT_GOLDEN_REWARD,
   BRIGADE_UPGRADE_COSTS,
   BrigadeWinSummary,
   getLevelReward,
@@ -11808,24 +11807,20 @@ export function mountBunnyburrowEngine(
       const cleared = saveState.brigadeUpgrades.roadCleared ?? 0;
       const firstWin = level === cleared + 1;
       const reward = getLevelReward(level, firstWin);
-      const boatSails =
-        firstWin && level >= BOAT_WINS && !saveState.brigadeUpgrades.boatClaimed;
       if (firstWin) {
         saveState.brigadeUpgrades = {
           ...saveState.brigadeUpgrades,
           roadCleared: level,
-          boatClaimed: Boolean(saveState.brigadeUpgrades.boatClaimed) || boatSails,
         };
       }
-      const golden = reward.golden + (boatSails ? BOAT_GOLDEN_REWARD : 0);
       saveState.carrots += reward.carrots;
-      saveState.goldenCarrots += golden;
+      saveState.goldenCarrots += reward.golden;
       if (reward.score > 0) awardScore(reward.score);
       awardXp(reward.xp, true);
       if (firstWin) grantRandomDecorFind('Bunny Brigade', 0.5, 'minigames');
       persistProgress(true);
       pushHudSnapshot(false);
-      return { firstWin, boatSails, carrots: reward.carrots, xp: reward.xp, golden: reward.golden };
+      return { firstWin, carrots: reward.carrots, xp: reward.xp, golden: reward.golden };
     },
     recordHopRunResult: (reward: HopRunRewardPayload) => {
       const safeScore = Math.max(0, Math.round(reward.scoreEarned));

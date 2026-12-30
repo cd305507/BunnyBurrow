@@ -1,10 +1,9 @@
 import { CSSProperties, ReactNode, useEffect, useRef, useState } from 'react';
 import { bunnyAudio } from '../game/audio';
 import { BrigadeEngine, BrigadeHud } from '../game/brigade/engine';
-import { BOAT_WINS, LEVEL_COUNT, ROAD_LEVELS } from '../game/brigade/levels';
+import { LEVEL_COUNT, ROAD_LEVELS } from '../game/brigade/levels';
 import { MapPoints } from '../game/brigade/mapScene';
 import {
-  BOAT_GOLDEN_REWARD,
   BRIGADE_UPGRADE_COSTS,
   BrigadeWinSummary,
 } from '../game/brigade/types';
@@ -23,10 +22,15 @@ interface BunnyBrigadeOverlayProps {
   onExit: () => void;
 }
 
-const UPGRADES: ReadonlyArray<{ key: BrigadeUpgradeKey; name: string; text: string }> = [
-  { key: 'volley', name: 'Rapid Volley', text: 'Shoot 3% faster' },
-  { key: 'power', name: 'Golden Power', text: '6% stronger against critters' },
-  { key: 'recruits', name: 'Extra Recruits', text: 'Start with 1 more bunny' },
+const UPGRADES: ReadonlyArray<{
+  key: BrigadeUpgradeKey;
+  name: string;
+  text: string;
+  effect: (level: number) => string;
+}> = [
+  { key: 'volley', name: 'Rapid Volley', text: 'Bunnies throw faster', effect: (n) => `${n * 3}% faster` },
+  { key: 'power', name: 'Golden Power', text: 'Carrots hit critters harder', effect: (n) => `${n * 6}% stronger` },
+  { key: 'recruits', name: 'Extra Recruits', text: 'Start every level with more bunnies', effect: (n) => `+${n} ${n === 1 ? 'bunny' : 'bunnies'}` },
 ];
 
 const START_HUD: BrigadeHud = { screen: 'map', level: 1, left: 0, total: 1, paused: false, result: null };
@@ -142,8 +146,6 @@ export function BunnyBrigadeOverlay({
   const [points, setPoints] = useState<MapPoints | null>(null);
   const [summary, setSummary] = useState<BrigadeWinSummary | null>(null);
   const [showUpgrades, setShowUpgrades] = useState(false);
-  const [boatGift, setBoatGift] = useState(false);
-  const [delivering, setDelivering] = useState(false);
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -175,33 +177,18 @@ export function BunnyBrigadeOverlay({
   const cleared = upgrades.roadCleared ?? 0;
   const next = Math.min(LEVEL_COUNT, cleared + 1);
   const finishedAll = cleared >= LEVEL_COUNT;
-  const winsToGo = Math.max(0, BOAT_WINS - cleared);
 
   const start = (level: number) => {
     paidRef.current = false;
     setSummary(null);
     setShowUpgrades(false);
-    setDelivering(false);
     engineRef.current?.startLevel(level, upgrades, sunflowerBonus);
   };
 
   const backToMap = () => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    const won = summary;
-    const level = hud.level;
+    engineRef.current?.setProgress(upgradesRef.current);
+    engineRef.current?.showMap();
     setSummary(null);
-    if (won?.firstWin) {
-      engine.setProgress(upgradesRef.current);
-      if (level <= BOAT_WINS || won.boatSails) {
-        setDelivering(true);
-        engine.playDelivery(level, won.boatSails, () => {
-          setDelivering(false);
-          if (won.boatSails) setBoatGift(true);
-        });
-      }
-    }
-    engine.showMap();
   };
 
   const wide = !viewport.isPhonePortrait;
@@ -221,26 +208,15 @@ export function BunnyBrigadeOverlay({
             aria-label={`Level ${level}, ${ROAD_LEVELS[i].name}${level <= cleared ? ', won. Play again' : open ? '. Play' : ', locked'}`}
             style={at(p)}
             className="pointer-events-auto absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full outline-offset-4 focus-visible:outline-4 focus-visible:outline-white"
-          />
+          >
+            <span
+              className={`absolute top-[calc(50%+16px)] left-1/2 flex h-7 min-w-7 -translate-x-1/2 items-center justify-center rounded-full border-2 border-white px-1.5 font-display text-base leading-none text-white ${level <= cleared ? 'bg-[#4aa83a]' : open ? 'bg-[#f07a14]' : 'bg-[#7d8d99]'}`}
+            >
+              {level}
+            </span>
+          </button>
         );
       })}
-
-      {points && !upgrades.boatClaimed && (
-        <div
-          style={{ left: `calc(${points.boat.x * 100}% + ${wide ? 0 : 14}px)`, top: `calc(${points.boat.y * 100}% - ${wide && viewport.isCompactLandscape ? 104 : wide ? 190 : 124}px)` }}
-          className={`absolute -translate-x-1/2 text-center ${wide && !viewport.isCompactLandscape ? 'w-[190px] text-base' : 'w-[132px] text-small'}`}
-        >
-          <div className="rounded-xl bg-[#fff7e3] px-2 py-1 font-extrabold leading-tight text-[#5a3414] shadow-[0_3px_0_#cfa968]">
-            Wins until the boat sails: {winsToGo}
-          </div>
-          <div className="mx-auto mt-2 h-3.5 w-[88%] overflow-hidden rounded-full border-2 border-[#5a3414] bg-[#7a5636]">
-            <div
-              className="h-full bg-[#5fd04f] transition-[width] duration-700"
-              style={{ width: `${(Math.min(cleared, BOAT_WINS) / BOAT_WINS) * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
 
       <div className="absolute inset-x-0 flex items-start justify-between" style={{ top: safe('top', 12), paddingLeft: safe('left', 14), paddingRight: safe('right', 14) }}>
         <ToyButton tone="red" label="Leave Bunny Brigade" onClick={onExit} className="h-12 w-12">
@@ -258,11 +234,11 @@ export function BunnyBrigadeOverlay({
         <ToyButton onClick={() => start(next)} className={viewport.isCompactLandscape ? 'px-8 py-2' : wide ? 'min-w-[280px] px-12 py-5' : 'min-w-[210px] px-10 py-3'}>
           <span className={`block leading-none ${viewport.isCompactLandscape ? 'text-[26px]' : wide ? 'text-[46px]' : 'text-[34px]'}`}>Play</span>
           <span className={`mt-1 block font-sans font-extrabold ${wide && !viewport.isCompactLandscape ? 'text-base' : 'text-small'}`}>
-            {finishedAll ? 'Play again: ' : ''}Level {next}: {ROAD_LEVELS[next - 1].name}
+            {finishedAll ? 'Play again: ' : ''}Level {next} of {LEVEL_COUNT}: {ROAD_LEVELS[next - 1].name}
           </span>
         </ToyButton>
       </div>
-      {finishedAll && !delivering && (
+      {finishedAll && (
         <div className="absolute inset-x-0 text-center font-display text-xl text-white [text-shadow:0_2px_0_#33702f]" style={{ top: safe('top', 24) }}>
           More road soon!
         </div>
@@ -272,7 +248,10 @@ export function BunnyBrigadeOverlay({
 
   const renderRoad = () => (
     <>
-      <div className="absolute left-1/2 flex w-[52%] max-w-[330px] -translate-x-1/2 items-center" style={{ top: safe('top', 14) }}>
+      <div
+        className={`absolute flex items-center ${wide ? 'w-[24%] max-w-[330px]' : 'left-1/2 w-[62%] -translate-x-1/2'}`}
+        style={{ bottom: safe('bottom', wide ? 14 : 20), ...(wide ? { left: safe('left', 16) } : {}) }}
+      >
         <div className="z-10 -mr-3 h-12 w-12 shrink-0">
           <CritterIcon />
         </div>
@@ -311,7 +290,7 @@ export function BunnyBrigadeOverlay({
     if (hud.screen === 'road' && hud.result === 'win') {
       return (
         <Card title={hud.level === LEVEL_COUNT ? 'Road cleared!' : 'You did it!'}>
-          <p className="mt-1 font-extrabold">Level {hud.level}: {ROAD_LEVELS[hud.level - 1].name}</p>
+          <p className="mt-1 font-extrabold">Level {hud.level} of {LEVEL_COUNT}: {ROAD_LEVELS[hud.level - 1].name}</p>
           {summary && (
             <div className="my-4 flex items-center justify-center gap-5 font-display text-2xl">
               <span className="flex items-center gap-1.5"><CarrotIcon size={28} />+{summary.carrots}</span>
@@ -319,9 +298,20 @@ export function BunnyBrigadeOverlay({
               <span className="text-[#2f7fd0]">+{summary.xp} XP</span>
             </div>
           )}
-          <ToyButton onClick={backToMap} className={big}>
-            Continue
-          </ToyButton>
+          {hud.level < LEVEL_COUNT ? (
+            <>
+              <ToyButton onClick={() => start(hud.level + 1)} className={big}>
+                Next: Level {hud.level + 1}
+              </ToyButton>
+              <button type="button" onClick={backToMap} className="mt-4 px-4 py-2 text-sm font-extrabold text-[#8a5a2c] underline underline-offset-4">
+                Back to map
+              </button>
+            </>
+          ) : (
+            <ToyButton onClick={backToMap} className={big}>
+              Back to map
+            </ToyButton>
+          )}
         </Card>
       );
     }
@@ -342,28 +332,18 @@ export function BunnyBrigadeOverlay({
         </Card>
       );
     }
-    if (boatGift) {
-      return (
-        <Card title="The boat is back!">
-          <p className="mt-1 font-extrabold">Your carrots were a hit. It brought you a gift.</p>
-          <div className="my-4 flex items-center justify-center gap-2 font-display text-3xl">
-            <CarrotIcon golden size={36} />+{BOAT_GOLDEN_REWARD}
-          </div>
-          <ToyButton onClick={() => setBoatGift(false)} className={big}>
-            Thank you!
-          </ToyButton>
-        </Card>
-      );
-    }
     if (showUpgrades) {
       return (
         <Card title="Upgrades">
-          <div className="mt-1 mb-3 flex justify-center gap-5 font-extrabold tabular-nums">
+          <p className="mt-1 text-sm font-bold leading-snug text-[#7a5a38]">
+            Buy a boost once and it helps in every level, forever. Win levels to earn carrots.
+          </p>
+          <div className="mt-2 mb-3 flex justify-center gap-5 font-extrabold tabular-nums">
             <span className="flex items-center gap-1"><CarrotIcon />{bagCarrots}</span>
             <span className="flex items-center gap-1"><CarrotIcon golden />{bagGoldenCarrots}</span>
           </div>
           <ul className="flex flex-col gap-3 text-left short:gap-2">
-            {UPGRADES.map(({ key, name, text }) => {
+            {UPGRADES.map(({ key, name, text, effect }) => {
               const level = upgrades[key];
               const costs = BRIGADE_UPGRADE_COSTS[key];
               const full = level >= costs.length;
@@ -378,6 +358,11 @@ export function BunnyBrigadeOverlay({
                       {costs.map((_, i) => (
                         <span key={i} className={`h-2.5 w-5 rounded-full ${i < level ? 'bg-[#5fc24b]' : 'bg-[#ecd9ac]'}`} />
                       ))}
+                    </div>
+                    <div className="mt-1 text-small font-extrabold text-[#3f8f2f]">
+                      {level > 0 && `Now ${effect(level)}`}
+                      {level > 0 && !full && ' · '}
+                      {!full && <span className="text-[#c25a0c]">Next {effect(level + 1)}</span>}
                     </div>
                   </div>
                   <ToyButton
