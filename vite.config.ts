@@ -35,9 +35,10 @@ export default defineConfig(() => {
     },
     resolve: {
       dedupe: ['react', 'react-dom'],
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
+      alias: [
+        { find: '@', replacement: path.resolve(__dirname, '.') },
+        { find: /^idb$/, replacement: path.resolve(__dirname, 'src/utils/safeIdb.ts') },
+      ],
     },
     build: {
       rolldownOptions: {

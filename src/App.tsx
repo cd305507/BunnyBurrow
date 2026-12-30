@@ -773,11 +773,15 @@ export default function App() {
 
   // Tab Hide/Close: flush dirty changes. Tab Return (after >= 25s away): pull latest from other device!
   useEffect(() => {
+    let lastFlushAttemptAt = 0;
     const flushIfDirty = () => {
+      const now = Date.now();
+      if (now - lastFlushAttemptAt < 1500) return;
       const u = userRef.current;
-      if (!u || !hasUnsavedChangesRef.current) return;
+      if (!u || !hasUnsavedChangesRef.current || flushInFlightRef.current) return;
       const latest = engineRef.current?.getSaveData();
       if (!latest) return;
+      lastFlushAttemptAt = now;
       resetAutosaveTimer();
       void flushUserDocToCloud(u, latest, lastRegionNameRef.current);
     };
@@ -1026,7 +1030,11 @@ export default function App() {
         // Ignore network errors during sign-out
       }
     }
-    await signOutGoogle();
+    try {
+      await signOutGoogle();
+    } catch {
+      // Ignore transient Safari IndexedDB/network errors during sign-out
+    }
   };
 
   const handleSwitchSlot = async (slotId: string) => {
