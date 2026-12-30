@@ -263,9 +263,9 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         varying vec3 vWorldDir;
         void main() {
           float h = clamp(vWorldDir.y, 0.0, 1.0);
-          vec3 horizon = vec3(0.78, 0.93, 1.00);
-          vec3 midSky = vec3(0.42, 0.79, 0.99);
-          vec3 zenith = vec3(0.22, 0.58, 0.94);
+          vec3 horizon = vec3(0.56, 0.80, 0.97);
+          vec3 midSky = vec3(0.30, 0.67, 0.96);
+          vec3 zenith = vec3(0.13, 0.46, 0.88);
           vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.26, h));
           col = mix(col, zenith, smoothstep(0.22, 0.85, h));
           float sunDot = max(dot(normalize(vWorldDir), uSunDir), 0.0);
@@ -388,13 +388,13 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const rockMask = new Float32Array(posAttr.count);
   const snowMask = new Float32Array(posAttr.count);
 
-  const grassVillage = new THREE.Color('#6ec05b');
-  const villageCobble = new THREE.Color('#dfd3be');
-  const grassMeadow = new THREE.Color('#b6d64b');
-  const meadowGolden = new THREE.Color('#d2da52');
-  const grassWoods = new THREE.Color('#2d5f41');
-  const woodsMoss = new THREE.Color('#234c34');
-  const grassOrchard = new THREE.Color('#77d188');
+  const grassVillage = new THREE.Color('#4fa540');
+  const villageCobble = new THREE.Color('#cdbb9d');
+  const grassMeadow = new THREE.Color('#84b838');
+  const meadowGolden = new THREE.Color('#a9bd40');
+  const grassWoods = new THREE.Color('#34734a');
+  const woodsMoss = new THREE.Color('#2a5e3b');
+  const grassOrchard = new THREE.Color('#54b061');
   const orchardPetal = new THREE.Color('#efb6cc');
   // LOCKED: do not change unless Carolyn asks for this by name.
   const grassRidge = new THREE.Color('#8e9396');
@@ -402,10 +402,10 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
   const ridgePebble = new THREE.Color('#7d8184');
   const grassMountain = new THREE.Color('#4a8769');
   const mountainSlate = new THREE.Color('#97948c');
-  const snowPowder = new THREE.Color('#f6faff');
-  const snowShadow = new THREE.Color('#dce9f8');
-  const pathDirt = new THREE.Color('#d4ac76');
-  const pathEdge = new THREE.Color('#b69e66');
+  const snowPowder = new THREE.Color('#dfeafa');
+  const snowShadow = new THREE.Color('#b3cdee');
+  const pathDirt = new THREE.Color('#bd8a52');
+  const pathEdge = new THREE.Color('#94894c');
   const streamSand = new THREE.Color('#c8ae82');
   const tmpColor = new THREE.Color();
   const cWoods = new THREE.Color();
@@ -7036,16 +7036,16 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       const tmp = new THREE.Color();
 
       // Smooth storybook palettes — zero gray, zero black, zero rock grain!
-      const nearShadeGreen = new THREE.Color('#2f8247');
-      const nearBaseGreen = new THREE.Color('#42a150');
-      const nearMidGreen = new THREE.Color('#5bc055');
-      const nearSunTop = new THREE.Color('#80d962');
+      const nearShadeGreen = new THREE.Color('#276f35');
+      const nearBaseGreen = new THREE.Color('#358a3b');
+      const nearMidGreen = new THREE.Color('#469f3e');
+      const nearSunTop = new THREE.Color('#66b846');
 
-      const farHazeBase = new THREE.Color('#cce6fc');
-      const farPeriwinkleShade = new THREE.Color('#6c8be0');
-      const farPeriwinkleMid = new THREE.Color('#83a3ee');
-      const farPeriwinkleSun = new THREE.Color('#9db9f8');
-      const creamSnowShade = new THREE.Color('#f4efe5');
+      const farHazeBase = new THREE.Color('#a6cdf0');
+      const farPeriwinkleShade = new THREE.Color('#5273c4');
+      const farPeriwinkleMid = new THREE.Color('#668bd6');
+      const farPeriwinkleSun = new THREE.Color('#80a3e6');
+      const creamSnowShade = new THREE.Color('#cfdcee');
       const creamSnowSun = new THREE.Color('#fffcf2');
 
       for (let i = 0; i < vertCount; i++) {
