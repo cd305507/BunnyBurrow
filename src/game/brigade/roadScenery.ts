@@ -68,7 +68,7 @@ export function buildRoadScenery(camera: THREE.Camera): THREE.Scene {
   stones.bump.repeat.copy(stones.map.repeat);
   const road = new THREE.Mesh(
     new THREE.PlaneGeometry(ROAD_HALF * 2 + 0.5, roadLength).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: stones.map, bumpMap: stones.bump, bumpScale: 7, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ map: stones.map, bumpMap: stones.bump, bumpScale: 1.5, roughness: 0.82 }),
   );
   road.position.set(0, 0, 30 - roadLength / 2);
   road.receiveShadow = true;

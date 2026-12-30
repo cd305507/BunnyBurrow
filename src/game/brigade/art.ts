@@ -245,21 +245,12 @@ export function createToolGeometry(tool: CarrotTool): THREE.BufferGeometry {
     ]);
   }
   if (tool === 'pop') {
-    // A brass popcorn horn with a striped bell
-    const parts: Part[] = [
-      [new THREE.CylinderGeometry(0.1, 0.13, 0.5, 12).rotateX(-Math.PI / 2).translate(0, 0.1, 0), 0xffc637],
-      [ball(0.19, 0, 0.1, 0.28), 0xe8483d],
-      [new THREE.TorusGeometry(0.4, 0.05, 8, 20).translate(0, 0.1, -0.68), 0xffffff],
-    ];
-    for (let i = 0; i < 10; i++) {
-      parts.push([
-        new THREE.CylinderGeometry(0.4, 0.1, 0.46, 2, 1, true, (i / 10) * Math.PI * 2, Math.PI / 5)
-          .rotateX(-Math.PI / 2)
-          .translate(0, 0.1, -0.46),
-        i % 2 ? 0xffffff : 0xf0483f,
-      ]);
-    }
-    return mergeParts(parts);
+    // A small golden horn in one solid color, so a big squad holding them stays calm
+    return mergeParts([
+      [new THREE.CapsuleGeometry(0.09, 0.4, 6, 12).rotateX(Math.PI / 2).translate(0, 0.1, 0), 0xf2b134],
+      [new THREE.CylinderGeometry(0.2, 0.09, 0.26, 18).rotateX(-Math.PI / 2).translate(0, 0.1, -0.34), 0xf2b134],
+      [new THREE.TorusGeometry(0.2, 0.035, 8, 20).translate(0, 0.1, -0.47), 0xffd56b],
+    ]);
   }
   // Blaster: a stubby turquoise garden sprinkler with orange rings and a leafy tail
   return mergeParts([
@@ -493,12 +484,12 @@ function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
   return [canvas, canvas.getContext('2d')!];
 }
 
-/** Warm flagstones with mossy gaps. Tiles from top to bottom. */
+/** Big, quiet paving stones: close in color, with soft gaps, so the action stands out. Tiles from top to bottom. */
 export function createFlagstoneTextures(): { map: THREE.Texture; bump: THREE.Texture } {
   const w = 512;
   const h = 1024;
-  const cols = 9;
-  const rows = 18;
+  const cols = 5;
+  const rows = 10;
   const random = seededRandom(41);
   const seeds = Array.from({ length: cols * rows }, (_, i) => ({
     x: ((i % cols) + 0.5 + (random() - 0.5) * 0.85 + (Math.floor(i / cols) % 2) * 0.4) * (w / cols),
@@ -554,16 +545,16 @@ export function createFlagstoneTextures(): { map: THREE.Texture; bump: THREE.Tex
       }
       const near = ids[own];
       const s = seeds[near];
-      const grain = (random() - 0.5) * 12;
-      const inside = Math.min(1, Math.max(0, (edge - 1.1 - s.warm) / 2.4));
-      const lift = Math.min(1, edge / 11);
+      const grain = (random() - 0.5) * 5;
+      const inside = Math.min(1, Math.max(0, (edge - 1) / 5));
+      const lift = Math.min(1, edge / 16);
       const patch = Math.sin(x * 0.021 + 2) * Math.sin(y * 0.0184) * 9;
-      const light = 158 + s.tone * 44 + lift * 26 + patch + grain;
+      const light = 206 + s.tone * 9 + lift * 5 + patch * 0.5 + grain;
       const i = (y * w + x) * 4;
-      const moss = 142 + patch * 2 + grain;
-      map.data[i] = moss * 1.02 * (1 - inside) + (light + 8 + s.warm * 10) * inside;
-      map.data[i + 1] = (moss + 2) * (1 - inside) + (light - 6) * inside;
-      map.data[i + 2] = moss * 0.62 * (1 - inside) + (light - 34 - s.warm * 14) * inside;
+      const gap = 0.9 + 0.1 * inside;
+      map.data[i] = (light + 10 + s.warm * 4) * gap;
+      map.data[i + 1] = (light - 5) * gap;
+      map.data[i + 2] = (light - 36 - s.warm * 5) * gap;
       map.data[i + 3] = 255;
       const height = inside * (150 + lift * 70 + s.tone * 20) + grain;
       bump.data[i] = bump.data[i + 1] = bump.data[i + 2] = height;
