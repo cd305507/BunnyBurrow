@@ -134,8 +134,8 @@ export class BrigadeEngine {
       this.container.appendChild(canvas);
     }
     this.road = new RoadScene(options.appearance, options.rescuedBabies, this.softwareGl);
-    this.map = new MapScene(options.appearance);
-    this.map.setProgress(options.upgrades.roadCleared ?? 0, Boolean(options.upgrades.boatClaimed));
+    this.map = new MapScene();
+    this.map.setProgress(options.upgrades.roadCleared ?? 0);
     this.sim = new RoadSimulation(ROAD_LEVELS[0]);
 
     this.measure();
@@ -160,7 +160,7 @@ export class BrigadeEngine {
   // --- Used by the overlay ---
 
   public setProgress(upgrades: BrigadeUpgrades): void {
-    this.map.setProgress(upgrades.roadCleared ?? 0, Boolean(upgrades.boatClaimed));
+    this.map.setProgress(upgrades.roadCleared ?? 0);
     this.mapPicture = null;
     if (this.screen === 'map') this.showPicture();
   }
@@ -192,13 +192,6 @@ export class BrigadeEngine {
     this.result = null;
     this.showPicture();
     this.sendHud();
-  }
-
-  public playDelivery(level: number, sails: boolean, onDone: () => void): void {
-    this.map.playDelivery(level, sails, () => {
-      bunnyAudio.playUnlock();
-      onDone();
-    });
   }
 
   public setPaused(paused: boolean): void {
@@ -389,7 +382,7 @@ export class BrigadeEngine {
       this.road.update(this.sim, step, this.time, this.roadCamera);
       this.renderer.render(this.road.scene, this.roadCamera);
     } else {
-      this.map.update(dt, this.time);
+      this.map.update(this.time);
       this.renderer.render(this.map.scene, this.map.camera);
     }
   }

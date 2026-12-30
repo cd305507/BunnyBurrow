@@ -19,7 +19,6 @@ export function getExtraStartingBunnies(recruits: number, sunflowerBonus: boolea
 
 export interface BrigadeWinSummary {
   firstWin: boolean;
-  boatSails: boolean;
   carrots: number;
   xp: number;
   golden: number;
@@ -32,8 +31,7 @@ export function getLevelReward(level: number, firstWin: boolean) {
     carrots: Math.round((15 + 5 * level) * share),
     xp: Math.round((20 + 5 * level) * share),
     score: firstWin ? 50 * level : 0,
-    golden: firstWin && level === 10 ? 3 : 0,
+    golden: !firstWin ? 0 : level === 10 ? 3 : level === 6 ? 2 : 0,
   };
 }
 
-export const BOAT_GOLDEN_REWARD = 2;

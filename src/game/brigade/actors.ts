@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BunnyAppearance, FUR_PALETTES, SCARF_PALETTES } from '../types';
+import { FUR_PALETTES, SCARF_PALETTES } from '../types';
 import { BABY_BUNNIES } from '../worldData';
 import { createBlobShadowTexture, createBunnyGeometries } from './art';
 
@@ -98,11 +98,6 @@ export function getRecruitLooks(rescuedBabies: string[]): BunnyLook[] {
   const scarves = Object.keys(SCARF_PALETTES) as Array<keyof typeof SCARF_PALETTES>;
   for (let i = 0; i < 24; i++) add(furs[(i * 5) % furs.length], scarves[(i * 3 + 1) % scarves.length]);
   return looks;
-}
-
-export function getPlayerLook(a: BunnyAppearance): BunnyLook {
-  const f = FUR_PALETTES[a.furColor];
-  return { fur: f.primary, belly: f.belly, ear: f.innerEar, scarf: SCARF_PALETTES[a.scarfColor].hex };
 }
 
 /** Draws any number of plush bunnies in six draw calls. */

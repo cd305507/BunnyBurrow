@@ -7,7 +7,7 @@ import { ROAD_LEVELS, RoadLevel } from '../src/game/brigade/levels';
 import { RoadSimulation, RoadSimOptions, STEP } from '../src/game/brigade/simulation';
 import { PLAYER_Z } from '../src/game/brigade/types';
 
-const TOTALS = [25, 71, 52, 69, 67, 93, 105, 133, 145, 157];
+const TOTALS = [25, 71, 52, 82, 87, 152, 176, 226, 245, 254];
 const RUNS = Number(process.argv[2] ?? 60);
 
 let seed = 7;
@@ -34,8 +34,9 @@ function pickSpot(sim: RoadSimulation, noise: number): number {
     for (const b of sim.barrels) {
       const d = Math.abs(b.u - u);
       const secs = (PLAYER_Z - b.z) / speed;
+      const reach = Math.min(secs, (PLAYER_Z - 0.3) / speed);
       const worth = typeof b.prize === 'number' ? 7 * b.prize : 16;
-      if (d < 0.2 && b.hits < rate * 0.6 * secs) score += worth * (b.z > 0.1 ? 1 : 0.3) * (1 - d);
+      if (d < 0.2 && b.hits < rate * 0.6 * reach) score += worth * (b.z > 0.1 ? 1 : 0.3) * (1 - d);
       if (secs < 1 && d < 0.35) score -= 6;
     }
     for (const g of sim.gates) {
@@ -88,9 +89,10 @@ for (const level of ROAD_LEVELS) {
   const still = winRate(null);
   const casual = winRate({ every: 0.6, noise: 1 });
   const clumsy = winRate({ every: 1, noise: 2.5 });
+  const half = winRate({ every: 0.6, noise: 1 }, { volley: 2, power: 2, extraBunnies: 2 });
   const upgraded = winRate({ every: 0.6, noise: 1 }, { volley: 5, power: 5, extraBunnies: 5 });
   console.log(
-    `${String(level.num).padStart(2)} ${level.name.padEnd(16)} critters ${level.total}  still ${still.pct}%  casual ${casual.pct}% (${casual.secs}s)  clumsy ${clumsy.pct}%  upgraded ${upgraded.pct}%`,
+    `${String(level.num).padStart(2)} ${level.name.padEnd(16)} critters ${level.total}  still ${still.pct}%  casual ${casual.pct}% (${casual.secs}s)  clumsy ${clumsy.pct}%  some upgrades ${half.pct}%  all upgrades ${upgraded.pct}%`,
   );
   if (level.total !== TOTALS[level.num - 1]) fail(`critter total should be ${TOTALS[level.num - 1]}`);
   if (level.num >= 3 && still.pct > 0) fail('standing still should lose');

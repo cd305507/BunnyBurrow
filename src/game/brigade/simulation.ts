@@ -13,9 +13,13 @@ const MAX_U = 0.74;
 const STEER_SPEED = 2;
 const CARROT_SPEED = 0.75;
 const HIT_DEPTH = 0.03;
+/** Carrots drop to the ground here, so crowds have to come close before they can be beaten. */
+export const CARROT_REACH_Z = 0.24;
 const CONTACT_Z = PLAYER_Z - 0.03;
 const BONK_SECONDS = 0.6;
-const BARREL_HALF = 0.15;
+/** Only this many normal critters can bonk at once. The rest crowd behind, so a squad never vanishes in one blow. */
+const MAX_BONKERS = 10;
+const BARREL_HALF = 0.26;
 const GATE_HALF = 0.27;
 const HEARTS = 3;
 
@@ -212,7 +216,7 @@ export class RoadSimulation {
       hp,
       maxHp: hp,
       radius,
-      bonkIn: 0,
+      bonkIn: this.random() * 0.3,
       flash: 0,
       phase: this.random() * 6.28,
     });
@@ -254,7 +258,7 @@ export class RoadSimulation {
     for (const s of this.carrots) {
       s.z -= CARROT_SPEED * dt;
       s.u += s.vu * dt;
-      if (s.z < 0 || this.hitSomething(s)) continue;
+      if (s.z < CARROT_REACH_Z || this.hitSomething(s)) continue;
       this.carrots[kept++] = s;
     }
     this.carrots.length = kept;
@@ -356,9 +360,11 @@ export class RoadSimulation {
     if (this.bunnies.length === 0) return;
     const half = this.halfWidth() + 0.05;
     let damage = 0;
+    let bonkers = 0;
     let bonkU = this.squadU;
     for (const c of this.critters) {
       if (c.z < CONTACT_Z || Math.abs(c.u - this.squadU) >= half + c.radius) continue;
+      if (c.kind === 'normal' && ++bonkers > MAX_BONKERS) continue;
       c.bonkIn -= dt;
       if (c.bonkIn > 0) continue;
       c.bonkIn = BONK_SECONDS;
