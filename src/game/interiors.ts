@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BURROW_BED_LOCAL, BURROW_MIRROR_LOCAL, BURROW_TEA_LOCAL } from './burrowMansion';
 import { ProceduralMaterialSet } from './materials';
+import { buildGardenCottage } from './storybook/gardenCottage';
 import { HOUSE_DOORS, HouseDoorDef, QUESTS, StaticCollider } from './worldData';
 
 export interface InteriorActivityDef {
@@ -102,6 +103,12 @@ export interface InteriorWorld {
   }) => void;
   dispose: () => void;
 }
+
+/**
+ * Houses with the detailed storybook look, built the first time someone walks in.
+ * Empty this list to bring back the original rooms.
+ */
+const STORYBOOK_HOUSES: string[] = ['poppy_cottage'];
 
 export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorWorld {
   const group = new THREE.Group();
@@ -399,6 +406,14 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     trackMat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 })),
   );
 
+  const lateDispose: Array<() => void> = [];
+  const lateRooms = new Map<string, () => void>();
+  const ensureRoom = (id: string) => {
+    const build = lateRooms.get(id);
+    lateRooms.delete(id);
+    build?.();
+  };
+
   for (const door of HOUSE_DOORS) {
     if (door.customInterior) {
       roomLightSpots.set(door.id, {
@@ -438,6 +453,48 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       z: door.interiorCenterZ,
       color: door.theme === 'observatory' ? 0xd9e2ff : 0xffe6ba,
     });
+
+    if (STORYBOOK_HOUSES.includes(door.id)) {
+      collidersByHouse.set(door.id, roomColliders);
+      group.add(room);
+      lateRooms.set(door.id, () => {
+        const activities = INTERIOR_ACTIVITIES.filter((a) => a.interiorId === door.id);
+        const quest = QUESTS.find((q) => q.interiorId === door.id);
+        const cottage = buildGardenCottage(room, {
+          half: roomHalf,
+          height: wallHeight,
+          wall: theme.wall,
+          wainscot: theme.wainscot,
+          rug: [theme.outer, theme.inner],
+          art: [paintingMeadowTex, paintingBotanicalTex],
+          spots: activities.map((a) => ({ x: a.localX, z: a.localZ })),
+        });
+        lateDispose.push(cottage.dispose);
+        cottage.colliders.forEach((c) => addCollider(c.x, c.z, c.r));
+
+        const addRing = (inner: number, outer: number, mat: THREE.Material, x: number, y: number, z: number) => {
+          const ring = new THREE.Mesh(trackGeo(new THREE.RingGeometry(inner, outer, 28)), mat);
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(x, y, z);
+          room.add(ring);
+          return ring;
+        };
+        if (quest?.stationX !== undefined && quest.stationZ !== undefined) {
+          const ring = addRing(1.6, 2.0, stationRingMat, quest.stationX - door.interiorCenterX, 0.06, quest.stationZ - door.interiorCenterZ);
+          stationRings.push({ interiorId: door.id, questId: quest.id, ring, baseY: 0.06 });
+          questVisuals.push({ interiorId: door.id, questId: quest.id, visual: cottage.bouquet });
+        }
+        const ringMat = trackMat(
+          new THREE.MeshBasicMaterial({ color: 0x8ef2d4, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+        );
+        activities.forEach((a, i) => {
+          activityRings.push({ interiorId: door.id, ring: addRing(0.68, 0.88, ringMat, a.localX, 0.055, a.localZ), phase: i * 1.1 });
+        });
+        activityResultVisuals.set('garden_water', { interiorId: door.id, group: cottage.sprouts, baseY: cottage.sprouts.position.y, timer: 0, persistent: true });
+        activityResultVisuals.set('garden_rack', { interiorId: door.id, group: cottage.petals, baseY: cottage.petals.position.y, timer: 0, persistent: false, floatAnim: true });
+      });
+      continue;
+    }
 
     // Timber Floor + Braided Two-Tone Rug
     const floor = new THREE.Mesh(
@@ -1517,6 +1574,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     group,
     setActiveInterior: (interiorId: string | null) => {
       if (interiorId === activeInteriorId) return;
+      if (interiorId) ensureRoom(interiorId);
       activeInteriorId = interiorId;
       for (const [id, roomGroup] of roomGroups.entries()) {
         roomGroup.visible = id === interiorId;
@@ -1542,7 +1600,10 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       sharedRoomLight.distance = cfg.distance ?? DEFAULT_LIGHT_DISTANCE;
       sharedRoomLight.decay = cfg.decay ?? DEFAULT_LIGHT_DECAY;
     },
-    getColliders: (interiorId: string) => collidersByHouse.get(interiorId) ?? [],
+    getColliders: (interiorId: string) => {
+      ensureRoom(interiorId);
+      return collidersByHouse.get(interiorId) ?? [];
+    },
     getRoomHalfSize: () => roomHalf - 0.65,
     triggerSpinBoost: (interiorId: string) => {
       spinBoostByHouse.set(interiorId, 3.0);
@@ -1624,6 +1685,7 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       }
     },
     dispose: () => {
+      lateDispose.forEach((d) => d());
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
