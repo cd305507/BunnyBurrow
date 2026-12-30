@@ -90,9 +90,12 @@ const RAW: ReadonlyArray<[name: string, start: number, spawns: string]> = [
     'Grumpy Goose',
     4,
     '0 +4 L; 0 -20 R; 3 c6 C; 7 b20:+3 R; 9 c8 L; 12 t1 C; 14 c10 R; 17 b40:blast L; 19 c12 C; 22 -200 L; ' +
-      '23 c14 R; 26 t8 C; 29 b160:+4 R; 31 c34 L; 34 c38 C; 38 B900 C; 41 c27 L; 44 c27 R; 47 c34 L; 50 c34 R',
+      '23 c14 R; 26 t8 C; 29 b160:+4 R; 31 c34 L; 34 c38 C; 38 B1300 C; 41 c27 L; 44 c27 R; 47 c34 L; 50 c34 R',
   ],
 ];
+
+/** Hits a normal critter takes, level by level. Tough critters take 7 times as many. */
+const CRITTER_HEALTH = [1, 2, 3, 3, 4, 6, 5, 5, 6, 6];
 
 function parseSpawn(entry: string): RoadSpawn {
   const [atText, code, laneText] = entry.trim().split(' ');
@@ -124,7 +127,7 @@ export const ROAD_LEVELS: ReadonlyArray<RoadLevel> = RAW.map(([name, startBunnie
     num,
     name,
     startBunnies,
-    critterHealth: Math.min(3, num),
+    critterHealth: CRITTER_HEALTH[i],
     boss: num === 5 ? 'badger' : num === 10 ? 'goose' : null,
     spawns,
     total: spawns.reduce(

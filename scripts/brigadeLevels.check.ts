@@ -42,7 +42,7 @@ function pickSpot(sim: RoadSimulation, noise: number): number {
     for (const g of sim.gates) {
       const d = Math.abs(g.u - u);
       const secs = (PLAYER_Z - g.z) / speed;
-      if (g.value > 0) score += d < 0.25 && secs < 2.2 ? g.value * 7 : 0;
+      if (g.value > 0) score += d < 0.25 ? (secs < 2.2 ? g.value * 7 : g.z > 0.22 ? 9 : 0) : 0;
       else if (secs < 1.6 && d < 0.34) score -= 60;
       else if (d < 0.25 && -g.value < rate * secs * 0.6) score += 5;
     }

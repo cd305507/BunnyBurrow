@@ -22,6 +22,8 @@ const MAX_BONKERS = 10;
 const BARREL_HALF = 0.26;
 const GATE_HALF = 0.27;
 const HEARTS = 3;
+const GATE_BASE_HITS = 2;
+const GATE_SQUAD_HITS = 0.5;
 
 export type CritterKind = 'normal' | 'tough' | 'boss';
 
@@ -53,8 +55,8 @@ export interface RoadGate {
   u: number;
   z: number;
   value: number;
-  /** A red gate that was shot until it turned blue. It can still grow to +5. */
-  flipped: boolean;
+  /** Hits saved up toward the next +1 on a blue gate. */
+  charge: number;
   flash: number;
 }
 
@@ -106,6 +108,11 @@ export function getFormation(n: number): Array<{ du: number; dz: number }> {
     out.push(...slots);
   }
   return out;
+}
+
+/** Carrots needed to add 1 to a blue gate. */
+export function hitsPerBunny(squad: number): number {
+  return GATE_BASE_HITS + Math.floor(squad * GATE_SQUAD_HITS);
 }
 
 export class RoadSimulation {
@@ -202,7 +209,7 @@ export class RoadSimulation {
           flash: 0,
         });
       } else {
-        this.gates.push({ id: this.nextId++, u: s.u, z: 0, value: s.value, flipped: false, flash: 0 });
+        this.gates.push({ id: this.nextId++, u: s.u, z: 0, value: s.value, charge: 0, flash: 0 });
       }
     }
   }
@@ -286,8 +293,7 @@ export class RoadSimulation {
       }
     }
     for (const g of this.gates) {
-      const solid = g.value < 0 || (g.flipped && g.value < 5);
-      if (solid && g.z > nearZ && Math.abs(g.z - s.z) < HIT_DEPTH && Math.abs(g.u - s.u) < GATE_HALF) {
+      if (g.z > nearZ && Math.abs(g.z - s.z) < HIT_DEPTH && Math.abs(g.u - s.u) < GATE_HALF) {
         gate = g;
         barrel = null;
         critter = null;
@@ -313,11 +319,19 @@ export class RoadSimulation {
       return true;
     }
     if (gate) {
-      gate.value++;
       gate.flash = 0.12;
+      if (gate.value > 0) {
+        // Blue gates climb for as long as they are shot. Bigger squads need more hits per bunny.
+        gate.charge++;
+        if (gate.charge >= hitsPerBunny(this.bunnies.length)) {
+          gate.charge = 0;
+          gate.value++;
+        }
+        return true;
+      }
+      gate.value++;
       if (gate.value === 0) {
         gate.value = 1;
-        gate.flipped = true;
         this.events.push({ type: 'flip', u: gate.u, z: gate.z });
       }
       return true;

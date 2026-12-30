@@ -559,7 +559,8 @@ export class RoadScene {
       const good = g.value > 0;
       slot.root.position.set(toWorldX(g.u), 0, toWorldZ(g.z));
       slot.frame.color.setHex(good ? 0x35b4ff : 0xff4a58);
-      slot.panel.color.setHex(g.flash > 0 ? 0xffffff : good ? 0x2f86ff : 0xff3b4c);
+      // Glow gently while being shot, instead of flashing white over the number
+      slot.panel.color.setHex(good ? (g.flash > 0 ? 0x5aa8ff : 0x2f86ff) : g.flash > 0 ? 0xff7a84 : 0xff3b4c);
       slot.number.set(good ? `+${g.value}` : `${g.value}`, '#ffffff', good ? '#1457c8' : '#a3122a');
       slot.label.scale.setScalar(g.flash > 0 ? 1.12 : 1);
       this.bunnies.shadows.add(toWorldX(g.u), 0.02, toWorldZ(g.z) + 0.2, 3.3, 1, 1);

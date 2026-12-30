@@ -22,10 +22,15 @@ interface BunnyBrigadeOverlayProps {
   onExit: () => void;
 }
 
-const UPGRADES: ReadonlyArray<{ key: BrigadeUpgradeKey; name: string; text: string }> = [
-  { key: 'volley', name: 'Rapid Volley', text: 'Shoot 3% faster' },
-  { key: 'power', name: 'Golden Power', text: '6% stronger against critters' },
-  { key: 'recruits', name: 'Extra Recruits', text: 'Start with 1 more bunny' },
+const UPGRADES: ReadonlyArray<{
+  key: BrigadeUpgradeKey;
+  name: string;
+  text: string;
+  effect: (level: number) => string;
+}> = [
+  { key: 'volley', name: 'Rapid Volley', text: 'Bunnies throw faster', effect: (n) => `${n * 3}% faster` },
+  { key: 'power', name: 'Golden Power', text: 'Carrots hit critters harder', effect: (n) => `${n * 6}% stronger` },
+  { key: 'recruits', name: 'Extra Recruits', text: 'Start every level with more bunnies', effect: (n) => `+${n} ${n === 1 ? 'bunny' : 'bunnies'}` },
 ];
 
 const START_HUD: BrigadeHud = { screen: 'map', level: 1, left: 0, total: 1, paused: false, result: null };
@@ -330,12 +335,15 @@ export function BunnyBrigadeOverlay({
     if (showUpgrades) {
       return (
         <Card title="Upgrades">
-          <div className="mt-1 mb-3 flex justify-center gap-5 font-extrabold tabular-nums">
+          <p className="mt-1 text-sm font-bold leading-snug text-[#7a5a38]">
+            Buy a boost once and it helps in every level, forever. Win levels to earn carrots.
+          </p>
+          <div className="mt-2 mb-3 flex justify-center gap-5 font-extrabold tabular-nums">
             <span className="flex items-center gap-1"><CarrotIcon />{bagCarrots}</span>
             <span className="flex items-center gap-1"><CarrotIcon golden />{bagGoldenCarrots}</span>
           </div>
           <ul className="flex flex-col gap-3 text-left short:gap-2">
-            {UPGRADES.map(({ key, name, text }) => {
+            {UPGRADES.map(({ key, name, text, effect }) => {
               const level = upgrades[key];
               const costs = BRIGADE_UPGRADE_COSTS[key];
               const full = level >= costs.length;
@@ -350,6 +358,11 @@ export function BunnyBrigadeOverlay({
                       {costs.map((_, i) => (
                         <span key={i} className={`h-2.5 w-5 rounded-full ${i < level ? 'bg-[#5fc24b]' : 'bg-[#ecd9ac]'}`} />
                       ))}
+                    </div>
+                    <div className="mt-1 text-small font-extrabold text-[#3f8f2f]">
+                      {level > 0 && `Now ${effect(level)}`}
+                      {level > 0 && !full && ' · '}
+                      {!full && <span className="text-[#c25a0c]">Next {effect(level + 1)}</span>}
                     </div>
                   </div>
                   <ToyButton
