@@ -369,32 +369,32 @@ export class BrigadeEngine {
     let lookZ: number;
 
     if (isPortrait) {
-      // Narrow upright phone: elevated clear view over the squad looking far down the bridge
+      // Narrow upright phone: grand close-in view filling the screen with the wide bridge
       const t = THREE.MathUtils.clamp((0.85 - aspect) / 0.42, 0, 1);
-      fov = THREE.MathUtils.lerp(58, 66, t);
-      camY = THREE.MathUtils.lerp(5.85, 7.05, t);
-      camZ = THREE.MathUtils.lerp(11.4, 14.2, t);
-      lookY = 1.35;
-      lookZ = -25;
+      fov = THREE.MathUtils.lerp(56, 62, t);
+      camY = THREE.MathUtils.lerp(5.2, 6.1, t);
+      camZ = THREE.MathUtils.lerp(9.6, 11.4, t);
+      lookY = 1.25;
+      lookZ = -28;
     } else if (isShortLandscape) {
-      // Wide short iPhone landscape: elevated chase angle so you see cleanly past bunny ears
-      fov = 49;
-      camY = 4.65;
-      camZ = 10.0;
-      lookY = 1.55;
-      lookZ = -28;
+      // Wide short phone landscape: spacious chase angle looking far down the wide deck
+      fov = 48;
+      camY = 4.3;
+      camZ = 8.4;
+      lookY = 1.35;
+      lookZ = -30;
     } else {
-      // Desktop & Tablet: elevated storybook chase angle seeing far past the squad
-      fov = aspect > 1.75 ? 50 : 54;
-      camY = 5.25;
-      camZ = 10.6;
-      lookY = 1.55;
-      lookZ = -28;
+      // Desktop & Tablet: expansive cinematic framing so the bridge feels big and wide
+      fov = aspect > 1.75 ? 49 : 52;
+      camY = 4.75;
+      camZ = 9.0;
+      lookY = 1.35;
+      lookZ = -30;
     }
 
-    // Dynamic Fever Surge FOV kick for thrilling overdrive speed feel!
-    const targetFov = fov + (this.sim.feverTimer > 0 ? 4.5 : 0);
-    const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.14);
+    // Gentle FOV breathing during Fever Surge (no jarring snapping)
+    const targetFov = fov + (this.sim.feverTimer > 0 ? 2.5 : 0);
+    const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.1);
     if (Math.abs(this.camera.fov - nextFov) > 0.03) {
       this.camera.fov = nextFov;
       this.camera.updateProjectionMatrix();
@@ -402,17 +402,11 @@ export class BrigadeEngine {
       this.camera.updateProjectionMatrix();
     }
 
+    // Rock-steady, level horizon camera: zero screen shake and zero side-to-side roll tilt!
     const herdWorldX = simToWorldX(this.sim.herdU);
-    const shakeAmt = this.sim.shake;
-    const shakeX = shakeAmt > 0 ? Math.sin(this.timeSec * 52) * shakeAmt * 0.45 : 0;
-    const shakeY = shakeAmt > 0 ? Math.cos(this.timeSec * 44) * shakeAmt * 0.3 : 0;
-
-    // Subtle lateral follow + gentle banking roll when weaving across lanes
-    const camX = herdWorldX * 0.24 + shakeX;
-    this.camera.position.set(camX, camY + shakeY, camZ);
-    this.camera.lookAt(herdWorldX * 0.12, lookY, lookZ);
-    const bankRoll = THREE.MathUtils.clamp(-this.sim.herdVelU * 0.018, -0.042, 0.042);
-    this.camera.rotateZ(bankRoll);
+    const camX = herdWorldX * 0.1;
+    this.camera.position.set(camX, camY, camZ);
+    this.camera.lookAt(herdWorldX * 0.05, lookY, lookZ);
     this.camera.updateMatrixWorld();
 
     // Measure projected NDC X of the bridge playable right edge at the leader line

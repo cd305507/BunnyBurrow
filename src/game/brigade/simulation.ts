@@ -98,7 +98,7 @@ export function saveLastBrigadeStage(stage: number): void {
 }
 
 export function createGatePair(id: number, stage: number, waveIdx: number): GatePair {
-  const hitsPerStep = Math.max(3, 3 + Math.floor(stage * 0.55));
+  const hitsPerStep = Math.max(2, 2 + Math.floor(stage * 0.45));
   const addSmall = 2 + Math.min(4, stage);
   const addMid = 3 + Math.min(4, stage);
   const addBig = 4 + Math.min(5, stage);
@@ -141,7 +141,7 @@ export function createGatePair(id: number, stage: number, waveIdx: number): Gate
       hitFlash: 0,
     },
   ];
-  const flatLoss = 3 + stage * 2;
+  const flatLoss = 2 + stage;
   const hazardPool: GateOption[] = [
     {
       kind: 'sub',
@@ -151,26 +151,26 @@ export function createGatePair(id: number, stage: number, waveIdx: number): Gate
       positive: false,
       shootable: true,
       chargeHits: 0,
-      hitsPerStep: Math.max(3, hitsPerStep - 1),
+      hitsPerStep: Math.max(2, hitsPerStep - 1),
       hitFlash: 0,
     },
     {
       kind: 'sub',
-      value: flatLoss + 2,
-      labelTop: `-${flatLoss + 2}`,
+      value: flatLoss + 1,
+      labelTop: `-${flatLoss + 1}`,
       labelBottom: 'BRAMBLE',
       positive: false,
       shootable: true,
       chargeHits: 0,
-      hitsPerStep: Math.max(3, hitsPerStep - 1),
+      hitsPerStep: Math.max(2, hitsPerStep - 1),
       hitFlash: 0,
     },
-    ...(stage >= 2
+    ...(stage >= 3
       ? [
           {
             kind: 'subPct' as const,
-            value: Math.min(35, 18 + stage * 4),
-            labelTop: `-${Math.min(35, 18 + stage * 4)}%`,
+            value: Math.min(22, 12 + stage * 3),
+            labelTop: `-${Math.min(22, 12 + stage * 3)}%`,
             labelBottom: 'AMBUSH',
             positive: false,
           },
@@ -178,8 +178,8 @@ export function createGatePair(id: number, stage: number, waveIdx: number): Gate
       : []),
   ];
 
-  // Hazards become more frequent as stages climb (Stage 1: every 3rd, Stage 2+: every 2nd!)
-  const hasHazard = stage >= 2 ? waveIdx % 2 === 1 : waveIdx % 3 === 1;
+  // Generous early stages: hazards appear occasionally on stages 1–2 and more often from stage 3+
+  const hasHazard = stage >= 3 ? waveIdx % 2 === 1 : waveIdx % 3 === 2;
   const aIdx = (id * 3 + stage) % positivePool.length;
   const a: GateOption = { ...positivePool[aIdx] };
   let bIdx = (id * 3 + stage + 2) % positivePool.length;
@@ -191,8 +191,8 @@ export function createGatePair(id: number, stage: number, waveIdx: number): Gate
     b = { ...hazardPool[(id + stage) % hazardPool.length] };
   }
   const swap = (id + stage) % 2 === 1;
-  // From Stage 3+, some gates gently sway side-to-side so you have to track your lane!
-  const swayAmp = stage >= 3 && waveIdx % 2 === 0 ? Math.min(0.14, 0.06 + (stage - 3) * 0.025) : 0;
+  // Keep gates rock-steady until stage 4+, and even then very gentle
+  const swayAmp = stage >= 4 && waveIdx % 2 === 0 ? Math.min(0.1, 0.05 + (stage - 4) * 0.02) : 0;
   return {
     id,
     z: 0.04,
@@ -685,59 +685,46 @@ export class BrigadeSimulation {
     this.feverCharge = 0;
     this.feverTimer = 0;
     this.fireCooldown = 0.08;
-    this.waveTimer = 0.78;
+    this.waveTimer = 1.85;
     this.waveCount = 0;
     this.bossSpawned = false;
-    this.bossSummonTimer = Math.max(2.0, 3.4 - safeStage * 0.22);
-    this.bossGateTimer = 4.4;
+    this.bossSummonTimer = Math.max(2.8, 4.4 - safeStage * 0.22);
+    this.bossGateTimer = 5.4;
     this.stageClearCooldown = 0;
 
-    const stageMult = 1 + (safeStage - 1) * 0.58 + Math.pow(safeStage - 1, 1.55) * 0.34;
-    const squadPowerScale = 1 + Math.max(0, launchSquad - 8) * 0.032;
-    const initGnomeHp = Math.round(78 * stageMult * squadPowerScale);
+    const stageMult = 1 + (safeStage - 1) * 0.36 + Math.pow(safeStage - 1, 1.35) * 0.16;
+    const squadPowerScale = 1 + Math.max(0, launchSquad - 8) * 0.024;
+    const initGnomeHp = Math.round(54 * stageMult * squadPowerScale);
 
     this.gates = [createGatePair(this.nextId++, safeStage, 0)];
     this.pickups = [];
-    this.spawnPickupTrail(-0.36, 0.36, 3, false);
+    this.spawnPickupTrail(-0.34, 0.34, 3, false);
     this.enemies = [
       {
         id: this.nextId++,
         kind: 'gnome',
-        u: -0.46,
-        z: 0.24,
+        u: -0.44,
+        z: 0.16,
         hp: initGnomeHp,
         maxHp: initGnomeHp,
         hitFlash: 0,
         phase: 0.3,
         defeated: false,
         rewardCarrots: 12 + (safeStage - 1) * 3,
-        speed: 0.16,
+        speed: 0.125,
       },
       {
         id: this.nextId++,
         kind: 'gnome',
-        u: 0.0,
-        z: 0.28,
-        hp: initGnomeHp,
-        maxHp: initGnomeHp,
-        hitFlash: 0,
-        phase: 1.1,
-        defeated: false,
-        rewardCarrots: 12 + (safeStage - 1) * 3,
-        speed: 0.16,
-      },
-      {
-        id: this.nextId++,
-        kind: 'gnome',
-        u: 0.46,
-        z: 0.24,
+        u: 0.44,
+        z: 0.16,
         hp: initGnomeHp,
         maxHp: initGnomeHp,
         hitFlash: 0,
         phase: 1.9,
         defeated: false,
         rewardCarrots: 12 + (safeStage - 1) * 3,
-        speed: 0.16,
+        speed: 0.125,
       },
     ];
     this.bossHazards = [];
@@ -872,12 +859,15 @@ export class BrigadeSimulation {
     if (this.consumeShieldIfAvailable(u)) {
       return false;
     }
-    const loss = Math.max(2, Math.min(Math.max(3, Math.round(this.squad * 0.24)), 6 + this.stage));
+    const loss = Math.max(
+      2,
+      Math.min(Math.max(3, Math.round(this.squad * 0.16)), 4 + Math.floor(this.stage / 2)),
+    );
     this.squad = Math.max(0, this.squad - loss);
     this.combo = 0;
     this.comboTimer = 0;
     this.syncVisualMembers(this.squad);
-    this.shake = 0.42;
+    this.shake = 0.2;
     bunnyAudio.playBrigadeHit();
     this.emitBurst(u, PLAYER_Z, 1.0, color, 12);
     this.emitFloat(u, PLAYER_Z, 2.0, `${label} -${loss}`, color, 1.15);
@@ -1370,10 +1360,10 @@ export class BrigadeSimulation {
       return;
     }
 
-    const speedBoost = this.feverTimer > 0 ? 1.25 : 1;
-    this.scroll += dt * (this.bossSpawned ? 0.34 : 0.82) * speedBoost;
+    const speedBoost = this.feverTimer > 0 ? 1.2 : 1;
+    this.scroll += dt * (this.bossSpawned ? 0.32 : 0.72) * speedBoost;
     if (!this.bossSpawned && this.stageClearCooldown <= 0) {
-      this.stageDist += dt * 8.1;
+      this.stageDist += dt * 7.4;
     }
     if (this.fireBoostTimer > 0) {
       this.fireBoostTimer = Math.max(0, this.fireBoostTimer - dt);
@@ -1430,9 +1420,9 @@ export class BrigadeSimulation {
         this.bossSpawned = false;
         this.bossHazards = [];
         this.bossDefeatAnim = null;
-        this.bossSummonTimer = Math.max(2.0, 3.4 - this.stage * 0.22);
-        this.bossGateTimer = 4.2;
-        this.waveTimer = 0.15;
+        this.bossSummonTimer = Math.max(2.8, 4.4 - this.stage * 0.22);
+        this.bossGateTimer = 5.4;
+        this.waveTimer = 0.65;
         saveLastBrigadeStage(this.stage);
         this.savedLastStage = this.stage;
         const nextChapter = STAGE_CHAPTERS[(this.stage - 1) % STAGE_CHAPTERS.length];
@@ -1443,20 +1433,20 @@ export class BrigadeSimulation {
       }
     } else {
       const st = this.stage;
-      const stageMult = 1 + (st - 1) * 0.58 + Math.pow(st - 1, 1.55) * 0.34;
-      const squadPowerScale = 1 + Math.max(0, this.getStartingSquad() - 8) * 0.032;
+      const stageMult = 1 + (st - 1) * 0.36 + Math.pow(st - 1, 1.35) * 0.16;
+      const squadPowerScale = 1 + Math.max(0, this.getStartingSquad() - 8) * 0.024;
       const hpScale = stageMult * squadPowerScale;
-      const speedMult = Math.min(1.85, 1 + (st - 1) * 0.11);
+      const speedMult = Math.min(1.45, 1 + (st - 1) * 0.07);
 
-      // Spawn waves & Stage World Boss (same HP & rewards as Boss Badger!)
+      // Spawn waves & Stage World Boss
       if (!this.bossSpawned && this.stageDist >= STAGE_LENGTH) {
         this.bossSpawned = true;
-        this.bossSummonTimer = Math.max(2.1, 3.3 - st * 0.22);
-        this.bossGateTimer = 4.0;
+        this.bossSummonTimer = Math.max(2.8, 4.4 - st * 0.22);
+        this.bossGateTimer = 5.4;
         const bossKind = getBossKindForStage(st);
         const bossMeta = getBossMeta(bossKind);
         const bossCycle = Math.floor(Math.max(0, st - 1) / STAGE_CHAPTERS.length);
-        const bossHp = Math.round(920 * hpScale);
+        const bossHp = Math.round(680 * hpScale);
         this.enemies.push({
           id: this.nextId++,
           kind: bossKind,
@@ -1468,7 +1458,7 @@ export class BrigadeSimulation {
           phase: 0,
           defeated: false,
           rewardCarrots: 170 + st * 90,
-          speed: Math.min(0.082, 0.056 + (st - 1) * 0.006),
+          speed: Math.min(0.068, 0.046 + (st - 1) * 0.004),
           bossPhase: 'entrance',
           bossTimer: 0.9,
           bossPhaseDuration: 0.9,
@@ -1479,20 +1469,20 @@ export class BrigadeSimulation {
           bossShelled: false,
           bossOpened: false,
         });
-        const guardHp = Math.round(95 * hpScale);
-        for (const side of [-0.52, 0.52]) {
+        const guardHp = Math.round(62 * hpScale);
+        for (const side of [-0.54, 0.54]) {
           this.enemies.push({
             id: this.nextId++,
-            kind: st >= 3 ? 'mole' : 'gnome',
+            kind: st >= 4 ? 'mole' : 'gnome',
             u: side,
-            z: 0.16,
+            z: 0.14,
             hp: guardHp,
             maxHp: guardHp,
             hitFlash: 0,
             phase: Math.random() * 5,
             defeated: false,
             rewardCarrots: 18,
-            speed: 0.145 * speedMult,
+            speed: 0.115 * speedMult,
           });
         }
         const repeatTag = bossCycle >= 1 ? ' (ENCORE!)' : '';
@@ -1500,31 +1490,31 @@ export class BrigadeSimulation {
       } else if (this.bossSpawned) {
         this.bossSummonTimer -= dt;
         if (this.bossSummonTimer <= 0) {
-          this.bossSummonTimer = Math.max(1.9, 3.3 - st * 0.22);
-          const minionCount = st >= 3 ? 3 : 2;
-          const minionHp = Math.round(78 * hpScale);
+          this.bossSummonTimer = Math.max(2.8, 4.4 - st * 0.22);
+          const minionCount = st >= 4 ? 3 : 2;
+          const minionHp = Math.round(54 * hpScale);
           for (let k = 0; k < minionCount; k++) {
             const uPos = -0.56 + (k / Math.max(1, minionCount - 1)) * 1.12;
-            const isBrute = st >= 4 && k === 1;
-            const hp = isBrute ? Math.round(210 * hpScale) : minionHp;
+            const isBrute = st >= 5 && k === 1;
+            const hp = isBrute ? Math.round(150 * hpScale) : minionHp;
             this.enemies.push({
               id: this.nextId++,
               kind: isBrute ? 'brute' : 'gnome',
               u: uPos,
-              z: 0.12 + k * 0.03,
+              z: 0.1 + k * 0.03,
               hp,
               maxHp: hp,
               hitFlash: 0,
               phase: Math.random() * 6,
               defeated: false,
               rewardCarrots: 16,
-              speed: 0.155 * speedMult,
+              speed: 0.12 * speedMult,
             });
           }
         }
         this.bossGateTimer -= dt;
         if (this.bossGateTimer <= 0) {
-          this.bossGateTimer = 4.6;
+          this.bossGateTimer = 5.4;
           this.gates.push(createGatePair(this.nextId++, st, this.waveCount++));
         }
       } else {
@@ -1532,59 +1522,59 @@ export class BrigadeSimulation {
         if (this.waveTimer <= 0) {
           this.waveCount += 1;
           const pat = this.waveCount % 4;
-          const baseCadence = Math.max(0.78, 1.18 - (st - 1) * 0.08);
-          const gnomeHp = Math.round(82 * hpScale);
-          const moleHp = Math.round(175 * hpScale);
-          const bruteHp = Math.round(290 * hpScale);
-          const barrelHp = Math.round(115 * hpScale);
+          const baseCadence = Math.max(1.45, 2.05 - (st - 1) * 0.09);
+          const gnomeHp = Math.round(56 * hpScale);
+          const moleHp = Math.round(115 * hpScale);
+          const bruteHp = Math.round(190 * hpScale);
+          const barrelHp = Math.round(78 * hpScale);
 
           if (pat === 1) {
             this.gates.push(createGatePair(this.nextId++, st, this.waveCount));
-            const flankCount = 2 + Math.min(2, Math.floor(st / 2));
+            const flankCount = st >= 3 ? 3 : 2;
             for (let k = 0; k < flankCount; k++) {
-              const uPos = -0.58 + (k / Math.max(1, flankCount - 1)) * 1.16;
+              const uPos = -0.56 + (k / Math.max(1, flankCount - 1)) * 1.12;
               this.enemies.push({
                 id: this.nextId++,
                 kind: 'gnome',
                 u: Math.max(-0.68, Math.min(0.68, uPos)),
-                z: 0.16 + (k % 2) * 0.03,
+                z: 0.12 + (k % 2) * 0.03,
                 hp: gnomeHp,
                 maxHp: gnomeHp,
                 hitFlash: 0,
                 phase: Math.random() * 6,
                 defeated: false,
                 rewardCarrots: 14,
-                speed: 0.16 * speedMult,
+                speed: 0.125 * speedMult,
               });
             }
-            this.waveTimer = baseCadence * 1.05;
+            this.waveTimer = baseCadence * 1.18;
             if (this.waveCount % 2 === 1) {
-              const startU = this.waveCount % 4 === 1 ? -0.5 : 0.5;
-              this.spawnPickupTrail(startU, -startU * 0.6, 3, true);
+              const startU = this.waveCount % 4 === 1 ? -0.48 : 0.48;
+              this.spawnPickupTrail(startU, -startU * 0.55, 3, true);
             }
           } else if (pat === 2) {
-            const count = 3 + Math.min(2, st);
+            const count = st >= 3 ? 4 : 3;
             for (let k = 0; k < count; k++) {
               const isCenter = k === Math.floor(count / 2);
-              const uPos = -0.62 + (k / Math.max(1, count - 1)) * 1.24;
-              const vOffset = Math.abs(k - (count - 1) / 2) * 0.04;
+              const uPos = -0.6 + (k / Math.max(1, count - 1)) * 1.2;
+              const vOffset = Math.abs(k - (count - 1) / 2) * 0.045;
               const kind = isCenter ? 'mole' : 'gnome';
               const hp = isCenter ? moleHp : gnomeHp;
               this.enemies.push({
                 id: this.nextId++,
                 kind,
                 u: Math.max(-0.68, Math.min(0.68, uPos)),
-                z: 0.05 + vOffset,
+                z: 0.04 + vOffset,
                 hp,
                 maxHp: hp,
                 hitFlash: 0,
                 phase: Math.random() * 6,
                 defeated: false,
                 rewardCarrots: isCenter ? 28 : 14,
-                speed: (isCenter ? 0.13 : 0.162) * speedMult,
+                speed: (isCenter ? 0.105 : 0.128) * speedMult,
               });
             }
-            this.waveTimer = baseCadence * 0.98;
+            this.waveTimer = baseCadence * 1.12;
           } else if (pat === 3) {
             this.gates.push(createGatePair(this.nextId++, st, this.waveCount));
             const crateSide = this.waveCount % 2 === 0 ? -0.48 : 0.48;
@@ -1592,54 +1582,54 @@ export class BrigadeSimulation {
               id: this.nextId++,
               kind: 'barrel',
               u: crateSide,
-              z: 0.18,
+              z: 0.14,
               hp: barrelHp,
               maxHp: barrelHp,
               hitFlash: 0,
               phase: Math.random() * 4,
               defeated: false,
               rewardCarrots: 30 + st * 8,
-              speed: 0.135 * speedMult,
+              speed: 0.11 * speedMult,
             });
-            if (st >= 2) {
+            if (st >= 3) {
               this.enemies.push({
                 id: this.nextId++,
                 kind: 'brute',
                 u: -crateSide,
-                z: 0.14,
+                z: 0.1,
                 hp: bruteHp,
                 maxHp: bruteHp,
                 hitFlash: 0,
                 phase: Math.random() * 4,
                 defeated: false,
                 rewardCarrots: 42 + st * 10,
-                speed: 0.175 * speedMult,
+                speed: 0.132 * speedMult,
               });
             }
-            this.waveTimer = baseCadence * 1.1;
+            this.waveTimer = baseCadence * 1.22;
           } else {
-            const count = Math.min(5, 3 + Math.floor((st + 1) / 2));
+            const count = st >= 3 ? 4 : 3;
             for (let k = 0; k < count; k++) {
-              const uPos = -0.64 + (k / Math.max(1, count - 1)) * 1.28;
-              const isHeavy = st >= 2 && (k === 1 || k === count - 2);
+              const uPos = -0.62 + (k / Math.max(1, count - 1)) * 1.24;
+              const isHeavy = st >= 2 && k === Math.floor(count / 2);
               const kind = isHeavy ? (st >= 3 ? 'brute' : 'mole') : 'gnome';
               const hp = kind === 'brute' ? bruteHp : kind === 'mole' ? moleHp : gnomeHp;
               this.enemies.push({
                 id: this.nextId++,
                 kind,
                 u: uPos,
-                z: 0.05 + (k % 2) * 0.025,
+                z: 0.04 + (k % 2) * 0.03,
                 hp,
                 maxHp: hp,
                 hitFlash: 0,
                 phase: Math.random() * 6,
                 defeated: false,
                 rewardCarrots: kind === 'brute' ? 42 : kind === 'mole' ? 28 : 14,
-                speed: (kind === 'brute' ? 0.165 : kind === 'mole' ? 0.135 : 0.16) * speedMult,
+                speed: (kind === 'brute' ? 0.128 : kind === 'mole' ? 0.108 : 0.125) * speedMult,
               });
             }
-            this.spawnPickupTrail(-0.42, 0.42, 4, false);
-            this.waveTimer = baseCadence * 1.05;
+            this.spawnPickupTrail(-0.42, 0.42, 3, false);
+            this.waveTimer = baseCadence * 1.15;
           }
         }
       }
@@ -1651,7 +1641,7 @@ export class BrigadeSimulation {
     const hasSpread = this.spreadBoostTimer > 0 || isFever;
     const volleyMult = Math.max(0.58, 1 - this.upgrades.volley * 0.085);
     const powerMult = 1 + this.upgrades.power * 0.2;
-    const baseRate = isFever ? 0.115 : this.fireBoostTimer > 0 ? 0.145 : 0.22;
+    const baseRate = isFever ? 0.115 : this.fireBoostTimer > 0 ? 0.145 : 0.21;
     const volleyInterval =
       Math.max(0.075, baseRate - Math.min(0.075, this.squad * 0.0018)) * volleyMult;
     if (this.fireCooldown <= 0) {
@@ -1659,7 +1649,7 @@ export class BrigadeSimulation {
       const baseStreams = Math.min(5, 1 + Math.floor(Math.sqrt(this.squad) * 0.62));
       const streams = Math.min(7, baseStreams + (hasSpread ? 2 : 0));
       const damagePerCarrot =
-        (6.5 + Math.min(20, Math.sqrt(this.squad) * 3.1)) *
+        (8.0 + Math.min(22, Math.sqrt(this.squad) * 3.4)) *
         powerMult *
         (isFever ? 1.55 : this.fireBoostTimer > 0 ? 1.45 : 1);
       const isGolden = isFever || this.fireBoostTimer > 0 || this.upgrades.power >= 3;
@@ -1857,7 +1847,7 @@ export class BrigadeSimulation {
 
     // Update collectible bridge carrot & fever gems
     const activePickups: BridgePickup[] = [];
-    const pickupSpeed = Math.min(0.36, 0.27 + (this.stage - 1) * 0.018);
+    const pickupSpeed = Math.min(0.285, 0.215 + (this.stage - 1) * 0.012);
     for (let i = 0; i < this.pickups.length; i++) {
       const p = this.pickups[i];
       if (p.collected) continue;
@@ -1899,17 +1889,17 @@ export class BrigadeSimulation {
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#72f5ff', 16);
         this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.1, 'x2 SQUAD!', '#9affff', 1.25);
       } else if (chosen.kind === 'fire') {
-        this.fireBoostTimer = 6.0;
+        this.fireBoostTimer = 6.5;
         this.addCombo(1, 12);
         bunnyAudio.playUnlock();
-        this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#ffe066', 14);
-        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, 'TURBO CARROTS!', '#ffe97d', 1.15);
+        this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#6eff9a', 14);
+        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, 'TURBO CARROTS!', '#86ffad', 1.15);
       } else if (chosen.kind === 'spread') {
-        this.spreadBoostTimer = 6.5;
+        this.spreadBoostTimer = 7.0;
         this.addCombo(1, 12);
         bunnyAudio.playUnlock();
-        this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#ffbe4a', 15);
-        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.05, 'TRIPLE FAN SHOT!', '#ffe066', 1.2);
+        this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.3, '#6eff9a', 15);
+        this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.05, 'TRIPLE FAN SHOT!', '#86ffad', 1.2);
       } else if (chosen.kind === 'shield') {
         this.shieldCharges = Math.min(2, this.shieldCharges + 1);
         this.addCombo(1, 10);
@@ -1924,7 +1914,7 @@ export class BrigadeSimulation {
         this.squad = Math.max(0, this.squad - lost);
         this.combo = 0;
         this.comboTimer = 0;
-        this.shake = 0.42;
+        this.shake = 0.2;
         bunnyAudio.playBrigadeHit();
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.2, '#ff6d6d', 12);
         this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, `-${lost} SQUAD!`, '#ff9494', 1.15);
@@ -1935,7 +1925,7 @@ export class BrigadeSimulation {
         this.squad = Math.max(0, this.squad - chosen.value);
         this.combo = 0;
         this.comboTimer = 0;
-        this.shake = 0.38;
+        this.shake = 0.2;
         bunnyAudio.playBrigadeHit();
         this.emitBurst(gateCenterU, PLAYER_Z - 0.04, 1.2, '#ff6d6d', 10);
         this.emitFloat(gateCenterU, PLAYER_Z - 0.04, 2.0, `-${chosen.value} SQUAD`, '#ff9494', 1.1);
@@ -1950,7 +1940,7 @@ export class BrigadeSimulation {
     };
 
     let defeatedByGate = false;
-    const gateSpeed = Math.min(0.36, 0.27 + (this.stage - 1) * 0.018);
+    const gateSpeed = Math.min(0.285, 0.215 + (this.stage - 1) * 0.012);
     for (let i = 0; i < this.gates.length; i++) {
       const g = this.gates[i];
       g.z += dt * gateSpeed;
@@ -2023,13 +2013,13 @@ export class BrigadeSimulation {
             bossEnemy
               ? this.squad
               : e.kind === 'brute'
-                ? Math.max(4, Math.ceil(e.hp / 24) + this.stage)
-                : Math.max(2, Math.ceil(e.hp / 24));
+                ? Math.max(2, Math.min(6, Math.ceil(e.hp / 36) + Math.floor(this.stage / 2)))
+                : Math.max(1, Math.min(4, Math.ceil(e.hp / 38)));
           this.squad = Math.max(0, this.squad - loss);
           this.combo = 0;
           this.comboTimer = 0;
           this.syncVisualMembers(this.squad);
-          this.shake = 0.45;
+          this.shake = 0.2;
           bunnyAudio.playBrigadeHit();
           this.emitBurst(e.u, PLAYER_Z, 1.0, '#ff6c5c', 12);
           this.emitFloat(e.u, PLAYER_Z, 2.0, `-${loss} SQUAD!`, '#ff8c7a', 1.15);

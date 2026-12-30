@@ -345,9 +345,9 @@ function createBrookWaterMaterial(): THREE.ShaderMaterial {
         float w2 = wave(uv * 1.65 - vec2(uTime * 0.42, -uTime * 1.2));
         float caustic = smoothstep(0.62, 0.93, w1 * 0.55 + w2 * 0.45);
 
-        // Deep cool reflection shadow directly under the bridge deck, bright turquoise near banks
-        float underBridge = 1.0 - smoothstep(3.8, 6.2, abs(vWorldXZ.x));
-        float bankProx = smoothstep(5.0, 11.4, abs(vWorldXZ.x));
+        // Deep cool reflection shadow directly under the wider bridge deck, bright turquoise near banks
+        float underBridge = 1.0 - smoothstep(5.4, 7.8, abs(vWorldXZ.x));
+        float bankProx = smoothstep(6.6, 13.4, abs(vWorldXZ.x));
         vec3 col = mix(uDeepColor, uShallowColor, bankProx * 0.78 + w1 * 0.14);
         col *= mix(1.0, 0.62, underBridge);
 
@@ -357,7 +357,7 @@ function createBrookWaterMaterial(): THREE.ShaderMaterial {
         col += vec3(1.0, 0.97, 0.82) * sparkle * 0.65 * (1.0 - underBridge * 0.7);
 
         // Crisp shoreline foam ribbon along grassy banks
-        float foamEdge = smoothstep(9.4, 11.0, abs(vWorldXZ.x));
+        float foamEdge = smoothstep(11.4, 13.0, abs(vWorldXZ.x));
         float foamRipple = sin(vWorldXZ.y * 0.95 - uScroll * 11.0 + uTime * 2.2) * 0.5 + 0.5;
         col = mix(col, vec3(0.94, 0.99, 1.0), foamEdge * (0.42 + foamRipple * 0.34));
 
@@ -381,16 +381,16 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
 
   const isSpecial = Boolean(opt.special || opt.kind === 'fire' || opt.kind === 'spread' || opt.kind === 'shield');
 
-  // Rich luminous magic portal field inside the carved arch
+  // Rich luminous magic portal field: ALL positive & power-up gates are vibrant GREEN, hazards are RED!
   const grad = ctx.createLinearGradient(0, 12, 0, h - 8);
   if (isSpecial) {
-    grad.addColorStop(0, 'rgba(255, 224, 102, 0.96)');
-    grad.addColorStop(0.45, 'rgba(232, 138, 18, 0.92)');
-    grad.addColorStop(1, 'rgba(176, 86, 12, 0.68)');
+    grad.addColorStop(0, 'rgba(116, 255, 146, 0.96)');
+    grad.addColorStop(0.46, 'rgba(22, 186, 88, 0.94)');
+    grad.addColorStop(1, 'rgba(12, 116, 56, 0.72)');
   } else if (opt.positive) {
-    grad.addColorStop(0, 'rgba(72, 232, 198, 0.95)');
-    grad.addColorStop(0.48, 'rgba(16, 148, 178, 0.92)');
-    grad.addColorStop(1, 'rgba(14, 108, 134, 0.66)');
+    grad.addColorStop(0, 'rgba(76, 240, 138, 0.95)');
+    grad.addColorStop(0.48, 'rgba(20, 160, 78, 0.92)');
+    grad.addColorStop(1, 'rgba(13, 104, 52, 0.68)');
   } else {
     grad.addColorStop(0, 'rgba(255, 98, 86, 0.95)');
     grad.addColorStop(0.48, 'rgba(192, 28, 46, 0.92)');
@@ -404,7 +404,7 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
   ctx.fill();
 
   // Inner luminous rim glow
-  ctx.strokeStyle = isSpecial ? '#fff5c2' : opt.positive ? '#d9fff6' : '#ffd4cc';
+  ctx.strokeStyle = opt.positive ? '#e2ffec' : '#ffd4cc';
   ctx.lineWidth = 7;
   ctx.stroke();
 
@@ -419,9 +419,9 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
   const cx = w * 0.5;
   const cy = 48;
   if (opt.kind === 'shield') {
-    // Crisp Clover Shield emblem
-    ctx.fillStyle = '#fff5b8';
-    ctx.strokeStyle = '#ffffff';
+    // Crisp Emerald-White Clover Shield emblem
+    ctx.fillStyle = '#e8fff0';
+    ctx.strokeStyle = '#0a5c2d';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(cx, cy - 19);
@@ -434,9 +434,9 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
     ctx.fill();
     ctx.stroke();
   } else if (isSpecial) {
-    // Radiant 4-point Golden Starburst emblem
-    ctx.fillStyle = '#fffbe0';
-    ctx.strokeStyle = '#7c3f00';
+    // Radiant 4-point Bright Mint-White Starburst emblem (unmistakably good!)
+    ctx.fillStyle = '#f2fff6';
+    ctx.strokeStyle = '#0a5c2d';
     ctx.lineWidth = 3;
     ctx.beginPath();
     for (let k = 0; k < 8; k++) {
@@ -451,8 +451,8 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
     ctx.fill();
     ctx.stroke();
   } else if (opt.positive) {
-    ctx.fillStyle = '#4be87d';
-    ctx.strokeStyle = '#ffffff';
+    ctx.fillStyle = '#b4ffc9';
+    ctx.strokeStyle = '#0b5c2c';
     ctx.lineWidth = 3.5;
     for (let k = 0; k < 4; k++) {
       const ang = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
@@ -461,7 +461,7 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
       ctx.fill();
       ctx.stroke();
     }
-    ctx.fillStyle = '#fff5b8';
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
     ctx.fill();
@@ -485,11 +485,7 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
 
   setFittedFont(ctx, signFont, opt.labelTop, 94, w - 38);
   ctx.lineWidth = 11;
-  ctx.strokeStyle = isSpecial
-    ? 'rgba(84, 38, 0, 0.92)'
-    : opt.positive
-      ? 'rgba(6, 52, 64, 0.90)'
-      : 'rgba(72, 8, 16, 0.92)';
+  ctx.strokeStyle = opt.positive ? 'rgba(6, 54, 24, 0.92)' : 'rgba(72, 8, 16, 0.92)';
   ctx.strokeText(opt.labelTop, w * 0.5, h * 0.51);
   ctx.fillStyle = '#ffffff';
   ctx.fillText(opt.labelTop, w * 0.5, h * 0.51);
@@ -498,7 +494,7 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
   setFittedFont(ctx, signTextFont, bottomLabel, 35, w - 38);
   ctx.lineWidth = 6.5;
   ctx.strokeText(bottomLabel, w * 0.5, h * 0.74);
-  ctx.fillStyle = isSpecial ? '#fff9d6' : opt.positive ? '#e8fffb' : '#ffe8e3';
+  ctx.fillStyle = opt.positive ? '#ecfff2' : '#ffe8e3';
   ctx.fillText(bottomLabel, w * 0.5, h * 0.74);
 
   // Interactive shoot-to-upgrade progress bar along bottom edge when shootable!
@@ -508,17 +504,17 @@ export function drawCarvedGateSignCanvas(ctx: CanvasRenderingContext2D, opt: Gat
     const barH = 12;
     const bx = 34;
     const by = h - 32;
-    ctx.fillStyle = 'rgba(14, 18, 22, 0.62)';
+    ctx.fillStyle = 'rgba(10, 22, 14, 0.65)';
     ctx.beginPath();
     ctx.roundRect(bx, by, barW, barH, 6);
     ctx.fill();
     if (pct > 0.01) {
-      ctx.fillStyle = opt.positive ? '#ffe066' : '#6ef5a4';
+      ctx.fillStyle = '#7dff9a';
       ctx.beginPath();
       ctx.roundRect(bx + 2, by + 2, Math.max(6, (barW - 4) * pct), barH - 4, 4);
       ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.72)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(bx, by, barW, barH, 6);

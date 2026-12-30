@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Check,
+  ChevronLeft,
   ChevronRight,
   Clock,
   LogOut,
+  Map,
   Megaphone,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
-  Tractor,
   Trophy,
   Volume2,
   VolumeX,
   Wheat,
+  X,
   Zap,
 } from 'lucide-react';
 import { useDeviceInfo } from '../game/device';
@@ -189,6 +192,7 @@ export function HareVesterOverlay({
     bestRecord: loadHareVesterBest(),
     muted: !settings.soundEnabled,
   }));
+  const [showCoursePicker, setShowCoursePicker] = useState(false);
 
   const showTouchLayout =
     isTouchMode ||
@@ -640,109 +644,167 @@ export function HareVesterOverlay({
         </div>
       )}
 
-      {/* Ready Phase: Full-Bleed Shaped Cornfield Preview + 8-Course Level Picker */}
-      {hud.phase === 'ready' && (
-        <div
-          className={`pointer-events-none fixed inset-0 z-20 flex pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] ${
-            viewport.isCompactLandscape
-              ? 'items-center justify-between gap-3'
-              : 'flex-col items-center justify-between'
-          }`}
-        >
-          {/* Title & Active Course Benchmark */}
-          <div
-            className={`flex flex-col ${
-              viewport.isCompactLandscape
-                ? 'max-w-[38%] items-start text-left pl-2'
-                : 'mt-2 items-center text-center sm:mt-4'
-            }`}
-          >
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff8e0]/92 px-2.5 py-1 text-small font-extrabold uppercase tracking-wider text-[#8c4f00] shadow-sm">
-              <Tractor className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                Level {activeCourse.level}/8 &middot; {activeCourse.shapeLabel}
-              </span>
-            </div>
-            <h1
-              className={`mt-1 font-display tracking-tight text-white drop-shadow-[0_3px_0_rgba(24,58,28,0.8)] ${
-                viewport.isCompactLandscape ? 'text-3xl' : 'text-4xl sm:text-5xl'
-              }`}
-            >
-              {activeCourse.name}
-            </h1>
-            <p className="mt-1 rounded-xl bg-[#184227]/80 px-3 py-1 text-xs font-bold text-[#fef5d6] backdrop-blur-sm">
-              Goal{' '}
-              <span className="tabular-nums">
-                {activeCourse.rivalBenchmarkLb.toLocaleString()} lb
-              </span>
-              {(hud.bestRecord.courseBestLb?.[activeCourse.id] ?? 0) > 0 && (
-                <span className="ml-2 inline-flex items-center gap-1 tabular-nums text-[#ffd55a]">
-                  <Award className="h-3.5 w-3.5 shrink-0" />
-                  Best {(hud.bestRecord.courseBestLb?.[activeCourse.id] ?? 0).toLocaleString()} lb
-                </span>
-              )}
-            </p>
-          </div>
+      {/* Ready Phase: Clean Video-Game Title Screen — Zero Silo Overlap, Zero Giant White Card */}
+      {hud.phase === 'ready' && (() => {
+        const currentIdx = FIELD_PATTERN_ORDER.indexOf(hud.pattern);
+        const courseBest = hud.bestRecord.courseBestLb?.[activeCourse.id] ?? 0;
+        const courseBeaten = courseBest >= activeCourse.rivalBenchmarkLb;
+        const stepCourse = (delta: number) => {
+          const nextIdx =
+            (currentIdx + delta + FIELD_PATTERN_ORDER.length) %
+            FIELD_PATTERN_ORDER.length;
+          handleSelectPattern(FIELD_PATTERN_ORDER[nextIdx]);
+        };
 
-          {/* 8-Course Launch Dock */}
-          <div
-            className={`pointer-events-auto flex flex-col items-center gap-2 rounded-3xl border-2 border-white/90 bg-[#fdfaf2]/96 p-3 shadow-2xl backdrop-blur-md sm:gap-2.5 sm:p-4 ${
-              viewport.isCompactLandscape
-                ? 'max-h-full w-full max-w-[460px]'
-                : 'w-full max-w-xl'
-            }`}
-          >
+        return (
+          <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
+            {/* Soft top contrast scrim so header & logo always pop cleanly over the bright green meadow */}
             <div
-              className={`grid w-full gap-1.5 ${
-                viewport.isCompactLandscape
-                  ? 'grid-cols-4'
-                  : 'grid-cols-2 sm:grid-cols-4'
-              }`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#0b1f13]/82 via-[#0b1f13]/38 to-transparent"
+            />
+            {/* Soft bottom contrast scrim for the floating arcade launch bar */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#09180f]/88 via-[#09180f]/42 to-transparent"
+            />
+
+            {/* Top Bar: Sculpted Game Title on Left, Clean Audio & Exit on Right (never touches Barn Silo!) */}
+            <div
+              className="relative z-10 flex items-start justify-between gap-3"
+              style={{
+                paddingTop: 'max(12px, env(safe-area-inset-top))',
+                paddingLeft: 'max(16px, env(safe-area-inset-left))',
+                paddingRight: 'max(16px, env(safe-area-inset-right))',
+              }}
             >
-              {FIELD_PATTERN_ORDER.map((pat) => {
-                const course = HARE_VESTER_COURSES[pat];
-                const best = hud.bestRecord.courseBestLb?.[pat] ?? 0;
-                const beaten = best >= course.rivalBenchmarkLb;
-                const active = hud.pattern === pat;
-                return (
-                  <button
-                    key={pat}
-                    type="button"
-                    onClick={() => handleSelectPattern(pat)}
-                    className={`flex flex-col items-start justify-between rounded-xl border-2 px-2 py-1.5 text-left transition ${
-                      viewport.isCompactLandscape ? 'min-h-[44px]' : 'min-h-[50px]'
-                    } ${
-                      active
-                        ? 'border-[#22964c] bg-[#e6faed] text-[#14522b] shadow-sm'
-                        : 'border-[#e0d8c7] bg-white text-[#485f4f] hover:bg-[#faf5e9]'
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-1">
-                      <span className="text-micro font-black uppercase tracking-wider text-[#228547]">
-                        L{course.level}
+              <div className="flex flex-col">
+                <h1
+                  className={`font-display leading-none tracking-tight text-[#fff7d6] ${
+                    viewport.isCompactLandscape ? 'text-2xl' : 'text-3xl sm:text-4xl'
+                  }`}
+                  style={{
+                    textShadow:
+                      '0 3px 0 #144522, 0 6px 18px rgba(6, 20, 10, 0.72)',
+                  }}
+                >
+                  Hare-Vester
+                </h1>
+                <div
+                  className="mt-1 flex items-center gap-2 text-xs font-extrabold text-white/95 tabular-nums"
+                  style={{ textShadow: '0 1px 6px rgba(6, 18, 10, 0.85)' }}
+                >
+                  <span className="text-[#86efac]">
+                    Course {activeCourse.level}/8
+                  </span>
+                  <span className="opacity-50">·</span>
+                  <span>Goal {activeCourse.rivalBenchmarkLb.toLocaleString()} lb</span>
+                  {courseBest > 0 && (
+                    <>
+                      <span className="opacity-50">·</span>
+                      <span className="inline-flex items-center gap-1 text-[#fde047]">
+                        <Award className="h-3.5 w-3.5 shrink-0" />
+                        {courseBest.toLocaleString()} lb
                       </span>
-                      {beaten && <Check className="h-3 w-3 shrink-0 text-[#1b8a47]" />}
-                    </div>
-                    <span className="line-clamp-2 text-small font-extrabold leading-tight tracking-tight short:text-micro">
-                      {course.name}
-                    </span>
-                    <span className="line-clamp-1 text-micro font-semibold text-[#687e6e]">
-                      {course.shapeLabel}
-                    </span>
-                  </button>
-                );
-              })}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-[#0b1c12]/72 backdrop-blur-md text-white hover:bg-[#143020] active:scale-95 cursor-pointer"
+                >
+                  {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="flex h-10 items-center gap-1.5 rounded-xl border border-white/25 bg-[#0b1c12]/72 backdrop-blur-md px-3.5 text-xs font-extrabold text-white hover:bg-[#143020] active:scale-95 cursor-pointer sm:text-sm"
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0" />
+                  <span>World</span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex w-full flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onExit}
-                className="flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#d9d2c2] bg-white px-4 text-xs font-extrabold whitespace-nowrap text-[#3c5644] shadow-sm transition hover:bg-[#f5f0e5] sm:text-sm"
-              >
-                <LogOut className="h-4 w-4 shrink-0" />
-                <span>Return</span>
-              </button>
+            {/* Bottom Floating Arcade Launch Dock: Sleek Course Stepper + Tactile PLAY Button */}
+            <div
+              className="pointer-events-auto relative z-10 mx-auto flex w-full max-w-[460px] flex-col items-center gap-2.5"
+              style={{
+                paddingBottom: viewport.isCompactLandscape
+                  ? 'max(10px, env(safe-area-inset-bottom))'
+                  : 'max(18px, env(safe-area-inset-bottom))',
+                paddingLeft: 'max(14px, env(safe-area-inset-left))',
+                paddingRight: 'max(14px, env(safe-area-inset-right))',
+              }}
+            >
+              {/* Sleek Dark-Glass Course Selector Bar */}
+              <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-white/20 bg-[#0b1c12]/82 p-1.5 text-white shadow-[0_12px_30px_rgba(4,16,8,0.52)] backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => stepCourse(-1)}
+                  aria-label="Previous course"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/18 active:scale-95 cursor-pointer"
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCoursePicker(true)}
+                  className="flex min-w-0 flex-1 flex-col items-center justify-center px-1 py-0.5 text-center transition hover:opacity-90 cursor-pointer"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate font-display text-lg leading-tight text-white sm:text-xl">
+                      {activeCourse.name}
+                    </span>
+                    {courseBeaten && (
+                      <Check className="h-4 w-4 shrink-0 text-[#4ade80]" />
+                    )}
+                  </div>
+                  <span className="text-[11px] font-bold text-[#a7f3d0]">
+                    L{activeCourse.level} · {activeCourse.shapeLabel}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => stepCourse(1)}
+                  aria-label="Next course"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/18 active:scale-95 cursor-pointer"
+                >
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Primary Action Row: Big Sculpted PLAY + All Courses Button */}
+              <div className="flex w-full items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCoursePicker(false);
+                    engineRef.current?.startRun(hud.pattern);
+                  }}
+                  className="flex h-13 flex-1 items-center justify-center gap-2 rounded-2xl border border-[#86efac]/65 border-b-[5px] border-b-[#116932] bg-gradient-to-b from-[#3ae06d] to-[#1ca849] px-6 font-display text-lg tracking-wide text-white shadow-[0_12px_26px_rgba(8,36,16,0.55)] transition hover:brightness-105 active:translate-y-0.5 active:border-b-2 cursor-pointer sm:h-14 sm:text-xl"
+                >
+                  <Play className="h-5 w-5 shrink-0 fill-current" />
+                  <span>PLAY</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCoursePicker(true)}
+                  className="flex h-13 shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-white/25 border-b-[5px] border-b-[#07120c] bg-[#0e2016]/88 px-4 text-xs font-black tracking-wide text-white shadow-[0_10px_24px_rgba(6,20,10,0.45)] backdrop-blur-md transition hover:bg-[#173323] active:translate-y-0.5 active:border-b-2 cursor-pointer sm:h-14 sm:px-5 sm:text-sm"
+                >
+                  <Map className="h-4 w-4 shrink-0 text-[#4ade80]" />
+                  <span>Courses</span>
+                </button>
+              </div>
+
               {activeCourse.level > 1 && (
                 <button
                   type="button"
@@ -750,36 +812,88 @@ export function HareVesterOverlay({
                     engineRef.current?.setPattern('meadow_oval');
                     engineRef.current?.startRun('meadow_oval');
                   }}
-                  className="flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#e0b878] bg-[#fff5e2] px-3.5 text-xs font-extrabold whitespace-nowrap text-[#7c4c08] shadow-sm transition hover:bg-[#ffecd0] sm:text-sm"
+                  className="text-xs font-extrabold text-white/90 underline-offset-4 hover:text-white hover:underline cursor-pointer"
+                  style={{ textShadow: '0 2px 8px rgba(6, 18, 10, 0.85)' }}
                 >
-                  <RotateCcw className="h-4 w-4 shrink-0" />
-                  <span>Start Fresh (L1)</span>
+                  Start from Level 1
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => engineRef.current?.startRun(hud.pattern)}
-                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2bbd68] to-[#1d914e] px-5 font-display text-base whitespace-nowrap text-white shadow-lg transition hover:brightness-105 active:scale-[0.98] full-hud:text-lg"
-              >
-                <Play className="h-5 w-5 shrink-0 fill-current" />
-                <span>
-                  {activeCourse.level > 1
-                    ? `Continue L${activeCourse.level}: ${activeCourse.name}`
-                    : `Play L${activeCourse.level}: ${activeCourse.name}`}
-                </span>
-              </button>
             </div>
 
-            {!viewport.isCompactLandscape && (
-              <p className="text-center text-small font-semibold text-[#526d5a]">
-                {showTouchLayout
-                  ? 'Drag anywhere to steer · Bank at the Barn Silo for up to 2x · Tap Honk for crows'
-                  : 'WASD / Arrows to drive · Space / E to honk at crows · Shift for Golden Overdrive'}
-              </p>
+            {/* On-Demand Course Picker Sheet (only opens when tapping Courses or the course title) */}
+            {showCoursePicker && (
+              <div
+                className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+                onClick={() => setShowCoursePicker(false)}
+              >
+                <div
+                  className={`w-full rounded-2xl border border-white/18 bg-[#0b1c12]/95 text-white shadow-2xl ${
+                    viewport.isCompactLandscape ? 'max-w-[600px] p-4' : 'max-w-[440px] p-5'
+                  }`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-xl text-white">Select Course</h2>
+                    <button
+                      type="button"
+                      onClick={() => setShowCoursePicker(false)}
+                      aria-label="Close course selector"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div
+                    className={`mt-3.5 grid gap-2 ${
+                      viewport.isCompactLandscape ? 'grid-cols-4' : 'grid-cols-2'
+                    }`}
+                  >
+                    {FIELD_PATTERN_ORDER.map((pat) => {
+                      const course = HARE_VESTER_COURSES[pat];
+                      const best = hud.bestRecord.courseBestLb?.[pat] ?? 0;
+                      const beaten = best >= course.rivalBenchmarkLb;
+                      const active = hud.pattern === pat;
+                      return (
+                        <button
+                          key={pat}
+                          type="button"
+                          onClick={() => {
+                            handleSelectPattern(pat);
+                            setShowCoursePicker(false);
+                          }}
+                          className={`flex flex-col items-start justify-between rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
+                            active
+                              ? 'border-[#4ade80] bg-[#163b24] text-white shadow-md'
+                              : 'border-white/12 bg-white/[0.06] text-white/90 hover:bg-white/12'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-1">
+                            <span className="text-[11px] font-black uppercase tracking-wider text-[#86efac]">
+                              L{course.level}
+                            </span>
+                            {beaten && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[#4ade80]" />
+                            )}
+                          </div>
+                          <span className="mt-0.5 line-clamp-1 text-sm font-extrabold leading-tight">
+                            {course.name}
+                          </span>
+                          <span className="mt-0.5 text-[11px] font-semibold text-white/60 tabular-nums">
+                            {best > 0
+                              ? `Best ${best.toLocaleString()} lb`
+                              : `Goal ${course.rivalBenchmarkLb.toLocaleString()} lb`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Pause Card */}
       {hud.phase === 'paused' && (

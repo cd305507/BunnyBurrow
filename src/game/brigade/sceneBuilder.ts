@@ -31,10 +31,10 @@ import {
   isBossKind,
 } from './types';
 
-export const BRIDGE_HALF_WIDTH = 4.6;
-export const BRIDGE_LENGTH_Z = 62;
-const BRIDGE_DECK_LEN = 120;
-const SCENERY_SPAN_Z = 104;
+export const BRIDGE_HALF_WIDTH = 6.2;
+export const BRIDGE_LENGTH_Z = 72;
+const BRIDGE_DECK_LEN = 132;
+const SCENERY_SPAN_Z = 112;
 
 export function simToWorldX(u: number): number {
   return u * BRIDGE_HALF_WIDTH;
@@ -101,25 +101,25 @@ function buildCarvedGateArchGeometry(): THREE.BufferGeometry {
     new THREE.Vector2(0.21, 2.42),
     new THREE.Vector2(0.16, 2.52),
   ];
-  const leftPost = new THREE.LatheGeometry(postProfile, 12).translate(-1.82, 0, 0);
-  const rightPost = new THREE.LatheGeometry(postProfile, 12).translate(1.82, 0, 0);
+  const leftPost = new THREE.LatheGeometry(postProfile, 12).translate(-2.38, 0, 0);
+  const rightPost = new THREE.LatheGeometry(postProfile, 12).translate(2.38, 0, 0);
 
-  // Curved storybook arch spanning from (-1.82, 2.42) up to (0, 3.45) and down to (1.82, 2.42)
+  // Curved storybook arch spanning from (-2.38, 2.42) up to (0, 3.55) and down to (2.38, 2.42)
   const archPts: THREE.Vector3[] = [];
   for (let i = 0; i <= 14; i++) {
     const t = i / 14;
     const ang = Math.PI * (1 - t);
-    const x = Math.cos(ang) * 1.82;
-    const y = 2.42 + Math.sin(ang) * 1.02;
+    const x = Math.cos(ang) * 2.38;
+    const y = 2.42 + Math.sin(ang) * 1.12;
     archPts.push(new THREE.Vector3(x, y, 0));
   }
   const archCurve = new THREE.CatmullRomCurve3(archPts);
-  const archBeam = new THREE.TubeGeometry(archCurve, 20, 0.175, 10, false);
+  const archBeam = new THREE.TubeGeometry(archCurve, 20, 0.185, 10, false);
 
   // Carved wooden keystone medallion at top center of arch
-  const keystone = new THREE.CylinderGeometry(0.32, 0.28, 0.38, 10)
+  const keystone = new THREE.CylinderGeometry(0.35, 0.3, 0.4, 10)
     .rotateX(Math.PI / 2)
-    .translate(0, 3.46, 0);
+    .translate(0, 3.56, 0);
 
   return mergeNormalized([leftPost, rightPost, archBeam, keystone]);
 }
@@ -133,7 +133,7 @@ function buildCloverVineWrapGeometry(): THREE.BufferGeometry {
     for (let i = 0; i <= 12; i++) {
       const t = i / 12;
       const ang = t * Math.PI * 3.4;
-      const x = side * 1.82 + Math.cos(ang) * 0.21;
+      const x = side * 2.38 + Math.cos(ang) * 0.21;
       const z = Math.sin(ang) * 0.21;
       const y = 0.42 + t * 2.15;
       pts.push(new THREE.Vector3(x, y, z));
@@ -144,7 +144,7 @@ function buildCloverVineWrapGeometry(): THREE.BufferGeometry {
     for (let k = 0; k < 5; k++) {
       const y = 0.68 + k * 0.44;
       const ang = k * 1.45;
-      const cx = side * 1.82 + Math.cos(ang) * 0.24;
+      const cx = side * 2.38 + Math.cos(ang) * 0.24;
       const cz = Math.sin(ang) * 0.24 + 0.04;
       for (let leaf = 0; leaf < 4; leaf++) {
         const la = (leaf / 4) * Math.PI * 2 + 0.4;
@@ -161,8 +161,8 @@ function buildCloverVineWrapGeometry(): THREE.BufferGeometry {
   for (let i = 0; i < 7; i++) {
     const t = (i + 0.5) / 7;
     const ang = Math.PI * (1 - t);
-    const cx = Math.cos(ang) * 1.86;
-    const cy = 2.48 + Math.sin(ang) * 1.1;
+    const cx = Math.cos(ang) * 2.42;
+    const cy = 2.48 + Math.sin(ang) * 1.18;
     const cz = i % 2 === 0 ? 0.14 : -0.06;
     for (let leaf = 0; leaf < 4; leaf++) {
       const la = (leaf / 4) * Math.PI * 2 + 0.4;
@@ -187,7 +187,7 @@ function buildThornVineWrapGeometry(): THREE.BufferGeometry {
       const ang = t * Math.PI * 3.0;
       pts.push(
         new THREE.Vector3(
-          side * 1.82 + Math.cos(ang) * 0.22,
+          side * 2.38 + Math.cos(ang) * 0.22,
           0.42 + t * 2.1,
           Math.sin(ang) * 0.22,
         ),
@@ -202,7 +202,7 @@ function buildThornVineWrapGeometry(): THREE.BufferGeometry {
       parts.push(
         new THREE.ConeGeometry(0.085, 0.38, 6)
           .rotateZ(-outDir * 1.1)
-          .translate(side * 1.82 + outDir * 0.24, y, 0.1),
+          .translate(side * 2.38 + outDir * 0.24, y, 0.1),
       );
     }
   }
@@ -211,8 +211,8 @@ function buildThornVineWrapGeometry(): THREE.BufferGeometry {
   for (let i = 0; i < 7; i++) {
     const t = (i + 0.5) / 7;
     const ang = Math.PI * (1 - t);
-    const cx = Math.cos(ang) * 1.9;
-    const cy = 2.48 + Math.sin(ang) * 1.14;
+    const cx = Math.cos(ang) * 2.46;
+    const cy = 2.48 + Math.sin(ang) * 1.22;
     parts.push(
       new THREE.ConeGeometry(0.095, 0.44, 6)
         .rotateZ(ang - Math.PI * 0.5)
@@ -684,7 +684,7 @@ export function buildBrigadeScene(
   const bankGeo = trackGeo(new THREE.BoxGeometry(48, 2.0, BRIDGE_DECK_LEN + 24));
   for (const side of [-1, 1] as const) {
     const bank = new THREE.Mesh(bankGeo, bankMat);
-    bank.position.set(side * 34.5, -1.6, -BRIDGE_DECK_LEN * 0.5 + 22);
+    bank.position.set(side * 36.5, -1.6, -BRIDGE_DECK_LEN * 0.5 + 22);
     scene.add(bank);
   }
 
@@ -1065,7 +1065,7 @@ export function buildBrigadeScene(
   const gateArchGeo = trackGeo(buildCarvedGateArchGeometry());
   const cloverWrapGeo = trackGeo(buildCloverVineWrapGeometry());
   const thornWrapGeo = trackGeo(buildThornVineWrapGeometry());
-  const gateSignGeo = trackGeo(new THREE.PlaneGeometry(3.42, 3.12).translate(0, 1.66, 0.06));
+  const gateSignGeo = trackGeo(new THREE.PlaneGeometry(4.54, 3.24).translate(0, 1.72, 0.06));
 
   const gatePool: PooledGatePortal[] = [];
   for (let i = 0; i < 12; i++) {
@@ -1655,7 +1655,7 @@ export function buildBrigadeScene(
       for (let s = 0; s < 2; s++) {
         const side = s === 0 ? -1 : 1;
         const idx = i * 2 + s;
-        const lx = side * (6.4 + ((i * 5 + s * 3) % 4) * 1.05);
+        const lx = side * (8.1 + ((i * 5 + s * 3) % 4) * 1.05);
         const bob = Math.sin(timeSec * 2.2 + i * 1.4 + s) * 0.04;
         _dummy.position.set(lx, -1.62 + bob, lz);
         _dummy.rotation.set(0, i * 1.1 + s * 2.2 + Math.sin(timeSec + i) * 0.08, 0);
@@ -1697,7 +1697,7 @@ export function buildBrigadeScene(
       for (let s = 0; s < 2; s++) {
         const side = s === 0 ? -1 : 1;
         const idx = i * 2 + s;
-        const tx = side * (14.4 + ((i + s) % 3) * 2.6);
+        const tx = side * (16.4 + ((i + s) % 3) * 2.6);
         const tScale = 0.9 + ((i * 7 + s * 3) % 5) * 0.09;
         _dummy.position.set(tx, -0.78, tz);
         _dummy.rotation.set(0, (i * 1.7 + s * 2.1) % (Math.PI * 2), 0);
@@ -1720,7 +1720,7 @@ export function buildBrigadeScene(
       for (let s = 0; s < 2; s++) {
         const side = s === 0 ? -1 : 1;
         const idx = i * 2 + s;
-        const fx = side * (11.8 + ((i * 3 + s) % 4) * 1.15);
+        const fx = side * (13.6 + ((i * 3 + s) % 4) * 1.15);
         _dummy.position.set(fx, -0.58, fz);
         _dummy.rotation.set(0, i * 0.9, 0);
         _dummy.scale.setScalar(0.95);
@@ -1738,7 +1738,7 @@ export function buildBrigadeScene(
       for (let s = 0; s < 2; s++) {
         const side = s === 0 ? -1 : 1;
         const idx = i * 2 + s;
-        _dummy.position.set(side * 8.2, -0.96, sbz);
+        _dummy.position.set(side * 10.0, -0.96, sbz);
         _dummy.rotation.set(0, 0, 0);
         _dummy.scale.set(1, 1, 1);
         _dummy.updateMatrix();
