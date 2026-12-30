@@ -1,3 +1,4 @@
+import type { BedtimeSaveState } from './burrowBedtime/progress';
 import type { ActiveFarmMiniGameHud } from './farmMiniGames';
 
 export type RegionId = 'village' | 'meadows' | 'woods' | 'ridge' | 'orchard' | 'mountain';
@@ -892,6 +893,7 @@ export interface SaveData {
   lodge: LodgeSaveState;
   burrow: BurrowSaveData;
   decor: DecorSaveData;
+  bedtime: BedtimeSaveState;
   exploredCells: string[];
   trailPoints: TrailPoint[];
   activeOrder: CountrysideOrder | null;
@@ -1098,6 +1100,7 @@ export interface HudSnapshot {
   unlockedCostumes: string[];
   brigadeBestScore: number;
   brigadeRoadLevel: number;
+  bedtime: BedtimeSaveState;
   builtProjects: VillageProjectId[];
   projectLevels: Record<string, number>;
   openedLandChests: string[];
