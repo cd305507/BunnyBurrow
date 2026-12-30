@@ -319,6 +319,17 @@ class BunnyAudio {
     this.playTone(210, 110, 0.16, 'sawtooth', 0.08, 0);
   }
 
+  public playBarrelBurst(): void {
+    this.unlock();
+    this.playTone(150, 62, 0.2, 'triangle', 0.2, 0);
+    this.playTone(420, 180, 0.09, 'square', 0.035, 0.01);
+  }
+
+  public playCritterPoof(): void {
+    this.unlock();
+    this.playTone(640, 980, 0.07, 'sine', 0.05, 0);
+  }
+
   public playBrigadeVictory(): void {
     this.unlock();
     [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((n, idx) => {

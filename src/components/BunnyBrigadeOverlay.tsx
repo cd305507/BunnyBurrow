@@ -1,1436 +1,415 @@
-import { useEffect, useRef, useState } from 'react';
+import { CSSProperties, ReactNode, useEffect, useRef, useState } from 'react';
+import { bunnyAudio } from '../game/audio';
+import { BrigadeEngine, BrigadeHud } from '../game/brigade/engine';
+import { BOAT_WINS, LEVEL_COUNT, ROAD_LEVELS } from '../game/brigade/levels';
+import { MapPoints } from '../game/brigade/mapScene';
 import {
-  ArrowLeft,
-  Carrot,
-  Crown,
-  Flame,
-  Pause,
-  Play,
-  RotateCcw,
-  Shield,
-  Sparkles,
-  Swords,
-  Trophy,
-  Users,
-  Volume2,
-  VolumeX,
-  Zap,
-} from 'lucide-react';
-import { BrigadeEngine } from '../game/brigade/engine';
-import { loadLastBrigadeStage, loadPausedBrigadeRun } from '../game/brigade/simulation';
-import {
+  BOAT_GOLDEN_REWARD,
   BRIGADE_UPGRADE_COSTS,
-  BrigadeHudSnapshot,
-  STAGE_CHAPTERS,
-  getStageDifficultyLabel,
+  BrigadeWinSummary,
 } from '../game/brigade/types';
-import { BrigadeUpgrades, BunnyAppearance, GameSettings } from '../game/types';
+import { BrigadeUpgradeKey, BrigadeUpgrades, BunnyAppearance } from '../game/types';
 import { useViewportLayout } from '../hooks/useViewportLayout';
 
-export interface BunnyBrigadeOverlayProps {
+interface BunnyBrigadeOverlayProps {
   rescuedBabies: string[];
   playerAppearance: BunnyAppearance;
-  bestScore: number;
   bagCarrots: number;
   bagGoldenCarrots: number;
   upgrades: BrigadeUpgrades;
   sunflowerBonus: boolean;
-  settings: GameSettings;
-  onBuyUpgrade: (key: keyof BrigadeUpgrades) => boolean;
-  onFinishRun: (scoreEarned: number, xpEarned: number, bonusCarrots: number) => void;
+  onBuyUpgrade: (key: BrigadeUpgradeKey) => boolean;
+  onWin: (level: number) => BrigadeWinSummary | null;
   onExit: () => void;
-  onToggleMute?: () => void;
 }
 
-const UPGRADE_META: ReadonlyArray<{
-  key: keyof BrigadeUpgrades;
-  label: string;
-  shortDesc: string;
-  currency: 'carrots' | 'golden';
-  accent: string;
-}> = [
-  {
-    key: 'volley',
-    label: 'Rapid Volley',
-    shortDesc: 'Faster carrot shots',
-    currency: 'carrots',
-    accent: 'text-[#fbbf24]',
-  },
-  {
-    key: 'power',
-    label: 'Golden Power',
-    shortDesc: '+20% damage / lv',
-    currency: 'carrots',
-    accent: 'text-[#fb923c]',
-  },
-  {
-    key: 'recruits',
-    label: 'Extra Recruits',
-    shortDesc: '+2 start bunnies / lv',
-    currency: 'golden',
-    accent: 'text-[#34d399]',
-  },
+const UPGRADES: ReadonlyArray<{ key: BrigadeUpgradeKey; name: string; text: string }> = [
+  { key: 'volley', name: 'Rapid Volley', text: 'Shoot 3% faster' },
+  { key: 'power', name: 'Golden Power', text: '6% stronger against critters' },
+  { key: 'recruits', name: 'Extra Recruits', text: 'Start with 1 more bunny' },
 ];
 
-function createInitialHud(
-  startingSquad: number,
-  muted: boolean,
-): BrigadeHudSnapshot {
-  const paused = loadPausedBrigadeRun();
-  const savedLastStage = loadLastBrigadeStage();
-  const stageNum = paused?.stage ?? 1;
-  const chapter = STAGE_CHAPTERS[(stageNum - 1) % STAGE_CHAPTERS.length];
-  return {
-    phase: 'ready',
-    stageNum,
-    difficultyLabel: getStageDifficultyLabel(stageNum),
-    chapterName: chapter.name,
-    squadCount: paused?.squad ?? startingSquad,
-    carrotsEarned: paused?.carrots ?? 0,
-    xpEarned: paused?.xp ?? 0,
-    stageProgress: paused ? Math.min(1, paused.stageDist / 100) : 0,
-    bossActive: false,
-    bossHpRatio: 0,
-    bossName: 'Boss Badger',
-    bossKind: null,
-    bossWarningText: null,
-    bossShelled: false,
-    fireBoostActive: false,
-    spreadActive: false,
-    shieldCharges: paused?.shieldCharges ?? 0,
-    combo: paused?.combo ?? 0,
-    comboMult: 1,
-    feverCharge: paused?.feverCharge ?? 0,
-    feverActive: (paused?.feverTimer ?? 0) > 0,
-    feverTimeRatio: 0,
-    bannerText: null,
-    endReason: 'victory',
-    finalStats: {
-      score: 0,
-      xp: 0,
-      bonusCarrots: 0,
-      stagesCleared: 0,
-      peakSquad: startingSquad,
-      defeatedCount: 0,
-      bestCombo: 0,
-    },
-    pausedSnapshot: paused,
-    savedLastStage,
-    muted,
-    floatCallouts: [],
-  };
+const START_HUD: BrigadeHud = { screen: 'map', level: 1, left: 0, total: 1, paused: false, result: null };
+
+const safe = (side: 'top' | 'bottom' | 'left' | 'right', px: number) =>
+  `calc(${px}px + env(safe-area-inset-${side}))`;
+
+/** Chunky solid button with real thickness that presses down. */
+function ToyButton({
+  children,
+  onClick,
+  tone = 'orange',
+  className = '',
+  label,
+  disabled = false,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  tone?: 'orange' | 'cream' | 'red' | 'blue';
+  className?: string;
+  label?: string;
+  disabled?: boolean;
+}) {
+  const colors = {
+    orange: ['#ff8a24', '#c2540a', '#ffffff'],
+    cream: ['#fff3d6', '#cfa968', '#5a3414'],
+    red: ['#f04a4f', '#a81f2c', '#ffffff'],
+    blue: ['#2f9df0', '#1563ac', '#ffffff'],
+  }[tone];
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      style={{ backgroundColor: colors[0], boxShadow: `0 5px 0 ${colors[1]}`, color: colors[2] }}
+      className={`pointer-events-auto rounded-2xl font-display transition-transform duration-75 active:translate-y-[4px] active:!shadow-none disabled:opacity-50 ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function CarrotIcon({ golden = false, size = 20 }: { golden?: boolean; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path d="M15.5 8.5C18 11 9 20.5 4.2 21.6c-1.2.3-2-.6-1.8-1.8C3.5 15 13 6 15.5 8.5Z" fill={golden ? '#ffbf1f' : '#ff7d1f'} />
+      <path d="M8.5 13.2l2.2 2M6.2 16.2l1.7 1.5" stroke={golden ? '#d98a00' : '#d9570a'} strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M14.8 9.2c-1.5-3 .2-6 2-7 .6 1.6.6 3-.1 4.4 1.3-1.2 3-1.6 5-1-.8 2-3.2 4.6-6.9 3.6Z" fill="#42b84e" />
+    </svg>
+  );
+}
+
+function CritterIcon() {
+  return (
+    <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
+      <circle cx="24" cy="24" r="23" fill="#fff3d6" stroke="#5a2a18" strokeWidth="2.5" />
+      <path d="M9 29C12 16 19 7 33 6c-3 4 0 6 2 10 2 4 3 8 4 13-9-4-21-4-30 0Z" fill="#e8352e" />
+      <path d="M12 28h24c0 9-5 15-12 15S12 37 12 28Z" fill="#fffdf6" />
+      <path d="M13 28h22v3c-3 3-19 3-22 0Z" fill="#ffc6a3" />
+      <circle cx="18.5" cy="30.5" r="1.9" fill="#2a1a14" />
+      <circle cx="29.5" cy="30.5" r="1.9" fill="#2a1a14" />
+      <ellipse cx="24" cy="33" rx="3.4" ry="2.7" fill="#ff9c86" />
+    </svg>
+  );
+}
+
+function CrossIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className="mx-auto">
+      <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-[#1d3a24]/45 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="max-h-[92dvh] w-full max-w-[350px] overflow-y-auto rounded-[28px] border-[5px] border-[#e9b65f] bg-[#fff7e3] p-5 text-center text-[#4a2c14] shadow-[0_7px_0_#b98235] short:max-w-[440px] short:p-4"
+      >
+        <h2 className="font-display text-[30px] leading-tight text-[#d9560c] short:text-[26px]">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export function BunnyBrigadeOverlay({
   rescuedBabies,
   playerAppearance,
-  bestScore,
   bagCarrots,
   bagGoldenCarrots,
   upgrades,
   sunflowerBonus,
-  settings,
   onBuyUpgrade,
-  onFinishRun,
+  onWin,
   onExit,
-  onToggleMute,
 }: BunnyBrigadeOverlayProps) {
   const viewport = useViewportLayout();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<BrigadeEngine | null>(null);
+  const upgradesRef = useRef(upgrades);
+  upgradesRef.current = upgrades;
+  const paidRef = useRef(false);
+  const winRef = useRef(onWin);
+  winRef.current = onWin;
 
-  const onFinishRunRef = useRef(onFinishRun);
-  onFinishRunRef.current = onFinishRun;
-  const onExitRef = useRef(onExit);
-  onExitRef.current = onExit;
+  const [hud, setHud] = useState<BrigadeHud>(START_HUD);
+  const [points, setPoints] = useState<MapPoints | null>(null);
+  const [summary, setSummary] = useState<BrigadeWinSummary | null>(null);
+  const [showUpgrades, setShowUpgrades] = useState(false);
+  const [boatGift, setBoatGift] = useState(false);
+  const [delivering, setDelivering] = useState(false);
 
-  const startingSquad =
-    2 + rescuedBabies.length + upgrades.recruits * 2 + (sunflowerBonus ? 1 : 0);
-
-  const [hud, setHud] = useState<BrigadeHudSnapshot>(() =>
-    createInitialHud(startingSquad, !settings.soundEnabled),
-  );
-
-  // Mount & dispose the dedicated 3D Brigade Three.js engine cleanly
   useEffect(() => {
-    const container = mountRef.current;
-    if (!container) return;
-
+    if (!mountRef.current) return;
     const engine = new BrigadeEngine({
-      container,
+      container: mountRef.current,
+      appearance: playerAppearance,
       rescuedBabies,
-      playerAppearance,
-      upgrades,
+      upgrades: upgradesRef.current,
       sunflowerBonus,
-      muted: !settings.soundEnabled,
-      onFinishRun: (score, xp, bonus) => onFinishRunRef.current(score, xp, bonus),
-      onHudUpdate: (snapshot) => setHud(snapshot),
-      onRequestExit: () => {
-        engine.saveIfPlaying();
-        onExitRef.current();
+      onHud: (next) => {
+        // Pay out once, at the moment the win card appears
+        if (next.result === 'win' && !paidRef.current) {
+          paidRef.current = true;
+          setSummary(winRef.current(next.level));
+        }
+        setHud(next);
       },
+      onMapPoints: setPoints,
     });
     engineRef.current = engine;
-
     return () => {
-      engine.saveIfPlaying();
       engine.dispose();
       engineRef.current = null;
     };
-    // Player appearance is constant while Brigade is open; dynamic upgrades/babies sync below
+    // The scene is built once per visit. Upgrades are passed in when a level starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerAppearance]);
+  }, []);
 
-  // Sync upgrade & baby count updates without rebuilding the 3D scene
-  useEffect(() => {
-    engineRef.current?.updateProps(upgrades, rescuedBabies, sunflowerBonus);
-  }, [upgrades, rescuedBabies, sunflowerBonus]);
+  const cleared = upgrades.roadCleared ?? 0;
+  const next = Math.min(LEVEL_COUNT, cleared + 1);
+  const finishedAll = cleared >= LEVEL_COUNT;
+  const winsToGo = Math.max(0, BOAT_WINS - cleared);
 
-  // Sync audio mute setting
-  useEffect(() => {
-    engineRef.current?.setMuted(!settings.soundEnabled);
-  }, [settings.soundEnabled]);
-
-  const handleExit = () => {
-    engineRef.current?.saveIfPlaying();
-    onExit();
+  const start = (level: number) => {
+    paidRef.current = false;
+    setSummary(null);
+    setShowUpgrades(false);
+    setDelivering(false);
+    engineRef.current?.startLevel(level, upgrades, sunflowerBonus);
   };
 
-  const handleStartFresh = () => {
-    engineRef.current?.startRunAt(1);
+  const backToMap = () => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const won = summary;
+    const level = hud.level;
+    setSummary(null);
+    if (won?.firstWin) {
+      engine.setProgress(upgradesRef.current);
+      if (level <= BOAT_WINS || won.boatSails) {
+        setDelivering(true);
+        engine.playDelivery(level, won.boatSails, () => {
+          setDelivering(false);
+          if (won.boatSails) setBoatGift(true);
+        });
+      }
+    }
+    engine.showMap();
   };
 
-  const handleContinueStage = () => {
-    engineRef.current?.startRunAt(hud.savedLastStage);
-  };
+  const wide = !viewport.isPhonePortrait;
+  const at = (p: { x: number; y: number }): CSSProperties => ({ left: `${p.x * 100}%`, top: `${p.y * 100}%` });
 
-  const handleResumeSaved = () => {
-    engineRef.current?.resumeSavedRun();
-  };
+  const renderMap = () => (
+    <>
+      {points?.stops.map((p, i) => {
+        const level = i + 1;
+        const open = level <= next;
+        return (
+          <button
+            key={level}
+            type="button"
+            disabled={!open}
+            onClick={() => start(level)}
+            aria-label={`Level ${level}, ${ROAD_LEVELS[i].name}${level <= cleared ? ', won. Play again' : open ? '. Play' : ', locked'}`}
+            style={at(p)}
+            className="pointer-events-auto absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full outline-offset-4 focus-visible:outline-4 focus-visible:outline-white"
+          />
+        );
+      })}
 
-  const handlePause = () => {
-    engineRef.current?.pauseRun();
-  };
-
-  const handleCashOut = () => {
-    engineRef.current?.cashOutPausedRun();
-  };
-
-  const handleBackToUpgrades = () => {
-    engineRef.current?.returnToReady();
-  };
-
-  const handleTriggerFever = () => {
-    engineRef.current?.triggerFever();
-  };
-
-  const renderUpgradeIcon = (key: keyof BrigadeUpgrades) => {
-    if (key === 'volley') return <Zap className="h-4 w-4 text-[#fbbf24]" />;
-    if (key === 'power') return <Flame className="h-4 w-4 text-[#fb923c]" />;
-    return <Users className="h-4 w-4 text-[#34d399]" />;
-  };
-
-  const renderUpgradeRow = (
-    meta: (typeof UPGRADE_META)[number],
-    compact: boolean,
-  ) => {
-    const level = upgrades[meta.key];
-    const costs = BRIGADE_UPGRADE_COSTS[meta.key];
-    const isMax = level >= costs.length;
-    const cost = isMax ? 0 : costs[level];
-    const affordable =
-      !isMax &&
-      (meta.currency === 'golden' ? bagGoldenCarrots >= cost : bagCarrots >= cost);
-
-    return (
-      <div
-        key={meta.key}
-        className={`flex items-center justify-between gap-2.5 rounded-xl border border-white/12 bg-[#16271d]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${
-          compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
-        }`}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div
-            className={`flex shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#0d1812] ${
-              compact ? 'h-7 w-7' : 'h-9 w-9'
-            }`}
-          >
-            {renderUpgradeIcon(meta.key)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`truncate font-extrabold text-[#fff8e8] ${
-                  compact ? 'text-xs' : 'text-sm'
-                }`}
-              >
-                {meta.label}
-              </span>
-              <span className="text-[11px] font-bold text-[#a3c2ae] tabular-nums">
-                Lv.{level}/{costs.length}
-              </span>
-            </div>
-            <div className="mt-1 flex items-center gap-1">
-              {costs.map((_, idx) => (
-                <span
-                  key={idx}
-                  className={`h-1.5 flex-1 rounded-full transition-colors ${
-                    idx < level
-                      ? meta.currency === 'golden'
-                        ? 'bg-[#fbbf24]'
-                        : 'bg-[#34d399]'
-                      : 'bg-white/12'
-                  }`}
-                />
-              ))}
-            </div>
-            {!compact && (
-              <div className="mt-0.5 text-[11px] font-semibold text-[#9bb8a4]">
-                {meta.shortDesc}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          disabled={!affordable}
-          onClick={() => onBuyUpgrade(meta.key)}
-          className={`shrink-0 rounded-lg font-black tabular-nums transition active:scale-95 ${
-            compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3 py-2 text-xs'
-          } ${
-            isMax
-              ? 'border border-white/10 bg-white/8 text-[#8ea897] cursor-default'
-              : affordable
-                ? meta.currency === 'golden'
-                  ? 'bg-gradient-to-b from-[#fcd34d] to-[#d97706] text-[#2a1402] shadow-[0_3px_12px_rgba(245,158,11,0.35)] hover:brightness-105 cursor-pointer'
-                  : 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_3px_12px_rgba(234,88,12,0.35)] hover:brightness-105 cursor-pointer'
-                : 'border border-white/8 bg-white/6 text-[#6f8778] cursor-not-allowed'
-          }`}
+      {points && !upgrades.boatClaimed && (
+        <div
+          style={{ left: `calc(${points.boat.x * 100}% + ${wide ? 0 : 14}px)`, top: `calc(${points.boat.y * 100}% - ${wide && viewport.isCompactLandscape ? 104 : wide ? 190 : 124}px)` }}
+          className={`absolute -translate-x-1/2 text-center ${wide && !viewport.isCompactLandscape ? 'w-[190px] text-base' : 'w-[132px] text-small'}`}
         >
-          {isMax
-            ? 'MAX'
-            : meta.currency === 'golden'
-              ? `${cost} Gold`
-              : `${cost} Carrots`}
-        </button>
-      </div>
-    );
-  };
-
-  const renderActiveBuffs = (compact: boolean) => {
-    const hasCombo = hud.combo >= 2;
-    const hasBuffs =
-      hud.shieldCharges > 0 || hud.spreadActive || hud.fireBoostActive || hasCombo;
-    if (!hasBuffs) return null;
-
-    const comboColor =
-      hud.comboMult >= 3
-        ? 'border-[#fcd34d]/70 bg-[#5c1e0c]/88 text-[#fde047]'
-        : hud.comboMult >= 2
-          ? 'border-[#fb923c]/60 bg-[#47210c]/85 text-[#fdba74]'
-          : 'border-[#34d399]/50 bg-[#0f291c]/84 text-[#6ee7b7]';
-
-    return (
-      <div className="flex flex-wrap items-center gap-1.5">
-        {hasCombo && (
-          <div
-            className={`flex items-center gap-1 rounded-lg border backdrop-blur-md font-black tabular-nums shadow-md ${comboColor} ${
-              compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-            }`}
-          >
-            <Flame className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
-            <span>{hud.combo} HIT</span>
-            <span className="opacity-70">·</span>
-            <span>x{hud.comboMult.toFixed(hud.comboMult % 1 === 0 ? 0 : 1)}</span>
+          <div className="rounded-xl bg-[#fff7e3] px-2 py-1 font-extrabold leading-tight text-[#5a3414] shadow-[0_3px_0_#cfa968]">
+            Wins until the boat sails: {winsToGo}
           </div>
-        )}
-        {hud.shieldCharges > 0 && (
-          <div
-            className={`flex items-center gap-1 rounded-lg border border-[#38bdf8]/55 bg-[#0b2738]/85 backdrop-blur-md font-extrabold text-[#7dd3fc] shadow-md ${
-              compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-            }`}
-          >
-            <Shield className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
-            <span>Shield {hud.shieldCharges > 1 ? `x${hud.shieldCharges}` : ''}</span>
-          </div>
-        )}
-        {hud.spreadActive && (
-          <div
-            className={`flex items-center gap-1 rounded-lg border border-[#fbbf24]/55 bg-[#332208]/85 backdrop-blur-md font-extrabold text-[#fde047] shadow-md ${
-              compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-            }`}
-          >
-            <Sparkles className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
-            <span>3x Fan</span>
-          </div>
-        )}
-        {hud.fireBoostActive && (
-          <div
-            className={`flex items-center gap-1 rounded-lg border border-[#fb923c]/55 bg-[#381b09]/85 backdrop-blur-md font-extrabold text-[#fdba74] shadow-md ${
-              compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-            }`}
-          >
-            <Zap className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
-            <span>2x Fire</span>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderFeverDock = (compact: boolean) => {
-    const ready = !hud.feverActive && hud.feverCharge >= 100;
-    const fillPct = hud.feverActive
-      ? Math.max(0, Math.min(100, Math.round(hud.feverTimeRatio * 100)))
-      : Math.max(0, Math.min(100, Math.round(hud.feverCharge)));
-    const isDesktop = !viewport.isPhonePortrait && !viewport.isCompactLandscape;
-
-    return (
-      <div
-        className="pointer-events-auto"
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          onClick={handleTriggerFever}
-          disabled={!ready}
-          aria-label={
-            hud.feverActive
-              ? 'Fever Surge active'
-              : ready
-                ? 'Activate Carrot Fever Surge'
-                : `Fever gauge ${fillPct}%`
-          }
-          className={`relative overflow-hidden rounded-xl border text-left transition-all ${
-            compact ? 'min-w-[144px] px-3 py-2' : 'min-w-[176px] px-3.5 py-2.5'
-          } ${
-            hud.feverActive
-              ? 'border-[#fde047] bg-[#3b1c06]/90 shadow-[0_0_24px_rgba(250,204,21,0.55)] cursor-default'
-              : ready
-                ? 'border-[#fde047] bg-gradient-to-b from-[#f59e0b] to-[#d97706] shadow-[0_0_26px_rgba(251,191,36,0.65)] animate-pulse hover:brightness-110 active:scale-95 cursor-pointer'
-                : 'border-white/18 bg-[#0d1a13]/82 backdrop-blur-md shadow-lg cursor-default'
-          }`}
-        >
-          {/* Progress background fill */}
-          {!ready && (
+          <div className="mx-auto mt-2 h-3.5 w-[88%] overflow-hidden rounded-full border-2 border-[#5a3414] bg-[#7a5636]">
             <div
-              className={`pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-150 ${
-                hud.feverActive
-                  ? 'bg-gradient-to-r from-[#f59e0b]/75 via-[#facc15]/80 to-[#fef08a]/70'
-                  : 'bg-gradient-to-r from-[#d97706]/55 to-[#fbbf24]/65'
-              }`}
-              style={{ width: `${fillPct}%` }}
+              className="h-full bg-[#5fd04f] transition-[width] duration-700"
+              style={{ width: `${(Math.min(cleared, BOAT_WINS) / BOAT_WINS) * 100}%` }}
             />
-          )}
-
-          <div className="relative z-10 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Flame
-                className={`h-4 w-4 shrink-0 ${
-                  ready
-                    ? 'text-[#fffbeb]'
-                    : hud.feverActive
-                      ? 'text-[#fef08a]'
-                      : 'text-[#fbbf24]'
-                }`}
-              />
-              <span
-                className={`font-black uppercase tracking-wide ${
-                  compact ? 'text-[11px]' : 'text-xs'
-                } ${ready ? 'text-[#1c0c02]' : 'text-white'}`}
-              >
-                {hud.feverActive
-                  ? 'Overdrive · 2x'
-                  : ready
-                    ? isDesktop
-                      ? 'Fever Surge! [Space]'
-                      : 'Tap Fever Surge!'
-                    : 'Fever Surge'}
-              </span>
-            </div>
-            {!ready && (
-              <span className="text-[11px] font-black tabular-nums text-[#fde68a]">
-                {fillPct}%
-              </span>
-            )}
           </div>
-        </button>
-      </div>
-    );
-  };
-
-  const renderActiveHud = () => {
-    // 1. iPhone Landscape (ultra-slim single top strip + bottom-right Fever dock)
-    if (viewport.isCompactLandscape) {
-      return (
-        <>
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-1"
-            style={{
-              paddingTop: 'max(6px, env(safe-area-inset-top))',
-              paddingLeft: 'max(10px, env(safe-area-inset-left))',
-              paddingRight: 'max(10px, env(safe-area-inset-right))',
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#0d1a13]/82 backdrop-blur-md px-2.5 py-1 text-white shadow-lg">
-                <span className="text-xs font-black tracking-tight text-[#fde047] tabular-nums">
-                  S{hud.stageNum}
-                </span>
-                <span className="h-3 w-px bg-white/20" />
-                <span className="flex items-center gap-1 text-xs font-black tabular-nums">
-                  <Users className="h-3.5 w-3.5 text-[#38bdf8]" />
-                  {hud.squadCount}
-                </span>
-                <span className="h-3 w-px bg-white/20" />
-                <span className="flex items-center gap-1 text-xs font-black text-[#fdba74] tabular-nums">
-                  <Carrot className="h-3.5 w-3.5 text-[#fb923c]" />
-                  {hud.carrotsEarned}
-                </span>
-              </div>
-
-              <div className="flex max-w-[230px] flex-1 items-center gap-2 rounded-xl border border-white/15 bg-[#0d1a13]/80 backdrop-blur-md px-2.5 py-1 shadow-lg">
-                <span className="shrink-0 truncate text-[11px] font-black uppercase tracking-wide text-white/95">
-                  {hud.bossActive ? hud.bossName : hud.chapterName}
-                </span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/55">
-                  <div
-                    className={`h-full transition-[width] duration-100 ${
-                      hud.bossActive
-                        ? hud.bossShelled
-                          ? 'bg-[#94a3b8]'
-                          : 'bg-gradient-to-r from-[#dc2626] to-[#f97316]'
-                        : 'bg-gradient-to-r from-[#22c55e] to-[#86efac]'
-                    }`}
-                    style={{
-                      width: `${Math.round(
-                        (hud.bossActive ? hud.bossHpRatio : hud.stageProgress) * 100,
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="pointer-events-auto flex items-center gap-1.5">
-                {onToggleMute && (
-                  <button
-                    type="button"
-                    onClick={onToggleMute}
-                    aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/18 bg-[#0d1a13]/84 text-white active:scale-95"
-                  >
-                    {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handlePause}
-                  aria-label="Pause Brigade"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/18 bg-[#0d1a13]/84 text-white active:scale-95"
-                >
-                  <Pause className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExit}
-                  aria-label="Exit Brigade"
-                  className="flex h-8 items-center gap-1 rounded-lg border border-[#fbbf24]/25 bg-[#361f12]/90 px-2.5 text-xs font-extrabold text-[#fff4de] active:scale-95"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Exit
-                </button>
-              </div>
-            </div>
-
-            {renderActiveBuffs(true)}
-          </div>
-
-          <div
-            className="pointer-events-none absolute right-0 bottom-0 z-20 flex items-end"
-            style={{
-              paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
-              paddingRight: 'max(10px, env(safe-area-inset-right))',
-            }}
-          >
-            {renderFeverDock(true)}
-          </div>
-        </>
-      );
-    }
-
-    // 2. iPhone Portrait (safe-area compact top row + progress bar + bottom-right Fever dock)
-    if (viewport.isPhonePortrait) {
-      return (
-        <>
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-1.5 px-3"
-            style={{
-              paddingTop: 'max(10px, env(safe-area-inset-top))',
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 rounded-xl border border-white/15 bg-[#0d1a13]/84 backdrop-blur-md px-3 py-1.5 text-white shadow-lg">
-                <div className="flex flex-col leading-none">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#86efac]">
-                    Stage {hud.stageNum}
-                  </span>
-                  <span className="text-xs font-black text-[#fde047]">
-                    {hud.difficultyLabel}
-                  </span>
-                </div>
-                <span className="h-5 w-px bg-white/15" />
-                <div className="flex items-center gap-1 text-sm font-black tabular-nums">
-                  <Users className="h-4 w-4 text-[#38bdf8]" />
-                  {hud.squadCount}
-                </div>
-                <span className="h-5 w-px bg-white/15" />
-                <div className="flex items-center gap-1 text-sm font-black text-[#fdba74] tabular-nums">
-                  <Carrot className="h-4 w-4 text-[#fb923c]" />
-                  {hud.carrotsEarned}
-                </div>
-              </div>
-
-              <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
-                {onToggleMute && (
-                  <button
-                    type="button"
-                    onClick={onToggleMute}
-                    aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/18 bg-[#0d1a13]/84 text-white active:scale-95"
-                  >
-                    {hud.muted ? (
-                      <VolumeX className="h-4 w-4" />
-                    ) : (
-                      <Volume2 className="h-4 w-4" />
-                    )}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handlePause}
-                  aria-label="Pause Brigade"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/18 bg-[#0d1a13]/84 text-white active:scale-95"
-                >
-                  <Pause className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExit}
-                  aria-label="Save and exit Brigade"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#fbbf24]/25 bg-[#361f12]/90 text-[#fff4de] active:scale-95"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-[#0d1a13]/80 backdrop-blur-md px-3 py-1.5 shadow-md">
-              {hud.bossActive && <Crown className="h-3.5 w-3.5 shrink-0 text-[#fbbf24]" />}
-              <span className="truncate text-xs font-extrabold text-white/95">
-                {hud.bossActive
-                  ? hud.bossShelled
-                    ? `${hud.bossName} · Shelled`
-                    : hud.bossName
-                  : hud.chapterName}
-              </span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/55">
-                <div
-                  className={`h-full transition-[width] duration-100 ${
-                    hud.bossActive
-                      ? hud.bossShelled
-                        ? 'bg-[#94a3b8]'
-                        : 'bg-gradient-to-r from-[#dc2626] via-[#ef4444] to-[#f97316]'
-                      : 'bg-gradient-to-r from-[#22c55e] to-[#86efac]'
-                  }`}
-                  style={{
-                    width: `${Math.round(
-                      (hud.bossActive ? hud.bossHpRatio : hud.stageProgress) * 100,
-                    )}%`,
-                  }}
-                />
-              </div>
-              <span className="text-[11px] font-black tabular-nums text-[#fde68a]">
-                {Math.round(
-                  (hud.bossActive ? hud.bossHpRatio : hud.stageProgress) * 100,
-                )}
-                %
-              </span>
-            </div>
-
-            {renderActiveBuffs(true)}
-          </div>
-
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-end justify-between px-3"
-            style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }}
-          >
-            <span className="rounded-lg border border-white/10 bg-[#0d1a13]/72 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white/85">
-              Drag to steer · Shoot gates!
-            </span>
-            {renderFeverDock(true)}
-          </div>
-        </>
-      );
-    }
-
-    // 3. Desktop & Tablet (crisp edge-hugging botanical glass HUD + interactive Fever Surge dock)
-    return (
-      <>
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col gap-2 px-5 pt-4">
-          <div className="flex items-start justify-between gap-4">
-            {/* Left stats cluster */}
-            <div className="flex items-center gap-3.5 rounded-2xl border border-white/16 bg-[#0d1a13]/82 backdrop-blur-md px-4 py-2 text-white shadow-[0_10px_28px_rgba(4,12,8,0.42)]">
-              <div className="flex flex-col leading-tight">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#86efac]">
-                  Stage {hud.stageNum} · {hud.difficultyLabel}
-                </span>
-                <span className="text-xs font-extrabold text-[#fef08a]">
-                  {hud.chapterName}
-                </span>
-              </div>
-              <span className="h-7 w-px bg-white/15" />
-              <div className="flex items-center gap-1.5 text-base font-black tabular-nums">
-                <Users className="h-4 w-4 text-[#38bdf8]" />
-                <span>{hud.squadCount}</span>
-              </div>
-              <span className="h-7 w-px bg-white/15" />
-              <div className="flex items-center gap-1.5 text-base font-black text-[#fdba74] tabular-nums">
-                <Carrot className="h-4 w-4 text-[#fb923c]" />
-                <span>{hud.carrotsEarned}</span>
-              </div>
-              <span className="h-7 w-px bg-white/15" />
-              <div className="flex items-center gap-1 text-sm font-extrabold text-[#a7f3d0] tabular-nums">
-                <Sparkles className="h-3.5 w-3.5 text-[#34d399]" />
-                <span>{hud.xpEarned} XP</span>
-              </div>
-            </div>
-
-            {/* Center stage / boss progress */}
-            <div className="flex w-full max-w-[320px] flex-col gap-1.5 rounded-2xl border border-white/16 bg-[#0d1a13]/82 backdrop-blur-md px-4 py-2.5 shadow-[0_10px_28px_rgba(4,12,8,0.42)]">
-              <div className="flex items-center justify-between text-xs font-extrabold text-white">
-                <span className="flex items-center gap-1.5">
-                  {hud.bossActive && <Crown className="h-3.5 w-3.5 text-[#fbbf24]" />}
-                  {hud.bossActive
-                    ? hud.bossShelled
-                      ? `${hud.bossName} (Shelled)`
-                      : hud.bossName
-                    : 'Bridge Progress'}
-                </span>
-                <span className="tabular-nums text-[#fde68a]">
-                  {hud.bossActive
-                    ? `${Math.round(hud.bossHpRatio * 100)}% HP`
-                    : `${Math.round(hud.stageProgress * 100)}%`}
-                </span>
-              </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-black/55">
-                <div
-                  className={`h-full transition-[width] duration-100 ${
-                    hud.bossActive
-                      ? hud.bossShelled
-                        ? 'bg-[#94a3b8]'
-                        : 'bg-gradient-to-r from-[#dc2626] via-[#ef4444] to-[#f97316]'
-                      : 'bg-gradient-to-r from-[#22c55e] to-[#86efac]'
-                  }`}
-                  style={{
-                    width: `${Math.round(
-                      (hud.bossActive ? hud.bossHpRatio : hud.stageProgress) * 100,
-                    )}%`,
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Right action buttons */}
-            <div className="pointer-events-auto flex items-center gap-2">
-              {onToggleMute && (
-                <button
-                  type="button"
-                  onClick={onToggleMute}
-                  aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/16 bg-[#0d1a13]/82 backdrop-blur-md text-white hover:bg-[#193023] active:scale-95 cursor-pointer"
-                >
-                  {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handlePause}
-                className="flex h-10 items-center gap-1.5 rounded-xl border border-white/16 bg-[#0d1a13]/82 backdrop-blur-md px-3.5 text-sm font-extrabold text-white hover:bg-[#193023] active:scale-95 cursor-pointer"
-              >
-                <Pause className="h-4 w-4" />
-                Pause
-              </button>
-              <button
-                type="button"
-                onClick={handleExit}
-                className="flex h-10 items-center gap-1.5 rounded-xl border border-[#fbbf24]/25 bg-[#361f12]/90 backdrop-blur-md px-3.5 text-sm font-extrabold text-[#fff4de] hover:bg-[#4b2b18] active:scale-95 cursor-pointer"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Exit
-              </button>
-            </div>
-          </div>
-
-          {/* Live combo & active buff strip */}
-          {renderActiveBuffs(false)}
         </div>
+      )}
 
-        {/* Bottom controls hint + interactive Fever Surge dock */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex items-end justify-between px-5">
-          <span className="rounded-xl border border-white/12 bg-[#0d1a13]/72 backdrop-blur-md px-3.5 py-1.5 text-xs font-bold text-white/90">
-            Steer with mouse, drag, or A / D · Shift to dash · Space for Fever · P to pause
+      <div className="absolute inset-x-0 flex items-start justify-between" style={{ top: safe('top', 12), paddingLeft: safe('left', 14), paddingRight: safe('right', 14) }}>
+        <ToyButton tone="red" label="Leave Bunny Brigade" onClick={onExit} className="h-12 w-12">
+          <CrossIcon />
+        </ToyButton>
+        <ToyButton tone="cream" onClick={() => setShowUpgrades(true)} className="h-12 px-4 text-lg">
+          Upgrades
+        </ToyButton>
+      </div>
+
+      <div
+        className={wide ? 'absolute' : 'absolute inset-x-0 flex justify-center'}
+        style={wide ? { right: safe('right', viewport.isCompactLandscape ? 20 : 36), bottom: safe('bottom', viewport.isCompactLandscape ? 16 : 36) } : { bottom: safe('bottom', 26) }}
+      >
+        <ToyButton onClick={() => start(next)} className={viewport.isCompactLandscape ? 'px-8 py-2' : wide ? 'min-w-[280px] px-12 py-5' : 'min-w-[210px] px-10 py-3'}>
+          <span className={`block leading-none ${viewport.isCompactLandscape ? 'text-[26px]' : wide ? 'text-[46px]' : 'text-[34px]'}`}>Play</span>
+          <span className={`mt-1 block font-sans font-extrabold ${wide && !viewport.isCompactLandscape ? 'text-base' : 'text-small'}`}>
+            {finishedAll ? 'Play again: ' : ''}Level {next}: {ROAD_LEVELS[next - 1].name}
           </span>
-          {renderFeverDock(false)}
+        </ToyButton>
+      </div>
+      {finishedAll && !delivering && (
+        <div className="absolute inset-x-0 text-center font-display text-xl text-white [text-shadow:0_2px_0_#33702f]" style={{ top: safe('top', 24) }}>
+          More road soon!
         </div>
-      </>
-    );
-  };
+      )}
+    </>
+  );
 
-  const renderReadyOverlay = () => {
-    const hasPaused = Boolean(hud.pausedSnapshot);
-    const hasSavedStage = !hasPaused && hud.savedLastStage > 1;
-
-    // 1. iPhone Landscape Ready: compact 2-column side-by-side layout
-    if (viewport.isCompactLandscape) {
-      return (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between"
-          style={{
-            paddingTop: 'max(8px, env(safe-area-inset-top))',
-            paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
-            paddingLeft: 'max(12px, env(safe-area-inset-left))',
-            paddingRight: 'max(12px, env(safe-area-inset-right))',
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 rounded-xl border border-white/16 bg-[#0d1a13]/84 backdrop-blur-md px-3 py-1.5 text-white shadow-lg">
-              <Swords className="h-4 w-4 text-[#fde047]" />
-              <span className="font-black text-sm tracking-tight">Bunny Brigade</span>
-              <span className="h-3.5 w-px bg-white/20" />
-              <span className="text-xs font-bold text-[#fdba74] tabular-nums">
-                {bagCarrots} Carrots · {bagGoldenCarrots} Gold
-              </span>
-              <span className="h-3.5 w-px bg-white/20" />
-              <span className="text-xs font-bold text-[#86efac] tabular-nums">
-                Best {bestScore}
-              </span>
-            </div>
-
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              {onToggleMute && (
-                <button
-                  type="button"
-                  onClick={onToggleMute}
-                  aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/18 bg-[#0d1a13]/84 text-white"
-                >
-                  {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleExit}
-                className="flex h-8 items-center gap-1 rounded-lg border border-[#fbbf24]/25 bg-[#361f12]/90 px-2.5 text-xs font-extrabold text-[#fff4de]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                World
-              </button>
-            </div>
-          </div>
-
-          <div className="pointer-events-auto mx-auto grid w-full max-w-[760px] grid-cols-[1.05fr_1fr] gap-2.5 rounded-2xl border border-[#f5d08a]/25 bg-[#0e1b14]/90 backdrop-blur-xl p-3 text-[#faf6ec] shadow-2xl">
-            <div className="flex flex-col justify-between gap-2">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9bb8a4]">
-                    Starting Squad
-                  </span>
-                  <span className="text-sm font-black text-[#4ade80] tabular-nums">
-                    {startingSquad} Bunnies
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] font-semibold leading-snug text-[#c8dbce]">
-                  2 base + {rescuedBabies.length} rescued + {upgrades.recruits * 2} recruits
-                  {sunflowerBonus ? ' + 1 sunflower' : ''}. Shoot gates to boost or flip red
-                  hazards, and unleash Fever Surge!
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                {hasPaused && hud.pausedSnapshot ? (
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleResumeSaved}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#6ef094]/40 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-2 text-xs font-black text-white shadow-md active:scale-95"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Resume S{hud.pausedSnapshot.stage} ({hud.pausedSnapshot.squad})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleStartFresh}
-                      className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-extrabold text-[#f5efe0] active:scale-95"
-                    >
-                      New Run
-                    </button>
-                  </div>
-                ) : hasSavedStage ? (
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleContinueStage}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#6ef094]/40 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-2 text-xs font-black text-white shadow-md active:scale-95"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Continue Stage {hud.savedLastStage}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleStartFresh}
-                      className="rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-extrabold text-[#f5efe0] active:scale-95"
-                    >
-                      Stage 1
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleStartFresh}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#6ef094]/40 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-2 text-sm font-black text-white shadow-md active:scale-95"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    Charge the Bridge!
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              {UPGRADE_META.map((m) => renderUpgradeRow(m, true))}
-            </div>
-          </div>
+  const renderRoad = () => (
+    <>
+      <div className="absolute left-1/2 flex w-[52%] max-w-[330px] -translate-x-1/2 items-center" style={{ top: safe('top', 14) }}>
+        <div className="z-10 -mr-3 h-12 w-12 shrink-0">
+          <CritterIcon />
         </div>
-      );
-    }
-
-    // 2. iPhone Portrait Ready: clear upper bridge window + dark-glass armory dock
-    if (viewport.isPhonePortrait) {
-      return (
-        <div
-          className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between px-3"
-          style={{
-            paddingTop: 'max(10px, env(safe-area-inset-top))',
-            paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="rounded-xl border border-white/16 bg-[#0d1a13]/84 backdrop-blur-md px-3 py-1.5 text-white shadow-lg">
-              <div className="flex items-center gap-1.5">
-                <Swords className="h-4 w-4 text-[#fde047]" />
-                <span className="text-sm font-black">Bunny Brigade</span>
-              </div>
-              <div className="mt-0.5 text-[11px] font-bold text-[#fde68a] tabular-nums">
-                {bagCarrots} Carrots · {bagGoldenCarrots} Gold · Best {bestScore}
-              </div>
-            </div>
-
-            <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
-              {onToggleMute && (
-                <button
-                  type="button"
-                  onClick={onToggleMute}
-                  aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/18 bg-[#0d1a13]/84 text-white"
-                >
-                  {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleExit}
-                className="flex h-10 items-center gap-1 rounded-xl border border-[#fbbf24]/25 bg-[#361f12]/90 px-3 text-xs font-extrabold text-[#fff4de]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Exit
-              </button>
-            </div>
-          </div>
-
-          <div className="pointer-events-auto max-h-[60dvh] overflow-y-auto rounded-2xl border border-[#f5d08a]/25 bg-[#0e1b14]/92 backdrop-blur-xl p-3.5 text-[#faf6ec] shadow-2xl">
-            <div className="mb-2.5 flex items-center justify-between">
-              <div>
-                <div className="text-xs font-extrabold uppercase tracking-wide text-[#86efac]">
-                  Starting Squad · {startingSquad} Bunnies
-                </div>
-                <div className="text-[11px] font-semibold text-[#b4ccb9]">
-                  2 base + {rescuedBabies.length} rescued + {upgrades.recruits * 2} recruits
-                  {sunflowerBonus ? ' + 1 sunflower' : ''}
-                </div>
-              </div>
-            </div>
-
-            <div className="mb-3 rounded-xl border border-[#fbbf24]/20 bg-[#1a2b1f]/80 px-3 py-2 text-[11px] font-semibold text-[#fde68a]">
-              Shoot gates to boost or flip red hazards · Fill Fever Surge for 2x overdrive!
-            </div>
-
-            <div className="mb-3 flex flex-col gap-2">
-              {hasPaused && hud.pausedSnapshot ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleResumeSaved}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-3 text-sm font-black text-white shadow-[0_6px_18px_rgba(25,143,64,0.45)] active:scale-[0.98]"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    Resume Stage {hud.pausedSnapshot.stage} ({hud.pausedSnapshot.squad} Bunnies)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStartFresh}
-                    className="w-full rounded-xl border border-white/15 bg-white/8 py-2 text-xs font-extrabold text-[#f0eadc] active:scale-[0.98]"
-                  >
-                    Start Fresh from Stage 1
-                  </button>
-                </>
-              ) : hasSavedStage ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleContinueStage}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-3 text-sm font-black text-white shadow-[0_6px_18px_rgba(25,143,64,0.45)] active:scale-[0.98]"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    Continue from Stage {hud.savedLastStage}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStartFresh}
-                    className="w-full rounded-xl border border-white/15 bg-white/8 py-2 text-xs font-extrabold text-[#f0eadc] active:scale-[0.98]"
-                  >
-                    Start Fresh from Stage 1
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleStartFresh}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-3 text-base font-black text-white shadow-[0_6px_18px_rgba(25,143,64,0.45)] active:scale-[0.98]"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  Charge the Bridge!
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#9bb8a4]">
-                Brigade Armory Upgrades
-              </div>
-              {UPGRADE_META.map((m) => renderUpgradeRow(m, false))}
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // 3. Desktop & Tablet Ready: unobstructed 3D bridge showcase above sleek dark-botanical armory dock
-    return (
-      <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="rounded-2xl border border-white/16 bg-[#0d1a13]/84 backdrop-blur-md px-4 py-2.5 text-white shadow-[0_12px_30px_rgba(4,12,8,0.45)]">
-            <div className="flex items-center gap-2">
-              <Swords className="h-5 w-5 text-[#fde047]" />
-              <h1 className="font-display text-xl tracking-tight">Bunny Brigade</h1>
-            </div>
-            <div className="mt-1 flex items-center gap-3 text-xs font-bold text-[#d7ecd9] tabular-nums">
-              <span className="flex items-center gap-1 text-[#fdba74]">
-                <Carrot className="h-3.5 w-3.5 text-[#fb923c]" />
-                {bagCarrots} Carrots
-              </span>
-              <span className="opacity-35">·</span>
-              <span className="text-[#fde047]">{bagGoldenCarrots} Golden</span>
-              <span className="opacity-35">·</span>
-              <span className="flex items-center gap-1 text-[#86efac]">
-                <Trophy className="h-3.5 w-3.5 text-[#fbbf24]" />
-                Best {bestScore}
-              </span>
-            </div>
-          </div>
-
-          <div className="pointer-events-auto flex items-center gap-2">
-            {onToggleMute && (
-              <button
-                type="button"
-                onClick={onToggleMute}
-                aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/16 bg-[#0d1a13]/84 backdrop-blur-md text-white hover:bg-[#193023] cursor-pointer"
-              >
-                {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleExit}
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-[#fbbf24]/25 bg-[#361f12]/90 backdrop-blur-md px-4 text-sm font-extrabold text-[#fff4de] hover:bg-[#4b2b18] cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Return to World
-            </button>
-          </div>
-        </div>
-
-        <div className="pointer-events-auto mx-auto grid w-full max-w-[860px] grid-cols-[1.05fr_1fr] gap-5 rounded-2xl border border-[#f5d08a]/25 bg-[#0e1b14]/90 backdrop-blur-xl p-5 text-[#faf6ec] shadow-[0_22px_54px_rgba(4,12,8,0.62)]">
-          <div className="flex flex-col justify-between gap-3.5">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#9bb8a4]">
-                  Starting Brigade
-                </span>
-                <span className="text-base font-black text-[#4ade80] tabular-nums">
-                  {startingSquad} Bunnies
-                </span>
-              </div>
-              <p className="mt-1.5 text-xs font-semibold leading-relaxed text-[#c6dacb]">
-                2 base + {rescuedBabies.length} rescued babies + {upgrades.recruits * 2} recruits
-                {sunflowerBonus ? ' + 1 sunflower charm' : ''}. Steer with mouse or A / D to guide
-                your squad and topple the bridge bosses!
-              </p>
-              <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#fbbf24]/20 bg-[#192b1f]/85 px-3 py-2 text-xs font-semibold text-[#fde68a]">
-                <Flame className="h-4 w-4 shrink-0 text-[#fbbf24]" />
-                <span>
-                  Shoot gates to upgrade or flip red hazards · Press Space when Fever hits 100%!
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              {hasPaused && hud.pausedSnapshot ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleResumeSaved}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-3 text-sm font-black text-white shadow-[0_6px_20px_rgba(25,143,64,0.45),inset_0_1px_0_rgba(255,255,255,0.3)] hover:brightness-105 active:scale-[0.98] cursor-pointer"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    Resume Stage {hud.pausedSnapshot.stage} ({hud.pausedSnapshot.squad} Bunnies ·{' '}
-                    {hud.pausedSnapshot.carrots} Carrots)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStartFresh}
-                    className="w-full rounded-xl border border-white/15 bg-white/8 py-2 text-xs font-extrabold text-[#f2ecde] hover:bg-white/14 cursor-pointer"
-                  >
-                    Start Fresh from Stage 1
-                  </button>
-                </>
-              ) : hasSavedStage ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleContinueStage}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-3 text-base font-black text-white shadow-[0_6px_20px_rgba(25,143,64,0.45),inset_0_1px_0_rgba(255,255,255,0.3)] hover:brightness-105 active:scale-[0.98] cursor-pointer"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    Continue from Stage {hud.savedLastStage}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStartFresh}
-                    className="w-full rounded-xl border border-white/15 bg-white/8 py-2 text-xs font-extrabold text-[#f2ecde] hover:bg-white/14 cursor-pointer"
-                  >
-                    Start Fresh from Stage 1
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleStartFresh}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] py-3.5 text-base font-black text-white shadow-[0_6px_20px_rgba(25,143,64,0.45),inset_0_1px_0_rgba(255,255,255,0.3)] hover:brightness-105 active:scale-[0.98] cursor-pointer"
-                >
-                  <Play className="h-5 w-5 fill-current" />
-                  Charge the Bridge!
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="text-xs font-extrabold uppercase tracking-wider text-[#9bb8a4]">
-              Brigade Armory Upgrades
-            </div>
-            {UPGRADE_META.map((m) => renderUpgradeRow(m, false))}
-          </div>
+        <div className="relative h-8 flex-1 overflow-hidden rounded-r-xl border-[3px] border-[#5a2a18] bg-[#6d4030]" role="status" aria-label={`${hud.left} critters left`}>
+          <div className="h-full bg-[#ff5a36] transition-[width] duration-150" style={{ width: `${(hud.left / hud.total) * 100}%` }} />
+          <span className="absolute inset-0 flex items-center justify-center font-display text-[22px] leading-none tabular-nums text-white [text-shadow:0_2px_0_#5a1a0c,0_0_3px_#5a1a0c]">
+            {hud.left}
+          </span>
         </div>
       </div>
-    );
-  };
+      <div className="absolute" style={{ top: safe('top', 12), right: safe('right', 12) }}>
+        <ToyButton tone="red" label="Pause" onClick={() => engineRef.current?.setPaused(true)} className="h-12 w-12">
+          <CrossIcon />
+        </ToyButton>
+      </div>
+    </>
+  );
 
-  const renderPausedOverlay = () => {
-    const isLandscape = viewport.isCompactLandscape;
-    return (
-      <div
-        className="absolute inset-0 z-30 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
-        style={{
-          paddingTop: 'max(12px, env(safe-area-inset-top))',
-          paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
-          paddingLeft: 'max(16px, env(safe-area-inset-left))',
-          paddingRight: 'max(16px, env(safe-area-inset-right))',
-        }}
-      >
-        <div
-          className={`w-full rounded-2xl border border-[#f5d08a]/28 bg-[#0e1b14]/94 backdrop-blur-xl text-[#faf6ec] shadow-2xl ${
-            isLandscape ? 'max-w-[560px] p-4' : 'max-w-[390px] p-5'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg text-[#fff7e2]">Brigade Paused</h2>
-            <span className="text-xs font-extrabold text-[#fde68a] tabular-nums">
-              Stage {hud.stageNum} · {hud.squadCount} Bunnies · {hud.carrotsEarned} Carrots
-            </span>
-          </div>
-          <p className="mt-1 text-xs font-semibold text-[#b4ccb9]">
-            Your bridge progress is safely tucked away. Resume right here or come back anytime.
+  const renderCard = () => {
+    const big = 'w-full py-3 text-2xl short:py-2';
+    if (hud.screen === 'road' && hud.result === 'lose') {
+      return (
+        <Card title={hud.left <= hud.total / 4 ? 'So close!' : 'Good try!'}>
+          <p className="mt-1 mb-5 text-lg font-extrabold">
+            {hud.left} {hud.left === 1 ? 'critter' : 'critters'} left
           </p>
-
-          <div
-            className={`mt-4 grid gap-2 ${
-              isLandscape ? 'grid-cols-3' : 'grid-cols-1'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={handleResumeSaved}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] px-3 py-2.5 text-sm font-black text-white shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer"
-            >
-              <Play className="h-4 w-4 fill-current" />
-              Resume
-            </button>
-            <button
-              type="button"
-              onClick={handleExit}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-xs font-extrabold text-[#faf6ec] hover:bg-white/16 active:scale-[0.98] cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Save & Exit
-            </button>
-            <button
-              type="button"
-              onClick={handleCashOut}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#fbbf24]/35 bg-[#3d250d]/85 px-3 py-2.5 text-xs font-extrabold text-[#fde68a] hover:bg-[#523212] active:scale-[0.98] cursor-pointer"
-            >
-              <Trophy className="h-4 w-4" />
-              End & Collect
-            </button>
+          <ToyButton onClick={() => start(hud.level)} className={big}>
+            Try again
+          </ToyButton>
+          <button type="button" onClick={backToMap} className="mt-4 px-4 py-2 text-sm font-extrabold text-[#8a5a2c] underline underline-offset-4">
+            Back to map
+          </button>
+        </Card>
+      );
+    }
+    if (hud.screen === 'road' && hud.result === 'win') {
+      return (
+        <Card title={hud.level === LEVEL_COUNT ? 'Road cleared!' : 'You did it!'}>
+          <p className="mt-1 font-extrabold">Level {hud.level}: {ROAD_LEVELS[hud.level - 1].name}</p>
+          {summary && (
+            <div className="my-4 flex items-center justify-center gap-5 font-display text-2xl">
+              <span className="flex items-center gap-1.5"><CarrotIcon size={28} />+{summary.carrots}</span>
+              {summary.golden > 0 && <span className="flex items-center gap-1.5"><CarrotIcon golden size={28} />+{summary.golden}</span>}
+              <span className="text-[#2f7fd0]">+{summary.xp} XP</span>
+            </div>
+          )}
+          <ToyButton onClick={backToMap} className={big}>
+            Continue
+          </ToyButton>
+        </Card>
+      );
+    }
+    if (hud.screen === 'road' && hud.paused) {
+      return (
+        <Card title="Paused">
+          <div className="mt-4 flex flex-col gap-4 short:gap-3">
+            <ToyButton onClick={() => engineRef.current?.setPaused(false)} className={big}>
+              Keep going
+            </ToyButton>
+            <ToyButton tone="cream" onClick={() => start(hud.level)} className="w-full py-2.5 text-lg">
+              Restart
+            </ToyButton>
+            <ToyButton tone="cream" onClick={backToMap} className="w-full py-2.5 text-lg">
+              Leave
+            </ToyButton>
           </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderEndedOverlay = () => {
-    const s = hud.finalStats;
-    const isLandscape = viewport.isCompactLandscape;
-    const victory = hud.endReason === 'victory';
-
-    return (
-      <div
-        className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"
-        style={{
-          paddingTop: 'max(12px, env(safe-area-inset-top))',
-          paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
-          paddingLeft: 'max(16px, env(safe-area-inset-left))',
-          paddingRight: 'max(16px, env(safe-area-inset-right))',
-        }}
-      >
-        <div
-          className={`w-full rounded-2xl border border-[#f5d08a]/28 bg-[#0e1b14]/94 backdrop-blur-xl text-[#faf6ec] shadow-2xl ${
-            isLandscape ? 'max-w-[680px] p-4' : 'max-w-[440px] p-5'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Crown
-                className={`h-5 w-5 ${victory ? 'text-[#fde047]' : 'text-[#fb923c]'}`}
-              />
-              <h2 className="font-display text-xl text-[#fff7e2]">
-                {victory ? 'Brigade Cash-Out!' : 'Brigade Overrun!'}
-              </h2>
-            </div>
-            <span className="text-xs font-extrabold text-[#fde68a] tabular-nums">
-              Best {Math.max(bestScore, s.score)}
-            </span>
+        </Card>
+      );
+    }
+    if (boatGift) {
+      return (
+        <Card title="The boat is back!">
+          <p className="mt-1 font-extrabold">Your carrots were a hit. It brought you a gift.</p>
+          <div className="my-4 flex items-center justify-center gap-2 font-display text-3xl">
+            <CarrotIcon golden size={36} />+{BOAT_GOLDEN_REWARD}
           </div>
-
-          <div
-            className={`mt-3.5 grid gap-2 ${
-              isLandscape ? 'grid-cols-7' : 'grid-cols-3'
-            }`}
-          >
-            <div className="rounded-xl border border-white/12 bg-[#16271d]/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9bb8a4]">
-                Score
-              </div>
-              <div className="text-base font-black text-white tabular-nums">{s.score}</div>
-            </div>
-            <div className="rounded-xl border border-white/12 bg-[#16271d]/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9bb8a4]">
-                Carrots
-              </div>
-              <div className="text-base font-black text-[#fdba74] tabular-nums">
-                +{s.bonusCarrots}
-              </div>
-            </div>
-            <div className="rounded-xl border border-white/12 bg-[#16271d]/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9bb8a4]">
-                XP
-              </div>
-              <div className="text-base font-black text-[#4ade80] tabular-nums">+{s.xp}</div>
-            </div>
-            <div className="rounded-xl border border-white/12 bg-[#16271d]/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9bb8a4]">
-                Stages
-              </div>
-              <div className="text-base font-black text-[#fde68a] tabular-nums">
-                {s.stagesCleared}
-              </div>
-            </div>
-            <div className="rounded-xl border border-white/12 bg-[#16271d]/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9bb8a4]">
-                Peak Squad
-              </div>
-              <div className="text-base font-black text-[#38bdf8] tabular-nums">
-                {s.peakSquad}
-              </div>
-            </div>
-            <div className="rounded-xl border border-white/12 bg-[#16271d]/90 px-2.5 py-2 text-center">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#9bb8a4]">
-                Best Combo
-              </div>
-              <div className="text-base font-black text-[#fbbf24] tabular-nums">
-                {s.bestCombo ?? 0}
-              </div>
-            </div>
-            {isLandscape && (
-              <div className="rounded-xl border border-white/12 bg-[#16271d]/90 px-2.5 py-2 text-center">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#9bb8a4]">
-                  Foes
-                </div>
-                <div className="text-base font-black text-[#fca5a5] tabular-nums">
-                  {s.defeatedCount}
-                </div>
-              </div>
-            )}
+          <ToyButton onClick={() => setBoatGift(false)} className={big}>
+            Thank you!
+          </ToyButton>
+        </Card>
+      );
+    }
+    if (showUpgrades) {
+      return (
+        <Card title="Upgrades">
+          <div className="mt-1 mb-3 flex justify-center gap-5 font-extrabold tabular-nums">
+            <span className="flex items-center gap-1"><CarrotIcon />{bagCarrots}</span>
+            <span className="flex items-center gap-1"><CarrotIcon golden />{bagGoldenCarrots}</span>
           </div>
-
-          <div
-            className={`mt-4 grid gap-2 ${
-              isLandscape ? 'grid-cols-3' : 'grid-cols-1'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={handleStartFresh}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#6ef094]/45 bg-gradient-to-b from-[#2ec75f] to-[#198f40] px-4 py-2.5 text-sm font-black text-white shadow-md hover:brightness-105 active:scale-[0.98] cursor-pointer"
-            >
-              <RotateCcw className="h-4 w-4" />
-              Play Again
-            </button>
-            <button
-              type="button"
-              onClick={handleBackToUpgrades}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#fbbf24]/30 bg-[#3d250d]/85 px-4 py-2.5 text-sm font-extrabold text-[#fde68a] hover:bg-[#523212] active:scale-[0.98] cursor-pointer"
-            >
-              <Sparkles className="h-4 w-4" />
-              Armory
-            </button>
-            <button
-              type="button"
-              onClick={handleExit}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm font-extrabold text-[#faf6ec] hover:bg-white/16 active:scale-[0.98] cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Return to World
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+          <ul className="flex flex-col gap-3 text-left short:gap-2">
+            {UPGRADES.map(({ key, name, text }) => {
+              const level = upgrades[key];
+              const costs = BRIGADE_UPGRADE_COSTS[key];
+              const full = level >= costs.length;
+              const golden = key === 'recruits';
+              const canBuy = !full && (golden ? bagGoldenCarrots : bagCarrots) >= costs[level];
+              return (
+                <li key={key} className="flex items-center justify-between gap-3 border-b-2 border-[#f0dcae] pb-3 last:border-0 short:pb-2">
+                  <div className="min-w-0">
+                    <div className="font-display text-lg leading-tight">{name}</div>
+                    <div className="text-small font-bold text-[#7a5a38]">{text}</div>
+                    <div className="mt-1.5 flex gap-1" aria-label={`Level ${level} of ${costs.length}`}>
+                      {costs.map((_, i) => (
+                        <span key={i} className={`h-2.5 w-5 rounded-full ${i < level ? 'bg-[#5fc24b]' : 'bg-[#ecd9ac]'}`} />
+                      ))}
+                    </div>
+                  </div>
+                  <ToyButton
+                    tone={canBuy ? 'orange' : 'cream'}
+                    disabled={!canBuy}
+                    label={full ? `${name} is full` : `Buy ${name} for ${costs[level]} ${golden ? 'golden carrots' : 'carrots'}`}
+                    onClick={() => {
+                      if (onBuyUpgrade(key)) bunnyAudio.playUnlock();
+                    }}
+                    className="flex h-11 min-w-[78px] shrink-0 items-center justify-center gap-1 px-3 text-lg"
+                  >
+                    {full ? 'Full' : <><CarrotIcon golden={golden} />{costs[level]}</>}
+                  </ToyButton>
+                </li>
+              );
+            })}
+          </ul>
+          {sunflowerBonus && <p className="mt-2 text-small font-extrabold text-[#a06a00]">Full sunflower garden: 1 extra bunny</p>}
+          <ToyButton tone="cream" onClick={() => setShowUpgrades(false)} className="mt-4 w-full py-2.5 text-lg">
+            Done
+          </ToyButton>
+        </Card>
+      );
+    }
+    return null;
   };
 
   return (
-    <div className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-[#1a5aa6] select-none touch-none">
-      {/* Dedicated isolated Three.js WebGL mount */}
-      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
-
-      {/* Subtle golden screen-edge aura during Carrot Fever Overdrive */}
-      {hud.phase === 'playing' && hud.feverActive && (
-        <div
-          className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-300"
-          style={{
-            boxShadow:
-              'inset 0 0 70px rgba(251, 191, 36, 0.45), inset 0 0 18px rgba(253, 224, 71, 0.5)',
-          }}
-        />
-      )}
-
-      {/* Projected 3D floating callouts (+Bunnies, FLIPPED!, SHIELD SAVED!, FEVER SURGE!) */}
-      {hud.phase === 'playing' && hud.floatCallouts.length > 0 && (
-        <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-          {hud.floatCallouts.map((c) => (
-            <div
-              key={c.id}
-              className="absolute font-black tracking-tight whitespace-nowrap"
-              style={{
-                left: `${c.screenX * 100}%`,
-                top: `${c.screenY * 100}%`,
-                color: c.color,
-                opacity: c.alpha,
-                fontSize: `${Math.round(
-                  (viewport.isPhonePortrait ? 16 : 19) * c.scale,
-                )}px`,
-                transform: 'translate(-50%, -50%)',
-                textShadow:
-                  '0 2px 0 rgba(10, 18, 12, 0.92), 0 4px 10px rgba(10, 18, 12, 0.78)',
-              }}
-            >
-              {c.text}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Stage / Boss announcement banner or active Boss special-move warning */}
-      {hud.phase === 'playing' && (hud.bannerText || hud.bossWarningText) && (
-        <div
-          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1.5 px-4"
-          style={{
-            top: viewport.isCompactLandscape
-              ? 'max(48px, calc(env(safe-area-inset-top) + 44px))'
-              : viewport.isPhonePortrait
-                ? 'max(116px, calc(env(safe-area-inset-top) + 106px))'
-                : '88px',
-          }}
-        >
-          {hud.bannerText && (
-            <div className="rounded-xl border border-[#fde047]/65 bg-[#122117]/90 backdrop-blur-md px-4 py-1.5 text-center text-sm font-black tracking-wide text-[#fef08a] shadow-xl">
-              {hud.bannerText}
-            </div>
-          )}
-          {hud.bossWarningText && (
-            <div className="rounded-xl border border-[#fde047]/75 bg-[#7f1d1d]/92 backdrop-blur-md px-4 py-1.5 text-center text-xs font-black tracking-wide text-[#fff7d6] shadow-xl sm:text-sm">
-              {hud.bossWarningText}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Phase-specific responsive UI */}
-      {hud.phase === 'playing' && renderActiveHud()}
-      {hud.phase === 'ready' && renderReadyOverlay()}
-      {hud.phase === 'paused' && renderPausedOverlay()}
-      {hud.phase === 'ended' && renderEndedOverlay()}
+    <div className="fixed inset-0 z-50 h-dvh w-dvw overflow-hidden bg-[#7cc447] font-sans select-none">
+      <div ref={mountRef} className="absolute inset-0" />
+      <div className="pointer-events-none absolute inset-0 z-20">{hud.screen === 'map' ? renderMap() : !hud.result && renderRoad()}</div>
+      {renderCard()}
     </div>
   );
 }

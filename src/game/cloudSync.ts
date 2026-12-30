@@ -383,6 +383,8 @@ export function reconcileSameSlotSaves(localRaw: SaveData, cloudRaw: SaveData): 
       volley: Math.max(local.brigadeUpgrades?.volley ?? 0, cloud.brigadeUpgrades?.volley ?? 0),
       power: Math.max(local.brigadeUpgrades?.power ?? 0, cloud.brigadeUpgrades?.power ?? 0),
       recruits: Math.max(local.brigadeUpgrades?.recruits ?? 0, cloud.brigadeUpgrades?.recruits ?? 0),
+      roadCleared: Math.max(local.brigadeUpgrades?.roadCleared ?? 0, cloud.brigadeUpgrades?.roadCleared ?? 0),
+      boatClaimed: Boolean(local.brigadeUpgrades?.boatClaimed || cloud.brigadeUpgrades?.boatClaimed),
     },
     garden: {
       ...primary.garden,
@@ -793,6 +795,8 @@ function buildEmbeddedSavePayload(
       volley: safeInt(save.brigadeUpgrades?.volley, 0, 5),
       power: safeInt(save.brigadeUpgrades?.power, 0, 5),
       recruits: safeInt(save.brigadeUpgrades?.recruits, 0, 5),
+      roadCleared: safeInt(save.brigadeUpgrades?.roadCleared, 0, 10),
+      boatClaimed: Boolean(save.brigadeUpgrades?.boatClaimed),
     },
     hideAndSeekWins: safeInt(save.hideAndSeekWins, 0, 100000),
     eventsCompleted: safeInt(save.eventsCompleted, 0, 100000),

@@ -56,7 +56,7 @@ import {
   BoatFlagId,
   BoatPaintId,
   BoatTypeId,
-  BrigadeUpgrades,
+  BrigadeUpgradeKey,
   BunnyAppearance,
   CloudSaveSlotMeta,
   CostumeUnlockEvent,
@@ -245,11 +245,7 @@ export default function App() {
     hideAndSeekWins: initialSaveRef.current.hideAndSeekWins,
     eventsCompleted: initialSaveRef.current.eventsCompleted,
     brigadeBestScore: initialSaveRef.current.brigadeBestScore,
-    brigadeStartingSquad:
-      2 +
-      initialSaveRef.current.rescuedBabies.length +
-      initialSaveRef.current.brigadeUpgrades.recruits * 2 +
-      (isFullSunflowerGarden(initialSaveRef.current.garden, Date.now()) ? 1 : 0),
+    brigadeRoadLevel: Math.min(10, (initialSaveRef.current.brigadeUpgrades.roadCleared ?? 0) + 1),
     exploredCells: initialSaveRef.current.exploredCells,
     trailPoints: initialSaveRef.current.trailPoints,
     activeOrder: initialSaveRef.current.activeOrder,
@@ -1241,14 +1237,12 @@ export default function App() {
     setActiveModal('journal');
   }, []);
 
-  const handleFinishBrigadeRun = useCallback(
-    (scoreEarned: number, xpEarned: number, bonusCarrots: number) => {
-      engineRef.current?.recordBrigadeResult(scoreEarned, xpEarned, bonusCarrots);
-    },
+  const handleBrigadeWin = useCallback(
+    (level: number) => engineRef.current?.recordBrigadeWin(level) ?? null,
     [],
   );
 
-  const handleBuyBrigadeUpgrade = useCallback((key: keyof BrigadeUpgrades) => {
+  const handleBuyBrigadeUpgrade = useCallback((key: BrigadeUpgradeKey) => {
     return engineRef.current?.buyBrigadeUpgrade(key) ?? false;
   }, []);
 
@@ -1680,7 +1674,7 @@ export default function App() {
           totalXp={hud.totalXp}
           rescuedBabies={hud.rescuedBabies}
           completedQuests={hud.completedQuests}
-          brigadeStartingSquad={hud.brigadeStartingSquad}
+          brigadeRoadLevel={hud.brigadeRoadLevel}
           garden={hud.garden}
           fishing={hud.fishing}
           sunflowerBrigadeBonus={hud.sunflowerBrigadeBonus}
@@ -1845,7 +1839,7 @@ export default function App() {
           slotName={hud.slotName}
           score={hud.score}
           rescuedCount={hud.rescuedBabies.length}
-          brigadeStartingSquad={hud.brigadeStartingSquad}
+          brigadeRoadLevel={hud.brigadeRoadLevel}
           settings={settings}
           seasonalPref={seasonalPref}
           activeSeasonTheme={resolveEffectiveSeasonTheme(seasonalPref)}
@@ -1880,16 +1874,13 @@ export default function App() {
           <BunnyBrigadeOverlay
             rescuedBabies={hud.rescuedBabies}
             playerAppearance={appearance}
-            bestScore={hud.brigadeBestScore}
             bagCarrots={hud.carrots}
             bagGoldenCarrots={hud.goldenCarrots}
             upgrades={hud.brigadeUpgrades}
             sunflowerBonus={hud.sunflowerBrigadeBonus}
-            settings={settings}
             onBuyUpgrade={handleBuyBrigadeUpgrade}
-            onFinishRun={handleFinishBrigadeRun}
+            onWin={handleBrigadeWin}
             onExit={handleExitBrigade}
-            onToggleMute={handleToggleHopRunMute}
           />
         </Suspense>
       )}

@@ -160,7 +160,7 @@ import {
   BoatFlagId,
   BoatPaintId,
   BoatTypeId,
-  BrigadeUpgrades,
+  BrigadeUpgradeKey,
   BunnyAppearance,
   BurrowDiggableRoomId,
   BurrowRoomId,
@@ -261,7 +261,13 @@ import {
   getWalkableHeight,
 } from './worldData';
 import { MerchantTradeOffer, createWorldEventsSystem } from './worldEvents';
-import { BRIGADE_UPGRADE_COSTS } from './brigade/types';
+import { BOAT_WINS, LEVEL_COUNT } from './brigade/levels';
+import {
+  BOAT_GOLDEN_REWARD,
+  BRIGADE_UPGRADE_COSTS,
+  BrigadeWinSummary,
+  getLevelReward,
+} from './brigade/types';
 import type { HopRunRewardPayload } from './hopRun/types';
 import type { HareVesterRewardPayload } from './hareVester/types';
 import type { RootLootRewardPayload } from './rootLoot/types';
@@ -326,11 +332,11 @@ export interface BunnyburrowEngine {
   deliverOrder: (order: CountrysideOrder) => boolean;
   deliverAllReadyOrders: () => { count: number; xp: number; score: number };
   selectActiveOrder: (order: CountrysideOrder) => void;
-  recordBrigadeResult: (scoreEarned: number, xpEarned: number, bonusCarrots?: number) => void;
+  recordBrigadeWin: (level: number) => BrigadeWinSummary;
   recordHopRunResult: (reward: HopRunRewardPayload) => void;
   recordHareVesterResult: (reward: HareVesterRewardPayload) => void;
   recordRootLootResult: (reward: RootLootRewardPayload) => void;
-  buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => boolean;
+  buyBrigadeUpgrade: (key: BrigadeUpgradeKey) => boolean;
   buildVillageProject: (projectId: VillageProjectId) => boolean;
   upgradeVillageProject: (projectId: VillageProjectId) => boolean;
   portalFlyToProject: (projectId: VillageProjectId) => void;
@@ -6964,20 +6970,16 @@ export function mountBunnyburrowEngine(
 
       if (booth.game === 'brigade') {
         const sunBonus = isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0;
-        const squadSize =
-          2 +
-          saveState.rescuedBabies.length +
-          (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
-          sunBonus;
+        const roadLevel = Math.min(LEVEL_COUNT, (saveState.brigadeUpgrades?.roadCleared ?? 0) + 1);
         addCandidate(dist, 0.9, {
           info: {
             id: booth.id,
             kind: 'brigade_post',
-            label: `${booth.label} (Squad: ${squadSize} bunnies)`,
+            label: `${booth.label} (Level ${roadLevel} of ${LEVEL_COUNT})`,
             actionShort: 'Play Bunny Brigade',
             description: sunBonus
-              ? 'Lead your herd (+1 Sunflower Garden Bonus!)'
-              : `Lead your herd (+${saveState.rescuedBabies.length} rescued + upgrades!)`,
+              ? 'Lead your bunnies up the road (+1 Sunflower Garden bonus!)'
+              : 'Lead your bunnies up the road',
             canAct: true,
           },
           execute: () => {
@@ -9020,11 +9022,7 @@ export function mountBunnyburrowEngine(
       ),
       unlockedCostumes: slices.unlockedCostumes,
       brigadeBestScore: saveState.brigadeBestScore,
-      brigadeStartingSquad:
-        2 +
-        saveState.rescuedBabies.length +
-        (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
-        (sunflowerBonus ? 1 : 0),
+      brigadeRoadLevel: Math.min(LEVEL_COUNT, (saveState.brigadeUpgrades?.roadCleared ?? 0) + 1),
       builtProjects: slices.builtProjects,
       projectLevels: slices.projectLevels,
       carUpgrades: slices.carUpgrades,
@@ -11806,30 +11804,28 @@ export function mountBunnyburrowEngine(
     deliverOrder: (order) => completeOrder(order),
     deliverAllReadyOrders: () => deliverAllReadyOrders(),
     selectActiveOrder,
-    recordBrigadeResult: (scoreEarned: number, xpEarned: number, bonusCarrots = 0) => {
-      const safeScore = Math.max(0, Math.round(scoreEarned));
-      const safeXp = Math.max(0, Math.round(xpEarned));
-      const safeCarrots = Math.max(0, Math.round(bonusCarrots));
-      const isNewBest = safeScore > saveState.brigadeBestScore;
-      if (isNewBest) {
-        saveState.brigadeBestScore = safeScore;
+    recordBrigadeWin: (level: number) => {
+      const cleared = saveState.brigadeUpgrades.roadCleared ?? 0;
+      const firstWin = level === cleared + 1;
+      const reward = getLevelReward(level, firstWin);
+      const boatSails =
+        firstWin && level >= BOAT_WINS && !saveState.brigadeUpgrades.boatClaimed;
+      if (firstWin) {
+        saveState.brigadeUpgrades = {
+          ...saveState.brigadeUpgrades,
+          roadCleared: level,
+          boatClaimed: Boolean(saveState.brigadeUpgrades.boatClaimed) || boatSails,
+        };
       }
-      if (safeCarrots > 0) saveState.carrots += safeCarrots;
-      if (safeScore > 0) awardScore(safeScore);
-      if (safeXp > 0) awardXp(safeXp, true);
-      const totalSquad =
-        2 +
-        saveState.rescuedBabies.length +
-        (saveState.brigadeUpgrades?.recruits ?? 0) * 2 +
-        (isFullSunflowerGarden(saveState.garden, Date.now()) ? 1 : 0);
-      emitToast({
-        kind: 'trial',
-        title: isNewBest ? `Bunny Brigade Record: ${safeScore}!` : `Bunny Brigade Complete!`,
-        subtitle: `+${safeXp} XP · +${safeScore} pts${safeCarrots > 0 ? ` · +${safeCarrots} Carrots` : ''} · Squad: ${totalSquad}`,
-      });
-      grantRandomDecorFind('Bunny Brigade', 0.5, 'minigames');
+      const golden = reward.golden + (boatSails ? BOAT_GOLDEN_REWARD : 0);
+      saveState.carrots += reward.carrots;
+      saveState.goldenCarrots += golden;
+      if (reward.score > 0) awardScore(reward.score);
+      awardXp(reward.xp, true);
+      if (firstWin) grantRandomDecorFind('Bunny Brigade', 0.5, 'minigames');
       persistProgress(true);
       pushHudSnapshot(false);
+      return { firstWin, boatSails, carrots: reward.carrots, xp: reward.xp, golden: reward.golden };
     },
     recordHopRunResult: (reward: HopRunRewardPayload) => {
       const safeScore = Math.max(0, Math.round(reward.scoreEarned));
@@ -11899,7 +11895,7 @@ export function mountBunnyburrowEngine(
       persistProgress(true);
       pushHudSnapshot(false);
     },
-    buyBrigadeUpgrade: (key: keyof BrigadeUpgrades) => {
+    buyBrigadeUpgrade: (key: BrigadeUpgradeKey) => {
       const curLvl = saveState.brigadeUpgrades[key] ?? 0;
       if (curLvl >= 5) return false;
       const cost = BRIGADE_UPGRADE_COSTS[key][curLvl];

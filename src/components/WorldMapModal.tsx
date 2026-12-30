@@ -820,7 +820,7 @@ export function WorldMapModal({ hud, onSelectGoal, onClose }: WorldMapModalProps
                         : 'R';
                 const subtitle =
                   booth.game === 'brigade'
-                    ? `Bunny Brigade (${booth.areaHint}) · Squad: ${hud.brigadeStartingSquad}`
+                    ? `Bunny Brigade (${booth.areaHint}) · Level ${hud.brigadeRoadLevel}`
                     : booth.game === 'hop_run'
                       ? `Hop-Run Championship (${booth.areaHint})`
                       : booth.game === 'hare_vester'

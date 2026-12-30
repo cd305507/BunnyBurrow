@@ -253,8 +253,13 @@ export type VillageProjectId =
 export interface BrigadeUpgrades {
   volley: number; // 0..5 faster fire rate
   power: number; // 0..5 stronger carrot shots
-  recruits: number; // 0..5 (+2 starting bunnies each)
+  recruits: number; // 0..5 (+1 starting bunny each)
+  // Road progress. It lives in here because firestore.rules rejects new top-level save fields.
+  roadCleared?: number; // highest level won, 0..10
+  boatClaimed?: boolean; // the carrot boat reward, once ever
 }
+
+export type BrigadeUpgradeKey = 'volley' | 'power' | 'recruits';
 
 export interface ActiveHideAndSeekState {
   region: RegionId;
@@ -1093,7 +1098,7 @@ export interface HudSnapshot {
   babyMapStates: BabyMapState[];
   unlockedCostumes: string[];
   brigadeBestScore: number;
-  brigadeStartingSquad: number;
+  brigadeRoadLevel: number;
   builtProjects: VillageProjectId[];
   projectLevels: Record<string, number>;
   openedLandChests: string[];

@@ -29,7 +29,7 @@ interface PauseModalProps {
   slotName: string;
   score: number;
   rescuedCount: number;
-  brigadeStartingSquad: number;
+  brigadeRoadLevel: number;
   settings: GameSettings;
   seasonalPref: SeasonalDecorPreference;
   activeSeasonTheme: SeasonalThemeId;
@@ -52,7 +52,7 @@ export function PauseModal({
   slotName,
   score,
   rescuedCount,
-  brigadeStartingSquad,
+  brigadeRoadLevel,
   settings,
   seasonalPref,
   activeSeasonTheme,
@@ -197,7 +197,7 @@ export function PauseModal({
             className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-[#c6b2ff] bg-[#f5f2ff] px-3 py-2.5 text-xs font-extrabold text-[#5b2be0] transition-colors hover:bg-[#ebe4ff]"
           >
             <Users className="h-4 w-4 text-[#7c4dff]" />
-            <span>Brigade ({brigadeStartingSquad})</span>
+            <span>Brigade (Level {brigadeRoadLevel})</span>
           </button>
         </div>
 
