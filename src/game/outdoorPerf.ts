@@ -19,6 +19,9 @@ interface CullEntry {
   sphere: THREE.Sphere;
   hidden: boolean;
   mask: number;
+  /** Precomputed world-space sphere for frozen static meshes (avoids applyMatrix4 + getMaxScaleOnAxis per check). */
+  staticCenter: THREE.Vector3 | null;
+  staticRadius: number;
 }
 
 export interface OutdoorPerf {
@@ -84,7 +87,20 @@ export function createOutdoorPerf(
         if (!geo.boundingSphere) geo.computeBoundingSphere();
         const sphere = geo.boundingSphere;
         if (!sphere || !Number.isFinite(sphere.radius) || sphere.radius <= 0) return;
-        entries.push({ mesh, sphere, hidden: false, mask: mesh.layers.mask });
+        let staticCenter: THREE.Vector3 | null = null;
+        let staticRadius = sphere.radius;
+        if (!mesh.matrixAutoUpdate) {
+          staticCenter = sphere.center.clone().applyMatrix4(mesh.matrixWorld);
+          staticRadius = sphere.radius * mesh.matrixWorld.getMaxScaleOnAxis();
+        }
+        entries.push({
+          mesh,
+          sphere,
+          hidden: false,
+          mask: mesh.layers.mask,
+          staticCenter,
+          staticRadius,
+        });
       });
     }
     collected = true;
@@ -117,11 +133,19 @@ export function createOutdoorPerf(
 
   const check = (e: CullEntry, camPos: THREE.Vector3, pxFactor: number) => {
     const { mesh, sphere } = e;
-    center.copy(sphere.center).applyMatrix4(mesh.matrixWorld);
-    const dist = center.distanceTo(camPos);
+    let dist: number;
+    let worldRadius: number;
+    if (e.staticCenter) {
+      dist = e.staticCenter.distanceTo(camPos);
+      worldRadius = e.staticRadius;
+    } else {
+      center.copy(sphere.center).applyMatrix4(mesh.matrixWorld);
+      dist = center.distanceTo(camPos);
+      worldRadius = sphere.radius * mesh.matrixWorld.getMaxScaleOnAxis();
+    }
     let hide = false;
     if (dist > MIN_CULL_DISTANCE) {
-      const px = (2 * sphere.radius * mesh.matrixWorld.getMaxScaleOnAxis() * pxFactor) / dist;
+      const px = (2 * worldRadius * pxFactor) / dist;
       hide = px < (e.hidden ? SHOW_ABOVE_PX : HIDE_BELOW_PX);
     }
     if (hide === e.hidden) return;
@@ -207,4 +231,67 @@ export function skipUpdatesWhileHidden(objects: THREE.Object3D[]): void {
       THREE.Object3D.prototype.updateMatrixWorld.call(this, force);
     };
   }
+}
+
+const staticUpdateNoop = function (this: THREE.Object3D, force?: boolean) {
+  if (force) {
+    THREE.Object3D.prototype.updateMatrixWorld.call(this, true);
+  }
+};
+
+/**
+ * Bakes world matrices once and disables per-frame matrix updates & recursive scene-graph
+ * traversal on purely static subtrees, while keeping any listed dynamic objects (plus their
+ * ancestors and descendants) completely live. Identical visuals, much lower CPU cost.
+ */
+export function freezeStaticTree(
+  root: THREE.Object3D,
+  dynamicObjects?: Iterable<THREE.Object3D | null | undefined>,
+): void {
+  root.updateMatrixWorld(true);
+
+  const keepDynamic = new Set<THREE.Object3D>();
+  const hasDynamicDescendant = new Set<THREE.Object3D>();
+
+  const markDynamic = (obj: THREE.Object3D) => {
+    obj.traverse((desc) => {
+      keepDynamic.add(desc);
+    });
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      hasDynamicDescendant.add(cur);
+      if (cur === root) break;
+      cur = cur.parent;
+    }
+  };
+
+  if (dynamicObjects) {
+    for (const obj of dynamicObjects) {
+      if (obj) markDynamic(obj);
+    }
+  }
+
+  root.traverse((obj) => {
+    if ((obj as THREE.SkinnedMesh).isSkinnedMesh || obj.userData?.dynamic) {
+      markDynamic(obj);
+    }
+  });
+
+  const freezeNode = (obj: THREE.Object3D) => {
+    if (keepDynamic.has(obj)) return;
+    obj.matrixAutoUpdate = false;
+    if (!hasDynamicDescendant.has(obj)) {
+      // Entire subtree is 100% static: freeze every child and skip recursive traversal!
+      obj.traverse((desc) => {
+        desc.matrixAutoUpdate = false;
+      });
+      obj.updateMatrixWorld = staticUpdateNoop;
+      return;
+    }
+    for (let i = 0; i < obj.children.length; i++) {
+      freezeNode(obj.children[i]);
+    }
+  };
+
+  freezeNode(root);
 }

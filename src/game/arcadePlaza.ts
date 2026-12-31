@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { setFittedFont, signFont, signTextFont } from './signLettering';
+import { freezeStaticTree } from './outdoorPerf';
 import { ARCADE_BOOTH_LOCATIONS, getTerrainHeight } from './worldData';
 
 /**
@@ -388,24 +389,26 @@ export function createArcadePlaza(): ArcadePlazaSystem {
   entryPad.receiveShadow = true;
   group.add(entryPad);
 
-  // Solid raised curb border rails framing the entire concrete arcade block
+  // Solid raised curb border rails framing the entire concrete arcade block (batched into 2 InstancedMeshes)
+  const instDummy = new THREE.Object3D();
+  const curbGeoUnit = trackGeo(new THREE.BoxGeometry(0.38, 0.24, 1));
+  const curbMatricesA: THREE.Matrix4[] = [];
+  const curbMatricesB: THREE.Matrix4[] = [];
   const addCurbBar = (x1: number, z1: number, x2: number, z2: number) => {
     const segs = 10;
     const dx = x2 - x1;
     const dz = z2 - z1;
     const len = Math.hypot(dx, dz) / segs;
     const ang = Math.atan2(dx, dz);
-    const barGeo = trackGeo(new THREE.BoxGeometry(0.38, 0.24, len + 0.08));
     for (let i = 0; i < segs; i++) {
       const t = (i + 0.5) / segs;
       const cx = x1 + dx * t;
       const cz = z1 + dz * t;
-      const mesh = new THREE.Mesh(barGeo, i % 2 === 0 ? curbMat : coralMat);
-      mesh.position.set(cx, getTerrainHeight(cx, cz) + 0.14, cz);
-      mesh.rotation.y = ang;
-      mesh.receiveShadow = true;
-      mesh.castShadow = true;
-      group.add(mesh);
+      instDummy.position.set(cx, getTerrainHeight(cx, cz) + 0.14, cz);
+      instDummy.rotation.set(0, ang, 0);
+      instDummy.scale.set(1, 1, len + 0.08);
+      instDummy.updateMatrix();
+      (i % 2 === 0 ? curbMatricesA : curbMatricesB).push(instDummy.matrix.clone());
     }
   };
   addCurbBar(-41.2, -28.6, -25.8, -28.6); // North edge
@@ -414,7 +417,26 @@ export function createArcadePlaza(): ArcadePlazaSystem {
   addCurbBar(-25.8, -28.6, -25.8, -8.8);  // East north edge
   addCurbBar(-25.8, 1.4, -25.8, 33.4);    // East south edge
 
-  // Bright painted connecting lane strip along the front of all 5 arcade stations
+  const buildInst = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    matrices: THREE.Matrix4[],
+    castShadow: boolean,
+    receiveShadow: boolean,
+  ) => {
+    if (matrices.length === 0) return;
+    const inst = new THREE.InstancedMesh(geo, mat, matrices.length);
+    for (let i = 0; i < matrices.length; i++) inst.setMatrixAt(i, matrices[i]);
+    inst.instanceMatrix.needsUpdate = true;
+    inst.castShadow = castShadow;
+    inst.receiveShadow = receiveShadow;
+    inst.computeBoundingSphere();
+    group.add(inst);
+  };
+  buildInst(curbGeoUnit, curbMat, curbMatricesA, true, true);
+  buildInst(curbGeoUnit, coralMat, curbMatricesB, true, true);
+
+  // Bright painted connecting lane strip along the front of all 5 arcade stations (batched into 2 InstancedMeshes)
   const laneGeo = trackGeo(new THREE.BoxGeometry(0.34, 0.04, 1));
   const downtownBooths = ARCADE_BOOTH_LOCATIONS.filter((b) => b.placement === 'downtown');
   const lanePoints: Array<[number, number]> = [
@@ -424,6 +446,8 @@ export function createArcadePlaza(): ArcadePlazaSystem {
     [-28.0, 17.5],
     [-28.8, 28.8],
   ];
+  const laneMatricesGold: THREE.Matrix4[] = [];
+  const laneMatricesNavy: THREE.Matrix4[] = [];
   for (let i = 0; i < lanePoints.length - 1; i++) {
     const [x1, z1] = lanePoints[i];
     const [x2, z2] = lanePoints[i + 1];
@@ -437,14 +461,15 @@ export function createArcadePlaza(): ArcadePlazaSystem {
       const t = (s + 0.5) / steps;
       const lx = x1 + dx * t;
       const lz = z1 + dz * t;
-      const strip = new THREE.Mesh(laneGeo, s % 2 === 0 ? goldMat : navyMat);
-      strip.scale.z = segLen * 0.85;
-      strip.position.set(lx, getTerrainHeight(lx, lz) + 0.145, lz);
-      strip.rotation.y = yaw;
-      strip.receiveShadow = true;
-      group.add(strip);
+      instDummy.position.set(lx, getTerrainHeight(lx, lz) + 0.145, lz);
+      instDummy.rotation.set(0, yaw, 0);
+      instDummy.scale.set(1, 1, segLen * 0.85);
+      instDummy.updateMatrix();
+      (s % 2 === 0 ? laneMatricesGold : laneMatricesNavy).push(instDummy.matrix.clone());
     }
   }
+  buildInst(laneGeo, goldMat, laneMatricesGold, false, true);
+  buildInst(laneGeo, navyMat, laneMatricesNavy, false, true);
 
   // Color-coded concrete medallion pads connecting each of the 4 booths visually
   downtownBooths.forEach((b) => {
@@ -533,14 +558,20 @@ export function createArcadePlaza(): ArcadePlazaSystem {
   sfBack.rotation.y = Math.PI;
   archGroup.add(sfFront, sfBack);
 
-  // Twinkling marquee bulb border along top & bottom edges of sign
+  // Twinkling marquee bulb border + festoon bulbs batched into 3 InstancedMeshes (1 per animated bulbMat)
+  const bulbBuckets: THREE.Matrix4[][] = [[], [], []];
+  archGroup.updateMatrixWorld(true);
+  const archWorldMatrix = archGroup.matrixWorld.clone();
   for (let i = 0; i < 15; i++) {
     const bx = -3.9 + (i / 14) * 7.8;
     for (const by of [4.95, 7.55]) {
       for (const bz of [-0.36, 0.36]) {
-        const b = new THREE.Mesh(bulbGeo, bulbMats[(i + (by > 6 ? 1 : 0)) % bulbMats.length]);
-        b.position.set(bx, by, bz);
-        archGroup.add(b);
+        instDummy.position.set(bx, by, bz);
+        instDummy.rotation.set(0, 0, 0);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.updateMatrix();
+        const worldMat = new THREE.Matrix4().multiplyMatrices(archWorldMatrix, instDummy.matrix);
+        bulbBuckets[(i + (by > 6 ? 1 : 0)) % bulbMats.length].push(worldMat);
       }
     }
   }
@@ -585,9 +616,11 @@ export function createArcadePlaza(): ArcadePlazaSystem {
       const y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag;
       pts.push(new THREE.Vector3(x, y, z));
       if (i > 0 && i < bulbs) {
-        const bulb = new THREE.Mesh(bulbGeo, bulbMats[i % bulbMats.length]);
-        bulb.position.set(x, y - 0.12, z);
-        group.add(bulb);
+        instDummy.position.set(x, y - 0.12, z);
+        instDummy.rotation.set(0, 0, 0);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.updateMatrix();
+        bulbBuckets[i % bulbMats.length].push(instDummy.matrix.clone());
       }
     }
     const lineGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(pts));
@@ -601,6 +634,13 @@ export function createArcadePlaza(): ArcadePlazaSystem {
   addFestoon(archSouthTop, postTops[2], 10, 0.65);
   addFestoon(postTops[2], postTops[3], 10, 0.55);
   addFestoon(postTops[3], postTops[4], 10, 0.52);
+
+  bulbBuckets.forEach((matsForBucket, idx) => {
+    buildInst(bulbGeo, bulbMats[idx], matsForBucket, false, false);
+  });
+
+  // Entire plaza geometry is static (only bulb material colors animate), so freeze transforms!
+  freezeStaticTree(group);
 
   const update = (time: number) => {
     bulbMatA.color.setHSL(0.13, 0.95, 0.72 + 0.18 * Math.sin(time * 4.5));

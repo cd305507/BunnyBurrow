@@ -8843,6 +8843,7 @@ export function mountBunnyburrowEngine(
   let cachedExploredLen = -1;
   let cachedTrailLen = -1;
   let cachedCollectedLen = -1;
+  let cachedRescuedLen = -1;
   let cachedReadyOrderCount = 0;
   let cachedSlices: {
     collectedIds: string[];
@@ -8850,6 +8851,7 @@ export function mountBunnyburrowEngine(
     completedQuests: string[];
     befriendedNpcs: string[];
     rescuedBabies: string[];
+    babyMapStates: ReturnType<typeof babyBunnies.getMapStates>;
     unlockedCostumes: string[];
     builtProjects: SaveData['builtProjects'];
     projectLevels: SaveData['projectLevels'];
@@ -8877,13 +8879,15 @@ export function mountBunnyburrowEngine(
       cachedSliceVersion !== hudStateVersion ||
       cachedExploredLen !== saveState.exploredCells.length ||
       cachedTrailLen !== saveState.trailPoints.length ||
-      cachedCollectedLen !== saveState.collectedIds.length;
+      cachedCollectedLen !== saveState.collectedIds.length ||
+      cachedRescuedLen !== saveState.rescuedBabies.length;
 
     if (stateChanged) {
       cachedSliceVersion = hudStateVersion;
       cachedExploredLen = saveState.exploredCells.length;
       cachedTrailLen = saveState.trailPoints.length;
       cachedCollectedLen = saveState.collectedIds.length;
+      cachedRescuedLen = saveState.rescuedBabies.length;
 
       const boardChoices = createOrderBoardChoices(saveState.ordersCompleted);
       cachedReadyOrderCount = boardChoices.filter((o) => canAffordCost(o.cost)).length;
@@ -8899,6 +8903,10 @@ export function mountBunnyburrowEngine(
         completedQuests: [...saveState.completedQuests],
         befriendedNpcs: [...saveState.befriendedNpcs],
         rescuedBabies: [...saveState.rescuedBabies],
+        babyMapStates: babyBunnies.getMapStates(
+          saveState.exploredCells,
+          saveState.discoveredLandmarks,
+        ),
         unlockedCostumes: [...saveState.unlockedCostumes],
         builtProjects: [...saveState.builtProjects],
         projectLevels: { ...(saveState.projectLevels ?? {}) },
@@ -9045,10 +9053,7 @@ export function mountBunnyburrowEngine(
       befriendedNpcs: slices.befriendedNpcs,
       npcPositions: npcs.getPositions(),
       rescuedBabies: slices.rescuedBabies,
-      babyMapStates: babyBunnies.getMapStates(
-        saveState.exploredCells,
-        saveState.discoveredLandmarks,
-      ),
+      babyMapStates: slices.babyMapStates,
       unlockedCostumes: slices.unlockedCostumes,
       brigadeBestScore: saveState.brigadeBestScore,
       brigadeRoadLevel: Math.min(LEVEL_COUNT, (saveState.brigadeUpgrades?.roadCleared ?? 0) + 1),
@@ -11461,8 +11466,19 @@ export function mountBunnyburrowEngine(
         camera.updateProjectionMatrix();
       }
 
-      sunLight.position.set(playerPos.x + 35, playerPos.y + 52, playerPos.z + 28);
-      sunLight.target.position.copy(playerPos);
+      // Snap sun shadow camera to shadow-map texels so shadows stay crisp without edge shimmer
+      const shadowTexel = (shadowSpan * 2) / shadowRes;
+      const snappedSunX = Math.round(playerPos.x / shadowTexel) * shadowTexel;
+      const snappedSunY = Math.round(playerPos.y / shadowTexel) * shadowTexel;
+      const snappedSunZ = Math.round(playerPos.z / shadowTexel) * shadowTexel;
+      if (
+        sunLight.target.position.x !== snappedSunX ||
+        sunLight.target.position.y !== snappedSunY ||
+        sunLight.target.position.z !== snappedSunZ
+      ) {
+        sunLight.position.set(snappedSunX + 35, snappedSunY + 52, snappedSunZ + 28);
+        sunLight.target.position.set(snappedSunX, snappedSunY, snappedSunZ);
+      }
 
       hudAccumulator += dt;
       const hudInterval =

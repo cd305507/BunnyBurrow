@@ -3698,32 +3698,6 @@ export function createBurrowMansionSystem(
       }
     }
 
-    // Animate lively room props (conservatory butterflies, spinning wheels/globes/records, bobbing collectible gems, swaying bells)
-    for (const p of animatedRoomProps) {
-      if (p.roomId !== activeRoomId) continue;
-      if (p.kind === 'butterfly') {
-        const r = p.radius ?? 3.6;
-        const ang = time * 0.65 + p.phase;
-        const nx = p.baseX + Math.cos(ang) * r;
-        const nz = p.baseZ + Math.sin(ang * 1.2) * (r * 0.85);
-        p.obj.position.set(nx, p.baseY + Math.sin(time * 3.2 + p.phase) * 0.42, nz);
-        p.obj.rotation.y = -ang + Math.PI * 0.5;
-        const flap = Math.sin(time * 16 + p.phase * 3) * 0.55;
-        if (p.obj.children.length >= 2) {
-          p.obj.children[0].rotation.y = 0.35 + flap;
-          p.obj.children[1].rotation.y = -0.35 - flap;
-        }
-      } else if (p.kind === 'spin') {
-        p.obj.rotation.y = time * 1.15 + p.phase;
-      } else if (p.kind === 'bob_gem') {
-        p.obj.position.y = p.baseY + Math.sin(time * 2.8 + p.phase) * 0.14;
-        p.obj.rotation.y = time * 1.5 + p.phase;
-      } else if (p.kind === 'sway') {
-        p.obj.rotation.z = Math.sin(time * 2.4 + p.phase) * 0.12;
-        p.obj.rotation.x = Math.cos(time * 1.9 + p.phase) * 0.06;
-      }
-    }
-
     // Active dig-out sequence: shaking dirt mound, flying earth clods, crumbling reveal + gold celebration!
     if (activeDig) {
       activeDig.timer += dt;

@@ -1,28 +1,15 @@
 import { LEVEL_COUNT as BRIGADE_LEVEL_COUNT } from './game/brigade/types';
 import { User } from 'firebase/auth';
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { BackpackModal } from './components/BackpackModal';
 import { BottomBar } from './components/BottomBar';
 import { CostumeUnlockToast } from './components/CostumeUnlockToast';
-import { CustomizeModal } from './components/CustomizeModal';
 import { DecorUnlockToast } from './components/DecorUnlockToast';
-import { GardenModal } from './components/GardenModal';
-import { HorseScorecardModal } from './components/HorseScorecardModal';
-import { JournalModal } from './components/JournalModal';
-import { MechanicShopModal } from './components/MechanicShopModal';
-import { LaunchableMiniGameId, MiniGamesHubModal } from './components/MiniGamesHubModal';
+import type { LaunchableMiniGameId } from './components/MiniGamesHubModal';
 import { MiniMap } from './components/MiniMap';
 import { NpcChatCard } from './components/NpcChatCard';
-import { OrderBoardModal } from './components/OrderBoardModal';
-import { PauseModal } from './components/PauseModal';
-import { ScoreboardSavesModal } from './components/ScoreboardSavesModal';
-import { TackleShopModal } from './components/TackleShopModal';
 import { ToastFeed } from './components/ToastFeed';
 import { TopHud } from './components/TopHud';
 import { TouchControls } from './components/TouchControls';
-import { UpgradeMapPopupModal } from './components/UpgradeMapPopupModal';
-import { VillageProjectsModal } from './components/VillageProjectsModal';
-import { WorldMapModal } from './components/WorldMapModal';
 import { useViewportLayout } from './hooks/useViewportLayout';
 import { auth, onAuthStateChanged, signInWithGoogle, signOutGoogle } from './firebase';
 import {
@@ -107,6 +94,48 @@ const DecorCollectionModal = lazy(() =>
 );
 const CraftStudioModal = lazy(() =>
   import('./components/CraftStudioModal').then((m) => ({ default: m.CraftStudioModal })),
+);
+const BackpackModal = lazy(() =>
+  import('./components/BackpackModal').then((m) => ({ default: m.BackpackModal })),
+);
+const CustomizeModal = lazy(() =>
+  import('./components/CustomizeModal').then((m) => ({ default: m.CustomizeModal })),
+);
+const GardenModal = lazy(() =>
+  import('./components/GardenModal').then((m) => ({ default: m.GardenModal })),
+);
+const HorseScorecardModal = lazy(() =>
+  import('./components/HorseScorecardModal').then((m) => ({ default: m.HorseScorecardModal })),
+);
+const JournalModal = lazy(() =>
+  import('./components/JournalModal').then((m) => ({ default: m.JournalModal })),
+);
+const MechanicShopModal = lazy(() =>
+  import('./components/MechanicShopModal').then((m) => ({ default: m.MechanicShopModal })),
+);
+const MiniGamesHubModal = lazy(() =>
+  import('./components/MiniGamesHubModal').then((m) => ({ default: m.MiniGamesHubModal })),
+);
+const OrderBoardModal = lazy(() =>
+  import('./components/OrderBoardModal').then((m) => ({ default: m.OrderBoardModal })),
+);
+const PauseModal = lazy(() =>
+  import('./components/PauseModal').then((m) => ({ default: m.PauseModal })),
+);
+const ScoreboardSavesModal = lazy(() =>
+  import('./components/ScoreboardSavesModal').then((m) => ({ default: m.ScoreboardSavesModal })),
+);
+const TackleShopModal = lazy(() =>
+  import('./components/TackleShopModal').then((m) => ({ default: m.TackleShopModal })),
+);
+const UpgradeMapPopupModal = lazy(() =>
+  import('./components/UpgradeMapPopupModal').then((m) => ({ default: m.UpgradeMapPopupModal })),
+);
+const VillageProjectsModal = lazy(() =>
+  import('./components/VillageProjectsModal').then((m) => ({ default: m.VillageProjectsModal })),
+);
+const WorldMapModal = lazy(() =>
+  import('./components/WorldMapModal').then((m) => ({ default: m.WorldMapModal })),
 );
 
 type ActiveModal =
@@ -1653,7 +1682,8 @@ export default function App() {
         />
       )}
 
-      {/* Modals */}
+      {/* Modals (lazy-loaded on demand to keep initial startup bundle lean) */}
+      <Suspense fallback={null}>
       {activeModal === 'backpack' && (
         <BackpackModal
           hud={hud}
@@ -1802,27 +1832,13 @@ export default function App() {
       )}
 
       {activeModal === 'craft_studio' && (
-        <Suspense fallback={null}>
-          <CraftStudioModal
-            ownedDecorIds={hud.decor.ownedItemIds}
-            onCraftComplete={(payload) => {
-              engineRef.current?.claimCraftStudioReward(payload);
-            }}
-            onClose={() => setActiveModal('none')}
-          />
-        </Suspense>
-      )}
-
-      {activeModal === 'craft_studio' && (
-        <Suspense fallback={null}>
-          <CraftStudioModal
-            ownedDecorIds={hud.decor.ownedItemIds}
-            onCraftComplete={(payload) => {
-              engineRef.current?.claimCraftStudioReward(payload);
-            }}
-            onClose={() => setActiveModal('none')}
-          />
-        </Suspense>
+        <CraftStudioModal
+          ownedDecorIds={hud.decor.ownedItemIds}
+          onCraftComplete={(payload) => {
+            engineRef.current?.claimCraftStudioReward(payload);
+          }}
+          onClose={() => setActiveModal('none')}
+        />
       )}
 
       {activeModal === 'tackle_shop' && (
@@ -1901,6 +1917,7 @@ export default function App() {
           onClose={() => setActiveModal('none')}
         />
       )}
+      </Suspense>
 
       {brigadeActive && (
         <Suspense

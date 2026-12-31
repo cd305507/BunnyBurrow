@@ -7,6 +7,7 @@ import { CollectibleType } from './types';
 import { isPointInRiverOrLake } from './riverData';
 import { VILLAGE_PROJECTS } from './villageProjects';
 import { createArcadePlaza } from './arcadePlaza';
+import { freezeStaticTree } from './outdoorPerf';
 import {
   APPLE_ORCHARD_TREES,
   BABY_HIDING_BUSHES,
@@ -1125,6 +1126,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     const sc = b.scale ?? 1;
     g.scale.setScalar(sc);
     group.add(g);
+    freezeStaticTree(g, [doorPivotMap.get(b.id)?.pivot]);
 
     const localChim = new THREE.Vector3(-1.55 * sc, 4.58 * sc, -0.55 * sc).applyAxisAngle(
       new THREE.Vector3(0, 1, 0),
@@ -1132,7 +1134,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     );
     addChimneySmoke(b.x + localChim.x, y - 0.15 + localChim.y, b.z + localChim.z, 0.15);
 
-    // Cozy rounded flagstone stepping-stone path from Home Burrow to Cloverfield Square + Garden spur
+    // Cozy rounded flagstone stepping-stone path from Home Burrow to Cloverfield Square + Garden spur (instanced!)
     const stepStoneGeo = trackGeo(new THREE.CylinderGeometry(0.54, 0.62, 0.1, 14));
     const stepStoneMat = trackMat(
       new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.9 }),
@@ -1165,14 +1167,20 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       [-17.4, 48.7, 1.0],
       [-18.0, 51.1, 1.02],
     ];
+    const stepInst = new THREE.InstancedMesh(stepStoneGeo, stepStoneMat, stepCoords.length);
+    const stepDummy = new THREE.Object3D();
     stepCoords.forEach(([sx, sz, sscale], idx) => {
-      const stone = new THREE.Mesh(stepStoneGeo, stepStoneMat);
-      stone.scale.set(sscale * 1.15, 1, sscale * 0.88);
-      stone.rotation.y = idx * 0.7;
-      stone.position.set(sx, getTerrainHeight(sx, sz) + 0.02, sz);
-      stone.receiveShadow = true;
-      group.add(stone);
+      stepDummy.scale.set(sscale * 1.15, 1, sscale * 0.88);
+      stepDummy.rotation.set(0, idx * 0.7, 0);
+      stepDummy.position.set(sx, getTerrainHeight(sx, sz) + 0.02, sz);
+      stepDummy.updateMatrix();
+      stepInst.setMatrixAt(idx, stepDummy.matrix);
     });
+    stepInst.instanceMatrix.needsUpdate = true;
+    stepInst.receiveShadow = true;
+    stepInst.computeBoundingSphere();
+    freezeStaticTree(stepInst);
+    group.add(stepInst);
   };
 
   const buildCottage = (b: BuildingPlacement) => {
@@ -1264,23 +1272,20 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       sideLogGeo.rotateX(Math.PI / 2);
       for (let row = 0; row < 6; row++) {
         const ly = 0.72 + row * 0.48;
-        // Back wall keeps full horizontal logs
+        // Back wall keeps full horizontal logs (flush against shadow-casting walls)
         const bl = new THREE.Mesh(fullFrontLogGeo, logMat);
         bl.position.set(0, ly, -2.08);
-        bl.castShadow = true;
         g.add(bl);
 
         // Front wall: top row spans full width above the porch; lower rows trim corners only so doorway & windows stay clear
         if (row === 5) {
           const fl = new THREE.Mesh(fullFrontLogGeo, logMat);
           fl.position.set(0, ly, 2.08);
-          fl.castShadow = true;
           g.add(fl);
         } else {
           [-2.32, 2.32].forEach((cx) => {
             const cl = new THREE.Mesh(cornerFrontLogGeo, logMat);
             cl.position.set(cx, ly, 2.08);
-            cl.castShadow = true;
             g.add(cl);
           });
         }
@@ -1288,7 +1293,6 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         [-2.58, 2.58].forEach((lx) => {
           const sl = new THREE.Mesh(sideLogGeo, logMat);
           sl.position.set(lx, ly, 0);
-          sl.castShadow = true;
           g.add(sl);
         });
       }
@@ -1908,6 +1912,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     const sc = b.scale ?? 1;
     g.scale.setScalar(sc);
     group.add(g);
+    freezeStaticTree(g, [doorPivotMap.get(b.id)?.pivot, millhouseWheel, observatoryTelescope]);
 
     const localChim = new THREE.Vector3(1.6 * sc, 6.45 * sc, -0.8 * sc).applyAxisAngle(
       new THREE.Vector3(0, 1, 0),
@@ -1975,7 +1980,6 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       const pkt = new THREE.Mesh(packetGeo, pMat);
       pkt.position.set(-0.36 + idx * 0.18, 1.13, 0.16);
       pkt.rotation.x = -0.28;
-      pkt.castShadow = true;
       g.add(pkt);
     });
 
@@ -2065,6 +2069,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, y, b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g);
   };
 
   const buildWell = (b: BuildingPlacement) => {
@@ -2105,6 +2110,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     const y = getTerrainHeight(b.x, b.z);
     g.position.set(b.x, y, b.z);
     group.add(g);
+    freezeStaticTree(g);
   };
 
   const buildSignpost = (b: BuildingPlacement) => {
@@ -2147,6 +2153,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, y, b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g);
   };
 
   // Delivery Market & Dispatch Pavilion live state & 3D goods/parcel exchange pool
@@ -3277,6 +3284,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, y, b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g, [regrowBellMesh]);
   };
 
   let windmillBurstTimer = 0;
@@ -3370,6 +3378,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.rotation.y = b.rotation;
     g.scale.setScalar(b.scale ?? 1);
     group.add(g);
+    freezeStaticTree(g, [windmillBlades]);
   };
 
   const buildBrigadePost = (b: BuildingPlacement) => {
@@ -3674,6 +3683,11 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g, [
+      ...brigadeFlags.map((f) => f.mesh),
+      ...brigadeEmblemPivots,
+      ...brigadeTrainingBunnies.map((t) => t.group),
+    ]);
   };
 
   const buildHopRunBooth = (b: BuildingPlacement) => {
@@ -3724,7 +3738,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
         }
       }
     }
-    const skirtTex = new THREE.CanvasTexture(skirtCanvas);
+    const skirtTex = trackTex(new THREE.CanvasTexture(skirtCanvas));
     skirtTex.colorSpace = THREE.SRGBColorSpace;
     const skirt = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(2.74, 0.72)),
@@ -3752,7 +3766,6 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     cupStem.position.set(0.95, 1.48, 0.48);
     const cupBowl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.11, 0.3, 14)), goldMat);
     cupBowl.position.set(0.95, 1.68, 0.48);
-    cupBowl.castShadow = true;
     g.add(cupBase, cupStem, cupBowl);
 
     // Four stout timber corner posts supporting striped awning
@@ -3778,7 +3791,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       awCtx.fillStyle = i % 2 === 0 ? '#e64a55' : '#fff8ea';
       awCtx.fillRect(i * 32, 0, 32, 128);
     }
-    const awningTex = new THREE.CanvasTexture(awningCanvas);
+    const awningTex = trackTex(new THREE.CanvasTexture(awningCanvas));
     awningTex.colorSpace = THREE.SRGBColorSpace;
     const awningMat = trackMat(new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.62 }));
     const awningRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.85, 0.22, 2.25)), awningMat);
@@ -3797,7 +3810,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     }
 
     // Bold double-sided "HOP-RUN! MINI-GAME" overhead sign
-    const signTex = createSign({ name: 'Hop-Run!', subtitle: 'Mini-Game · Enter', aspect: 2.98 / 0.88, border: '#1d8c52' });
+    const signTex = trackTex(createSign({ name: 'Hop-Run!', subtitle: 'Mini-Game · Enter', aspect: 2.98 / 0.88, border: '#1d8c52' }));
     const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.15, 1.02, 0.16)), darkWoodMat);
     signFrame.position.set(0, 3.68, 0.55);
     signFrame.castShadow = true;
@@ -3870,6 +3883,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g, [...hopRunFlags.map((f) => f.mesh), ...hopRunEmblemPivots]);
   };
 
   const buildHareVesterBooth = (b: BuildingPlacement) => {
@@ -3978,7 +3992,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
       awCtx.fillStyle = i % 2 === 0 ? '#2a964f' : '#fff6de';
       awCtx.fillRect(i * 32, 0, 32, 128);
     }
-    const awningTex = new THREE.CanvasTexture(awningCanvas);
+    const awningTex = trackTex(new THREE.CanvasTexture(awningCanvas));
     awningTex.colorSpace = THREE.SRGBColorSpace;
     const awningRoof = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(4.25, 0.22, 2.35)),
@@ -3990,7 +4004,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.add(awningRoof);
 
     // Bold painted wooden "HARE-VESTER" overhead sign
-    const signTex = createSign({ name: 'Hare-Vester', subtitle: 'Tractor Derby · Play', aspect: 3.26 / 0.92, border: '#2a964f' });
+    const signTex = trackTex(createSign({ name: 'Hare-Vester', subtitle: 'Tractor Derby · Play', aspect: 3.26 / 0.92, border: '#2a964f' }));
     const signFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.45, 1.06, 0.16)), darkWoodMat);
     signFrame.position.set(0, 3.78, 0.56);
     signFrame.castShadow = true;
@@ -4062,6 +4076,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g, [...hareVesterFlags.map((f) => f.mesh), ...hareVesterEmblemPivots]);
   };
 
   const buildRootLootArch = (b: BuildingPlacement) => {
@@ -4232,6 +4247,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g, [...rootLootFlags.map((f) => f.mesh), ...rootLootFireflies.map((f) => f.mesh)]);
   };
 
   // Burrow Bedtime — Cozy moonlit tabletop game table with miniature sleeping bunnies, blankets, stools & starry arch
@@ -4588,6 +4604,11 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     g.position.set(b.x, getTerrainHeight(b.x, b.z), b.z);
     g.rotation.y = b.rotation;
     group.add(g);
+    freezeStaticTree(g, [
+      ...bedtimeMoonPivots,
+      ...bedtimeStars.map((s) => s.mesh),
+      ...bedtimeBalloons.map((bl) => bl.group),
+    ]);
   };
 
   for (const b of BUILDINGS) {
@@ -9804,6 +9825,7 @@ export function buildWorldEnvironment(materials: ProceduralMaterialSet): WorldEn
     },
     attachExteriorLandmark: (landmarkGroup: THREE.Object3D) => {
       group.add(landmarkGroup);
+      freezeStaticTree(landmarkGroup);
     },
     updateShaderUniforms,
     update,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createSign } from './signLettering';
 import { ProceduralMaterialSet } from './materials';
+import { freezeStaticTree } from './outdoorPerf';
 import {
   MEADOW_PICNIC_DOCK,
   PINECREST_LAKE_CENTER,
@@ -534,25 +535,47 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     const reedStemGeo = trackGeo(new THREE.CylinderGeometry(0.035, 0.045, 1.55, 5));
     const reedHeadGeo = trackGeo(new THREE.CapsuleGeometry(0.075, 0.26, 4, 6));
 
+    const lakeDummy = new THREE.Object3D();
+    const pushLakeInst = (
+      geo: THREE.BufferGeometry,
+      mat: THREE.Material,
+      matsList: THREE.Matrix4[],
+    ) => {
+      if (matsList.length === 0) return;
+      const inst = new THREE.InstancedMesh(geo, mat, matsList.length);
+      for (let idx = 0; idx < matsList.length; idx++) inst.setMatrixAt(idx, matsList[idx]);
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      group.add(inst);
+    };
+
+    const lakeLilyMats: THREE.Matrix4[] = [];
+    const lakeLotusMats: THREE.Matrix4[] = [];
     const lilyAngles = [0.35, 0.52, 0.72, 1.85, 2.02, 2.25, 3.85, 4.15, 5.25, 5.55];
     for (let i = 0; i < lilyAngles.length; i++) {
       const ang = lilyAngles[i];
       const rad = SUNBEAM_LAKE_RADIUS - 3.6 - (i % 3) * 1.8;
       const lx = SUNBEAM_LAKE_CENTER.x + Math.cos(ang) * rad;
       const lz = SUNBEAM_LAKE_CENTER.z + Math.sin(ang) * rad;
-      const pad = new THREE.Mesh(lilyGeo, lilyMat);
-      pad.position.set(lx, RIVER_WATER_Y + 0.04, lz);
-      pad.rotation.y = ang * 2.1;
-      pad.scale.setScalar(0.85 + (i % 3) * 0.22);
-      group.add(pad);
+      lakeDummy.position.set(lx, RIVER_WATER_Y + 0.04, lz);
+      lakeDummy.rotation.set(0, ang * 2.1, 0);
+      lakeDummy.scale.setScalar(0.85 + (i % 3) * 0.22);
+      lakeDummy.updateMatrix();
+      lakeLilyMats.push(lakeDummy.matrix.clone());
       if (i % 2 === 0) {
-        const bloom = new THREE.Mesh(lotusGeo, lotusMat);
-        bloom.position.set(lx, RIVER_WATER_Y + 0.16, lz);
-        group.add(bloom);
+        lakeDummy.position.set(lx, RIVER_WATER_Y + 0.16, lz);
+        lakeDummy.rotation.set(0, 0, 0);
+        lakeDummy.scale.setScalar(1);
+        lakeDummy.updateMatrix();
+        lakeLotusMats.push(lakeDummy.matrix.clone());
       }
     }
+    pushLakeInst(lilyGeo, lilyMat, lakeLilyMats);
+    pushLakeInst(lotusGeo, lotusMat, lakeLotusMats);
 
-    // Shoreline cattail clusters around Sunbeam Mirror Lake
+    // Shoreline cattail clusters around Sunbeam Mirror Lake (instanced)
+    const lakeStemMats: THREE.Matrix4[] = [];
+    const lakeHeadMats: THREE.Matrix4[] = [];
     const reedAngles = [0.25, 0.95, 1.65, 2.38, 3.45, 4.45, 5.1, 5.85];
     for (let i = 0; i < reedAngles.length; i++) {
       const ang = reedAngles[i];
@@ -563,15 +586,20 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
       for (let k = 0; k < 3; k++) {
         const ox = Math.cos(ang + k * 2.1) * 0.45;
         const oz = Math.sin(ang + k * 2.1) * 0.45;
-        const stem = new THREE.Mesh(reedStemGeo, reedStemMat);
-        stem.position.set(rx + ox, baseY + 0.65, rz + oz);
-        stem.rotation.z = (k - 1) * 0.1;
-        group.add(stem);
-        const head = new THREE.Mesh(reedHeadGeo, reedHeadMat);
-        head.position.set(rx + ox + (k - 1) * 0.06, baseY + 1.32, rz + oz);
-        group.add(head);
+        lakeDummy.position.set(rx + ox, baseY + 0.65, rz + oz);
+        lakeDummy.rotation.set(0, 0, (k - 1) * 0.1);
+        lakeDummy.scale.setScalar(1);
+        lakeDummy.updateMatrix();
+        lakeStemMats.push(lakeDummy.matrix.clone());
+
+        lakeDummy.position.set(rx + ox + (k - 1) * 0.06, baseY + 1.32, rz + oz);
+        lakeDummy.rotation.set(0, 0, 0);
+        lakeDummy.updateMatrix();
+        lakeHeadMats.push(lakeDummy.matrix.clone());
       }
     }
+    pushLakeInst(reedStemGeo, reedStemMat, lakeStemMats);
+    pushLakeInst(reedHeadGeo, reedHeadMat, lakeHeadMats);
 
     // Welcoming wooden signpost at Sunbeam Mirror Lake pier entrance
     const signTex = trackTex(
@@ -1516,6 +1544,13 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     return false;
   };
 
+  const bankDummy = new THREE.Object3D();
+  const bankReedMats: THREE.Matrix4[] = [];
+  const bankCattailMats: THREE.Matrix4[] = [];
+  const bankLilyMats: THREE.Matrix4[] = [];
+  const bankLotusMats: THREE.Matrix4[] = [];
+  const bankBoulderMats: THREE.Matrix4[] = [];
+
   for (let i = 0; i < RIVER_SPLINE_SAMPLES.length; i += 5) {
     const s = RIVER_SPLINE_SAMPLES[i];
     if (s.inTunnel) continue;
@@ -1523,53 +1558,55 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
     const bx = s.x + s.nx * side * (s.halfWidth + 0.55);
     const bz = s.z + s.nz * side * (s.halfWidth + 0.55);
 
-    // Cattails & reeds cluster (keep docks and bridges 100% clean & uncluttered!)
+    // Cattails & reeds cluster (instanced, keeping docks and bridges 100% uncluttered)
     if (!isNearDockOrBridge(bx, bz)) {
-      const cluster = new THREE.Group();
-      cluster.position.set(bx, RIVER_WATER_Y + 0.12, bz);
+      const baseY = RIVER_WATER_Y + 0.12;
       for (let k = 0; k < 4; k++) {
         const ox = ((k % 2) - 0.5) * 0.55;
         const oz = (Math.floor(k / 2) - 0.5) * 0.55;
-        const stalk = new THREE.Mesh(reedGeo, reedMat);
-        stalk.position.set(ox, 0.6, oz);
-        stalk.rotation.z = (k - 1.5) * 0.08;
-        cluster.add(stalk);
+        bankDummy.position.set(bx + ox, baseY + 0.6, bz + oz);
+        bankDummy.rotation.set(0, 0, (k - 1.5) * 0.08);
+        bankDummy.scale.setScalar(1);
+        bankDummy.updateMatrix();
+        bankReedMats.push(bankDummy.matrix.clone());
         if (k < 2) {
-          const head = new THREE.Mesh(cattailGeo, cattailTopMat);
-          head.position.set(ox, 1.12, oz);
-          cluster.add(head);
+          bankDummy.position.set(bx + ox, baseY + 1.12, bz + oz);
+          bankDummy.rotation.set(0, 0, 0);
+          bankDummy.updateMatrix();
+          bankCattailMats.push(bankDummy.matrix.clone());
         }
       }
-      group.add(cluster);
     }
 
-    // Lily pads in calmer water edges
+    // Lily pads in calmer water edges (instanced)
     if (!s.inRapids && i % 10 === 0) {
       const lx = s.x - s.nx * side * (s.halfWidth - 1.5);
       const lz = s.z - s.nz * side * (s.halfWidth - 1.5);
       if (!isNearDockOrBridge(lx, lz, 10.0, 6.5)) {
-        const pad = new THREE.Mesh(lilyGeo, lilyMat);
-        pad.position.set(lx, RIVER_WATER_Y + 0.03, lz);
-        pad.rotation.y = i * 0.9;
-        group.add(pad);
+        bankDummy.position.set(lx, RIVER_WATER_Y + 0.03, lz);
+        bankDummy.rotation.set(0, i * 0.9, 0);
+        bankDummy.scale.setScalar(1);
+        bankDummy.updateMatrix();
+        bankLilyMats.push(bankDummy.matrix.clone());
         if (i % 20 === 0) {
-          const lotus = new THREE.Mesh(lotusGeo, lotusMat);
-          lotus.position.set(lx, RIVER_WATER_Y + 0.14, lz);
-          group.add(lotus);
+          bankDummy.position.set(lx, RIVER_WATER_Y + 0.14, lz);
+          bankDummy.rotation.set(0, 0, 0);
+          bankDummy.updateMatrix();
+          bankLotusMats.push(bankDummy.matrix.clone());
         }
       }
     }
 
-    // Bank boulders (placed safely up on the dry riverbank so they never jut into the navigable channel)
+    // Bank boulders (instanced safely up on dry riverbank)
     if (i % 15 === 0) {
       const rx = s.x - s.nx * side * (s.halfWidth + 2.4);
       const rz = s.z - s.nz * side * (s.halfWidth + 2.4);
       if (!isNearDockOrBridge(rx, rz)) {
-        const rock = new THREE.Mesh(boulderGeo, cliffRockMat);
-        rock.position.set(rx, RIVER_WATER_Y + 0.32, rz);
-        rock.scale.set(1.0, 0.6, 0.9);
-        rock.rotation.y = i;
-        group.add(rock);
+        bankDummy.position.set(rx, RIVER_WATER_Y + 0.32, rz);
+        bankDummy.rotation.set(0, i, 0);
+        bankDummy.scale.set(1.0, 0.6, 0.9);
+        bankDummy.updateMatrix();
+        bankBoulderMats.push(bankDummy.matrix.clone());
       }
     }
 
@@ -2155,6 +2192,41 @@ export function createRiverWorldSystem(materials: ProceduralMaterialSet): RiverW
       }
     }
   };
+
+  const pushBankInst = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    matsList: THREE.Matrix4[],
+  ) => {
+    if (matsList.length === 0) return;
+    const inst = new THREE.InstancedMesh(geo, mat, matsList.length);
+    for (let idx = 0; idx < matsList.length; idx++) inst.setMatrixAt(idx, matsList[idx]);
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    group.add(inst);
+  };
+  pushBankInst(reedGeo, reedMat, bankReedMats);
+  pushBankInst(cattailGeo, cattailTopMat, bankCattailMats);
+  pushBankInst(lilyGeo, lilyMat, bankLilyMats);
+  pushBankInst(lotusGeo, lotusMat, bankLotusMats);
+  pushBankInst(boulderGeo, cliffRockMat, bankBoulderMats);
+
+  // Freeze all static bridges, docks, piers, waterfalls, Pinecrest town, tackle shop & instanced shoreline props!
+  freezeStaticTree(group, [
+    riverWaterwheel,
+    toadShopkeeper,
+    pieBeaconRing,
+    raceGroup,
+    ghostBoat,
+    ...campfireFlames,
+    ...campfireEmbers.map((e) => e.mesh),
+    ...cabinSmokePuffs.map((s) => s.mesh),
+    ...cabinPorchLanterns,
+    ...frogs.map((f) => f.mesh),
+    ...floatingItems.map((fi) => fi.mesh),
+    ...ringTrails.flatMap((tr) => tr.meshes),
+    ...chests.map((c) => c.group),
+  ]);
 
   return {
     group,

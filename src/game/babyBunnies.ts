@@ -823,14 +823,25 @@ export function createBabyBunnySystem(
   const getFarmHutBunnyNames = () =>
     entries.filter((item) => item.mode === 'farm_hut').map((item) => item.def.name);
 
+  let cachedExploredRef: string[] | null = null;
+  let cachedExploredLen = -1;
+  let cachedParsedCells: Array<{ x: number; z: number }> = [];
+
   const getMapStates = (
     exploredCells: string[],
     discoveredLandmarks: string[],
   ): BabyMapState[] => {
-    const parsedCells = exploredCells.map((cell) => {
-      const [cx, cz] = cell.split(',').map(Number);
-      return { x: cx * 10, z: cz * 10 };
-    });
+    if (cachedExploredRef !== exploredCells || cachedExploredLen !== exploredCells.length) {
+      cachedExploredRef = exploredCells;
+      cachedExploredLen = exploredCells.length;
+      cachedParsedCells = exploredCells.map((cell) => {
+        const comma = cell.indexOf(',');
+        const cx = Number(cell.slice(0, comma));
+        const cz = Number(cell.slice(comma + 1));
+        return { x: cx * 10, z: cz * 10 };
+      });
+    }
+    const parsedCells = cachedParsedCells;
     const activeLandmarks = LANDMARKS.filter((lm) => discoveredLandmarks.includes(lm.id));
 
     return entries.map((b) => {

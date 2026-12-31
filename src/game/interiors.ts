@@ -399,7 +399,10 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
     trackMat(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 })),
   );
 
+  const doorsById = new Map<string, HouseDoorDef>();
+  const builtRooms = new Set<string>();
   for (const door of HOUSE_DOORS) {
+    doorsById.set(door.id, door);
     if (door.customInterior) {
       roomLightSpots.set(door.id, {
         x: door.interiorCenterX,
@@ -411,13 +414,33 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
         decay: door.lightDecay,
       });
       collidersByHouse.set(door.id, []);
-      continue;
+    } else {
+      roomLightSpots.set(door.id, {
+        x: door.interiorCenterX,
+        y: 4.9,
+        z: door.interiorCenterZ,
+        color: door.theme === 'observatory' ? 0xd9e2ff : 0xffe6ba,
+      });
     }
+  }
+
+  // Lazy-build each cottage interior only on first entry so startup pays zero
+  // geometry or CanvasTexture cost for rooms the player hasn't visited yet.
+  const ensureRoomBuilt = (interiorId: string) => {
+    if (builtRooms.has(interiorId)) return;
+    const door = doorsById.get(interiorId);
+    if (!door || door.customInterior) return;
+    builtRooms.add(interiorId);
+
     const theme = rugColors[door.theme];
     const room = new THREE.Group();
     room.name = `interior_${door.id}`;
     room.position.set(door.interiorCenterX, 0, door.interiorCenterZ);
     room.visible = false;
+    room.updateMatrixWorld = function (this: THREE.Object3D, force?: boolean) {
+      if (!this.visible) return;
+      THREE.Object3D.prototype.updateMatrixWorld.call(this, force);
+    };
     roomGroups.set(door.id, room);
     const roomColliders: StaticCollider[] = [];
 
@@ -1511,13 +1534,14 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
 
     collidersByHouse.set(door.id, roomColliders);
     group.add(room);
-  }
+  };
 
   return {
     group,
     setActiveInterior: (interiorId: string | null) => {
       if (interiorId === activeInteriorId) return;
       activeInteriorId = interiorId;
+      if (interiorId) ensureRoomBuilt(interiorId);
       for (const [id, roomGroup] of roomGroups.entries()) {
         roomGroup.visible = id === interiorId;
       }
@@ -1542,7 +1566,10 @@ export function buildHouseInteriors(materials: ProceduralMaterialSet): InteriorW
       sharedRoomLight.distance = cfg.distance ?? DEFAULT_LIGHT_DISTANCE;
       sharedRoomLight.decay = cfg.decay ?? DEFAULT_LIGHT_DECAY;
     },
-    getColliders: (interiorId: string) => collidersByHouse.get(interiorId) ?? [],
+    getColliders: (interiorId: string) => {
+      ensureRoomBuilt(interiorId);
+      return collidersByHouse.get(interiorId) ?? [];
+    },
     getRoomHalfSize: () => roomHalf - 0.65,
     triggerSpinBoost: (interiorId: string) => {
       spinBoostByHouse.set(interiorId, 3.0);
